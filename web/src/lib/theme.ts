@@ -61,5 +61,12 @@ export const statusColor: Record<string, string> = {
   cancelled: "default",
   closed: "default",
   active: "success",
+  posted: "success",
+  received: "success",
+  part_received: "warning",
+  dispatched: "processing",
+  quarantine: "warning",
+  accepted: "success",
+  hold: "warning",
   blocked: "error",
 };

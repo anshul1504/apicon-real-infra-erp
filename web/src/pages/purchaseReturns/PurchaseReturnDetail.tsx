@@ -26,7 +26,7 @@ export default function PurchaseReturnDetail(){
  </Card>
  <Card className="card" title="GRN batches & reserved stock"><Table rowKey="id" pagination={false} dataSource={d.lines} scroll={{x:900}} columns={[
  {title:'Material / batch',render:(_,l:any)=><div className="vd-name"><Link to={`/procurement/warehousing/lots/${l.lotId}`}><b>{l.item}</b></Link><small>Batch {l.batch} · Heat {l.heat||'—'} · {l.bin}</small></div>},
- {title:'Source GRN',render:(_,l:any)=><Link to={`/procurement/grn/${l.grnId}`}>{l.grnNo}</Link>},{title:'Condition',render:(_,l:any)=><State value={l.condition}/>},
+ {title:'Source GRN',render:(_,l:any)=>l.grnId?<Link to={`/procurement/grn/${l.grnId}`}>{l.grnNo}</Link>:l.grnNo},{title:'Condition',render:(_,l:any)=><State value={l.condition}/>},
  {title:'Return quantity',align:'right',render:(_,l:any)=><b>{l.qty} {l.uom}</b>},{title:'Expected credit',align:'right',render:(_,l:any)=>money(l.expectedCredit)},
  ]}/></Card>
  <Card className="card" title="Outward gate passes" extra={d.creditCaseId&&<Link to={`${BASE}/credits/${d.creditCaseId}`}>Open vendor credit case</Link>}><Table rowKey="id" pagination={false} dataSource={d.passes} scroll={{x:730}} columns={[

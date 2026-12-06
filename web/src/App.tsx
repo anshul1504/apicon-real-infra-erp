@@ -1,3 +1,4 @@
+import {TransferList,TransferForm,TransferDetail,TransferChild,TransferPrint} from './pages/transfers/Transfers';
 import PurchaseReturnList from './pages/purchaseReturns/PurchaseReturnList';
 import PurchaseReturnForm from './pages/purchaseReturns/PurchaseReturnForm';
 import PurchaseReturnDetail from './pages/purchaseReturns/PurchaseReturnDetail';
@@ -60,6 +61,7 @@ export default function App() {
       <Route path="/reset-password" element={<PublicOnly><ResetPassword /></PublicOnly>} />
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
+      <Route path="/print/transfer/:id" element={<Private><TransferPrint /></Private>} />
       <Route path="/print/return-pass/:id" element={<Private><ReturnPassPrint /></Private>} />
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
       <Route path="/*" element={
@@ -76,6 +78,12 @@ export default function App() {
                 <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id/edit" element={<MrForm />} />
+                <Route path="/procurement/transfers" element={<TransferList />} />
+                <Route path="/procurement/transfers/new" element={<TransferForm />} />
+                <Route path="/procurement/transfers/:id/edit" element={<TransferForm />} />
+                <Route path="/procurement/transfers/receipts/:id/*" element={<TransferChild kind="receipts" />} />
+                <Route path="/procurement/transfers/discrepancies/:id/*" element={<TransferChild kind="discrepancies" />} />
+                <Route path="/procurement/transfers/:id/*" element={<TransferDetail />} />
                 <Route path="/procurement/returns" element={<PurchaseReturnList />} />
                 <Route path="/procurement/returns/new" element={<PurchaseReturnForm />} />
                 <Route path="/procurement/returns/:id/edit" element={<PurchaseReturnForm />} />

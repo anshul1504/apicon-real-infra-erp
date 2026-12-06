@@ -23,15 +23,15 @@ class InspectionIn(serializers.Serializer):
 
 
 def row(obj,authz):
-    lot=obj.lot;acts=[]
+    lot=obj.lot;acts=[];root=lot.origin_receipt_line
     if obj.status in ('draft','returned') and authz.can(obj.RESOURCE,'submit',obj).allowed:acts=['submit']
     if obj.status=='in_review' and engine.eligible_task(obj,authz.user,authz)[0]:acts=['approve','return','reject']
     if obj.status=='posted' and balance(lot,'hold')>0 and authz.can(obj.RESOURCE,'create_draft',obj).allowed:acts=['review_hold']
     return {'id':str(obj.pk),'documentNo':obj.document_no,'status':obj.status,'version':obj.version,'entityId':str(obj.entity_id),
         'projectId':str(obj.project_id),'lotId':str(lot.pk),'lotNo':lot.document_no,'item':lot.item.name,'uom':lot.uom.code,
-        'batch':lot.batch,'heat':lot.heat,'specVersion': f'PO revision {lot.receipt_line.schedule.line.po.revision}' if lot.receipt_line_id and lot.receipt_line.schedule_id else 'Opening / return specification','specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),
+        'batch':lot.batch,'heat':lot.heat,'specVersion': f'PO revision {root.schedule.line.po.revision}' if root and root.schedule_id else 'Opening / return specification','specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),
         'acceptedQty':q(obj.accepted_qty),'rejectedQty':q(obj.rejected_qty),'heldQty':q(obj.held_qty),'results':obj.results,
-        'certificateNo':obj.certificate_no,'labReference':obj.lab_reference,'sourceReceiptId':str(lot.receipt_line.receipt_id) if lot.receipt_line_id else None,
+        'certificateNo':obj.certificate_no,'labReference':obj.lab_reference,'sourceReceiptId':str(root.receipt_id) if root and authz.can('goods_receipt','view',root.receipt).allowed else None,
         'balances':{c:q(balance(lot,c)) for c in ['quarantine','accepted','rejected','hold']},
         'permissions':{'edit':obj.status in ('draft','returned') and authz.can(obj.RESOURCE,'edit_draft',obj).allowed},
         'permittedTransitions':acts,'approvals':engine.history(obj)}

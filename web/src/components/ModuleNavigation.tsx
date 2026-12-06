@@ -7,7 +7,7 @@ import { useCtx } from "../lib/context";
 export default function ModuleNavigation() {
   const { pathname, search } = useLocation();
   const { me } = useCtx();
-  if (pathname === "/") return null; // launcher: a lone home icon adds a wasted row
+  if (pathname === "/" || pathname === "/dashboard") return null; // launcher: a lone home icon adds a wasted row
   const mod = moduleOfPath(pathname);
   const allowed = !mod?.module || !me?.modules || me.modules.includes(mod.module);
   const leaves = allowed && mod?.children?.length ? mod.children : [];

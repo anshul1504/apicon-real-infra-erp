@@ -38,6 +38,7 @@ def my_approvals(request):
             "link": engine.record_link(task.instance.resource, doc.pk),
             "title": getattr(doc, "legal_name", "") or getattr(doc, "purpose", ""),
             "status": doc.status, "version": doc.version, "projectId": str(doc.project_id or ""),
+            "projectIds": sorted({str(p) for p in (doc.project_id, getattr(doc, 'destination_project_id', None), getattr(doc, 'origin_project_id', None)) if p}),
             "submittedBy": task.instance.submitted_by.get_full_name() or task.instance.submitted_by.username,
             "submittedAt": task.instance.submitted_at,
         })

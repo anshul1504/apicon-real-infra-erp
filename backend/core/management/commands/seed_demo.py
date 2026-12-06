@@ -148,10 +148,14 @@ class Command(BaseCommand):
             ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=24)
 
-        for dtype, name, role in [('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER')]:
+        for dtype, name, role in [('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER')]:
             tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
             if made:
                 ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
+        tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type='TDC', version=1, defaults={'name':'Two-party transit reconciliation'})
+        if made:
+            for sequence, action, name in [(1,'approve_origin','Origin investigation'),(2,'approve_destination','Destination reconciliation')]:
+                ApprovalStage.objects.create(template=tpl, sequence=sequence, name=name, action=action, roles=['STORE_CHECKER'], sla_hours=24)
         for wh in Warehouse.objects.filter(org=org):
             Bin.objects.get_or_create(warehouse=wh, code='RECEIVING')
 
@@ -204,6 +208,8 @@ class Command(BaseCommand):
         assign(user("eng.met", "Sunil", "Yadav"), "SITE_ENGINEER", e1, [pb])
         for username, role in [('gate.sky','GATE_OPERATOR'),('checker.sky','STORE_CHECKER'),('qa.sky','QA_INSPECTOR'),('qa.lead','QA_LEAD')]:
             assign(user(username, username.split('.')[0].title(), 'Skyway'),role,e1,[pa])
+        assign(user("store.met", "Metro", "Store"), "STORE_KEEPER", e1, [pb])
+        assign(user("checker.met", "Metro", "Checker"), "STORE_CHECKER", e1, [pb])
         assign(user("store.sky", "Vikas", "Kumar"), "STORE_KEEPER", e1, [pa])
         assign(user("buyer", "Pooja", "Mehta"), "PROCUREMENT_BUYER", e1, all_projects=True)
         assign(user("vendor.admin", "Ritu", "Desai"), "VENDOR_ADMIN", e1, all_projects=True)

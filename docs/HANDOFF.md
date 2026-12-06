@@ -21,10 +21,11 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | PR-06 GRN / MIN / DC | Vehicle/DC/date/photos, local reviewed photo OCR proposals, schedule/batch/heat receipts, partial reasons, normalized duplicate/invoice/unexpected/excess flags, independent checker, quarantine + QA tasks, PO received quantity and vendor receipt status |
   | PR-07 Raw Material QC | Frozen spec/certificates/lab samples/heat; exact accepted/rejected/held split; QA-lead approval; held review and residual quarantine tasks |
   | PR-08 Purchase Return | GRN batch reservations shared with issues, purchase approval, printable single-use outward pass, verified gate exit and one separate vendor-credit case with finance maker/checker reconciliation |
+  | PR-09 Material Transfers | Origin reservations, checker dispatch release, separate transit, checked actual/partial destination receipts, quarantine QA, joint loss/return investigation, reconciled closure and shipment preview |
   | PR-11 Warehousing | Base-UOM append-only ledger, bins/batches/conditions, checker openings and dated counts, reorder/FIFO/manual rules, live-location closure guards |
   | PR-12 Issue / Return | MR/WBS accepted-stock reservations, named-recipient handover, weighted-average costs, inspected/capped partial returns and original-cost consumption reversals |
 
-- **Status:** 102 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
+- **Status:** 112 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
 - **Git:** `main` on https://github.com/anshul1504/apicon-real-infra-erp (public until the project is complete). Never commit `.env`, secrets or `docs/srs/`.
 
 ## 2. How to run
@@ -32,7 +33,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   - `docker compose exec -T backend python manage.py migrate`
   - `docker compose exec -T backend python manage.py seed_demo` (seed is idempotent; re-run it after changing role grants in `iam/catalogue.py`)
 - **Web:** `cd web && npm run dev -- --host` serves on :5173 and proxies `/api` to :8000.
-- **Demo password:** `DEMO_PASSWORD` env or `Demo@123` in DEBUG.
+- **Demo credentials:** use the local `DEMO_PASSWORD` environment configuration; never document or commit passwords.
 - **Users:**
   - `buyer` (procurement buyer)
   - `proc.approver` (approver / award approver / PO signatory)
@@ -41,6 +42,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   - `finance.checker` (independent credit reconciliation)
   - `eng.sky` (site issue recipient)
   - `gate.sky`, `store.sky`, `checker.sky` (gate / receiving / stock checker)
+  - `store.met`, `checker.met` (destination transfer store / checker)
   - `qa.sky`, `qa.lead` (inspector / QA lead)
   - `vendor.ganesh`, `vendor.western` (external vendors)
   - `superadmin` (password from env or printed once)
@@ -56,7 +58,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | Part | Files |
   |---|---|
   | Models | `models.py` |
-  | Service | `indents.py`, `rfqs.py`, `awards.py`, `purchase_orders.py`, `receipts.py`, `challan_ocr.py`, `raw_quality.py`, `stock.py`, `issues.py`, `purchase_returns.py` |
+  | Service | `indents.py`, `rfqs.py`, `awards.py`, `purchase_orders.py`, `receipts.py`, `challan_ocr.py`, `raw_quality.py`, `stock.py`, `issues.py`, `purchase_returns.py`, `transfers.py` |
   | API | `*_api.py` |
   | Tests | `tests/test_*.py` |
 
@@ -66,7 +68,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   - Record every change with `audit(...)`; publish events with `emit(...)` (outbox).
   - Raise `DomainError(code, field_errors)` for rule failures.
 - **Approvals:** `workflow.engine.submit/decide/cancel/eligible_task/history`.
-  - Templates are seeded in `seed_demo.py` (doc types MR, IND, VND, AWD, PO, GRN, RQC, SADJ, SRET, PRT, PCR).
+  - Templates are seeded in `seed_demo.py` (doc types MR, IND, VND, AWD, PO, GRN, RQC, SADJ, SRET, PRT, PCR, MTR, TRC, TDC).
   - Deep links come from `engine.RECORD_PATHS`.
 - **APIs:**
   - Use `ScopedViewSetMixin` (`scope_filter`, `get_object_or_404`, which returns 404 when out of scope) and `@idempotent` on creates.
@@ -96,7 +98,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - **Not built:** Android (deferred by the client), PDF challan OCR and malware scanning. Photo OCR is local Tesseract, added to the backend image; rebuild it for a fresh environment. OCR proposals always require physical verification.
 
 ## 5. Next plan (in order)
-1. **PR-09 Transfers**, then **PR-13 Gate Pass** and **PR-14 Stock Statement**. Keep in-transit separate from on-hand and reservations.
+1. **PR-13 Gate Pass**, then **PR-14 Stock Statement**. PR-09 Transfers is delivered. Keep in-transit separate from on-hand and reservations.
 2. **PR-10 Material Billing:** PO–accepted-GRN–invoice matching, duplicate vendor invoices, TDS/retention.
 3. Remaining vendor VN-02/03/05/06 + debarment register; reports PR-15…21.
 4. **Phase C:** govt tender/LOA/EMD/BG, BOQ/SOR, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
@@ -120,3 +122,19 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - `PCR` template: accounts maker records credit note; finance checker reconciles independently. Normalized duplicate vendor notes are blocked; differences require maker reason + checker note. Rejected notes can be corrected with a reason in the same case, preserving audit/approval history. This operational reconciliation does not post AP/statutory journals (PR-10/Phase E remains pending).
 - Expected credit retains original PO material/tax/freight proportions and posted receipt UOM conversion. Supplier return does not silently reduce historical PO received quantity/reopen a PO or commitment. Generic PR-13 gate-pass flows remain pending.
 - `web/scripts/check-purchase-return.py` drives all five roles on local seeded demo stock (it deliberately creates a synthetic 0.25-unit return/exit/credit), captures 18 responsive views at 360/768/1440px and a one-page pass PDF under `/tmp/bridgelink-pr08`. Backend acceptance suite is `test_purchase_returns.py` (10 tests), including true parallel reservations/dispatch, expiry/identity/proof, stock-versus-credit separation, SoD/ceilings, duplicate notes, cursor scope, correction history and frozen receipt-UOM basis.
+
+## 8. PR-09 transfer implementation
+- `procurement/transfers.py` coordinates source reservations, separate append-only `TransferTransitEvent`, actual `TransferReceipt` and two-party `TransferDiscrepancy`. All writers lock both warehouses/bins in stable order, then source lots and shipment. Destination receipt drafts/investigations also reserve transit; counted drafts are never on-hand. Both endpoint locations stay open until reconciliation, even when dispatch empties the origin.
+- Shared scope contracts live in `iam/scope_contracts.py`: transfer/read is origin OR destination; dispatch/close uses origin; receive uses destination; receipt writes use destination; discrepancy workflow stages use their respective party. `Authz.can` and `scope_q` share these anchors. Do not replace these with broad project access in viewsets, attachments or assistant tools.
+- Routes `/procurement/transfers`, `/new`, `/:id[/edit]`, `/receipts/:id/*`, `/discrepancies/:id/*`; print `/print/transfer/:id`. APIs `material-transfers`, `transfer-receipts`, `transfer-discrepancies`. Lists retain signed keyset cursors after RBAC. Endpoint query context matches either party without granting additional authority.
+- Seed templates `MTR` origin checker, `TRC` destination checker, `TDC` origin then destination checker, all through the workflow engine. `store.met` and `checker.met` supplement the existing SKY counterparts. No passwords are documented or committed.
+- Internal stock transfers remain within one legal entity. Cross-entity sales/tax/accounting is outside this internal movement. Proof is mandatory before dispatch/receiving/investigation submission; notes are mandatory for partial counts, joint investigation approvals and loss closure. Generic gate-pass movement is PR-13.
+- Destination `StockLot.parent_lot` preserves the root GRN, frozen supplier-credit UOM basis, batch/heat and specifications. Supplier return and QA metadata use root provenance; source GRN links stay permission-checked.
+
+## 9. Dashboard and module layout
+- The client explicitly retained the original `Launcher.tsx` module tile-grid UI. Keep its layout; badges reflect delivered `nav.tsx` screens, including transfers. The New request shortcut now checks real context-specific maker permission instead of general procurement module membership.
+- Dashboard uses `/workspace/overview` via `lib/workspace.ts`: full database register/status counts, contextual quick actions, recent permitted documents, posted per-UOM condition balances and approval workload. Shared PageHeader/RegisterOverview/status tags/brand styles preserve document UI consistency.
+- API summary scope uses the same `Authz` anchors, including both transfer parties; destination visibility never grants source inventory. `my_approvals` includes `projectIds` so both-party workflow tasks appear under the appropriate selected project.
+- Browser audit `web/scripts/check-workspace.py` checks original launcher and dashboard for six roles, 36 responsive views plus module search/navigation. It writes screenshots only under `/tmp/bridgelink-workspace`.
+
+- Exit verification: 112 backend tests pass; TypeScript/Vite production build passes; Django system/migration checks clean. Transfer journey: four scoped origin/destination store/checker identities, 15 responsive views and one-page A4 shipment. Workspace journey: six roles, 36 responsive views, original module layout and compact dashboard spacing. Next feature: PR-13 Gate Pass, then PR-14 Stock Statement.

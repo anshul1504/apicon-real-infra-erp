@@ -156,7 +156,7 @@ def return_row(obj, authz, detail=True):
         data.update(notes=obj.notes, approvals=engine.history(obj),
             passes=[pass_row(p, authz) for p in obj.passes.all() if authz.can(p.RESOURCE, 'view', p).allowed],
             lines=[{'id': str(ln.pk), 'lotId': str(ln.lot_id), 'lotNo': ln.lot.document_no,
-                    'grnId': str(ln.lot.receipt_line.receipt_id), 'grnNo': ln.lot.receipt_line.receipt.document_no,
+                    'grnId': str(ln.lot.origin_receipt_line.receipt_id) if authz.can('goods_receipt', 'view', ln.lot.origin_receipt_line.receipt).allowed else None, 'grnNo': ln.lot.origin_receipt_line.receipt.document_no,
                     'item': ln.lot.item.name, 'batch': ln.lot.batch, 'heat': ln.lot.heat,
                     'bin': f'{ln.lot.bin.warehouse.code} / {ln.lot.bin.code}', 'qty': q(ln.qty), 'uom': ln.lot.uom.code,
                     'condition': ln.condition, 'expectedCredit': q(svc.money(ln.qty * ln.credit_unit_value)),
@@ -233,20 +233,22 @@ class PurchaseReturnViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
 
     @action(detail=False, methods=['get'])
     def sources(self, request):
-        lots = StockLot.objects.filter(receipt_line__receipt__status='posted', bin__is_active=True,
+        lots = StockLot.objects.filter(bin__is_active=True,
                                       bin__warehouse__status='active').filter(self.authz.scope_q(self.resource, 'create_draft'))
         if request.query_params.get('project'):
             lots = lots.filter(project_id=request.query_params['project'])
         items = []
         for lot in lots.select_related('item', 'uom', 'bin__warehouse', 'receipt_line__receipt__gate__po__vendor'):
-            supplier = lot.receipt_line.receipt.gate.po.vendor
+            root = lot.origin_receipt_line
+            if not root or root.receipt.status != 'posted': continue
+            supplier = root.receipt.gate.po.vendor
             for condition in ('rejected', 'accepted'):
                 available = svc.free_qty(lot, condition)
                 if available > 0:
                     items.append({'lotId': str(lot.pk), 'lotNo': lot.document_no, 'version': lot.version,
                         'projectId': str(lot.project_id), 'siteId':str(lot.site_id) if lot.site_id else None,'vendorId': str(supplier.pk), 'vendor': supplier.legal_name,
                         'item': lot.item.name, 'batch': lot.batch, 'heat': lot.heat, 'bin': lot.bin.code,
-                        'grnNo': lot.receipt_line.receipt.document_no, 'condition': condition, 'available': q(available), 'uom': lot.uom.code})
+                        'grnNo': root.receipt.document_no, 'condition': condition, 'available': q(available), 'uom': lot.uom.code})
         return Response({'items': items, 'nextCursor': None})
 
 

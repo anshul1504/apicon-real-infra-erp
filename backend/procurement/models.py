@@ -459,12 +459,27 @@ class StockLot(Envelope):
     DOC_TYPE = 'LOT'
     RESOURCE = 'stock_lot'
     receipt_line = models.OneToOneField(GoodsReceiptLine, on_delete=models.PROTECT, related_name='lot', null=True, blank=True)
+    parent_lot = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='transferred_lots')
     item = models.ForeignKey(Item, on_delete=models.PROTECT)
     uom = models.ForeignKey(Uom, on_delete=models.PROTECT)
     bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT)
     batch = models.CharField(max_length=100)
     heat = models.CharField(max_length=100, blank=True)
     spec_snapshot = models.TextField(blank=True)
+
+    @property
+    def provenance_lot(self):
+        lot, seen = self, set()
+        while lot.parent_lot_id:
+            if lot.pk in seen:
+                raise ValueError('Invalid stock-lot ancestry')
+            seen.add(lot.pk)
+            lot = lot.parent_lot
+        return lot
+
+    @property
+    def origin_receipt_line(self):
+        return self.provenance_lot.receipt_line
 
 
 class ReceiptPolicy(models.Model):
@@ -626,3 +641,90 @@ class PurchaseReturnCredit(Envelope):
         constraints = [
             models.UniqueConstraint(fields=['entity', 'vendor', 'credit_key'], condition=~models.Q(credit_key=''), name='unique_vendor_return_credit_note'),
         ]
+
+
+class MaterialTransfer(Envelope):
+    DOC_TYPE = 'MTR'
+    RESOURCE = 'material_transfer'
+    destination_project = models.ForeignKey('core.Project', on_delete=models.PROTECT, related_name='+')
+    destination_site = models.ForeignKey('core.Site', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    destination_bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT, related_name='+')
+    reason = models.CharField(max_length=500)
+    notes = models.TextField(blank=True)
+    vehicle = models.CharField(max_length=40, blank=True)
+    shipment_ref = models.CharField(max_length=100, blank=True)
+    dispatched_at = models.DateTimeField(null=True, blank=True)
+    dispatched_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+
+
+class MaterialTransferLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    transfer = models.ForeignKey(MaterialTransfer, on_delete=models.PROTECT, related_name='lines')
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='transfer_lines')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    dispatch_unit_cost = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(qty__gt=0), name='transfer_qty_positive'),
+            models.UniqueConstraint(fields=['transfer', 'lot'], name='transfer_unique_lot'),
+        ]
+
+
+class TransferTransitEvent(models.Model):
+    """Append-only in-transit ledger, separate from on-hand StockEvent and reservations."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    line = models.ForeignKey(MaterialTransferLine, on_delete=models.PROTECT, related_name='transit_events')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    kind = models.CharField(max_length=20)  # dispatched / received / loss / returned
+    unit_cost = models.DecimalField(max_digits=18, decimal_places=6)
+    source_key = models.CharField(max_length=150, unique=True)
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['at', 'id']
+
+
+class TransferReceipt(Envelope):
+    DOC_TYPE = 'TRC'
+    RESOURCE = 'transfer_receipt'
+    # Canonical envelope project/site are the receiving party, not the origin.
+    origin_project = models.ForeignKey('core.Project', on_delete=models.PROTECT, related_name='+')
+    origin_site = models.ForeignKey('core.Site', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    transfer = models.ForeignKey(MaterialTransfer, on_delete=models.PROTECT, related_name='receipts')
+    receipt_ref = models.CharField(max_length=100)
+    receipt_key = models.CharField(max_length=100)
+    note = models.CharField(max_length=1000)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['transfer', 'receipt_key'], name='transfer_receipt_ref_unique')]
+
+
+class TransferReceiptLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    receipt = models.ForeignKey(TransferReceipt, on_delete=models.PROTECT, related_name='lines')
+    transfer_line = models.ForeignKey(MaterialTransferLine, on_delete=models.PROTECT, related_name='receipts')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    condition = models.CharField(max_length=12)  # accepted / quarantine / rejected
+    destination_lot = models.OneToOneField(StockLot, on_delete=models.PROTECT, null=True, blank=True, related_name='transfer_origin')
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(qty__gt=0), name='transfer_receipt_qty_positive'),
+            models.UniqueConstraint(fields=['receipt', 'transfer_line'], name='transfer_receipt_unique_line'),
+        ]
+
+
+class TransferDiscrepancy(Envelope):
+    DOC_TYPE = 'TDC'
+    RESOURCE = 'transfer_discrepancy'
+    destination_project = models.ForeignKey('core.Project', on_delete=models.PROTECT, related_name='+')
+    destination_site = models.ForeignKey('core.Site', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    transfer_line = models.ForeignKey(MaterialTransferLine, on_delete=models.PROTECT, related_name='discrepancies')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    resolution = models.CharField(max_length=20)  # loss / returned_to_origin
+    reason = models.CharField(max_length=1000)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name='transfer_discrepancy_qty_positive')]

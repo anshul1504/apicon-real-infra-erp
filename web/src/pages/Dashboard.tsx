@@ -1,102 +1,28 @@
-import { Button, Skeleton, Tag } from "antd";
-import {
-  ArrowRightOutlined, CheckCircleOutlined, ClockCircleOutlined, EnvironmentOutlined, FileAddOutlined, InboxOutlined,
-  PlusOutlined, RollbackOutlined,
-} from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
-import dayjs from "dayjs";
-import { api } from "../lib/api";
-import { useCtx } from "../lib/context";
-import { statusColor } from "../lib/theme";
-
-function Kpi({ icon, label, value, hint, tone, onClick }: { icon: JSX.Element; label: string; value?: number; hint: string; tone: string; onClick: () => void }) {
-  return (
-    <button className={`dk-kpi ${tone}`} onClick={onClick}>
-      <div className="top"><span className="lbl">{label}</span><span className="ic">{icon}</span></div>
-      <div className="v">{value ?? <Skeleton.Button active size="small" />}</div>
-      <div className="hint">{hint} <ArrowRightOutlined /></div>
-    </button>
-  );
-}
-
-function Empty({ icon, title, sub, action }: { icon: JSX.Element; title: string; sub: string; action?: JSX.Element }) {
-  return <div className="dk-empty"><span className="ic">{icon}</span><b>{title}</b><span className="sub">{sub}</span>{action}</div>;
-}
-
-export default function Dashboard() {
-  const { me, entity, project, site } = useCtx();
-  const nav = useNavigate();
-  const inbox = useQuery({ queryKey: ["inbox"], queryFn: () => api<any>("/me/approvals") });
-  const mrs = useQuery({ queryKey: ["mr", project?.id, "all"], enabled: !!project, queryFn: () => api<any>(`/material-requests?project=${project!.id}&limit=200`) });
-  const items: any[] = mrs.data?.items ?? [];
-  const tasks: any[] = inbox.data?.items ?? [];
-  const count = (s: string) => (mrs.isLoading ? undefined : items.filter((i) => i.status === s).length);
-  const hour = new Date().getHours();
-  const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
-  const mrUrl = "/procurement/material-requests";
-
-  return (
-    <div className="dk">
-      <section className="dk-hero">
-        <div className="txt">
-          <span className="date">{dayjs().format("dddd, DD MMMM YYYY")}</span>
-          <h1>{greet}, {me?.name?.split(" ")[0] ?? ""}</h1>
-          <div className="chips">
-            <span><EnvironmentOutlined /> {project ? `${project.code} · ${project.name}` : "No project selected"}</span>
-            {site && <span>{site.name}</span>}
-            {entity && <span>{entity.name}</span>}
-          </div>
-        </div>
-        <div className="acts">
-          <Button size="large" icon={<InboxOutlined />} onClick={() => nav("/inbox")}>Approvals{tasks.length ? ` (${tasks.length})` : ""}</Button>
-          <Button size="large" type="primary" icon={<PlusOutlined />} onClick={() => nav(`${mrUrl}/new`)}>New material request</Button>
-        </div>
-      </section>
-
-      <div className="dk-kpis">
-        <Kpi tone="blue" icon={<InboxOutlined />} label="Pending my approval" value={inbox.isLoading ? undefined : tasks.length} hint="Open inbox" onClick={() => nav("/inbox")} />
-        <Kpi tone="amber" icon={<ClockCircleOutlined />} label="Requests in review" value={count("in_review")} hint="View requests" onClick={() => nav(`${mrUrl}?status=in_review`)} />
-        <Kpi tone="green" icon={<CheckCircleOutlined />} label="Approved" value={count("approved")} hint="View approved" onClick={() => nav(`${mrUrl}?status=approved`)} />
-        <Kpi tone="red" icon={<RollbackOutlined />} label="Returned for correction" value={count("returned")} hint="Fix & resubmit" onClick={() => nav(`${mrUrl}?status=returned`)} />
-      </div>
-
-      <div className="dk-grid">
-        <section className="dk-panel">
-          <header><div><h3>Recent material requests</h3><span className="sub">{project?.name}</span></div><a onClick={() => nav(mrUrl)}>View all <ArrowRightOutlined /></a></header>
-          {mrs.isLoading ? <div className="pad"><Skeleton active /></div> : items.length === 0 ? (
-            <Empty icon={<FileAddOutlined />} title="No material requests yet" sub="Raise the first request for this project and site."
-              action={<Button type="primary" ghost icon={<PlusOutlined />} onClick={() => nav(`${mrUrl}/new`)}>Create request</Button>} />
-          ) : (
-            <div className="dk-rows">
-              {items.slice(0, 6).map((r) => (
-                <button key={r.id} className="dk-row" onClick={() => nav(`${mrUrl}/${r.id}`)}>
-                  <span className="doc">{r.documentNo || "Draft"}<small>{r.lines.map((l: any) => l.item.name).join(", ")}</small></span>
-                  <span className="meta">Need by {dayjs(r.needBy).format("DD MMM")}</span>
-                  <Tag color={statusColor[r.status]}>{r.status.replace("_", " ")}</Tag>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="dk-panel">
-          <header><div><h3>Waiting for you</h3><span className="sub">Approval tasks assigned to you</span></div><a onClick={() => nav("/inbox")}>Inbox <ArrowRightOutlined /></a></header>
-          {inbox.isLoading ? <div className="pad"><Skeleton active /></div> : tasks.length === 0 ? (
-            <Empty icon={<CheckCircleOutlined />} title="You’re all caught up" sub="New approval tasks will appear here." />
-          ) : (
-            <div className="dk-rows">
-              {tasks.slice(0, 6).map((t) => (
-                <button key={t.id ?? t.recordId} className="dk-row" onClick={() => nav(t.link)}>
-                  <span className="doc">{t.documentNo}<small>{t.stage} · from {t.submittedBy}</small></span>
-                  <span className={`meta ${dayjs(t.dueAt).isBefore(dayjs()) ? "late" : ""}`}>Due {dayjs(t.dueAt).format("DD MMM, h:mm A")}</span>
-                </button>
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
-
-    </div>
-  );
+import {Alert,Button,Card,Empty,Progress,Space,Table,Tag} from 'antd';
+import {ArrowRightOutlined,CheckCircleOutlined,ClockCircleOutlined,InboxOutlined,ReloadOutlined} from '@ant-design/icons';
+import {useQuery} from '@tanstack/react-query';
+import {Link,useNavigate} from 'react-router-dom';
+import {api,errorText} from '../lib/api';
+import {useCtx} from '../lib/context';
+import PageHeader from '../components/PageHeader';
+import RegisterOverview from '../components/RegisterOverview';
+import {useWorkspace} from '../lib/workspace';
+import {State} from './purchaseReturns/shared';
+export default function Dashboard(){
+ const ctx=useCtx();const nav=useNavigate();const query=useWorkspace();const d=query.data;const registers:any[]=d?.registers??[];
+ const inbox=useQuery({queryKey:['inbox'],queryFn:()=>api('/me/approvals')});
+ const tasks=(inbox.data?.items??[]).filter((t:any)=>!ctx.project||!t.projectId||(t.projectIds??[t.projectId]).includes(ctx.project.id));
+ const open=registers.reduce((n,r)=>n+Object.entries(r.statuses).filter(([s])=>['draft','returned','in_review','approved','released','dispatched','part_received','awaiting_credit'].includes(s)).reduce((sum,[,v])=>sum+Number(v),0),0);
+ const inReview=registers.reduce((n,r)=>n+(r.statuses.in_review??0),0);
+ const time=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',hour12:false}).format(new Date());const hour=Number(time);
+ const date=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());
+ return <Space direction="vertical" size="middle" className="workspace-page"><PageHeader title={`${hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'}, ${ctx.me?.name.split(' ')[0]??''}`} sub={`${date} · ${ctx.project?.code??'All projects'} · ${ctx.entity?.name??'Your workspace'}`} crumbs={[{label:'Workspace'},{label:'Dashboard'}]} actions={<Space wrap><Button icon={<ReloadOutlined spin={query.isFetching}/>} onClick={()=>{query.refetch();inbox.refetch();}}>Refresh</Button><Link to="/"><Button>All modules</Button></Link><Link to="/inbox"><Button type="primary" icon={<InboxOutlined/>}>My approvals</Button></Link></Space>}/>
+ {query.isError&&<Alert type="error" showIcon message="Workspace data could not be loaded" description={errorText(query.error)} action={<Button onClick={()=>query.refetch()}>Retry</Button>}/>}
+ <RegisterOverview loading={query.isLoading} metrics={[{label:'Pending my approval',value:d?.pendingApprovals??'—',hint:'Authorised tasks · selected project',tone:'blue',icon:<InboxOutlined/>,onClick:()=>nav('/inbox')},{label:'Overdue approvals',value:d?.overdueApprovals??'—',hint:'Open tasks past their review deadline',tone:'amber',icon:<ClockCircleOutlined/>,onClick:()=>nav('/inbox')},{label:'Documents in review',value:d?inReview:'—',hint:'Across your visible live registers',tone:'slate'},{label:'Open work',value:d?open:'—',hint:'Drafts, reviews and operational follow-up',tone:'green'}]}/>
+ <div className="workspace-dashboard-grid"><Card className="card" title="Your next actions" extra={<Link to="/inbox">Open inbox <ArrowRightOutlined/></Link>}><div className="workspace-action-links">{(d?.quickActions??[]).map((a:any)=><Link key={a.link} to={a.link}><span>{a.label}</span><ArrowRightOutlined/></Link>)}</div>{!query.isLoading&&!d?.quickActions.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No creation actions in this project. Open a register or review your assigned work."/>}<div className="workspace-task-list">{inbox.isError&&<Alert type="error" message="Approval tasks could not be loaded" action={<Button size="small" onClick={()=>inbox.refetch()}>Retry</Button>}/>} {tasks.slice(0,4).map((t:any)=><Link key={t.taskId} to={t.link}><div><b>{t.documentNo}</b><span>{t.stage} · {t.submittedBy}</span></div><Tag color={new Date(t.dueAt)<new Date()?'orange':'blue'}>{new Date(t.dueAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short'})}</Tag></Link>)}{!inbox.isLoading&&!inbox.isError&&!tasks.length&&<div className="workspace-caught-up"><CheckCircleOutlined/> No project approval tasks waiting for you</div>}</div></Card>
+ <Card className="card" title="Operations at a glance" extra={<Tag color="blue">Live data</Tag>} loading={query.isLoading}><div className="workspace-register-grid">{[...registers].sort((a,b)=>(b.statuses.in_review??0)-(a.statuses.in_review??0)||b.total-a.total).slice(0,8).map(r=><Link key={r.resource} to={r.link}><span>{r.label}</span><b>{r.total}</b><small>{r.statuses.in_review??0} in review</small></Link>)}</div>{!query.isLoading&&!registers.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Operational registers appear according to your assigned role."/>}</Card></div>
+ <Card className="card workspace-recent" title="Recently updated documents" extra={<span className="workspace-muted">Selected entity / project · your permitted records</span>}><Table rowKey={(r:any)=>r.resource+r.id} loading={query.isLoading} size="small" dataSource={(d?.recent??[]).slice(0,6)} pagination={false} scroll={{x:650}} columns={[{title:'Document',render:(_,r:any)=><Link to={r.link}><b>{r.documentNo}</b></Link>},{title:'Register',dataIndex:'label'},{title:'Status',render:(_,r:any)=><State value={r.status}/>},{title:'Updated (IST)',render:(_,r:any)=>new Date(r.updatedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'})}]}/></Card>
+ <div className="workspace-dashboard-grid"><Card className="card" title="Stock by condition" extra={<Link to="/procurement/warehousing">Stock register <ArrowRightOutlined/></Link>}><p className="workspace-muted">Posted stock only. Each unit is shown separately; reservations and transit are tracked in their own registers.</p><div className="workspace-stock-grid">{(d?.stockConditions??[]).map((s:any)=><div key={s.condition+s.uom}><State value={s.condition}/><b>{Number(s.qty).toLocaleString('en-IN')} <small>{s.uom}</small></b></div>)}</div>{!query.isLoading&&!d?.stockConditions.length&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No posted stock visible in this project."/>}</Card>
+ <Card className="card" title="Register activity"><div className="workspace-register-progress">{registers.filter(r=>r.total>0).slice(0,6).map(r=><div key={r.resource}><Link to={r.link}><span>{r.label}</span><b>{r.total} documents</b></Link><Progress percent={Math.round(100*(r.statuses.in_review??0)/r.total)} strokeColor="#465AA3" size="small" format={()=>`${r.statuses.in_review??0} in review`}/></div>)}</div>{!query.isLoading&&!registers.some(r=>r.total>0)&&<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No register activity yet."/>}</Card></div>
+ <p className="workspace-muted workspace-updated">{d?`Updated ${new Date(d.generatedAt).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})} IST · Refreshes every minute`:'Loading your authorised workspace…'}</p></Space>;
 }

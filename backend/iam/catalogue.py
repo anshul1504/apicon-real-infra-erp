@@ -127,3 +127,14 @@ for code in ['MANAGEMENT_VIEWER','AUDITOR']:
 for code in ['PROCUREMENT_BUYER','PROCUREMENT_APPROVER']:
     for resource in ['stock_lot','goods_receipt','gate_entry','raw_material_qc']:
         ROLES[code][4].setdefault(resource, ('entity', VIEW))
+
+# PR-09 two-party transfer authority: movement origin, counted receipt destination.
+ROLES['STORE_KEEPER'][4]['material_transfer'] = ('project', DRAFT + ['dispatch','receive','close'])
+ROLES['STORE_CHECKER'][4]['material_transfer'] = ('project', VIEW + ['approve'])
+ROLES['STORE_KEEPER'][4]['transfer_receipt'] = ('project', DRAFT)
+ROLES['STORE_CHECKER'][4]['transfer_receipt'] = ('project', VIEW + ['approve'])
+ROLES['STORE_KEEPER'][4]['transfer_discrepancy'] = ('project', DRAFT)
+ROLES['STORE_CHECKER'][4]['transfer_discrepancy'] = ('project', VIEW + ['approve_origin','approve_destination'])
+for code in ['MANAGEMENT_VIEWER','AUDITOR','PROCUREMENT_BUYER','PROCUREMENT_APPROVER','QA_INSPECTOR','QA_LEAD']:
+    for resource in ['material_transfer','transfer_receipt','transfer_discrepancy']:
+        ROLES[code][4][resource] = ('entity' if code in ['MANAGEMENT_VIEWER','AUDITOR','PROCUREMENT_BUYER','PROCUREMENT_APPROVER'] else 'project', VIEW)

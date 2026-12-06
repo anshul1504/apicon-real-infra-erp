@@ -8,6 +8,7 @@ import { Navigate, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, auth } from "../lib/api";
 import { useCtx } from "../lib/context";
+import { useWorkspace } from "../lib/workspace";
 import { isPortalOnly, navFor, roleLabel, type NavItem } from "../lib/nav";
 
 /** Post-login home: slim welcome strip + full-width, role-wise module grid that fills the screen. */
@@ -27,7 +28,8 @@ export default function Launcher() {
     return mine.filter((m) => !t || `${m.label} ${m.desc} ${m.children?.map((c) => c.label).join(" ")}`.toLowerCase().includes(t));
   }, [mine, q]);
   const first = (m: NavItem) => m.children?.find((c) => c.ready)?.key ?? m.children?.[0].key ?? m.key;
-  const canProcure = !!me?.modules?.includes("procurement");
+  const workspace = useWorkspace();
+  const canRequest = workspace.data?.quickActions.some((a:any) => a.resource === 'material_request');
 
   // Balanced columns: fewest rows that fit, then spread tiles evenly (13 → 7+6 or 5+5+3 centred; tiles never narrower than 168px)
   const gridRef = useRef<HTMLDivElement>(null);
@@ -62,7 +64,7 @@ export default function Launcher() {
         <div className="acts">
           <Input className="ln-search" allowClear prefix={<SearchOutlined />} placeholder="Find a module…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button onClick={() => nav("/inbox")}><InboxOutlined /> Approvals{pending > 0 && <span className="n">{pending}</span>}</button>
-          {canProcure && <button className="pri" onClick={() => nav("/procurement/material-requests/new")}><PlusOutlined /> New request</button>}
+          {canRequest && <button className="pri" onClick={() => nav("/procurement/material-requests/new")}><PlusOutlined /> New request</button>}
         </div>
       </section>
 
@@ -73,7 +75,7 @@ export default function Launcher() {
               <span className="ic">{m.icon}</span>
               <b>{m.label}</b>
               <small>{m.desc}</small>
-              <span className={`st ${m.phase === "Live" ? "live" : ""}`}>{m.phase}</span>
+              <span className={`st ${m.ready || m.children?.some(c=>c.ready) ? "live" : ""}`}>{m.children ? `${m.children.filter(c=>c.ready).length} live · ${m.phase ?? 'Planned'}` : m.phase}</span>
             </button>
           ))}
           {shown.length === 0 && <div className="ln-none">No module matches “{q}”.</div>}

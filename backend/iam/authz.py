@@ -12,6 +12,7 @@ from django.utils import timezone
 from core.models import Project, Site
 
 from .models import Delegation, RoleAssignment, RoleGrant
+from .scope_contracts import record_anchors
 
 
 @dataclass
@@ -114,29 +115,41 @@ class Authz:
         return best or Decision(False, reason="NO_GRANT")
 
     def can(self, resource, action, obj, amount=None, roles=None) -> Decision:
-        return self.check(resource, action, entity_id=obj.entity_id, project_id=getattr(obj, "project_id", None),
-                          site_id=getattr(obj, "site_id", None), owner_id=getattr(obj, "created_by_id", None),
-                          amount=amount, roles=roles)
+        best = None
+        for project_field, site_field in record_anchors(resource, action):
+            if resource in {'material_transfer', 'transfer_receipt', 'transfer_discrepancy'} and not hasattr(obj, project_field):
+                continue
+            decision = self.check(resource, action, entity_id=obj.entity_id, project_id=getattr(obj, project_field, None),
+                                  site_id=getattr(obj, site_field, None), owner_id=getattr(obj, 'created_by_id', None),
+                                  amount=amount, roles=roles)
+            if decision.allowed:
+                return decision
+            if best is None or decision.reason == 'OVER_THRESHOLD':
+                best = decision
+        return best or Decision(False, reason='NO_GRANT')
 
     def scope_q(self, resource, action="view", *, entity_field="entity_id", project_field="project_id",
                 site_field="site_id", owner_field="created_by_id") -> Q:
         """Queryset filter for list/report/export. Empty Q() never returned for no-grant: returns impossible."""
         q = Q(pk__in=[])
-        for g in self.grantables:
-            grant = self.grants.get((g.role, resource, action))
-            if not grant:
-                continue
-            part = Q(**{entity_field: g.entity_id})
-            if grant.scope == RoleGrant.Scope.OWN:
-                part &= Q(**{owner_field: self.user.pk})
-            elif grant.scope == RoleGrant.Scope.PROJECT and project_field and not g.all_projects:
-                proj = Q(**{f"{project_field}__in": g.project_ids}) | Q(**{f"{project_field}__isnull": True})
-                part &= proj
-                if g.site_ids and site_field:
-                    part &= Q(**{f"{site_field}__in": g.site_ids}) | Q(**{f"{site_field}__isnull": True})
-            elif grant.scope not in (RoleGrant.Scope.ENTITY, RoleGrant.Scope.PROJECT):
-                continue
-            q |= part
+        anchors = record_anchors(resource, action) if (project_field, site_field) == ('project_id', 'site_id') else ((project_field, site_field),)
+        for anchor_project, anchor_site in anchors:
+            for g in self.grantables:
+                grant = self.grants.get((g.role, resource, action))
+                if not grant:
+                    continue
+                part = Q(**{entity_field: g.entity_id})
+                if grant.scope == RoleGrant.Scope.OWN:
+                    part &= Q(**{owner_field: self.user.pk})
+                elif grant.scope == RoleGrant.Scope.PROJECT and anchor_project:
+                    if not g.all_projects:
+                        proj = Q(**{f'{anchor_project}__in': g.project_ids}) | Q(**{f'{anchor_project}__isnull': True})
+                        part &= proj
+                    if g.site_ids and anchor_site:
+                        part &= Q(**{f'{anchor_site}__in': g.site_ids}) | Q(**{f'{anchor_site}__isnull': True})
+                elif grant.scope not in (RoleGrant.Scope.ENTITY, RoleGrant.Scope.PROJECT):
+                    continue
+                q |= part
         return q
 
     def masked_fields(self, resource) -> set:

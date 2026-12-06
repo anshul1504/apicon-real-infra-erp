@@ -59,12 +59,13 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-03 Request for Quotation — indent balance se RFQ, specs, active vendors ko invite, sealed bids, deadline amendment (sirf badhana), offline quote, late bid queue, bids opening + landed-cost comparison L1/L2/L3~~ ✅
 - ~~PR-04 Quotation Comparison & Award — ₹ + RFQ-unit normalisation (currency/FX, quoted-unit factor), GST & freight alag, L1/L2/L3 landed ranking, missing/substitute/expired flags, split award with justification, non-L1/substitute reason, indent balance se zyada award nahi, award approver approval, unawarded qty indent ko wapas~~ ✅
 - ~~PR-05 Purchase Order — approved award se vendor-wise PO, lot-wise delivery schedule, CGST+SGST / IGST place of supply se, retention, LD clause, inspection (RITES/third-party), test certificate, warranty; signatory sign & release (award qty atomic lock — overcommit nahi), commitment ledger, revision snapshots + amendment (award se zyada nahi), cancel reversal, dispatch record, A4 print/PDF (amount in words), vendor portal par PO + acknowledge~~ ✅
+- ~~Dashboard & module update — live scoped register totals, project approval work, authorised actions, recent documents and per-UOM stock; original module tile layout retained with delivered-feature status~~ ✅
 - ~~Document UI consistency — shared summary cards, register search/status filters, professional record sections, responsive tables, record/project header alignment and inline PO print preview~~ ✅
 - ~~PR-05 print refinement — A4 columns, one-page standard PO, long-order pagination; browser date/title/URL/page-number removed~~ ✅
 - ~~PR-06 MIN / GRN / DC — vehicle/challan/photos, schedule/batch/heat receipts, reasoned partials, duplicate/invoice/unexpected/excess flags, reviewed local OCR proposals, store-checker posting, quarantine/QA tasks, PO balances and reasoned close/short-close commitment reversal; vendor receipt status~~ ✅
 - ~~PR-07 Raw Material QC — frozen specs, sample results/photos/certificates/lab references, exact accepted/rejected/held split, independent QA approval, held review and residual quarantine tasks~~ ✅ ⭐ steel heat / cement certificates; activity concrete cube-test register remains Phase C
 - ~~PR-08 Purchase Return — posted GRN batches, accepted/rejected stock reservations, purchase approval, single-use printable outward pass, gate identity/validity/proof verification, duplicate-safe stock exit and separate vendor-credit maker/checker reconciliation; reasoned credit variance/correction~~ ✅
-- ⬜ PR-09 Material Transfers (site to site, in-transit)
+- ~~PR-09 Material Transfers — source accepted-stock reservations, checker release, evidence-backed dispatch, separate append-only transit, actual/partial destination receipt and checker posting, quarantine QA, two-party loss/return investigation and reconciled closure; printable shipment preview~~ ✅
 - ⬜ PR-10 Material Billing (3-way match PO–GRN–invoice)
 - ~~PR-11 Warehousing — bin/batch/condition stock ledger, approved openings, dated count snapshots, stale-count protection, reorder/FIFO rules, live-bin/store closure guard, append-only stock events~~ ✅
 - ~~PR-12 Material Issue / Return — base-UOM reservations, named-recipient confirmation, FIFO/weighted-average valuation, WBS consumption, inspected net-issue-capped returns and original-cost reversals~~ ✅
@@ -179,4 +180,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-06 — PR-08 supplier return / gate dispatch / vendor credit done. Next: PR-09 Transfers → PR-13 Gate Pass → PR-14 Stock Statement.*
+*Last updated: 2026-12-06 — PR-09 material transfers and live dashboard delivered; original module layout retained. Next: PR-13 Gate Pass → PR-14 Stock Statement → PR-10 Material Billing.*

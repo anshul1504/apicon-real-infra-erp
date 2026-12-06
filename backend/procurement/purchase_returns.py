@@ -63,21 +63,21 @@ def _validate_lines(obj, proposed, lots):
             raise DomainError('Use positive base-UOM quantities from accepted or rejected stock', code='INVALID_QUANTITY')
         if lot.entity_id != obj.entity_id or lot.project_id != obj.project_id or lot.site_id != obj.site_id:
             raise DomainError('All batches must share the project and receipt site', code='INVALID_SOURCE')
-        if not lot.receipt_line_id or lot.receipt_line.receipt.status != 'posted':
+        if not lot.origin_receipt_line or lot.origin_receipt_line.receipt.status != 'posted':
             raise DomainError('A supplier return requires a posted GRN batch', code='GRN_REQUIRED')
-        if lot.receipt_line.receipt.gate.po.vendor_id != obj.vendor_id:
+        if lot.origin_receipt_line.receipt.gate.po.vendor_id != obj.vendor_id:
             raise DomainError('All batches must come from the selected supplier', code='WRONG_VENDOR')
         if qty > free_qty(lot, condition, exclude=obj.pk):
             raise DomainError('Return exceeds the unreserved batch balance', code='INSUFFICIENT_STOCK', status=409)
 
 
 def _credit_unit(lot):
-    receipt_line = lot.receipt_line
+    receipt_line = lot.origin_receipt_line
     if not receipt_line.schedule_id:
         return Decimal('0')  # unexpected material has no signed PO commercial basis
     pol = receipt_line.schedule.line
     # Use the receipt's posted conversion, even if the UOM master changes later.
-    posted_qty = lot.events.get(source_key=f'grn:{receipt_line.pk}').qty
+    posted_qty = lot.provenance_lot.events.get(source_key=f'grn:{receipt_line.pk}').qty
     if posted_qty <= 0:
         raise DomainError('The GRN has no positive posted batch quantity', code='INVALID_SOURCE')
     return ((pol.amount + pol.tax + pol.freight) * receipt_line.qty /

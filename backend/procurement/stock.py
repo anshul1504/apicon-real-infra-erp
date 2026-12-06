@@ -22,7 +22,8 @@ def reserved(lot):
     from .models import PurchaseReturnLine
     issue_qty = MaterialIssue.objects.filter(lot=lot,status='reserved').aggregate(q=Sum('qty'))['q'] or Decimal('0')
     supplier_qty = PurchaseReturnLine.objects.filter(lot=lot, condition='accepted', purchase_return__status__in=['draft','returned','in_review','approved']).aggregate(q=Sum('qty'))['q'] or Decimal('0')
-    return issue_qty + supplier_qty
+    from .transfers import transfer_reserved
+    return issue_qty + supplier_qty + transfer_reserved(lot)
 
 
 def has_reservations(lot):
@@ -45,6 +46,11 @@ def has_live_stock(bin_id=None,warehouse_id=None):
     lots=StockLot.objects.all()
     if bin_id:lots=lots.filter(bin_id=bin_id)
     if warehouse_id:lots=lots.filter(bin__warehouse_id=warehouse_id)
+    from .models import MaterialTransfer
+    inbound = MaterialTransfer.objects.exclude(status__in=['closed','cancelled','rejected'])
+    if bin_id: inbound = inbound.filter(Q(destination_bin_id=bin_id) | Q(lines__lot__bin_id=bin_id))
+    if warehouse_id: inbound = inbound.filter(Q(destination_bin__warehouse_id=warehouse_id) | Q(lines__lot__bin__warehouse_id=warehouse_id))
+    if inbound.exists(): return True
     return lots.annotate(total=Sum('events__qty')).filter(total__gt=0).exists() or MaterialIssue.objects.filter(lot__in=lots,status='reserved').exists()
 
 

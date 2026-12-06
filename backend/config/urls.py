@@ -4,17 +4,20 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 from iam.session import BoundedRefreshView
 
-from core.api import views as core_views
+from core.api import views as core_views, workspace
 from files import api as files_api, company_api
 from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
+from procurement import transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
 router = DefaultRouter(trailing_slash=False)
+router.register("material-transfers", transfer_api.TransferViewSet, basename="material-transfer")
+router.register("transfer-receipts", transfer_api.TransferReceiptViewSet, basename="transfer-receipt")
+router.register("transfer-discrepancies", transfer_api.TransferDiscrepancyViewSet, basename="transfer-discrepancy")
 router.register("purchase-returns", purchase_return_api.PurchaseReturnViewSet, basename="purchase-return")
 router.register("purchase-return-passes", purchase_return_api.ReturnPassViewSet, basename="purchase-return-pass")
 router.register("purchase-return-credits", purchase_return_api.ReturnCreditViewSet, basename="purchase-return-credit")
@@ -68,6 +71,7 @@ api = [
     path("me/profile", profile_api.profile),
     path("me/avatar", profile_api.my_avatar),
     path("users/<uuid:pk>/avatar", profile_api.avatar),
+    path("workspace/overview", workspace.overview),
     path("me", core_views.me),
     path("me/approvals", core_views.my_approvals),
     path("contexts", core_views.contexts),

@@ -1104,14 +1104,50 @@ b.best { color: var(--bs-success); font-size: 15px; }
 .po-print-bar .t { font-weight: 600; color: var(--bs-ink); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .po-print { max-width: 860px; margin: 0 auto; box-shadow: 0 8px 30px rgba(20, 30, 60, .12); border-radius: 4px; overflow: hidden; }
 @media (max-width: 640px) { .po-print-bar .t { display: none; } }
-@media (max-width: 760px) { .po-doc { padding: 20px 16px; } .po-hd, .po-sum { flex-direction: column; } .po-co { max-width: none; } .po-parties { grid-template-columns: 1fr; } .po-ttl h1 { text-align: left; } }
+@media screen and (max-width: 760px) { .po-doc { padding: 20px 16px; } .po-hd, .po-sum { flex-direction: column; } .po-co { max-width: none; } .po-parties { grid-template-columns: 1fr; } .po-ttl h1 { text-align: left; } }
 @media print {
-  @page { size: A4; margin: 12mm; }
+  @page {
+    size: A4;
+    margin: 12mm;
+    @top-left { content: ""; }
+    @top-center { content: ""; }
+    @top-right { content: ""; }
+    @bottom-left { content: ""; }
+    @bottom-center { content: ""; }
+    @bottom-right { content: ""; }
+  }
   body { background: #fff !important; }
   .po-print-bar, .app-sider, .app-header, .topbar, .module-navigation, .app-foot, .bot, .bot-fab, .ant-message, .ant-notification { display: none !important; }
   .po-print-wrap { background: #fff !important; padding: 0 !important; min-height: 0; }
   .po-print { max-width: none; box-shadow: none; border-radius: 0; } .po-doc { padding: 0; font-size: 11px; }
   .app-main, .content { margin: 0 !important; padding: 0 !important; }
   .po-tbl th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .po-tbl tr { page-break-inside: avoid; }
+  .po-hd { flex-direction: row; align-items: flex-start; gap: 6mm; padding-bottom: 4mm; }
+  .po-co { flex: 1 1 52%; max-width: 52%; min-width: 0; gap: 3mm; }
+  .po-co img { width: 15mm; }
+  .po-co b { font-size: 12pt; }
+  .po-co span { font-size: 8pt; overflow-wrap: anywhere; }
+  .po-ttl { flex: 0 0 78mm; }
+  .po-ttl h1 { font-size: 14pt; letter-spacing: 1.5pt; text-align: right; }
+  .po-ttl dl { font-size: 8pt; gap: 1mm 3mm; }
+  .po-parties { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4mm; padding: 4mm 0; }
+  .po-parties div { min-width: 0; overflow-wrap: anywhere; }
+  .po-parties b { font-size: 9pt; }
+  .po-parties span { font-size: 8pt; }
+  .po-sum { flex-direction: row; gap: 5mm; padding: 3mm 0; }
+  .po-words { flex: 1; min-width: 0; max-width: 52%; }
+  .po-words b { font-size: 8.5pt; }
+  .po-sum dl { min-width: 65mm; font-size: 8.5pt; gap: 1mm 5mm; }
+  .po-tbl { font-size: 8pt; margin-top: 3mm; }
+  .po-tbl th { font-size: 7pt; padding: 2mm; }
+  .po-tbl td, .po-tbl.sm td { padding: 2mm; }
+  .po-tbl td small { font-size: 7.5pt; }
+  .po-tbl thead { display: table-header-group; }
+  .po-tbl tr, .po-hd, .po-parties, .po-sum, .po-sign { break-inside: avoid; }
+  .po-sched h4, .po-terms h4 { break-after: avoid; }
+  .po-terms li { break-inside: avoid; }
+  .po-sign { margin-top: 8mm; }
+  .po-print, .po-doc { overflow: visible; }
+
 }
+

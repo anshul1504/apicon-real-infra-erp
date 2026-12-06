@@ -59,6 +59,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-03 Request for Quotation — indent balance se RFQ, specs, active vendors ko invite, sealed bids, deadline amendment (sirf badhana), offline quote, late bid queue, bids opening + landed-cost comparison L1/L2/L3~~ ✅
 - ~~PR-04 Quotation Comparison & Award — ₹ + RFQ-unit normalisation (currency/FX, quoted-unit factor), GST & freight alag, L1/L2/L3 landed ranking, missing/substitute/expired flags, split award with justification, non-L1/substitute reason, indent balance se zyada award nahi, award approver approval, unawarded qty indent ko wapas~~ ✅
 - ~~PR-05 Purchase Order — approved award se vendor-wise PO, lot-wise delivery schedule, CGST+SGST / IGST place of supply se, retention, LD clause, inspection (RITES/third-party), test certificate, warranty; signatory sign & release (award qty atomic lock — overcommit nahi), commitment ledger, revision snapshots + amendment (award se zyada nahi), cancel reversal, dispatch record, A4 print/PDF (amount in words), vendor portal par PO + acknowledge~~ ✅
+- ~~PR-05 print refinement — A4 columns, one-page standard PO, long-order pagination; browser date/title/URL/page-number removed~~ ✅
 - ⬜ PR-06 MIN / GRN / DC (receipt, OCR)
 - ⬜ PR-07 Raw Material Quality Check (quarantine) ⭐ steel/cement test certificates, cube tests
 - ⬜ PR-08 Purchase Return

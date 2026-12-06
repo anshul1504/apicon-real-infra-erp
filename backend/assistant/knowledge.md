@@ -191,3 +191,5 @@ the modules and records their roles and assignments allow.
 ## Getting help
 For access to a module or project, ask your organisation admin. For account issues use "Forgot password?"
 on the login page. BridgeLink is designed & developed by The Webfix (thewebfix.in).
+
+PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-added date/title/URL/page-number margin text is suppressed. Long POs paginate with repeated table headers.

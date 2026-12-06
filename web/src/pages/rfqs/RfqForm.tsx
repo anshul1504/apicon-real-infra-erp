@@ -1,0 +1,102 @@
+import { useMemo, useRef, useState } from "react";
+import { Alert, App, Button, Card, Checkbox, Col, DatePicker, Empty, Form, Input, InputNumber, Row, Table, Tag } from "antd";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "react-router-dom";
+import dayjs from "dayjs";
+import { api, errorText, newKey } from "../../lib/api";
+import { useCtx } from "../../lib/context";
+import PageHeader from "../../components/PageHeader";
+
+type Src = { indentLineId: string; indentNo: string; item: { id: string; code: string; name: string; categoryId: string }; uom: string; toSource: string; requiredBy: string };
+type Ven = { id: string; name: string; type: string; city: string; categoryIds: string[] };
+
+/** PR-03: pick approved indent balance + award-eligible vendors, set specs and deadline. */
+export default function RfqForm() {
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const { project } = useCtx();
+  const [form] = Form.useForm();
+  const key = useRef(newKey());
+  const [picked, setPicked] = useState<string[]>([]);
+  const [qty, setQty] = useState<Record<string, number>>({});
+  const [spec, setSpec] = useState<Record<string, string>>({});
+  const [vendors, setVendors] = useState<string[]>([]);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const src = useQuery({ queryKey: ["rfq-sources", project?.id], enabled: !!project, queryFn: () => api<{ lines: Src[]; vendors: Ven[] }>(`/projects/${project!.id}/rfq-sources`) });
+  const lines = src.data?.lines ?? [];
+  const cats = useMemo(() => new Set(lines.filter((l) => picked.includes(l.indentLineId)).map((l) => l.item.categoryId)), [lines, picked]);
+  const vlist = useMemo(() => [...(src.data?.vendors ?? [])].sort((a, b) =>
+    Number(b.categoryIds.some((c) => cats.has(c))) - Number(a.categoryIds.some((c) => cats.has(c))) || a.name.localeCompare(b.name)), [src.data, cats]);
+
+  const save = async (v: any) => {
+    if (!picked.length) return setErr("Select at least one indent line");
+    if (!vendors.length) return setErr("Invite at least one vendor");
+    setBusy(true); setErr("");
+    try {
+      const r = await api<any>(`/projects/${project!.id}/rfqs`, { method: "POST", idempotencyKey: key.current, body: {
+        title: v.title, bidDeadline: v.bidDeadline.toISOString(), deliveryTerms: v.deliveryTerms || "", paymentTerms: v.paymentTerms || "", notes: v.notes || "",
+        vendorIds: vendors, lines: lines.filter((l) => picked.includes(l.indentLineId)).map((l) => ({ indentLineId: l.indentLineId, qty: Number(qty[l.indentLineId]).toFixed(3), spec: spec[l.indentLineId] || "" })) } });
+      message.success("RFQ saved as draft — review and publish");
+      qc.invalidateQueries({ queryKey: ["rfqs"] });
+      nav(`/procurement/rfqs/${r.id}`);
+    } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
+  };
+
+  return (
+    <>
+      <PageHeader title="New RFQ" sub={project ? `${project.code} · ${project.name}` : ""} crumbs={[{ label: "Procurement" }, { label: "RFQ & Comparison", to: "/procurement/rfqs" }, { label: "New" }]} />
+      {err && <Alert type="error" showIcon message={err} style={{ marginBottom: 16 }} />}
+      <Card className="card" title="1 · Approved indent balance to source" style={{ marginBottom: 16 }} extra={<span className="muted">{picked.length} selected</span>}>
+        <Table<Src> rowKey="indentLineId" loading={src.isLoading} dataSource={lines} pagination={false} scroll={{ x: 900 }}
+          locale={{ emptyText: <Empty description="No approved indent balance — approve an indent first" /> }}
+          rowSelection={{ selectedRowKeys: picked, onChange: (k) => { const ks = k as string[]; setQty((q) => { const n = { ...q }; ks.forEach((x) => { if (n[x] === undefined) n[x] = Number(lines.find((l) => l.indentLineId === x)?.toSource ?? 0); }); return n; }); setPicked(ks); } }}
+          columns={[
+            { title: "Item", render: (_, l) => <div className="vd-name"><b>{l.item.name}</b><small>{l.item.code}</small></div> },
+            { title: "Indent", dataIndex: "indentNo", width: 190 },
+            { title: "Required by", dataIndex: "requiredBy", width: 120, render: (v) => dayjs(v).format("DD MMM") },
+            { title: "To source", width: 110, align: "right", render: (_, l) => <b>{Number(l.toSource)} {l.uom}</b> },
+            { title: "RFQ qty", width: 150, render: (_, l) => <InputNumber size="small" min={0.001} max={Number(l.toSource)} disabled={!picked.includes(l.indentLineId)} value={picked.includes(l.indentLineId) ? qty[l.indentLineId] : undefined} addonAfter={l.uom} onChange={(v) => setQty((q) => ({ ...q, [l.indentLineId]: Number(v ?? 0) }))} style={{ width: "100%" }} /> },
+            { title: "Specification", width: 300, render: (_, l) => <Input size="small" disabled={!picked.includes(l.indentLineId)} placeholder="e.g. IS 1786 Fe500D, mill TC per lot" value={spec[l.indentLineId]} onChange={(e) => setSpec((s) => ({ ...s, [l.indentLineId]: e.target.value }))} /> },
+          ]} />
+      </Card>
+      <Row gutter={16}>
+        <Col xs={24} lg={13}>
+          <Card className="card" title="2 · Invite vendors" style={{ marginBottom: 16 }} extra={<span className="muted">{vendors.length} invited · only active vendors</span>}>
+            {vlist.length === 0 ? <Empty description="No active vendors" /> : (
+              <Checkbox.Group value={vendors} onChange={(v) => setVendors(v as string[])} style={{ width: "100%" }}>
+                <div className="rfq-vendors">
+                  {vlist.map((v) => {
+                    const match = v.categoryIds.some((c) => cats.has(c));
+                    return (
+                      <label key={v.id} className={`rfq-ven ${vendors.includes(v.id) ? "on" : ""}`}>
+                        <Checkbox value={v.id} />
+                        <span className="t"><b>{v.name}</b><small>{v.type} · {v.city}</small></span>
+                        {match && <Tag color="green">Suggested</Tag>}
+                      </label>
+                    );
+                  })}
+                </div>
+              </Checkbox.Group>
+            )}
+          </Card>
+        </Col>
+        <Col xs={24} lg={11}>
+          <Card className="card" title="3 · Terms & deadline">
+            <Form form={form} layout="vertical" onFinish={save} requiredMark="optional" initialValues={{ bidDeadline: dayjs().add(3, "day").hour(17).minute(0).second(0), paymentTerms: "30 days after GRN and invoice", deliveryTerms: "Delivered to site, unloading by vendor" }}>
+              <Form.Item name="title" label="RFQ title" rules={[{ required: true, message: "Give the RFQ a title" }]}><Input placeholder="e.g. TMT bars for pier P3–P4" /></Form.Item>
+              <Form.Item name="bidDeadline" label="Bid deadline" rules={[{ required: true }, { validator: (_, v) => (v && v.isAfter(dayjs()) ? Promise.resolve() : Promise.reject("Deadline must be in the future")) }]}>
+                <DatePicker showTime={{ format: "HH:mm" }} format="DD MMM YYYY, HH:mm" style={{ width: "100%" }} disabledDate={(d) => d.isBefore(dayjs(), "day")} />
+              </Form.Item>
+              <Form.Item name="deliveryTerms" label="Delivery terms"><Input /></Form.Item>
+              <Form.Item name="paymentTerms" label="Payment terms"><Input /></Form.Item>
+              <Form.Item name="notes" label="Instructions to vendors"><Input.TextArea rows={2} placeholder="Test certificates, packing, validity…" /></Form.Item>
+              <div className="form-actions"><Button onClick={() => nav(-1)}>Cancel</Button><Button type="primary" htmlType="submit" loading={busy} disabled={!picked.length || !vendors.length}>Save draft</Button></div>
+            </Form>
+          </Card>
+        </Col>
+      </Row>
+    </>
+  );
+}

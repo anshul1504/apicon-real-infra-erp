@@ -16,6 +16,10 @@ import MrForm from "./pages/MrForm";
 import MrDetail from "./pages/MrDetail";
 import VendorList from "./pages/vendors/VendorList";
 import IndentList from "./pages/indents/IndentList";
+import RfqList from "./pages/rfqs/RfqList";
+import RfqForm from "./pages/rfqs/RfqForm";
+import RfqDetail from "./pages/rfqs/RfqDetail";
+import { PortalHome, PortalRfq } from "./pages/portal/Portal";
 import IndentForm from "./pages/indents/IndentForm";
 import IndentDetail from "./pages/indents/IndentDetail";
 import VendorForm from "./pages/vendors/VendorForm";
@@ -55,6 +59,11 @@ export default function App() {
                 <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id/edit" element={<MrForm />} />
+                <Route path="/procurement/rfqs" element={<RfqList />} />
+                <Route path="/procurement/rfqs/new" element={<RfqForm />} />
+                <Route path="/procurement/rfqs/:id" element={<RfqDetail />} />
+                <Route path="/portal" element={<PortalHome />} />
+                <Route path="/portal/rfqs/:id" element={<PortalRfq />} />
                 <Route path="/procurement/indents" element={<IndentList />} />
                 <Route path="/procurement/indents/new" element={<IndentForm />} />
                 <Route path="/procurement/indents/:id/edit" element={<IndentForm />} />

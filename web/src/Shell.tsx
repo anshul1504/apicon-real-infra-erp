@@ -13,7 +13,7 @@ import ModuleNavigation from "./components/ModuleNavigation";
 import Footer from "./components/Footer";
 import ProfileMenu from "./components/ProfileMenu";
 import { useCtx } from "./lib/context";
-import { initials, moduleOfPath, roleLabel } from "./lib/nav";
+import { initials, isPortalOnly, moduleOfPath, roleLabel } from "./lib/nav";
 import { api, auth } from "./lib/api";
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -88,7 +88,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             : <Tooltip title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
                 <Button className="hdr-btn" type="text" icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />} onClick={toggle} />
               </Tooltip>}
-          <ContextSwitcher compact={!screens.xxl} />
+          {!isPortalOnly(me?.modules) && <ContextSwitcher compact={!screens.xxl} />}
           <div style={{ flex: 1 }} />
           {screens.md && (
             <button className="topbar-search" onClick={() => setCmdk(true)}>

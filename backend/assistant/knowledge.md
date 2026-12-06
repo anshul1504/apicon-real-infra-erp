@@ -38,7 +38,7 @@ Everything you create is recorded against the company, project and site chosen i
 Pick the right site before raising a request. You only see companies/projects/sites you are assigned to.
 
 ## Modules and what is live
-- Procurement & Stores — LIVE: Material Requests, Indents. Coming in Phase B: RFQ, quotation comparison,
+- Procurement & Stores — LIVE: Material Requests, Indents, Requests for Quotation (with vendor portal). Coming in Phase B: RFQ, quotation comparison,
   purchase orders, purchase returns, material billing, GRN/MIN/DC, raw-material QC, issue/return,
   transfers, gate pass, warehousing, stock statement, procurement reports and MIS.
 - Vendors — LIVE: Vendor Database. Coming next in Phase B: vendor history, assessment, RFQ invitations, documents, analysis.
@@ -104,6 +104,28 @@ the quantity back to the requests. After approval the allocations are locked and
 RFQ / purchase order (next phase).
 Demo: SKY project has approved requests MR/APC/2026-27/00001–00003 (cement, TMT 25mm, aggregate, HT strand, admixture
 for pier P3 pile cap, pier P4 shaft and span 2 deck).
+
+## Requests for Quotation — RFQ (PR-03) and vendor portal (VN-04)
+Path: Procurement & Stores → [Requests for Quotation](/procurement/rfqs). Buyer flow: [New RFQ](/procurement/rfqs/new)
+→ 1) pick approved indent balance and quantity, add a specification per line (e.g. "IS 1786 Fe500D, mill TC per heat")
+→ 2) invite vendors (only ACTIVE, award-eligible vendors are listed; vendors whose category matches the item are
+marked "Suggested"; blocked vendors cannot be invited) → 3) title, bid deadline, delivery/payment terms → Save draft →
+Publish. Quantity in an RFQ is held against the indent so it cannot be sourced twice; cancelling releases it.
+Sealed bids: before the deadline nobody at Apicon can see any rates — the RFQ shows only which vendors have bid
+(🔒 Sealed). After the deadline the buyer or procurement approver clicks "Open bids"; opening locks the bid set and
+shows the comparison with landed cost (rate × qty + GST + freight), lead time and L1/L2/L3 ranking.
+Amend / extend: a published RFQ can be amended with a note; the deadline can only be extended, never shortened; each
+amendment increases the revision and is in the audit trail. More vendors can be invited before the deadline.
+Offline quotes: the buyer can "Record offline quote" for a vendor who sent a quotation by email/hard copy; it stays
+sealed like portal bids.
+Late bids: a quotation submitted after the deadline goes to the "Late bid exception queue"; only the procurement
+approver can accept or reject it, with a justification. Rejected or pending late bids are not in the comparison.
+Vendor portal: external vendor users (e.g. vendor.ganesh for Shree Ganesh Steel Traders) log in and see only
+"My RFQ invitations" — only RFQs they are invited to and only their own quotations. They enter rate per unit (excl. GST),
+GST %, freight, delivery days, optional substitute, validity and terms; the total landed value is shown live. They can
+revise until the deadline (each submission is a new revision) or decline to bid.
+Demo: RFQ/APC/2026-27/00001 cement (published, sealed, Ganesh has bid); RFQ/APC/2026-27/00002 TMT 25mm (opened,
+three bids — Western Crane L1 in the demo data).
 
 ## Approvals inbox
 [Approvals](/inbox) lists documents waiting for your decision, with stage, who submitted it and due time.

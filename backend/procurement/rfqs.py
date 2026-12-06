@@ -1,0 +1,267 @@
+"""PR-03 RFQ services (VN-04 reuses them for vendor invitations).
+
+SRS rules: issue a revision and let authorised vendors submit sealed responses; extend deadline via auditable
+amendment; prevent vendor access to competing bids and buyers opening sealed contents before authorised opening;
+a vendor sees only its invitation and revisions; a late bid enters an exception queue.
+"""
+from decimal import Decimal
+
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
+
+from core.services import DomainError, Forbidden, audit, bump, check_version, emit, next_document_no
+from vendors.models import Vendor
+
+from .models import Indent, IndentLine, Quotation, QuotationLine, Rfq, RfqInvite, RfqLine
+
+S = Rfq.Status
+
+
+def sourceable_lines(project):
+    """Approved indent lines of a project with balance still to source."""
+    qs = (IndentLine.objects.filter(indent__project=project, indent__status=Indent.Status.APPROVED)
+          .select_related("indent", "item", "uom").order_by("item__name", "indent__required_by"))
+    return [ln for ln in qs if ln.to_source > 0]
+
+
+def _vendors(org_id, vendors):
+    errs = [v.legal_name for v in vendors if v.org_id != org_id or not v.award_eligible]
+    if errs:
+        raise DomainError("Only active, award-eligible vendors can be invited: " + ", ".join(errs),
+                          code="VENDOR_NOT_ELIGIBLE", field_errors={"vendorIds": ["not award eligible"]})
+
+
+def _release(rfq):
+    for ln in rfq.lines.all():
+        IndentLine.objects.filter(pk=ln.indent_line_id).update(sourced_qty=F("sourced_qty") - ln.qty)
+
+
+def _hold(rfq, lines):
+    if not lines:
+        raise DomainError("Add at least one indent line", field_errors={"lines": ["required"]})
+    ids = [l["indent_line"].pk for l in lines]
+    if len(ids) != len(set(ids)):
+        raise DomainError("Each indent line can be added once", field_errors={"lines": ["duplicate"]})
+    locked = {x.pk: x for x in IndentLine.objects.select_for_update().filter(pk__in=ids).select_related("indent", "uom")}
+    errors = {}
+    for i, l in enumerate(lines):
+        il, qty = locked[l["indent_line"].pk], l["qty"]
+        e = []
+        if il.indent.project_id != rfq.project_id:
+            e.append("Indent line belongs to another project")
+        if il.indent.status != Indent.Status.APPROVED:
+            e.append("Only approved indents can be sourced")
+        if qty <= 0:
+            e.append("Quantity must be positive")
+        elif qty > il.to_source:
+            e.append(f"Only {il.to_source.normalize():f} {il.uom.code} left to source on {il.indent.document_no}")
+        if e:
+            errors[f"lines[{i}]"] = e
+    if errors:
+        raise DomainError("Some lines cannot be sourced", field_errors=errors)
+    for n, l in enumerate(lines, start=1):
+        il = locked[l["indent_line"].pk]
+        RfqLine.objects.create(rfq=rfq, line_no=n, indent_line=il, item_id=il.item_id, uom_id=il.uom_id, qty=l["qty"],
+                               spec=l.get("spec", ""))
+        IndentLine.objects.filter(pk=il.pk).update(sourced_qty=F("sourced_qty") + l["qty"])
+
+
+def _future(deadline):
+    if deadline <= timezone.now():
+        raise DomainError("Bid deadline must be in the future", field_errors={"bidDeadline": ["must be in the future"]})
+
+
+@transaction.atomic
+def create(user, *, project, title, bid_deadline, lines, vendors, delivery_terms="", payment_terms="", notes=""):
+    _future(bid_deadline)
+    _vendors(project.org_id, vendors)
+    rfq = Rfq.objects.create(org_id=project.org_id, entity_id=project.entity_id, project=project, title=title,
+                             bid_deadline=bid_deadline, delivery_terms=delivery_terms, payment_terms=payment_terms,
+                             notes=notes, created_by=user, updated_by=user)
+    _hold(rfq, lines)
+    for v in vendors:
+        RfqInvite.objects.create(rfq=rfq, vendor=v)
+    audit("rfq.create", rfq, actor=user)
+    return rfq
+
+
+@transaction.atomic
+def update(user, rfq, expected_version, **data):
+    r = Rfq.objects.select_for_update().get(pk=rfq.pk)
+    check_version(r, expected_version)
+    if r.status != S.DRAFT:
+        raise DomainError("Only draft RFQs can be edited — use an amendment after publishing", code="NOT_EDITABLE", status=409)
+    lines, vendors = data.pop("lines", None), data.pop("vendors", None)
+    if "bid_deadline" in data:
+        _future(data["bid_deadline"])
+    for k, v in data.items():
+        setattr(r, k, v)
+    r.save()
+    if lines is not None:
+        _release(r)
+        r.lines.all().delete()
+        _hold(r, lines)
+    if vendors is not None:
+        _vendors(r.org_id, vendors)
+        r.invites.all().delete()
+        for v in vendors:
+            RfqInvite.objects.create(rfq=r, vendor=v)
+    bump(r, user)
+    audit("rfq.update", r, actor=user)
+    return r
+
+
+@transaction.atomic
+def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vendors=None, authz=None):
+    r = Rfq.objects.select_for_update().get(pk=rfq.pk)
+    check_version(r, expected_version)
+    note = (note or "").strip()
+    now = timezone.now()
+    if action == "publish":
+        if r.status != S.DRAFT:
+            raise DomainError("Only a draft RFQ can be published", code="INVALID_TRANSITION", status=409)
+        _future(r.bid_deadline)
+        if not r.invites.exists():
+            raise DomainError("Invite at least one vendor", field_errors={"vendorIds": ["required"]})
+        _vendors(r.org_id, [i.vendor for i in r.invites.select_related("vendor")])
+        r.document_no = r.document_no or next_document_no(r.entity, r.DOC_TYPE)
+        r.status = S.PUBLISHED
+        emit("rfq.published", f"rfq:{r.pk}:published", {"id": str(r.pk)})
+    elif action == "amend":  # extend deadline / re-issue with auditable amendment
+        if r.status != S.PUBLISHED:
+            raise DomainError("Only a published RFQ can be amended", code="INVALID_TRANSITION", status=409)
+        if not note:
+            raise DomainError("Explain the amendment", field_errors={"note": ["required"]})
+        if bid_deadline:
+            _future(bid_deadline)
+            if bid_deadline <= r.bid_deadline:
+                raise DomainError("A deadline can only be extended", field_errors={"bidDeadline": ["must be later than the current deadline"]})
+            r.bid_deadline = bid_deadline
+        r.revision += 1
+        emit("rfq.amended", f"rfq:{r.pk}:rev:{r.revision}", {"id": str(r.pk), "revision": r.revision})
+    elif action == "invite":
+        if r.status not in (S.DRAFT, S.PUBLISHED) or now >= r.bid_deadline:
+            raise DomainError("Vendors can be added only before the deadline", code="INVALID_TRANSITION", status=409)
+        _vendors(r.org_id, vendors or [])
+        for v in vendors or []:
+            RfqInvite.objects.get_or_create(rfq=r, vendor=v)
+    elif action == "open":
+        if r.status != S.PUBLISHED:
+            raise DomainError("Only a published RFQ can be opened", code="INVALID_TRANSITION", status=409)
+        if now < r.bid_deadline:
+            raise Forbidden("Sealed bids can be opened only after the deadline", code="SEALED_UNTIL_DEADLINE")
+        r.status, r.opened_at, r.opened_by = S.OPENED, now, user  # opening set locked here
+    elif action == "cancel":
+        if r.status not in (S.DRAFT, S.PUBLISHED, S.OPENED):
+            raise DomainError("This RFQ cannot be cancelled", code="INVALID_TRANSITION", status=409)
+        if r.status != S.DRAFT and not note:
+            raise DomainError("A note is required", field_errors={"note": ["required"]})
+        _release(r)
+        r.status = S.CANCELLED
+    else:
+        raise DomainError(f"Unknown action {action}", code="INVALID_TRANSITION")
+    r.save()
+    bump(r, user)
+    audit(f"rfq.{action}", r, actor=user, reason=note,
+          data={"deadline": r.bid_deadline.isoformat(), "revision": r.revision} if action in ("amend", "publish") else None)
+    return r
+
+
+@transaction.atomic
+def submit_quote(user, rfq, vendor, data, *, via="portal"):
+    """Vendor (portal) or buyer (offline quote) submits a new sealed revision. Late bids go to the exception queue."""
+    r = Rfq.objects.select_for_update().get(pk=rfq.pk)
+    invite = RfqInvite.objects.filter(rfq=r, vendor=vendor).first()
+    if not invite or r.status not in (S.PUBLISHED, S.OPENED):
+        raise DomainError("This RFQ is not open for your quotation", code="NOT_INVITED", status=409)
+    if not vendor.award_eligible:
+        raise DomainError("Vendor is not award eligible", code="VENDOR_NOT_ELIGIBLE", status=409)
+    late = timezone.now() >= r.bid_deadline
+    if r.status == S.OPENED and not late:
+        raise DomainError("Bids are already opened", code="INVALID_TRANSITION", status=409)
+    lines = data.get("lines") or []
+    rfq_lines = {str(l.pk): l for l in r.lines.all()}
+    given = {str(l["rfq_line"].pk) for l in lines}
+    if not lines or given - set(rfq_lines):
+        raise DomainError("Quote every line of this RFQ", field_errors={"lines": ["invalid"]})
+    missing = set(rfq_lines) - given
+    if missing:
+        raise DomainError("Quote every line of this RFQ (enter a rate for each line)", field_errors={"lines": ["incomplete"]})
+    prev = Quotation.objects.filter(rfq=r, vendor=vendor, is_current=True).first()
+    if prev:
+        prev.is_current = False
+        prev.save(update_fields=["is_current"])
+    q = Quotation.objects.create(
+        rfq=r, vendor=vendor, revision=(prev.revision + 1) if prev else 1, rfq_revision=r.revision, via=via,
+        submitted_by=user, validity_days=data.get("validity_days", 30), delivery_terms=data.get("delivery_terms", ""),
+        payment_terms=data.get("payment_terms", ""), notes=data.get("notes", ""), is_late=late,
+        late_status=Quotation.Late.PENDING if late else Quotation.Late.NONE)
+    for l in lines:
+        QuotationLine.objects.create(quotation=q, rfq_line=l["rfq_line"], rate=l["rate"],
+                                     tax_pct=l.get("tax_pct", Decimal("18")), freight=l.get("freight", Decimal("0")),
+                                     lead_time_days=l.get("lead_time_days", 7), offered_item=l.get("offered_item", ""),
+                                     remarks=l.get("remarks", ""))
+    invite.status = RfqInvite.Status.QUOTED
+    invite.save(update_fields=["status"])
+    audit("rfq.quote_late" if late else "rfq.quote", r, actor=user,
+          data={"vendor": str(vendor.pk), "revision": q.revision, "via": via})  # never log prices before opening
+    return q
+
+
+@transaction.atomic
+def decline(user, rfq, vendor, reason):
+    invite = RfqInvite.objects.filter(rfq=rfq, vendor=vendor).first()
+    if not invite or rfq.status != S.PUBLISHED:
+        raise DomainError("This RFQ is not open", code="NOT_INVITED", status=409)
+    invite.status, invite.decline_reason = RfqInvite.Status.DECLINED, (reason or "")[:300]
+    invite.save(update_fields=["status", "decline_reason"])
+    audit("rfq.declined", rfq, actor=user, reason=reason, data={"vendor": str(vendor.pk)})
+
+
+@transaction.atomic
+def decide_late(user, quote, accept, note):
+    q = Quotation.objects.select_for_update().get(pk=quote.pk)
+    if q.late_status != Quotation.Late.PENDING:
+        raise DomainError("This late bid is already decided", code="INVALID_TRANSITION", status=409)
+    if not (note or "").strip():
+        raise DomainError("A note is required", field_errors={"note": ["required"]})
+    q.late_status = Quotation.Late.ACCEPTED if accept else Quotation.Late.REJECTED
+    q.late_note = note.strip()[:300]
+    q.save(update_fields=["late_status", "late_note"])
+    audit("rfq.late_" + ("accepted" if accept else "rejected"), q.rfq, actor=user, reason=note,
+          data={"vendor": str(q.vendor_id), "revision": q.revision})
+    return q
+
+
+def sealed(rfq):
+    return rfq.status in (S.DRAFT, S.PUBLISHED)
+
+
+def counts_for_opening(q):
+    """A current quote counts in the opening set unless it is a late bid not (yet) accepted."""
+    return q.is_current and (not q.is_late or q.late_status == Quotation.Late.ACCEPTED)
+
+
+def vendor_of(user):
+    """External vendor principal → its approved legal vendor (VN-01 binding)."""
+    if user.party_type != "vendor" or not user.party_id:
+        return None
+    return Vendor.objects.filter(pk=user.party_id, org_id=user.org_id).first()
+
+
+def permitted_actions(user, r, authz):
+    out = []
+    can = lambda a: authz.can(r.RESOURCE, a, r).allowed
+    now = timezone.now()
+    if r.status == S.DRAFT and can("submit"):
+        out.append("publish")
+    if r.status == S.PUBLISHED and can("submit"):
+        out += ["amend"] + (["invite"] if now < r.bid_deadline else []) + ["record_quote"]
+    if r.status == S.PUBLISHED and now >= r.bid_deadline and can("open"):
+        out.append("open")
+    if r.status in (S.DRAFT, S.PUBLISHED, S.OPENED) and can("submit"):
+        out.append("cancel")
+    if can("approve") and r.quotations.filter(late_status=Quotation.Late.PENDING).exists():
+        out.append("decide_late")
+    return out

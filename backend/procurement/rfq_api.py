@@ -1,0 +1,365 @@
+"""PR-03 RFQ API (buyer side) and VN-04 vendor portal."""
+from decimal import Decimal
+
+from django.http import Http404
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
+from core.api.idempotency import idempotent
+from core.api.scoped import ScopedViewSetMixin
+from core.models import AuditEvent, Project
+from core.services import Forbidden
+from vendors.models import Vendor
+
+from . import rfqs as svc
+from .models import IndentLine, Quotation, Rfq, RfqLine
+
+
+def _q(v):
+    return f"{v.normalize():f}" if isinstance(v, Decimal) else str(v)
+
+
+class LineIn(serializers.Serializer):
+    indentLineId = serializers.PrimaryKeyRelatedField(queryset=IndentLine.objects.all(), source="indent_line")
+    qty = serializers.DecimalField(max_digits=18, decimal_places=3)
+    spec = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class RfqIn(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+    bidDeadline = serializers.DateTimeField(source="bid_deadline")
+    deliveryTerms = serializers.CharField(max_length=300, required=False, allow_blank=True, source="delivery_terms")
+    paymentTerms = serializers.CharField(max_length=300, required=False, allow_blank=True, source="payment_terms")
+    notes = serializers.CharField(required=False, allow_blank=True)
+    lines = LineIn(many=True)
+    vendorIds = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), many=True, source="vendors")
+
+
+class RfqPatch(RfqIn):
+    expectedVersion = serializers.IntegerField()
+    title = serializers.CharField(max_length=200, required=False)
+    bidDeadline = serializers.DateTimeField(source="bid_deadline", required=False)
+    lines = LineIn(many=True, required=False)
+    vendorIds = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), many=True, source="vendors", required=False)
+
+
+class ActionIn(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["publish", "amend", "invite", "open", "cancel"])
+    expectedVersion = serializers.IntegerField()
+    note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+    bidDeadline = serializers.DateTimeField(required=False)
+    vendorIds = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), many=True, required=False)
+
+
+class QuoteLineIn(serializers.Serializer):
+    rfqLineId = serializers.PrimaryKeyRelatedField(queryset=RfqLine.objects.all(), source="rfq_line")
+    rate = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+    taxPct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("40"),
+                                      required=False, source="tax_pct")
+    freight = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False)
+    leadTimeDays = serializers.IntegerField(min_value=0, max_value=365, required=False, source="lead_time_days")
+    offeredItem = serializers.CharField(max_length=200, required=False, allow_blank=True, source="offered_item")
+    remarks = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
+class QuoteIn(serializers.Serializer):
+    validityDays = serializers.IntegerField(min_value=1, max_value=365, required=False, source="validity_days")
+    deliveryTerms = serializers.CharField(max_length=300, required=False, allow_blank=True, source="delivery_terms")
+    paymentTerms = serializers.CharField(max_length=300, required=False, allow_blank=True, source="payment_terms")
+    notes = serializers.CharField(required=False, allow_blank=True)
+    lines = QuoteLineIn(many=True)
+
+
+class BuyerQuoteIn(QuoteIn):
+    vendorId = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), source="vendor")
+
+
+class LateIn(serializers.Serializer):
+    accept = serializers.BooleanField()
+    note = serializers.CharField(max_length=300)
+
+
+def line_row(ln):
+    return {"id": str(ln.pk), "lineNo": ln.line_no, "item": {"id": str(ln.item_id), "code": ln.item.code, "name": ln.item.name},
+            "uom": ln.uom.code, "qty": _q(ln.qty), "spec": ln.spec, "indentNo": ln.indent_line.indent.document_no,
+            "indentId": str(ln.indent_line.indent_id)}
+
+
+def quote_row(q, rfq, *, with_rates):
+    row = {"id": str(q.id), "vendor": {"id": str(q.vendor_id), "name": q.vendor.legal_name}, "revision": q.revision,
+           "rfqRevision": q.rfq_revision, "submittedAt": q.submitted_at.isoformat(), "via": q.via, "isCurrent": q.is_current,
+           "isLate": q.is_late, "lateStatus": q.late_status, "lateNote": q.late_note, "sealed": not with_rates,
+           "countsInOpening": svc.counts_for_opening(q)}
+    if with_rates:
+        lines, total = [], Decimal("0")
+        for l in q.lines.all():
+            base = l.rate * l.rfq_line.qty
+            tax = (base * l.tax_pct / 100).quantize(Decimal("0.01"))
+            landed = base + tax + l.freight
+            total += landed
+            lines.append({"rfqLineId": str(l.rfq_line_id), "rate": _q(l.rate), "taxPct": _q(l.tax_pct), "freight": _q(l.freight),
+                          "leadTimeDays": l.lead_time_days, "offeredItem": l.offered_item, "remarks": l.remarks,
+                          "amount": _q(base), "tax": _q(tax), "landed": _q(landed)})
+        row.update({"lines": lines, "total": _q(total), "validityDays": q.validity_days, "deliveryTerms": q.delivery_terms,
+                    "paymentTerms": q.payment_terms, "notes": q.notes})
+    return row
+
+
+class RfqOut(serializers.ModelSerializer):
+    documentNo = serializers.CharField(source="document_no")
+    bidDeadline = serializers.DateTimeField(source="bid_deadline")
+    deliveryTerms = serializers.CharField(source="delivery_terms")
+    paymentTerms = serializers.CharField(source="payment_terms")
+    openedAt = serializers.DateTimeField(source="opened_at")
+    project = serializers.SerializerMethodField()
+    lines = serializers.SerializerMethodField()
+    invites = serializers.SerializerMethodField()
+    bids = serializers.SerializerMethodField()
+    createdBy = serializers.SerializerMethodField()
+    permittedActions = serializers.SerializerMethodField()
+    permissions = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Rfq
+        fields = ["id", "documentNo", "status", "version", "revision", "title", "bidDeadline", "deliveryTerms",
+                  "paymentTerms", "notes", "openedAt", "project", "lines", "invites", "bids", "createdBy",
+                  "permittedActions", "permissions"]
+
+    def get_project(self, o):
+        return {"id": str(o.project_id), "code": o.project.code, "name": o.project.name}
+
+    def get_lines(self, o):
+        return [line_row(l) for l in o.lines.all()]
+
+    def get_invites(self, o):
+        quotes = {}
+        for q in o.quotations.all():
+            quotes.setdefault(q.vendor_id, []).append(q)
+        return [{"vendor": {"id": str(i.vendor_id), "name": i.vendor.legal_name, "city": i.vendor.city,
+                            "eligible": i.vendor.award_eligible},
+                 "status": i.status, "declineReason": i.decline_reason, "revisions": len(quotes.get(i.vendor_id, []))}
+                for i in o.invites.all()]
+
+    def get_bids(self, o):
+        # PR-03: sealed until authorised opening — no rates leave the server before that
+        return [quote_row(q, o, with_rates=not svc.sealed(o)) for q in o.quotations.all() if q.is_current]
+
+    def get_createdBy(self, o):
+        return o.created_by.get_full_name() or o.created_by.username
+
+    def get_permittedActions(self, o):
+        v = self.context["view"]
+        return svc.permitted_actions(v.request.user, o, v.authz)
+
+    def get_permissions(self, o):
+        v = self.context["view"]
+        return {"edit": o.status == Rfq.Status.DRAFT and v.authz.can(o.RESOURCE, "edit_draft", o).allowed}
+
+
+class RfqListOut(serializers.ModelSerializer):
+    documentNo = serializers.CharField(source="document_no")
+    bidDeadline = serializers.DateTimeField(source="bid_deadline")
+    items = serializers.SerializerMethodField()
+    invited = serializers.SerializerMethodField()
+    received = serializers.SerializerMethodField()
+    latePending = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Rfq
+        fields = ["id", "documentNo", "status", "title", "bidDeadline", "revision", "items", "invited", "received", "latePending"]
+
+    def get_items(self, o):
+        return [f"{l.item.name} × {l.qty.normalize():f} {l.uom.code}" for l in o.lines.all()]
+
+    def get_invited(self, o):
+        return len(o.invites.all())
+
+    def get_received(self, o):
+        return len({q.vendor_id for q in o.quotations.all()})
+
+    def get_latePending(self, o):
+        return sum(1 for q in o.quotations.all() if q.late_status == Quotation.Late.PENDING)
+
+
+PREFETCH = ("lines__item", "lines__uom", "lines__indent_line__indent", "invites__vendor", "quotations__vendor",
+            "quotations__lines__rfq_line")
+
+
+class RfqViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    resource = "rfq"
+    serializer_class = RfqListOut
+
+    def base(self):
+        return Rfq.objects.select_related("project", "created_by").prefetch_related(*PREFETCH)
+
+    def get_queryset(self):
+        qs = self.scope_filter(self.base())
+        st = self.request.query_params.get("status")
+        return qs.filter(status=st) if st else qs
+
+    def _get(self, pk):
+        return self.get_object_or_404(self.base(), pk)
+
+    def _out(self, r, code=200):
+        return Response(RfqOut(self._get(r.pk), context={"view": self, "request": self.request}).data, status=code)
+
+    def retrieve(self, request, pk=None):
+        return self._out(self._get(pk))
+
+    @extend_schema(request=RfqPatch, responses=RfqOut)
+    def partial_update(self, request, pk=None):
+        r = self._get(pk)
+        if not self.authz.can(r.RESOURCE, "edit_draft", r).allowed:
+            raise Forbidden("Not allowed")
+        s = RfqPatch(data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        return self._out(svc.update(request.user, r, d.pop("expectedVersion"), **d))
+
+    @extend_schema(request=ActionIn, responses=RfqOut)
+    @action(detail=True, methods=["post"])
+    def actions(self, request, pk=None):
+        r = self._get(pk)
+        s = ActionIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        need = "open" if d["action"] == "open" else "submit"
+        if not self.authz.can(r.RESOURCE, need, r).allowed:
+            raise Forbidden("You are not allowed to do this")
+        r = svc.act(request.user, r, d["action"], d["expectedVersion"], note=d.get("note", ""),
+                    bid_deadline=d.get("bidDeadline"), vendors=d.get("vendorIds"), authz=self.authz)
+        return self._out(r)
+
+    @extend_schema(request=BuyerQuoteIn, responses=RfqOut)
+    @action(detail=True, methods=["post"])
+    def quotes(self, request, pk=None):
+        """Buyer records an offline (email/hard copy) quotation; it is sealed exactly like a portal bid."""
+        r = self._get(pk)
+        if not self.authz.can(r.RESOURCE, "submit", r).allowed:
+            raise Forbidden("You are not allowed to record quotations")
+        s = BuyerQuoteIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        svc.submit_quote(request.user, r, d.pop("vendor"), d, via="buyer")
+        return self._out(r)
+
+    @extend_schema(request=LateIn, responses=RfqOut)
+    @action(detail=True, methods=["post"], url_path=r"late/(?P<quote_id>[0-9a-f-]+)")
+    def late(self, request, pk=None, quote_id=None):
+        r = self._get(pk)
+        if not self.authz.can(r.RESOURCE, "approve", r).allowed:
+            raise Forbidden("Only the procurement approver can decide late bids")
+        q = Quotation.objects.filter(pk=quote_id, rfq=r).first()
+        if not q:
+            raise Http404
+        s = LateIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        svc.decide_late(request.user, q, s.validated_data["accept"], s.validated_data["note"])
+        return self._out(r)
+
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        r = self._get(pk)
+        events = AuditEvent.objects.filter(object_type=r._meta.label_lower, object_id=str(r.pk)).order_by("at")
+        return Response({"audit": [{"at": e.at, "action": e.action, "reason": e.reason,
+                                    "actor": (e.actor.get_full_name() or e.actor.username) if e.actor else None,
+                                    "role": e.effective_role} for e in events]})
+
+
+class ProjectRfqs(ScopedViewSetMixin, viewsets.GenericViewSet):
+    """GET /projects/{id}/rfq-sources (approved indent balance) and POST /projects/{id}/rfqs."""
+    resource = "rfq"
+
+    def _project(self, pk):
+        p = Project.objects.filter(pk=pk).first()
+        if not p or not self.authz.check(self.resource, "create_draft", entity_id=p.entity_id, project_id=p.pk).allowed:
+            raise Http404
+        return p
+
+    @extend_schema(responses=serializers.DictField())
+    def sources(self, request, project_pk=None):
+        p = self._project(project_pk)
+        lines = [{"indentLineId": str(l.pk), "indentId": str(l.indent_id), "indentNo": l.indent.document_no,
+                  "item": {"id": str(l.item_id), "code": l.item.code, "name": l.item.name, "categoryId": str(l.item.category_id or "")},
+                  "uom": l.uom.code, "qty": _q(l.qty), "sourced": _q(l.sourced_qty), "toSource": _q(l.to_source),
+                  "requiredBy": l.indent.required_by.isoformat()} for l in svc.sourceable_lines(p)]
+        vendors = [{"id": str(v.pk), "name": v.legal_name, "type": v.get_vendor_type_display(), "city": v.city,
+                    "categoryIds": [str(c.pk) for c in v.categories.all()]}
+                   for v in Vendor.objects.filter(org_id=p.org_id, status=Vendor.Status.ACTIVE).prefetch_related("categories")]
+        return Response({"lines": lines, "vendors": vendors})
+
+    @extend_schema(request=RfqIn, responses={201: RfqOut})
+    @idempotent
+    def create(self, request, project_pk=None):
+        p = self._project(project_pk)
+        s = RfqIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        r = svc.create(request.user, project=p, **d)
+        r = Rfq.objects.select_related("project", "created_by").prefetch_related(*PREFETCH).get(pk=r.pk)
+        return Response(RfqOut(r, context={"view": self, "request": request}).data, status=status.HTTP_201_CREATED)
+
+
+# ------------------------------------------------------------------ VN-04 vendor portal
+class PortalRfqViewSet(viewsets.GenericViewSet):
+    """External vendor sees only RFQs it is invited to, and only its own quotations."""
+
+    def _vendor(self):
+        v = svc.vendor_of(self.request.user)
+        if not v:
+            raise Http404
+        return v
+
+    def _rfqs(self, v):
+        return (Rfq.objects.filter(invites__vendor=v, status__in=[Rfq.Status.PUBLISHED, Rfq.Status.OPENED, Rfq.Status.AWARDED])
+                .select_related("project").prefetch_related("lines__item", "lines__uom", "lines__indent_line__indent").distinct())
+
+    def _row(self, r, v, detail=False):
+        mine = [q for q in r.quotations.filter(vendor=v).prefetch_related("lines__rfq_line")]
+        invite = r.invites.get(vendor=v)
+        row = {"id": str(r.pk), "documentNo": r.document_no, "title": r.title, "status": r.status, "revision": r.revision,
+               "bidDeadline": r.bid_deadline.isoformat(), "project": f"{r.project.code} · {r.project.name}",
+               "inviteStatus": invite.status, "myRevisions": len(mine)}
+        if detail:
+            row.update({"deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
+                        "lines": [line_row(l) | {"indentNo": ""} for l in r.lines.all()],
+                        "myQuotes": [quote_row(q, r, with_rates=True) for q in mine]})
+        return row
+
+    def list(self, request):
+        v = self._vendor()
+        return Response({"vendor": {"id": str(v.pk), "name": v.legal_name, "status": v.status},
+                         "items": [self._row(r, v) for r in self._rfqs(v).order_by("-bid_deadline")]})
+
+    def retrieve(self, request, pk=None):
+        v = self._vendor()
+        r = self._rfqs(v).filter(pk=pk).first()
+        if not r:
+            raise Http404
+        return Response(self._row(r, v, detail=True))
+
+    @extend_schema(request=QuoteIn)
+    @action(detail=True, methods=["post"])
+    def quote(self, request, pk=None):
+        v = self._vendor()
+        r = self._rfqs(v).filter(pk=pk).first()
+        if not r:
+            raise Http404
+        s = QuoteIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        if any(l["rfq_line"].rfq_id != r.pk for l in d["lines"]):
+            raise Http404
+        svc.submit_quote(request.user, r, v, d, via="portal")
+        return Response(self._row(r, v, detail=True), status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"])
+    def decline(self, request, pk=None):
+        v = self._vendor()
+        r = self._rfqs(v).filter(pk=pk).first()
+        if not r:
+            raise Http404
+        svc.decline(request.user, r, v, str(request.data.get("reason", "")))
+        return Response(self._row(r, v, detail=True))

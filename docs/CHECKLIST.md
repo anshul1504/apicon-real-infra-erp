@@ -45,10 +45,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ## Phase B — Procurement, Vendors, Stores
 
 ### Vendors
-- 🟡 VN-01 Vendor Database — ~~onboarding, duplicate PAN/GSTIN check, compliance review, block/unblock, bank change via checker, masked bank, documents~~ ✅ · baaki: vendor ka apna login (external) + award par block rokna (RFQ/PO ke saath)
+- ~~VN-01 Vendor Database — onboarding, duplicate PAN/GSTIN check, compliance review, block/unblock, bank change via checker, masked bank, documents, external vendor login binding, blocked vendor ko invite/award nahi~~ ✅
 - ⬜ VN-02 Vendor History (bids, POs, receipts, QC, returns, payments ki timeline)
 - ⬜ VN-03 Vendor Assessment (delivery/quality score, versioned template)
-- ⬜ VN-04 RFQ invitations (vendor portal)
+- ~~VN-04 Vendor portal — vendor ko sirf apne invites, apna quote/revision, decline, live landed total~~ ✅
 - ⬜ VN-05 Vendor documents (expiry alerts) ⭐ GST/MSME/insurance expiry
 - ⬜ VN-06 Vendor Analysis
 - ⬜ ⭐ Vendor blacklisting / debarment register (govt requirement)
@@ -56,7 +56,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ### Procurement & Stores
 - 🟡 PR-01 Material Request — ~~create, submit, PM approve/return/reject, attachments~~ ✅ · baaki: stock se reserve, issue, "to procure" balance
 - ~~PR-02 Indent — buyer queue, requests jodna, har request ka balance alag, double-indent rok, cancel/reject par wapas, approve par lock~~ ✅
-- ⬜ PR-03 Request for Quotation (sealed bids, deadline)
+- ~~PR-03 Request for Quotation — indent balance se RFQ, specs, active vendors ko invite, sealed bids, deadline amendment (sirf badhana), offline quote, late bid queue, bids opening + landed-cost comparison L1/L2/L3~~ ✅
 - ⬜ PR-04 Quotation Comparison (landed cost, split award)
 - ⬜ PR-05 Purchase Order (amendments, tax, terms)
 - ⬜ PR-06 MIN / GRN / DC (receipt, OCR)
@@ -177,4 +177,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-06 — PR-02 Indent done; next PR-03 RFQ → PR-04 Comparison → PR-05 Purchase Order.*
+*Last updated: 2026-12-06 — PR-03 RFQ + vendor portal done; next PR-04 Quotation Comparison (award) → PR-05 Purchase Order.*

@@ -42,7 +42,7 @@ class TransitionIn(serializers.Serializer):
 
 
 def _q(v):
-    return str(v.normalize()) if v is not None else "0"
+    return f"{v.normalize():f}" if v is not None else "0"
 
 
 def demand_row(ln):
@@ -125,7 +125,7 @@ class IndentListOut(serializers.ModelSerializer):
         fields = ["id", "documentNo", "status", "requiredBy", "site", "items", "requests", "createdBy"]
 
     def get_items(self, o):
-        return [f"{ln.item.name} × {ln.qty.normalize()} {ln.uom.code}" for ln in o.lines.all()]
+        return [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in o.lines.all()]
 
     def get_requests(self, o):
         return sorted({a.mr_line.request.document_no for ln in o.lines.all() for a in ln.allocations.all()})

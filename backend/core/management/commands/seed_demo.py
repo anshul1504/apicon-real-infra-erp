@@ -185,6 +185,17 @@ class Command(BaseCommand):
         assign(user("auditor", "Kiran", "Rao"), "AUDITOR", e1, all_projects=True)
 
         self._demo_vendors(e1)
+        # External vendor principals (VN-01 binding): each portal login is tied to one approved legal vendor
+        from vendors.models import Vendor
+        for uname, first, last, vname in [("vendor.ganesh", "Prakash", "Jain", "Shree Ganesh Steel Traders"),
+                                          ("vendor.western", "Hitesh", "Patel", "Western Crane & Launcher Hire")]:
+            ven = Vendor.objects.filter(org=org, legal_name=vname).first()
+            if ven:
+                vu = user(uname, first, last)
+                if vu.party_type != "vendor" or vu.party_id != ven.pk:
+                    vu.party_type, vu.party_id = "vendor", ven.pk
+                    vu.save(update_fields=["party_type", "party_id"])
+                assign(vu, "VENDOR_EXTERNAL", e1)
         if not opts.get("no_demo_transactions"):
             self._demo_requests()
         self.stdout.write(self.style.SUCCESS(f"Seeded. Company QR: {qr.url()}"))

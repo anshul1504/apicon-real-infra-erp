@@ -19,6 +19,10 @@ const g = (group: string, base: string, rows: [string, string, string?][]): NavL
 
 /** Sidebar, launcher and ⌘K source. `ready` = screen is built; others open the roadmap page. */
 export const NAV: NavSection[] = [
+  { title: "Vendor portal", items: [
+    { key: "/portal", module: "portal", label: "My RFQ invitations", icon: <InboxOutlined />, ready: true, phase: "Live", color: "#465AA3",
+      desc: "Quote against Apicon RFQs — sealed until the deadline" },
+  ] },
   { title: "Workspace", items: [
     { key: "/", label: "All modules", icon: <LayoutOutlined />, ready: true },
     { key: "/dashboard", label: "Dashboard", icon: <DashboardOutlined />, ready: true },
@@ -29,7 +33,8 @@ export const NAV: NavSection[] = [
       desc: "Material requests, indents, RFQs, POs, GRN and stock", children: [
       { key: "/procurement/material-requests", label: "Material Requests", ready: true, group: "Requisition", srs: "PR-01" },
       { key: "/procurement/indents", label: "Indents", ready: true, group: "Requisition", srs: "PR-02" },
-      ...g("Purchasing", "/procurement", [["rfqs", "Requests for Quotation", "PR-03"], ["comparison", "Quotation Comparison", "PR-04"],
+      { key: "/procurement/rfqs", label: "Requests for Quotation", ready: true, group: "Purchasing", srs: "PR-03" },
+      ...g("Purchasing", "/procurement", [["comparison", "Quotation Comparison", "PR-04"],
         ["purchase-orders", "Purchase Orders", "PR-05"], ["returns", "Purchase Returns", "PR-08"], ["billing", "Material Billing", "PR-10"]]),
       ...g("Stores", "/procurement", [["grn", "GRN / MIN / DC", "PR-06"], ["quality-check", "Raw Material QC", "PR-07"],
         ["issues", "Material Issue / Return", "PR-12"], ["transfers", "Material Transfers", "PR-09"], ["gate-pass", "Gate Pass", "PR-13"],
@@ -138,7 +143,11 @@ export const NAV: NavSection[] = [
 ];
 
 /** NAV filtered to the modules the signed-in user's roles allow. */
-export const navFor = (modules?: string[]) => NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.module || !modules || modules.includes(i.module)) }))
+/** External vendor principals get only their portal; internal users never see it. */
+export const isPortalOnly = (modules?: string[]) => !!modules && modules.length > 0 && modules.every((m) => m === "portal");
+export const navFor = (modules?: string[]) => isPortalOnly(modules)
+  ? NAV.filter((s) => s.title === "Vendor portal")
+  : NAV.filter((s) => s.title !== "Vendor portal").map((s) => ({ ...s, items: s.items.filter((i) => !i.module || !modules || modules.includes(i.module)) }))
   .filter((s) => s.items.length);
 
 export const MODULE_ITEMS = NAV.flatMap((s) => s.items).filter((i) => i.module);

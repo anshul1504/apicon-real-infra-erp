@@ -10,7 +10,7 @@ from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import indent_api
+from procurement import indent_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
@@ -24,6 +24,8 @@ router.register("wbs", masters_api.WbsViewSet, basename="wbs")
 router.register("material-requests", proc_api.MaterialRequestViewSet, basename="material-request")
 router.register("vendors", vendor_api.VendorViewSet, basename="vendor")
 router.register("indents", indent_api.IndentViewSet, basename="indent")
+router.register("rfqs", rfq_api.RfqViewSet, basename="rfq")
+router.register("portal/rfqs", rfq_api.PortalRfqViewSet, basename="portal-rfq")
 
 api = [
     path("settings/foundation/<str:kind>", foundation_api.FoundationViewSet.as_view({"get":"list","post":"create"})),
@@ -63,6 +65,8 @@ api = [
     path("files/<uuid:pk>/complete", files_api.complete),
     path("files/<uuid:pk>/download", files_api.download),
     path("projects/<uuid:project_pk>/indent-demand", indent_api.ProjectIndents.as_view({"get": "demand"})),
+    path("projects/<uuid:project_pk>/rfq-sources", rfq_api.ProjectRfqs.as_view({"get": "sources"})),
+    path("projects/<uuid:project_pk>/rfqs", rfq_api.ProjectRfqs.as_view({"post": "create"})),
     path("projects/<uuid:project_pk>/indents", indent_api.ProjectIndents.as_view({"post": "create"})),
     path("projects/<uuid:project_pk>/material-requests",
          proc_api.ProjectMaterialRequests.as_view({"post": "create"})),

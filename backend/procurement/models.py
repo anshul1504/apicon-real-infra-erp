@@ -110,3 +110,106 @@ class IndentAllocation(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name="indent_alloc_qty_positive")]
+
+
+class Rfq(Envelope):
+    """PR-03 Request for Quotation: sealed bids from invited, award-eligible vendors against approved indent balance."""
+    DOC_TYPE = "RFQ"
+    RESOURCE = "rfq"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft"
+        PUBLISHED = "published"  # bids being collected (sealed)
+        OPENED = "opened"  # opening set locked after deadline; rates visible to authorised buyers
+        AWARDED = "awarded"
+        CANCELLED = "cancelled"
+
+    title = models.CharField(max_length=200)
+    bid_deadline = models.DateTimeField()
+    revision = models.PositiveSmallIntegerField(default=0)  # spec/deadline amendments after publishing
+    delivery_terms = models.CharField(max_length=300, blank=True)
+    payment_terms = models.CharField(max_length=300, blank=True)
+    notes = models.TextField(blank=True)
+    opened_at = models.DateTimeField(null=True, blank=True)
+    opened_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    class Meta(Envelope.Meta):
+        pass
+
+
+class RfqLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    rfq = models.ForeignKey(Rfq, on_delete=models.CASCADE, related_name="lines")
+    line_no = models.PositiveSmallIntegerField()
+    indent_line = models.ForeignKey(IndentLine, on_delete=models.PROTECT, related_name="rfq_lines")
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    uom = models.ForeignKey(Uom, on_delete=models.PROTECT)
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    spec = models.CharField(max_length=500, blank=True)  # e.g. "IS 1786 Fe500D, mill TC required"
+
+    class Meta:
+        ordering = ["line_no"]
+        constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name="rfq_line_qty_positive")]
+
+
+class RfqInvite(models.Model):
+    class Status(models.TextChoices):
+        INVITED = "invited"
+        QUOTED = "quoted"
+        DECLINED = "declined"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    rfq = models.ForeignKey(Rfq, on_delete=models.CASCADE, related_name="invites")
+    vendor = models.ForeignKey("vendors.Vendor", on_delete=models.PROTECT, related_name="rfq_invites")
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.INVITED)
+    invited_at = models.DateTimeField(auto_now_add=True)
+    decline_reason = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        unique_together = [("rfq", "vendor")]
+        ordering = ["invited_at"]
+
+
+class Quotation(models.Model):
+    """One revision of a vendor's sealed bid. Only the latest revision per vendor is current."""
+
+    class Late(models.TextChoices):
+        NONE = ""
+        PENDING = "pending"
+        ACCEPTED = "accepted"
+        REJECTED = "rejected"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    rfq = models.ForeignKey(Rfq, on_delete=models.CASCADE, related_name="quotations")
+    vendor = models.ForeignKey("vendors.Vendor", on_delete=models.PROTECT, related_name="quotations")
+    revision = models.PositiveSmallIntegerField(default=1)
+    rfq_revision = models.PositiveSmallIntegerField(default=0)
+    is_current = models.BooleanField(default=True)
+    via = models.CharField(max_length=10, default="portal")  # portal | buyer (offline quote recorded by buyer)
+    submitted_at = models.DateTimeField(auto_now_add=True)
+    submitted_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    validity_days = models.PositiveSmallIntegerField(default=30)
+    delivery_terms = models.CharField(max_length=300, blank=True)
+    payment_terms = models.CharField(max_length=300, blank=True)
+    notes = models.TextField(blank=True)
+    is_late = models.BooleanField(default=False)
+    late_status = models.CharField(max_length=10, choices=Late.choices, blank=True, default="")
+    late_note = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        ordering = ["vendor_id", "-revision"]
+
+
+class QuotationLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    quotation = models.ForeignKey(Quotation, on_delete=models.CASCADE, related_name="lines")
+    rfq_line = models.ForeignKey(RfqLine, on_delete=models.CASCADE, related_name="quote_lines")
+    rate = models.DecimalField(max_digits=18, decimal_places=2)  # per RFQ UOM, before tax
+    tax_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("18"))
+    freight = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))  # total for the line
+    lead_time_days = models.PositiveSmallIntegerField(default=7)
+    offered_item = models.CharField(max_length=200, blank=True)  # filled when the vendor offers a substitute
+    remarks = models.CharField(max_length=300, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(rate__gt=0), name="quote_rate_positive")]

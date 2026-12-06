@@ -58,6 +58,14 @@ TOOLS = [
         },
     },
     {
+        "name": "search_rfqs",
+        "description": "List RFQs the user may see with status, deadline, invited and received bid counts. Rates are "
+                       "returned only after the bids are opened (sealed bidding).",
+        "input_schema": {"type": "object", "properties": {
+            "status": {"type": "string", "enum": ["draft", "published", "opened", "awarded", "cancelled"]},
+            "text": {"type": "string"}}, "additionalProperties": False},
+    },
+    {
         "name": "list_my_projects",
         "description": "Companies, projects and sites the user is assigned to (what they can pick in the switcher).",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -73,7 +81,7 @@ def _mr_row(m):
     return {"documentNo": m.document_no or "(draft, not numbered yet)", "status": m.status,
             "project": f"{m.project.code} {m.project.name}", "site": m.site.name if m.site_id else "",
             "needBy": str(m.need_by), "purpose": m.purpose,
-            "items": [f"{l.item.name} {l.qty.normalize()} {l.uom.code}" for l in m.lines.all()],
+            "items": [f"{l.item.name} {l.qty.normalize():f} {l.uom.code}" for l in m.lines.all()],
             "link": f"/procurement/material-requests/{m.pk}"}
 
 
@@ -104,7 +112,7 @@ def run(user, name: str, args: dict):
         if not m:  # not found and not visible are indistinguishable (no existence leak)
             return {"error": "No material request with that number is visible to you."}
         row = _mr_row(m)
-        row["lines"] = [{"item": l.item.name, "qty": str(l.qty.normalize()), "uom": l.uom.code,
+        row["lines"] = [{"item": l.item.name, "qty": f"{l.qty.normalize():f}", "uom": l.uom.code,
                          "wbs": f"{l.wbs.code} {l.wbs.name}", "remarks": l.remarks} for l in m.lines.all()]
         row["history"] = engine.history(m)  # JSON-encoded by the gateway (DjangoJSONEncoder)
         return row
@@ -125,6 +133,26 @@ def run(user, name: str, args: dict):
              "awardEligible": v.award_eligible, "city": v.city, "blockReason": v.block_reason,
              "contact": next(({"name": c.name, "phone": c.phone} for c in v.contacts.all()), None),
              "link": f"/vendors/list/{v.pk}"} for v in qs[:15]]}
+
+    if name == "search_rfqs":
+        from procurement.models import Rfq
+        from procurement.rfqs import counts_for_opening, sealed
+        qs = Rfq.objects.filter(authz.scope_q("rfq", "view")).prefetch_related("invites", "quotations__vendor", "quotations__lines__rfq_line")
+        if args.get("status"):
+            qs = qs.filter(status=args["status"])
+        if args.get("text"):
+            qs = qs.filter(Q(title__icontains=args["text"]) | Q(document_no__icontains=args["text"]))
+        out = []
+        for r in qs.order_by("-created_at")[:10]:
+            row = {"documentNo": r.document_no or "(draft)", "title": r.title, "status": r.status,
+                   "deadline": r.bid_deadline.isoformat(), "invited": r.invites.count(),
+                   "received": len({q.vendor_id for q in r.quotations.all()}), "link": f"/procurement/rfqs/{r.pk}"}
+            if not sealed(r):  # rates only after authorised opening
+                row["bids"] = sorted(({"vendor": q.vendor.legal_name, "landed": str(sum(
+                    (l.rate * l.rfq_line.qty) * (1 + l.tax_pct / 100) + l.freight for l in q.lines.all()))}
+                    for q in r.quotations.all() if counts_for_opening(q)), key=lambda b: float(b["landed"]))
+            out.append(row)
+        return out
 
     if name == "list_my_projects":
         return authz.contexts()

@@ -4,11 +4,11 @@ import {
   EnvironmentOutlined, FieldTimeOutlined, InboxOutlined, PlusOutlined, SafetyCertificateOutlined, SearchOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, auth } from "../lib/api";
 import { useCtx } from "../lib/context";
-import { navFor, roleLabel, type NavItem } from "../lib/nav";
+import { isPortalOnly, navFor, roleLabel, type NavItem } from "../lib/nav";
 
 /** Post-login home: slim welcome strip + full-width, role-wise module grid that fills the screen. */
 export default function Launcher() {
@@ -44,6 +44,8 @@ export default function Launcher() {
   const maxCols = Math.ceil(shown.length / fit(168)) > 3 ? fit(140) : fit(168);
   const rows = Math.max(1, Math.ceil(shown.length / maxCols));
   const cols = Math.max(1, Math.ceil(shown.length / rows));
+
+  if (isPortalOnly(me?.modules)) return <Navigate to="/portal" replace />;
 
   return (
     <div className="ln">

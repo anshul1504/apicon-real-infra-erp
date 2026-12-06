@@ -29,7 +29,7 @@ export default function IndentList() {
         </div>
         <Table rowKey="id" loading={q.isLoading} dataSource={q.data?.items ?? []} scroll={{ x: 900 }}
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
-          locale={{ emptyText: "No indents yet" }}
+          locale={{ emptyText: `No indents for ${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others` }}
           columns={[
             { title: "Indent", dataIndex: "documentNo", width: 200, render: (v) => v || <i>Draft</i> },
             { title: "Status", dataIndex: "status", width: 120, render: (v) => <Tag color={statusColor[v]}>{v.replace("_", " ")}</Tag> },

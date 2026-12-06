@@ -164,7 +164,7 @@ def inbox(user):
 
 
 RECORD_PATHS = {"material_request": "/procurement/material-requests/{}", "vendor": "/vendors/list/{}",
-                "indent": "/procurement/indents/{}"}
+                "indent": "/procurement/indents/{}", "rfq": "/procurement/rfqs/{}"}
 
 
 def record_link(resource, pk):

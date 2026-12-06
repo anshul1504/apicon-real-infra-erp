@@ -8,7 +8,7 @@ MGMT = {"MANAGEMENT_VIEWER", "AUDITOR"}
 MODULES: dict[str, set[str]] = {
     "procurement": {"PROJECT_MANAGER", "PMO_PLANNER", "SITE_ENGINEER", "PROCUREMENT_BUYER", "PROCUREMENT_APPROVER",
                     "STORE_KEEPER", "STORE_CHECKER", "GATE_OPERATOR", "QA_INSPECTOR", "QA_LEAD", "AP_AR_MAKER", *MGMT},
-    "vendors": {"PROCUREMENT_BUYER", "PROCUREMENT_APPROVER", "VENDOR_ADMIN", "VENDOR_EXTERNAL", "AP_AR_MAKER",
+    "vendors": {"PROCUREMENT_BUYER", "PROCUREMENT_APPROVER", "VENDOR_ADMIN", "AP_AR_MAKER",
                 "FINANCE_CHECKER", *MGMT},
     "projects": {"PROJECT_MANAGER", "PMO_PLANNER", "SITE_ENGINEER", "MEASUREMENT_CHECKER", "BILLING_ENGINEER", *MGMT},
     "contracts": {"PROJECT_MANAGER", "SITE_ENGINEER", "MEASUREMENT_CHECKER", "CONTRACTS_MAKER", "CONTRACTOR_EXTERNAL",
@@ -23,11 +23,12 @@ MODULES: dict[str, set[str]] = {
     "plant": {"PLANT_DISPATCHER", "MACHINE_OPERATOR", "MAINTENANCE_CHECKER", "PROJECT_MANAGER", "SITE_ENGINEER", *MGMT},
     "reports": {"ORG_ADMIN", "PROJECT_MANAGER", "ACCOUNTANT", "FINANCE_CHECKER", *MGMT},
     "settings": {"ORG_ADMIN"},
+    "portal": {"VENDOR_EXTERNAL"},  # external vendor principals see only their portal
 }
 
 
 def for_roles(roles) -> list[str]:
     roles = set(roles)
     if "SUPER_ADMIN" in roles:
-        return list(MODULES)
+        return [m for m in MODULES if m != "portal"]
     return [m for m, allowed in MODULES.items() if roles & allowed]

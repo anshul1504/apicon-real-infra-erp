@@ -53,7 +53,7 @@ def _allocate(indent, allocations):
         if qty <= 0:
             e.append("Quantity must be positive")
         elif qty > ln.open_to_indent:
-            e.append(f"Only {ln.open_to_indent.normalize()} {ln.uom.code} is open on {ln.request.document_no} line {ln.line_no}")
+            e.append(f"Only {ln.open_to_indent.normalize():f} {ln.uom.code} is open on {ln.request.document_no} line {ln.line_no}")
         if e:
             errors[f"allocations[{i}]"] = e
             continue

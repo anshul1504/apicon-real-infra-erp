@@ -1,0 +1,186 @@
+import { useState } from "react";
+import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
+import { CheckCircleFilled, ClockCircleOutlined, LockOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useParams } from "react-router-dom";
+import dayjs from "dayjs";
+import { api, errorText } from "../../lib/api";
+import PageHeader from "../../components/PageHeader";
+import DocSteps from "../../components/DocSteps";
+import Countdown from "../../components/Countdown";
+
+const STEPS = [{ key: "draft", label: "Draft" }, { key: "published", label: "Bidding (sealed)" }, { key: "opened", label: "Bids opened" }, { key: "awarded", label: "Awarded" }];
+const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+type Modal_ = null | "amend" | "invite" | "record" | "cancel" | "open";
+
+export default function RfqDetail() {
+  const { id } = useParams();
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const [modal, setModal] = useState<Modal_>(null);
+  const [late, setLate] = useState<{ id: string; accept: boolean } | null>(null);
+  const [form] = Form.useForm();
+  const q = useQuery({ queryKey: ["rfq", id], queryFn: () => api<any>(`/rfqs/${id}`) });
+  const h = useQuery({ queryKey: ["rfq-h", id], queryFn: () => api<any>(`/rfqs/${id}/history`) });
+  const vend = useQuery({ queryKey: ["rfq-vendors", q.data?.project?.id], enabled: modal === "invite" || modal === "record", queryFn: () => api<any>(`/projects/${q.data.project.id}/rfq-sources`) });
+  const d = q.data;
+
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["rfq", id] }); qc.invalidateQueries({ queryKey: ["rfq-h", id] }); qc.invalidateQueries({ queryKey: ["rfqs"] }); };
+  const act = async (action: string, extra: any = {}) => {
+    try {
+      await api(`/rfqs/${id}/actions`, { method: "POST", body: { action, expectedVersion: d.version, ...extra } });
+      message.success({ publish: "RFQ published — invited vendors can now bid", amend: "Amendment issued", invite: "Vendors invited", open: "Bids opened", cancel: "RFQ cancelled" }[action] ?? "Done");
+      setModal(null); form.resetFields(); refresh();
+    } catch (e) { message.error(errorText(e)); }
+  };
+  const record = async (v: any) => {
+    try {
+      await api(`/rfqs/${id}/quotes`, { method: "POST", body: { vendorId: v.vendorId, validityDays: v.validityDays, lines: d.lines.map((l: any) => ({
+        rfqLineId: l.id, rate: v[`rate_${l.id}`], taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? 7 })) } });
+      message.success("Offline quotation recorded and sealed"); setModal(null); form.resetFields(); refresh();
+    } catch (e) { message.error(errorText(e)); }
+  };
+  const decideLate = async (note: string) => {
+    try { await api(`/rfqs/${id}/late/${late!.id}`, { method: "POST", body: { accept: late!.accept, note } }); message.success("Late bid decided"); setLate(null); form.resetFields(); refresh(); }
+    catch (e) { message.error(errorText(e)); }
+  };
+
+  if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} />;
+  if (!d) return <Card loading />;
+  const sealed = ["draft", "published"].includes(d.status);
+  const can = (a: string) => d.permittedActions.includes(a);
+  const deadlinePassed = dayjs(d.bidDeadline).isBefore(dayjs());
+  const counted = d.bids.filter((b: any) => b.countsInOpening);
+  const ranked = sealed ? [] : [...counted].sort((a: any, b: any) => Number(a.total) - Number(b.total));
+  const lateQueue = d.bids.filter((b: any) => b.lateStatus === "pending");
+
+  return (
+    <Space direction="vertical" style={{ width: "100%" }} size="middle">
+      <PageHeader title={<Space wrap>{d.title}<Tag color={{ draft: "default", published: "processing", opened: "purple", awarded: "success", cancelled: "default" }[d.status as string]}>{d.status}</Tag>
+        <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>{d.documentNo || "Draft"}{d.revision ? ` · Rev ${d.revision}` : ""}</Typography.Text></Space>}
+        sub={`${d.project.code} · ${d.project.name} · buyer ${d.createdBy}`}
+        crumbs={[{ label: "Procurement" }, { label: "RFQ & Comparison", to: "/procurement/rfqs" }, { label: d.documentNo || "Draft" }]}
+        actions={<Space wrap>
+          {can("publish") && <Button type="primary" onClick={() => Modal.confirm({ title: "Publish this RFQ?", content: `${d.invites.length} vendor(s) will be invited to submit sealed bids until ${dayjs(d.bidDeadline).format("DD MMM, h:mm A")}.`, okText: "Publish", onOk: () => act("publish") })}>Publish RFQ</Button>}
+          {can("open") && <Button type="primary" icon={<LockOutlined />} onClick={() => setModal("open")}>Open bids</Button>}
+          {can("record_quote") && <Button onClick={() => setModal("record")}>Record offline quote</Button>}
+          {can("invite") && <Button onClick={() => setModal("invite")}>Invite vendors</Button>}
+          {can("amend") && <Button onClick={() => setModal("amend")}>Amend / extend</Button>}
+          {can("cancel") && <Button danger onClick={() => (d.status === "draft" ? act("cancel") : setModal("cancel"))}>Cancel</Button>}
+        </Space>} />
+
+      <Card className="card doc-top">
+        <DocSteps steps={STEPS} status={d.status} at={d.status === "cancelled" ? "published" : undefined} />
+        <div className="doc-stats">
+          <div><span>Bid deadline</span><b style={{ fontSize: 14 }}>{d.status === "published" ? <Countdown to={d.bidDeadline} /> : dayjs(d.bidDeadline).format("DD MMM YYYY, h:mm A")}</b></div>
+          <div><span>Vendors invited</span><b>{d.invites.length}</b></div>
+          <div><span>Bids received</span><b>{d.invites.filter((i: any) => i.status === "quoted").length}</b></div>
+          <div><span>{sealed ? "Bid contents" : "Lowest landed (L1)"}</span><b>{sealed ? <span className="sealed-tag"><LockOutlined /> Sealed</span> : ranked[0] ? inr(ranked[0].total) : "—"}</b></div>
+        </div>
+      </Card>
+
+      {d.status === "published" && deadlinePassed && can("open") && <Alert type="info" showIcon message="Deadline has passed — bids can now be opened. Opening locks the bid set." />}
+      {lateQueue.length > 0 && (
+        <Card className="card late-card" title={<><WarningOutlined /> Late bid exception queue</>}>
+          <Table rowKey="id" pagination={false} dataSource={lateQueue} columns={[
+            { title: "Vendor", render: (_, b: any) => b.vendor.name },
+            { title: "Received", render: (_, b: any) => dayjs(b.submittedAt).format("DD MMM, h:mm A") },
+            { title: "After deadline by", render: (_, b: any) => dayjs(b.submittedAt).diff(dayjs(d.bidDeadline), "hour") + " h" },
+            { title: "", align: "right", render: (_, b: any) => can("decide_late") ? <Space><Button size="small" type="primary" onClick={() => setLate({ id: b.id, accept: true })}>Accept</Button><Button size="small" danger onClick={() => setLate({ id: b.id, accept: false })}>Reject</Button></Space> : <Tag>Waiting for procurement approver</Tag> },
+          ]} />
+        </Card>
+      )}
+
+      <Card className="card" title="Lines & specifications">
+        <Table rowKey="id" pagination={false} dataSource={d.lines} scroll={{ x: 700 }} columns={[
+          { title: "#", dataIndex: "lineNo", width: 50 },
+          { title: "Item", render: (_, l: any) => <div className="vd-name"><b>{l.item.name}</b><small>{l.item.code}</small></div> },
+          { title: "Qty", align: "right", render: (_, l: any) => <b>{Number(l.qty)} {l.uom}</b> },
+          { title: "Specification", dataIndex: "spec", render: (v) => v || <span className="muted">—</span> },
+          { title: "Indent", dataIndex: "indentNo", width: 200, render: (v) => <span style={{ whiteSpace: "nowrap" }}>{v}</span> },
+        ]} />
+      </Card>
+
+      <Card className="card" title={sealed ? "Vendors & sealed bids" : "Bid comparison (landed cost incl. tax & freight)"}>
+        {sealed ? (
+          <div className="bid-grid">
+            {d.invites.map((i: any) => {
+              const bid = d.bids.find((b: any) => b.vendor.id === i.vendor.id);
+              return (
+                <div key={i.vendor.id} className={`bid-card ${i.status}`}>
+                  <div className="top"><b>{i.vendor.name}</b>{i.status === "quoted" ? <CheckCircleFilled className="ok" /> : i.status === "declined" ? <StopOutlined className="bad" /> : <ClockCircleOutlined className="wait" />}</div>
+                  <small>{i.vendor.city}</small>
+                  <div className="st">{i.status === "quoted" ? <><LockOutlined /> Sealed bid · rev {bid?.revision} · {dayjs(bid?.submittedAt).format("DD MMM, h:mm A")}{bid?.via === "buyer" && " · offline"}</> : i.status === "declined" ? `Declined${i.declineReason ? ` — ${i.declineReason}` : ""}` : "Awaiting bid"}</div>
+                </div>
+              );
+            })}
+          </div>
+        ) : counted.length === 0 ? <Empty description="No bids in the opening set" /> : (
+          <Table rowKey="id" pagination={false} scroll={{ x: 300 + ranked.length * 220 }} dataSource={[...d.lines, { id: "__total" }]} columns={[
+            { title: "Line", fixed: "left", width: 230, render: (_, l: any) => l.id === "__total" ? <b>Total landed</b> : <div className="vd-name"><b>{l.item.name}</b><small>{Number(l.qty)} {l.uom}</small></div> },
+            ...ranked.map((b: any, rank: number) => ({
+              title: <div className="cmp-head">{rank === 0 && <TrophyFilled className="l1" />} <b>{b.vendor.name}</b><small>L{rank + 1}{b.isLate ? " · late (accepted)" : ""}</small></div>,
+              width: 220, render: (_: any, l: any) => {
+                if (l.id === "__total") return <b className={rank === 0 ? "best" : ""}>{inr(b.total)}</b>;
+                const x = b.lines.find((y: any) => y.rfqLineId === l.id);
+                const best = Math.min(...ranked.map((r: any) => Number(r.lines.find((y: any) => y.rfqLineId === l.id)?.landed ?? Infinity)));
+                return x ? <div className={`cmp-cell ${Number(x.landed) === best ? "best" : ""}`}><span className="rate"><b>{inr(x.rate)}</b> / {l.uom}</span><small>Tax {Number(x.taxPct)}% · freight {inr(x.freight)} · {x.leadTimeDays} days</small><small>Landed {inr(x.landed)}</small>{x.offeredItem && <Tooltip title={x.offeredItem}><Tag color="orange">Substitute</Tag></Tooltip>}</div> : "—";
+              },
+            })),
+          ]} />
+        )}
+      </Card>
+
+      <Card className="card" title="Terms">
+        <Descriptions size="small" column={{ xs: 1, md: 2 }}>
+          <Descriptions.Item label="Delivery">{d.deliveryTerms || "—"}</Descriptions.Item>
+          <Descriptions.Item label="Payment">{d.paymentTerms || "—"}</Descriptions.Item>
+          <Descriptions.Item label="Instructions" span={2}>{d.notes || "—"}</Descriptions.Item>
+          {d.openedAt && <Descriptions.Item label="Opened at">{dayjs(d.openedAt).format("DD MMM YYYY, h:mm A")}</Descriptions.Item>}
+        </Descriptions>
+      </Card>
+
+      <Card className="card" title="Audit trail">
+        <Timeline items={(h.data?.audit ?? []).map((e: any) => ({ color: /open|publish/.test(e.action) ? "green" : /cancel|late_rejected/.test(e.action) ? "red" : /late|amend/.test(e.action) ? "orange" : "blue",
+          children: <><b>{e.action.replace("rfq.", "").replace(/_/g, " ")}</b> by {e.actor} · {dayjs(e.at).format("DD MMM YYYY HH:mm")}{e.reason && <div><i>“{e.reason}”</i></div>}</> }))} />
+      </Card>
+
+      <Modal open={modal === "amend"} title="Amend RFQ / extend deadline" okText="Issue amendment" onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={(v) => act("amend", { note: v.note, bidDeadline: v.bidDeadline?.toISOString() })}>
+          <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Amendments are versioned and audited; invited vendors see the new revision." />
+          <Form.Item name="bidDeadline" label="New deadline (optional — can only be extended)"><DatePicker showTime={{ format: "HH:mm" }} format="DD MMM YYYY, HH:mm" style={{ width: "100%" }} disabledDate={(x) => x.isBefore(dayjs(d.bidDeadline), "day")} /></Form.Item>
+          <Form.Item name="note" label="What changed" rules={[{ required: true, message: "Describe the amendment" }]}><Input.TextArea rows={3} placeholder="e.g. Spec clarified — mill test certificate required per lot; deadline extended by 2 days" /></Form.Item>
+        </Form>
+      </Modal>
+      <Modal open={modal === "invite"} title="Invite more vendors" okText="Invite" onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={(v) => act("invite", { vendorIds: v.vendorIds })}>
+          <Form.Item name="vendorIds" label="Active vendors" rules={[{ required: true }]}><Select mode="multiple" loading={vend.isLoading} options={(vend.data?.vendors ?? []).filter((v: any) => !d.invites.some((i: any) => i.vendor.id === v.id)).map((v: any) => ({ value: v.id, label: `${v.name} · ${v.city}` }))} /></Form.Item>
+        </Form>
+      </Modal>
+      <Modal open={modal === "record"} title="Record offline quotation" okText="Record sealed quote" width={760} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={record} initialValues={{ validityDays: 30 }}>
+          <Alert type="info" showIcon style={{ marginBottom: 16 }} message="For quotes received by email or hard copy. It stays sealed until the bids are opened — attach the original to the RFQ." />
+          <Space wrap><Form.Item name="vendorId" label="Vendor" rules={[{ required: true }]} style={{ minWidth: 320 }}><Select options={d.invites.map((i: any) => ({ value: i.vendor.id, label: i.vendor.name }))} /></Form.Item>
+            <Form.Item name="validityDays" label="Validity (days)"><InputNumber min={1} max={365} /></Form.Item></Space>
+          {d.lines.map((l: any) => (
+            <div key={l.id} className="quote-row"><b>{l.item.name} · {Number(l.qty)} {l.uom}</b>
+              <Space wrap><Form.Item name={`rate_${l.id}`} label={`Rate / ${l.uom}`} rules={[{ required: true }]}><InputNumber min={0.01} prefix="₹" /></Form.Item>
+                <Form.Item name={`tax_${l.id}`} label="GST %"><InputNumber min={0} max={40} placeholder="18" /></Form.Item>
+                <Form.Item name={`fr_${l.id}`} label="Freight ₹"><InputNumber min={0} placeholder="0" /></Form.Item>
+                <Form.Item name={`lt_${l.id}`} label="Lead time (days)"><InputNumber min={0} max={365} placeholder="7" /></Form.Item></Space>
+            </div>))}
+        </Form>
+      </Modal>
+      <Modal open={modal === "cancel"} title="Cancel RFQ" okText="Cancel RFQ" okButtonProps={{ danger: true }} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={(v) => act("cancel", { note: v.note })}><p>The indent balance will be released for sourcing again.</p>
+          <Form.Item name="note" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item></Form>
+      </Modal>
+      <Modal open={modal === "open"} title="Open sealed bids?" okText="Open bids" onCancel={() => setModal(null)} onOk={() => act("open")}>
+        <p>Opening locks the bid set. Late bids not accepted by the procurement approver stay out of the comparison. This is recorded in the audit trail.</p>
+      </Modal>
+      <Modal open={!!late} title={late?.accept ? "Accept late bid" : "Reject late bid"} okText={late?.accept ? "Accept" : "Reject"} okButtonProps={{ danger: !late?.accept }} onCancel={() => setLate(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={(v) => decideLate(v.note)}><Form.Item name="note" label="Justification (audited)" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item></Form>
+      </Modal>
+    </Space>
+  );
+}

@@ -492,6 +492,8 @@ class ReceiptPolicy(models.Model):
 class QualityInspection(Envelope):
     DOC_TYPE = 'RQC'
     RESOURCE = 'raw_material_qc'
+    source_kind = models.CharField(max_length=12, default='unknown')  # grn / return / transfer / unknown
+    source_pool_qty = models.DecimalField(max_digits=18, decimal_places=3, default=0)
     lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='inspections')
     sampled_qty = models.DecimalField(max_digits=18, decimal_places=3)
     accepted_qty = models.DecimalField(max_digits=18, decimal_places=3, default=0)
@@ -847,3 +849,114 @@ class StockStatementMovement(models.Model):
     class Meta:
         ordering = ['position']
         constraints = [models.UniqueConstraint(fields=['statement','position'], name='statement_movement_position_unique')]
+
+
+class ReceiptAcceptanceEvent(models.Model):
+    """Immutable procurement entitlement: original GRN acceptance, less accepted supplier returns."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    receipt_line = models.ForeignKey(GoodsReceiptLine, on_delete=models.PROTECT, related_name='acceptance_events')
+    inspection = models.OneToOneField(QualityInspection, on_delete=models.PROTECT, null=True, blank=True)
+    return_line = models.OneToOneField(PurchaseReturnLine, on_delete=models.PROTECT, null=True, blank=True)
+    qty = models.DecimalField(max_digits=18, decimal_places=3)  # signed base UOM
+    kind = models.CharField(max_length=20)  # qa_accept / supplier_return
+    source_key = models.CharField(max_length=150, unique=True)
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['receipt_line','at'])]
+
+
+class InvoiceMatchPolicy(models.Model):
+    entity = models.OneToOneField('core.LegalEntity', on_delete=models.PROTECT, primary_key=True)
+    version = models.PositiveIntegerField(default=1)
+    rate_tolerance_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_tolerance_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    freight_tolerance_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    additional_charge_limit = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    normalization = models.CharField(max_length=40, default='uppercase_alphanumeric_v1')
+
+
+class MaterialBill(Envelope):
+    DOC_TYPE = 'MBIL'
+    RESOURCE = 'material_bill'
+    vendor = models.ForeignKey('vendors.Vendor', on_delete=models.PROTECT)
+    invoice_no = models.CharField(max_length=100)
+    invoice_key = models.CharField(max_length=100)
+    invoice_reviewed = models.BooleanField(default=False)
+    ocr_data = models.JSONField(default=dict)
+    invoice_date = models.DateField()
+    due_date = models.DateField(null=True, blank=True)
+    notes = models.TextField(blank=True)
+    exception_reason = models.CharField(max_length=1000, blank=True)
+    additional_charges = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    charge_reason = models.CharField(max_length=500, blank=True)
+    retention_override = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    retention_reason = models.CharField(max_length=500, blank=True)
+    tds_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    tds_reference = models.CharField(max_length=200, blank=True)
+    subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    freight = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    cgst = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    sgst = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    igst = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    gross = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    retention_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    net_payable = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    match_flags = models.JSONField(default=list)
+    policy_snapshot = models.JSONField(default=dict)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['entity','vendor','invoice_key'], name='unique_vendor_material_invoice')]
+
+
+class MaterialBillLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    bill = models.ForeignKey(MaterialBill, on_delete=models.PROTECT, related_name='lines')
+    receipt_line = models.ForeignKey(GoodsReceiptLine, on_delete=models.PROTECT, related_name='bill_lines')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)  # original PO / GRN UOM
+    rate = models.DecimalField(max_digits=18, decimal_places=4)
+    freight = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    cgst = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    sgst = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    igst = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    match_snapshot = models.JSONField(default=dict)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['bill','receipt_line'], name='unique_bill_grn_line'),
+                       models.CheckConstraint(condition=models.Q(qty__gt=0), name='bill_line_positive_qty')]
+
+
+class MaterialBillMatch(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    bill = models.ForeignKey(MaterialBill, on_delete=models.PROTECT, related_name='matches')
+    version = models.PositiveIntegerField()
+    data = models.JSONField()
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+
+class MaterialBillReversal(Envelope):
+    DOC_TYPE = 'MBREV'
+    RESOURCE = 'material_bill'
+    bill = models.ForeignKey(MaterialBill, on_delete=models.PROTECT, related_name='reversals')
+    reason = models.CharField(max_length=1000)
+
+
+class ProcurementApEvent(models.Model):
+    """Balanced operational AP obligation / reversal; Phase E consumes the unique source event for GL."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    bill = models.ForeignKey(MaterialBill, on_delete=models.PROTECT, related_name='ap_events')
+    reversal = models.OneToOneField(MaterialBillReversal, on_delete=models.PROTECT, null=True, blank=True)
+    source_key = models.CharField(max_length=150, unique=True)
+    kind = models.CharField(max_length=10)
+    entries = models.JSONField()  # goods/GRNI + input tax = vendor + retention + withholding
+    debit_total = models.DecimalField(max_digits=18, decimal_places=2)
+    credit_total = models.DecimalField(max_digits=18, decimal_places=2)
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(debit_total=models.F('credit_total')), name='procurement_ap_event_balanced')]

@@ -30,6 +30,8 @@ def validate(obj):
     if obj.accepted_qty+obj.rejected_qty+obj.held_qty!=obj.sampled_qty:
         raise DomainError('Accepted + rejected + held must equal sampled quantity',code='INVALID_SPLIT')
     condition='hold' if obj.supersedes_id else 'quarantine'
+    if obj.source_pool_qty and obj.sampled_qty>obj.source_pool_qty:
+        raise DomainError('Sample exceeds this inspection source pool',code='SOURCE_POOL_EXCEEDED')
     if obj.sampled_qty>balance(obj.lot,condition):
         raise DomainError('Sample exceeds unresolved stock balance',code='INSUFFICIENT_STOCK',status=409)
     if not obj.results.strip():raise DomainError('Record inspection tests and sample results')
@@ -62,12 +64,15 @@ def transition(user,inspection,action,expected_version,note='',authz=None):
             for condition,qty in [('accepted',obj.accepted_qty),('rejected',obj.rejected_qty),('hold',obj.held_qty)]:
                 if qty:
                     StockEvent.objects.create(lot=lot,condition=condition,qty=qty,unit_cost=cost,source_key=f'qc:{obj.pk}:{condition}',actor=user)
-            remaining = balance(lot, source)
-            if source=='quarantine' and remaining>0 and not lot.inspections.exclude(pk=obj.pk).filter(status__in=['draft','returned','in_review'],supersedes__isnull=True).exists():
+            remaining = obj.source_pool_qty-obj.sampled_qty if obj.source_pool_qty else balance(lot,source)
+            if source=='quarantine' and remaining>0:
                 task=QualityInspection.objects.create(org_id=obj.org_id,entity_id=obj.entity_id,project_id=obj.project_id,site_id=obj.site_id,
-                    lot=lot,sampled_qty=remaining,held_qty=remaining,spec_snapshot=obj.spec_snapshot,created_by=user,updated_by=user)
+                    lot=lot,sampled_qty=remaining,held_qty=remaining,spec_snapshot=obj.spec_snapshot,created_by=user,updated_by=user,
+                    source_kind=obj.source_kind,source_pool_qty=remaining)
                 changed(task,user,'remaining_inspection')
             obj.status='posted'
+            from .billing_entitlements import record_qa
+            record_qa(user,obj)
             lot.status='inspected';changed(lot,user,'disposition',note)
         elif outcome in ('returned','rejected'):obj.status=outcome
     else:raise DomainError('Invalid inspection transition',code='INVALID_TRANSITION',status=409)
@@ -82,12 +87,18 @@ def review_hold(user,inspection,expected_version,authz):
     lot=StockLot.objects.select_for_update().get(pk=inspection.lot_id)
     obj=QualityInspection.objects.select_for_update().get(pk=inspection.pk)
     check_version(obj,expected_version);require(authz,obj,'create_draft')
-    if obj.status!='posted' or balance(lot,'hold')<=0:
+    from .billing_entitlements import remaining_hold
+    if obj.status!='posted' or remaining_hold(obj)<=0 or balance(lot,'hold')<=0:
         raise DomainError('No held stock available for review',code='NO_HELD_STOCK',status=409)
-    if lot.inspections.filter(supersedes__isnull=False,status__in=['draft','returned','in_review']).exists():
+    if lot.inspections.filter(supersedes=obj,status__in=['draft','returned','in_review']).exists():
         raise DomainError('A held-stock review is already pending',code='REVIEW_PENDING',status=409)
-    qty=balance(lot,'hold')
+    qty=min(remaining_hold(obj),balance(lot,'hold'))
     r=QualityInspection.objects.create(org_id=obj.org_id,entity_id=obj.entity_id,project_id=obj.project_id,site_id=obj.site_id,
-        lot=lot,supersedes=obj,sampled_qty=qty,held_qty=qty,spec_snapshot=obj.spec_snapshot,created_by=user,updated_by=user)
+        lot=lot,supersedes=obj,sampled_qty=qty,held_qty=qty,spec_snapshot=obj.spec_snapshot,created_by=user,updated_by=user,source_kind=obj.source_kind,source_pool_qty=qty)
     changed(r,user,'hold_review')
     return r
+
+
+def hold_available(obj):
+    from .billing_entitlements import remaining_hold
+    return min(remaining_hold(obj),balance(obj.lot,'hold'))

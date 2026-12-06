@@ -244,6 +244,8 @@ def dispatch(user, gate_pass, expected_version, *, vehicle, driver_name, directi
         ln.save(update_fields=['dispatch_unit_cost'])
         StockEvent.objects.create(lot=lot, condition=ln.condition, qty=-ln.qty, unit_cost=ln.dispatch_unit_cost,
                                    source_key=f'purchase_return:{ln.pk}', actor=user)
+        from .billing_entitlements import record_return
+        record_return(user,ln)
         changed(lot, user, 'supplier_return_dispatched', note)
     obj.status = 'dispatched'
     gate_pass.status, gate_pass.consumed_at, gate_pass.consumed_by, gate_pass.gate_note = 'consumed', timezone.now(), user, note

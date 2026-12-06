@@ -1369,3 +1369,5 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 .stock-statement-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 16px;}.stock-statement-filters .ant-picker{width:100%;}.stock-statement-hash{font-size:11px;overflow-wrap:anywhere;word-break:break-all;}
 @media(max-width:1100px){.stock-statement-filters{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:640px){.stock-statement-filters{grid-template-columns:1fr;}}
+/* PR-10 invoice OCR proposal — monospace, scrollable, never mistaken for verified data */
+.ocr-text{max-height:260px;overflow:auto;margin:0;padding:12px 14px;background:#F3F4F6;border:1px dashed #E9EDF5;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.5;color:#4D5765;white-space:pre-wrap;}

@@ -157,3 +157,14 @@ for code in ['STORE_KEEPER','STORE_CHECKER','PROCUREMENT_BUYER','PROCUREMENT_APP
 for code in ['AUDITOR','MANAGEMENT_VIEWER']:
     for resource in ['stock_lot','stock_adjustment','material_issue','goods_receipt','raw_material_qc','material_transfer','transfer_receipt','transfer_discrepancy']:
         ROLES[code][4].setdefault(resource,('entity',VIEW))
+
+ROLES['QA_LEAD'][4]['raw_material_qc']=('project',VIEW+['approve','review_origin'])
+
+# PR-10: AP makers allocate accepted receipts; independent finance approves policy and obligations.
+ROLES['AP_AR_MAKER'][4]['material_bill']=('entity',DRAFT)
+ROLES['FINANCE_CHECKER'][4]['material_bill']=('entity',VIEW+['approve','configure'])
+for code in ['AP_AR_MAKER','FINANCE_CHECKER']:
+    for resource in ['purchase_order','goods_receipt','raw_material_qc']:
+        ROLES[code][4][resource]=('entity',VIEW)
+for code in ['AUDITOR','MANAGEMENT_VIEWER','PROCUREMENT_APPROVER']:
+    ROLES[code][4]['material_bill']=('entity',VIEW)

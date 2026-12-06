@@ -150,7 +150,7 @@ class Command(BaseCommand):
             ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=24)
 
-        for dtype, name, role in [('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER')]:
+        for dtype, name, role in [('MBIL','Supplier invoice approval','FINANCE_CHECKER'), ('MBREV','Supplier invoice reversal','FINANCE_CHECKER'), ('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER')]:
             tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
             if made:
                 ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)

@@ -26,14 +26,14 @@ def row(obj,authz):
     lot=obj.lot;acts=[];root=lot.origin_receipt_line
     if obj.status in ('draft','returned') and authz.can(obj.RESOURCE,'submit',obj).allowed:acts=['submit']
     if obj.status=='in_review' and engine.eligible_task(obj,authz.user,authz)[0]:acts=['approve','return','reject']
-    if obj.status=='posted' and balance(lot,'hold')>0 and authz.can(obj.RESOURCE,'create_draft',obj).allowed:acts=['review_hold']
+    if obj.status=='posted' and svc.hold_available(obj)>0 and authz.can(obj.RESOURCE,'create_draft',obj).allowed:acts=['review_hold']
     return {'id':str(obj.pk),'documentNo':obj.document_no,'status':obj.status,'version':obj.version,'entityId':str(obj.entity_id),
         'projectId':str(obj.project_id),'lotId':str(lot.pk),'lotNo':lot.document_no,'item':lot.item.name,'uom':lot.uom.code,
-        'batch':lot.batch,'heat':lot.heat,'specVersion': f'PO revision {root.schedule.line.po.revision}' if root and root.schedule_id else 'Opening / return specification','specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),
+        'batch':lot.batch,'heat':lot.heat,'sourceKind':obj.source_kind,'sourcePoolQty':q(obj.source_pool_qty),'specVersion': f'PO revision {root.schedule.line.po.revision}' if root and root.schedule_id else 'Opening / return specification','specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),
         'acceptedQty':q(obj.accepted_qty),'rejectedQty':q(obj.rejected_qty),'heldQty':q(obj.held_qty),'results':obj.results,
         'certificateNo':obj.certificate_no,'labReference':obj.lab_reference,'sourceReceiptId':str(root.receipt_id) if root and authz.can('goods_receipt','view',root.receipt).allowed else None,
         'balances':{c:q(balance(lot,c)) for c in ['quarantine','accepted','rejected','hold']},
-        'permissions':{'edit':obj.status in ('draft','returned') and authz.can(obj.RESOURCE,'edit_draft',obj).allowed},
+        'permissions':{'reviewOrigin':obj.source_kind=='unknown' and obj.status!='in_review' and obj.created_by_id!=authz.user.pk and authz.can(obj.RESOURCE,'review_origin',obj).allowed,'edit':obj.status in ('draft','returned') and authz.can(obj.RESOURCE,'edit_draft',obj).allowed},
         'permittedTransitions':acts,'approvals':engine.history(obj)}
 
 
@@ -57,3 +57,15 @@ class QualityViewSet(ScopedViewSetMixin,viewsets.GenericViewSet):
     def review_hold(self,request,pk=None):
         obj=svc.review_hold(request.user,self._get(pk),request.data.get('expectedVersion'),self.authz)
         return Response(row(obj,self.authz),status=201)
+
+    @action(detail=True,methods=['post'],url_path='review-origin')
+    def review_origin(self,request,pk=None):
+        class In(serializers.Serializer):
+            expectedVersion=serializers.IntegerField(min_value=1)
+            sourceKind=serializers.ChoiceField(source='source_kind',choices=['grn','return','transfer'])
+            reason=serializers.CharField(max_length=1000)
+            proofFileId=serializers.UUIDField(source='proof_file',required=False,allow_null=True)
+        from .billing_entitlements import reconcile_origin
+        s=In(data=request.data);s.is_valid(raise_exception=True);d=dict(s.validated_data)
+        obj=reconcile_origin(request.user,self._get(pk),d.pop('expectedVersion'),authz=self.authz,**d)
+        return Response(row(obj,self.authz))

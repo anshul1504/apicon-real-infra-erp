@@ -15,6 +15,7 @@ import Footer from "./components/Footer";
 import ProfileMenu from "./components/ProfileMenu";
 import { useCtx } from "./lib/context";
 import { initials, isPortalOnly, moduleOfPath, roleLabel } from "./lib/nav";
+import { routeTitle, tabTitle } from "./lib/title";
 import { api, auth } from "./lib/api";
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -50,6 +51,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   }, []);
 
   // Route guard for navigation: modules outside the user's roles show "no access" (API is still RBAC-checked)
+  // Route fallback title; pages with a PageHeader set a more specific one (document no., record name).
+  useEffect(() => { if (!document.querySelector(".page-head")) document.title = tabTitle(routeTitle(pathname)); }, [pathname]);
   const mod = moduleOfPath(pathname);
   const blocked = !!(me?.modules && mod?.module && !me.modules.includes(mod.module));
   const canProcure = !!me?.modules?.includes("procurement");

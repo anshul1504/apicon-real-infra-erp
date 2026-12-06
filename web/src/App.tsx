@@ -2,6 +2,10 @@ import {StockStatementList,StockStatementForm,StockStatementDetail} from './page
 import {GatePassList,GatePassForm,GatePassDetail,GatePassPrint} from './pages/gatePasses/GatePasses';
 import {TransferList,TransferForm,TransferDetail,TransferChild,TransferPrint} from './pages/transfers/Transfers';
 import PurchaseReturnList from './pages/purchaseReturns/PurchaseReturnList';
+import BillList from './pages/billing/BillList';
+import BillForm from './pages/billing/BillForm';
+import BillDetail from './pages/billing/BillDetail';
+import BillPolicy from './pages/billing/BillPolicy';
 import PurchaseReturnForm from './pages/purchaseReturns/PurchaseReturnForm';
 import PurchaseReturnDetail from './pages/purchaseReturns/PurchaseReturnDetail';
 import ReturnCredit from './pages/purchaseReturns/ReturnCredit';
@@ -95,6 +99,11 @@ export default function App() {
                 <Route path="/procurement/transfers/receipts/:id/*" element={<TransferChild kind="receipts" />} />
                 <Route path="/procurement/transfers/discrepancies/:id/*" element={<TransferChild kind="discrepancies" />} />
                 <Route path="/procurement/transfers/:id/*" element={<TransferDetail />} />
+                <Route path="/procurement/billing" element={<BillList />} />
+                <Route path="/procurement/billing/new" element={<BillForm />} />
+                <Route path="/procurement/billing/policy" element={<BillPolicy />} />
+                <Route path="/procurement/billing/:id/edit" element={<BillForm />} />
+                <Route path="/procurement/billing/:id/*" element={<BillDetail />} />
                 <Route path="/procurement/returns" element={<PurchaseReturnList />} />
                 <Route path="/procurement/returns/new" element={<PurchaseReturnForm />} />
                 <Route path="/procurement/returns/:id/edit" element={<PurchaseReturnForm />} />

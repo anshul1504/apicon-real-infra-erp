@@ -67,7 +67,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-07 Raw Material QC — frozen specs, sample results/photos/certificates/lab references, exact accepted/rejected/held split, independent QA approval, held review and residual quarantine tasks~~ ✅ ⭐ steel heat / cement certificates; activity concrete cube-test register remains Phase C
 - ~~PR-08 Purchase Return — posted GRN batches, accepted/rejected stock reservations, purchase approval, single-use printable outward pass, gate identity/validity/proof verification, duplicate-safe stock exit and separate vendor-credit maker/checker reconciliation; reasoned credit variance/correction~~ ✅
 - ~~PR-09 Material Transfers — source accepted-stock reservations, checker release, evidence-backed dispatch, separate append-only transit, actual/partial destination receipt and checker posting, quarantine QA, two-party loss/return investigation and reconciled closure; printable shipment preview~~ ✅
-- ⬜ PR-10 Material Billing (3-way match PO–GRN–invoice)
+- ~~PR-10 Material Billing — supplier invoice upload + OCR proposal, allocation to QC-accepted GRN lines, 3-way match PO ↔ accepted GRN ↔ invoice with tolerance policy, hold on qty/rate/freight/GST/charge breaches, normalised duplicate vendor-invoice block, TDS/retention, AP clerk → finance approval posting balanced AP entries, approved reversals~~ ✅
 - ~~PR-11 Warehousing — bin/batch/condition stock ledger, approved openings, dated count snapshots, stale-count protection, reorder/FIFO rules, live-bin/store closure guard, append-only stock events~~ ✅
 - ~~PR-12 Material Issue / Return — base-UOM reservations, named-recipient confirmation, FIFO/weighted-average valuation, WBS consumption, inspected net-issue-capped returns and original-cost reversals~~ ✅
 - ~~PR-13 Gate Pass — authorised PO/transfer/supplier-return sources, checker activation, identity/direction/window/proof verification, pre-use amendment with fresh approval, cancellation and immutable single-use entry/exit; A4 preview~~ ✅
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-06 — PR-14 Stock Statement delivered; 128 backend tests pass. Next: PR-10 Material Billing.*
+*Last updated: 2026-12-06 — PR-10 Material Billing delivered; dynamic browser tab titles system-wide; 132 backend tests pass. Next: PR-11 Warehousing / PR-15–21 reports per plan.*

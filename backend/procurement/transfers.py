@@ -296,7 +296,7 @@ def receipt_transition(user, receipt, action, expected_version, note='', authz=N
                 if row.condition == 'quarantine':
                     task = QualityInspection.objects.create(org_id=obj.org_id, entity_id=obj.entity_id,
                         project_id=obj.destination_project_id, site_id=obj.destination_site_id, lot=lot,
-                        sampled_qty=row.qty, held_qty=row.qty, spec_snapshot=lot.spec_snapshot, created_by=user, updated_by=user)
+                        sampled_qty=row.qty, held_qty=row.qty, spec_snapshot=lot.spec_snapshot, created_by=user, updated_by=user, source_kind='transfer', source_pool_qty=row.qty)
                     changed(task, user, 'transfer_inspection')
                 changed(lot, user, 'transfer_received', receipt.note)
             receipt.status = 'posted'

@@ -69,5 +69,7 @@ export const statusColor: Record<string, string> = {
   quarantine: "warning",
   accepted: "success",
   hold: "warning",
+  on_hold: "warning",
+  reversed: "default",
   blocked: "error",
 };

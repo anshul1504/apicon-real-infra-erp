@@ -11,8 +11,8 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 TOOLS = [
     {
         'name':'search_store_records',
-        'description':'Read scoped GRN, raw material QC, stock lots, material issues, supplier returns, supplier-credit cases, material transfers, destination receipts, transit investigations and physical gate passes and immutable stock statements. Includes quarantine / accepted / held balances; never posts or approves.',
-        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits','transfers','transfer_receipts','transfer_discrepancies','gate_passes','stock_statements']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
+        'description':'Read scoped supplier material bills (kind material_bills: invoice no., net payable, match holds), GRN, raw material QC, stock lots, material issues, supplier returns, supplier-credit cases, material transfers, destination receipts, transit investigations and physical gate passes and immutable stock statements. Includes quarantine / accepted / held balances; never posts or approves.',
+        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits','transfers','transfer_receipts','transfer_discrepancies','gate_passes','stock_statements','material_bills']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
     },
     {
         "name": "list_my_approvals",
@@ -193,10 +193,11 @@ def run(user, name: str, args: dict):
                  "link": f"/procurement/purchase-orders/{p.pk}"} for p in qs.order_by("-created_at")[:10]]
 
     if name == 'search_store_records':
-        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue, PurchaseReturn, PurchaseReturnCredit, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass, StockStatement
+        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue, PurchaseReturn, PurchaseReturnCredit, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass, StockStatement, MaterialBill
         from procurement.stock import available
         from procurement.receipts import balance
-        options={'stock_statements':(StockStatement,'stock_statement','/procurement/stock-statement/'),
+        options={'material_bills':(MaterialBill,'material_bill','/procurement/billing/'),
+                 'stock_statements':(StockStatement,'stock_statement','/procurement/stock-statement/'),
                  'gate_passes':(MaterialGatePass,'gate_pass','/procurement/gate-pass/'),
                  'receipts':(GoodsReceipt,'goods_receipt','/procurement/grn/'),
                  'quality':(QualityInspection,'raw_material_qc','/procurement/quality-check/'),
@@ -210,7 +211,8 @@ def run(user, name: str, args: dict):
         if args.get('kind') not in options:return {'error':'Choose a supported store record kind'}
         model,resource,path=options[args['kind']]
         qs=model.objects.filter(authz.scope_q(resource,'view'))
-        if args.get('text'):qs=qs.filter(document_no__icontains=str(args['text'])[:100])
+        if args.get('text'):
+            t=str(args['text'])[:100];qs=qs.filter(Q(document_no__icontains=t)|Q(invoice_no__icontains=t)) if model is MaterialBill else qs.filter(document_no__icontains=t)
         out=[]
         for obj in qs.order_by('-created_at')[:20]:
             if isinstance(obj,StockStatement):
@@ -220,6 +222,8 @@ def run(user, name: str, args: dict):
             if isinstance(obj,StockLot):
                 row.update(item=obj.item.name,batch=obj.batch,heat=obj.heat,uom=obj.uom.code,
                     available=f'{available(obj).normalize():f}',balances={c:f'{balance(obj,c).normalize():f}' for c in ['quarantine','accepted','rejected','hold']})
+            if isinstance(obj,MaterialBill):
+                row.update(vendor=obj.vendor.legal_name,invoiceNo=obj.invoice_no,netPayable=f'{obj.net_payable.normalize():f}',holds=sorted({f['code'] for f in obj.match_flags or []}))
             out.append(row)
         return out
 

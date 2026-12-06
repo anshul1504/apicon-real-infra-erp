@@ -133,7 +133,7 @@ def return_decide(user,ret,action,expected_version,note,authz):
         if obj.condition=='quarantine':
             from .models import QualityInspection
             qa=QualityInspection.objects.create(org_id=obj.org_id,entity_id=obj.entity_id,project_id=obj.project_id,site_id=obj.site_id,
-                lot=lot,sampled_qty=obj.qty,held_qty=obj.qty,spec_snapshot=lot.spec_snapshot,created_by=user,updated_by=user)
+                lot=lot,sampled_qty=obj.qty,held_qty=obj.qty,spec_snapshot=lot.spec_snapshot,created_by=user,updated_by=user,source_kind='return',source_pool_qty=obj.qty)
             changed(qa,user,'return_inspection')
         changed(mr,user,'return');changed(lot,user,'return')
     elif outcome=='rejected':obj.status='rejected'

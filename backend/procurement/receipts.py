@@ -172,7 +172,7 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
                 StockEvent.objects.create(lot=lot, condition='quarantine', qty=base_qty, unit_cost=cost,
                                            source_key=f'grn:{ln.pk}', actor=user)
                 qa = QualityInspection.objects.create(org_id=r.org_id, entity_id=r.entity_id, project_id=r.project_id,
-                    site_id=r.site_id, lot=lot, created_by=user, updated_by=user, sampled_qty=base_qty, held_qty=base_qty, spec_snapshot=ln.spec_snapshot)
+                    site_id=r.site_id, lot=lot, created_by=user, updated_by=user, sampled_qty=base_qty, held_qty=base_qty, spec_snapshot=ln.spec_snapshot, source_kind='grn', source_pool_qty=base_qty)
                 emit('raw_material_qc.pending', f'qc:{qa.pk}', {'id':str(qa.pk), 'lotId':str(lot.pk)})
                 if ln.schedule_id and ln.item_id == ln.schedule.line.item_id:
                     pol = ln.schedule.line

@@ -1,0 +1,33 @@
+"""Module visibility per role (drives the web/app module launcher and sidebar).
+
+This is navigation only: every API call is still authorised by RBAC grants (iam.authz). Mapping follows
+the SRS role descriptions (pp. 11–13). SUPER_ADMIN sees every module.
+"""
+MGMT = {"MANAGEMENT_VIEWER", "AUDITOR"}
+
+MODULES: dict[str, set[str]] = {
+    "procurement": {"PROJECT_MANAGER", "PMO_PLANNER", "SITE_ENGINEER", "PROCUREMENT_BUYER", "PROCUREMENT_APPROVER",
+                    "STORE_KEEPER", "STORE_CHECKER", "GATE_OPERATOR", "QA_INSPECTOR", "QA_LEAD", "AP_AR_MAKER", *MGMT},
+    "vendors": {"PROCUREMENT_BUYER", "PROCUREMENT_APPROVER", "VENDOR_ADMIN", "VENDOR_EXTERNAL", "AP_AR_MAKER",
+                "FINANCE_CHECKER", *MGMT},
+    "projects": {"PROJECT_MANAGER", "PMO_PLANNER", "SITE_ENGINEER", "MEASUREMENT_CHECKER", "BILLING_ENGINEER", *MGMT},
+    "contracts": {"PROJECT_MANAGER", "SITE_ENGINEER", "MEASUREMENT_CHECKER", "CONTRACTS_MAKER", "CONTRACTOR_EXTERNAL",
+                  "BILLING_ENGINEER", "AP_AR_MAKER", *MGMT},
+    "quality": {"PROJECT_MANAGER", "SITE_ENGINEER", "QA_INSPECTOR", "QA_LEAD", "CONTRACTOR_EXTERNAL", *MGMT},
+    "sales": {"SALES_EXECUTIVE", "BILLING_ENGINEER", "CLIENT_EXTERNAL", "PROJECT_MANAGER", "AP_AR_MAKER", *MGMT},
+    "accounts": {"AP_AR_MAKER", "ACCOUNTANT", "FINANCE_CHECKER", *MGMT},
+    "hr": {"EMPLOYEE_SELF", "LINE_MANAGER", "HR_ADMIN", "BENEFITS_ADMIN", "PAYROLL_MAKER", "PAYROLL_CHECKER",
+           "REDEVELOPMENT_OFFICER", "PARKING_OPERATOR", *MGMT},
+    "labour": {"LABOUR_SUPERVISOR", "LABOUR_RATE_CHECKER", "SITE_ENGINEER", "PROJECT_MANAGER", "CONTRACTOR_EXTERNAL", *MGMT},
+    "assets": {"ASSET_CUSTODIAN", "STORE_KEEPER", "SITE_ENGINEER", *MGMT},
+    "plant": {"PLANT_DISPATCHER", "MACHINE_OPERATOR", "MAINTENANCE_CHECKER", "PROJECT_MANAGER", "SITE_ENGINEER", *MGMT},
+    "reports": {"ORG_ADMIN", "PROJECT_MANAGER", "ACCOUNTANT", "FINANCE_CHECKER", *MGMT},
+    "settings": {"ORG_ADMIN"},
+}
+
+
+def for_roles(roles) -> list[str]:
+    roles = set(roles)
+    if "SUPER_ADMIN" in roles:
+        return list(MODULES)
+    return [m for m, allowed in MODULES.items() if roles & allowed]

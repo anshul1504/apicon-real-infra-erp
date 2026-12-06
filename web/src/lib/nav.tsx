@@ -1,0 +1,160 @@
+import type { ReactNode } from "react";
+import {
+  AppstoreOutlined, AuditOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
+  DollarOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
+  UserOutlined, LayoutOutlined,
+} from "@ant-design/icons";
+
+export type NavLeaf = { key: string; label: string; ready?: boolean; group?: string; srs?: string };
+export type NavItem = {
+  key: string; label: string; icon: ReactNode; children?: NavLeaf[]; ready?: boolean; badge?: "approvals";
+  /** backend module code (iam/modules.py) — item shown only when the user's roles include it */
+  module?: string; desc?: string; phase?: string; color?: string;
+};
+export type NavSection = { title: string; items: NavItem[] };
+
+/** Build a module's screen list: g("Group", base, [["slug", "Label", "SRS-ID"], …]) */
+const g = (group: string, base: string, rows: [string, string, string?][]): NavLeaf[] =>
+  rows.map(([slug, label, srs]) => ({ key: `${base}/${slug}`, label, group, srs }));
+
+/** Sidebar, launcher and ⌘K source. `ready` = screen is built; others open the roadmap page. */
+export const NAV: NavSection[] = [
+  { title: "Workspace", items: [
+    { key: "/", label: "All modules", icon: <LayoutOutlined />, ready: true },
+    { key: "/dashboard", label: "Dashboard", icon: <DashboardOutlined />, ready: true },
+    { key: "/inbox", label: "Approvals", icon: <InboxOutlined />, ready: true, badge: "approvals" },
+  ] },
+  { title: "Operations", items: [
+    { key: "/procurement", module: "procurement", label: "Procurement & Stores", icon: <ShoppingCartOutlined />, phase: "Live", color: "#465AA3",
+      desc: "Material requests, indents, RFQs, POs, GRN and stock", children: [
+      { key: "/procurement/material-requests", label: "Material Requests", ready: true, group: "Requisition", srs: "PR-01" },
+      { key: "/procurement/indents", label: "Indents", ready: true, group: "Requisition", srs: "PR-02" },
+      ...g("Purchasing", "/procurement", [["rfqs", "Requests for Quotation", "PR-03"], ["comparison", "Quotation Comparison", "PR-04"],
+        ["purchase-orders", "Purchase Orders", "PR-05"], ["returns", "Purchase Returns", "PR-08"], ["billing", "Material Billing", "PR-10"]]),
+      ...g("Stores", "/procurement", [["grn", "GRN / MIN / DC", "PR-06"], ["quality-check", "Raw Material QC", "PR-07"],
+        ["issues", "Material Issue / Return", "PR-12"], ["transfers", "Material Transfers", "PR-09"], ["gate-pass", "Gate Pass", "PR-13"],
+        ["warehousing", "Warehousing", "PR-11"], ["stock", "Stock Statement", "PR-14"]]),
+      ...g("Reports", "/procurement", [["pending", "Pending Transactions", "PR-16"], ["vendor-report", "Vendor-wise Report", "PR-17"],
+        ["material-report", "Material-wise Report", "PR-18"], ["rate-history", "Material Rate History", "PR-19"],
+        ["consumption", "Consumption & Costing", "PR-20"], ["mis", "Procurement MIS", "PR-21"], ["documents", "Documents", "PR-15"]]),
+    ] },
+    { key: "/vendors", module: "vendors", label: "Vendors", icon: <ShopOutlined />, phase: "Live", color: "#0E8C7F",
+      desc: "Vendor onboarding, documents, ratings and portal", children: [
+      { key: "/vendors/list", label: "Vendor Database", ready: true, group: "Vendors", srs: "VN-01" },
+      ...g("Vendors", "/vendors", [ ["history", "Vendor History", "VN-02"],
+        ["assessment", "Vendor Assessment", "VN-03"], ["rfq", "RFQ Invitations", "VN-04"], ["documents", "Documents", "VN-05"],
+        ["analysis", "Vendor Analysis", "VN-06"]]),
+    ] },
+    { key: "/projects", module: "projects", label: "Projects & Planning", icon: <ProjectOutlined />, phase: "Phase C", color: "#7A4FD1",
+      desc: "Bridge structures, WBS, estimates, schedules and DPR", children: [
+      ...g("Setup", "/projects", [["master", "Projects", "PL-01"], ["works", "Work / Subwork", "PL-02"], ["wbs", "Work Breakdown (WBS)", "PL-08"],
+        ["drawings", "Drawings", "PL-05"]]),
+      // bridge-specific (client: Apicon is primarily a bridge builder)
+      ...g("Bridge structure", "/projects", [["structures", "Spans, Piers & Abutments"], ["piling", "Piling Register"],
+        ["bbs", "Bar Bending Schedule"], ["prestressing", "Prestressing & Grouting"], ["launching", "Girder Casting & Launching"]]),
+      ...g("Estimation", "/projects", [["estimates", "Material, Labour & Manpower Estimate", "PL-03"],
+        ["rate-analysis", "Resources & Rate Analysis", "PL-04"], ["budget", "Budget & Forecast", "PL-07"]]),
+      ...g("Planning", "/projects", [["schedule", "Planning & Scheduling", "PL-09"], ["reschedule", "Rescheduling", "PL-10"],
+        ["gantt", "Gantt Chart", "PL-11"], ["dpr", "Activities & DPR", "PL-06"], ["mis", "Projects MIS", "PL-12"]]),
+    ] },
+    { key: "/contracts", module: "contracts", label: "Work & Contractors", icon: <BuildOutlined />, phase: "Phase C", color: "#C27C0E",
+      desc: "Work orders, measurements, variations and contractor bills", children: [
+      ...g("Execution", "/contracts", [["work-orders", "Work Orders", "WK-01"], ["labour-report", "Daily Labour Report", "WK-02"],
+        ["measurements", "Progress & Measurement Book", "WK-03"], ["completion", "Completion Certificates", "WK-04"],
+        ["invoices", "Contractor Invoices", "WK-06"], ["documents", "Documents", "WK-05"]]),
+      ...g("Analysis", "/contracts", [["cash-flow", "Project Cash Flow", "WK-07"], ["cost-to-complete", "Cost to Complete", "WK-08"],
+        ["schedule-vs-actual", "Schedule vs Actual", "WK-09"], ["mis", "Contracts MIS", "WK-10"]]),
+    ] },
+    { key: "/quality", module: "quality", label: "QC & Snags", icon: <CheckSquareOutlined />, phase: "Phase C", color: "#367A3F",
+      desc: "Inspections, pour cards, cube & pile tests, snags", children: [
+      ...g("Quality", "/quality", [["checklists", "Inspection Checklists", "QC-01"], ["escalations", "Escalations", "QC-03"],
+        ["versions", "Version Reports", "QC-04"]]),
+      ...g("Bridge QA", "/quality", [["pour-cards", "Concrete Pour Cards"], ["cube-tests", "Cube & Material Tests"],
+        ["pile-tests", "Pile Integrity & Load Tests"], ["bearing-inspection", "Bearing & Joint Inspection"]]),
+      ...g("Snags", "/quality", [["snags", "Issues & Snags", "SN-01"], ["assignments", "Assignment & Tracking", "SN-02"]]),
+    ] },
+  ] },
+  { title: "Commercial", items: [
+    { key: "/sales", module: "sales", label: "Sales & Billing", icon: <DollarOutlined />, phase: "Phase C", color: "#D9480F",
+      desc: "Leads, bookings, RA bills and client billing", children: [
+      ...g("Sales", "/sales", [["orders", "Sales Orders", "SL-01"], ["collections", "Payment Collection", "SL-07"]]),
+      ...g("Client billing", "/sales", [["running-bills", "Running Bills", "SL-02"], ["abstract", "Abstract Sheets", "SL-03"],
+        ["submitted", "Submitted Bills", "SL-04"], ["certified", "Client Certified Bills", "SL-05"], ["mis", "Sales MIS", "SL-06"]]),
+    ] },
+    { key: "/accounts", module: "accounts", label: "Accounts & Tally", icon: <BankOutlined />, phase: "Phase E", color: "#1F6FB2",
+      desc: "Payables, receivables, journals and Tally export", children: [
+      ...g("Masters", "/accounts", [["coa", "Chart of Accounts", "AC-01"], ["ledgers", "Ledgers & Groups", "AC-02"]]),
+      ...g("Transactions", "/accounts", [["customer-payments", "Customer Payments", "AC-03"], ["vendor-payments", "Vendor Payments", "AC-04"],
+        ["journals", "JV Entry", "AC-13"], ["expenses", "Expense Tracking", "AC-12"], ["bank-reco", "Bank Reconciliation", "AC-05"]]),
+      ...g("Statements", "/accounts", [["trial-balance", "Trial Balance", "AC-08"], ["pnl", "Profit & Loss", "AC-07"],
+        ["balance-sheet", "Balance Sheet", "AC-09"], ["cash-flow", "Cash Flow Statement", "AC-10"], ["forecast", "Forecasting", "AC-11"]]),
+      ...g("Compliance", "/accounts", [["gst", "GSTR-1 / 2 / 3B", "AC-06"], ["tally", "Tally Export", "TL-01"]]),
+    ] },
+  ] },
+  { title: "Resources", items: [
+    { key: "/hr", module: "hr", label: "HR, Tenant & Parking", icon: <TeamOutlined />, phase: "Phase D", color: "#C2255C",
+      desc: "Employees, attendance, leave, payroll, tenants and parking", children: [
+      ...g("People", "/hr", [["employees", "Employees", "HR-01"], ["recruitment", "Recruitment", "HR-02"], ["transfers", "Transfers", "HR-04"],
+        ["evaluation", "Evaluation", "HR-09"], ["documents", "Documents", "HR-14"]]),
+      ...g("Time", "/hr", [["attendance", "Attendance", "HR-10"], ["leaves", "Leaves & Permissions", "HR-11"], ["comp-off", "Comp Off & OT", "HR-13"]]),
+      ...g("Payroll & benefits", "/hr", [["payroll", "Payroll", "HR-12"], ["loans", "Loans & Advances", "HR-05"], ["claims", "Claims", "HR-06"],
+        ["travel", "Travel Reimbursement", "HR-03"], ["insurance", "Insurance", "HR-07"], ["pf", "PF", "HR-08"]]),
+      ...g("Property", "/hr", [["tenants", "Tenant Management", "HR-17"], ["parking", "Parking", "HR-18"]]),
+      ...g("Reports", "/hr", [["dashboard", "Reports & Dashboard", "HR-16"], ["mis", "HR MIS", "HR-15"]]),
+    ] },
+    { key: "/labour", module: "labour", label: "Labour", icon: <UserOutlined />, phase: "Phase D", color: "#5C7CFA",
+      desc: "Labour roster, attendance, rates and wages", children: [
+      ...g("Masters", "/labour", [["master", "Labour Master", "LB-01"], ["types", "Labour Types", "LB-02"], ["rates", "Labour Rates", "LB-03"]]),
+      ...g("Operations", "/labour", [["attendance", "Attendance", "LB-04"], ["wages", "Wage Processing", "LB-05"], ["payments", "Payments", "LB-06"],
+        ["contractor-count", "Site-wise Contractor Count", "LB-07"]]),
+    ] },
+    { key: "/assets", module: "assets", label: "Assets", icon: <AppstoreOutlined />, phase: "Phase D", color: "#2B8A3E",
+      desc: "Asset register, issue, transfer and audit", children: [
+      ...g("Assets", "/assets", [["register", "Asset Master", "AS-01"], ["issue", "Asset Issue", "AS-02"], ["return", "Asset Return", "AS-03"],
+        ["disposal", "Sale / Scrap", "AS-04"], ["depreciation", "Depreciation", "AS-05"], ["maintenance", "Maintenance", "AS-06"]]),
+    ] },
+    { key: "/plant", module: "plant", label: "Plant & Machinery", icon: <CarOutlined />, phase: "Phase D", color: "#E67700",
+      desc: "Machine dispatch, meter, fuel and maintenance", children: [
+      ...g("Fleet", "/plant", [["machines", "Machine Master", "MC-01"], ["specs", "Specifications", "MC-02"], ["types", "Rent / Owned", "MC-03"],
+        ["heavy-lift", "Cranes, Launchers & Piling Rigs"]]),
+      ...g("Operations", "/plant", [["schedule", "Scheduling", "MC-04"], ["work-orders", "Machine Work Orders", "MC-10"],
+        ["fuel-issue", "Fuel Issue", "MC-07"], ["fuel", "Fuel Consumption", "MC-05"], ["downtime", "Downtime", "MC-06"]]),
+      ...g("Maintenance", "/plant", [["repairs", "Repair & Maintenance", "MC-08"], ["servicing", "Servicing", "MC-09"]]),
+    ] },
+  ] },
+  { title: "System", items: [
+    { key: "/reports", module: "reports", label: "Reports", icon: <AuditOutlined />, phase: "Phase F", color: "#495057",
+      desc: "Cross-module MIS, exports and audit trail", children: [
+      ...g("Reports", "/reports", [["center", "Report Center"], ["exports", "Exports"], ["audit", "Audit Trail"]]),
+    ] },
+    { key: "/settings", module: "settings", label: "Settings", icon: <ToolOutlined />, phase: "Phase A", color: "#343A40",
+      desc: "Users, roles, approvals, masters and QR", children: [
+      ...g("Access", "/settings", [["users", "Users"], ["roles", "Roles"], ["assignments", "Role Assignments"], ["permissions", "Permission Matrix"], ["delegations", "Delegations"]]),
+      ...g("Organisation", "/settings", [["company", "Companies & Entities"], ["projects", "Projects & Sites"], ["approvals", "Approval Workflows"],
+        ["numbering", "Document Numbering"]]),
+      ...g("Masters", "/settings", [["items", "Items & UOM"], ["warehouses", "Warehouses & Bins"], ["wbs", "Work Breakdown"], ["accounts", "Chart of Accounts"], ["qr", "QR Codes"]]),
+    ] },
+  ] },
+];
+
+/** NAV filtered to the modules the signed-in user's roles allow. */
+export const navFor = (modules?: string[]) => NAV.map((s) => ({ ...s, items: s.items.filter((i) => !i.module || !modules || modules.includes(i.module)) }))
+  .filter((s) => s.items.length);
+
+export const MODULE_ITEMS = NAV.flatMap((s) => s.items).filter((i) => i.module);
+export const moduleOfPath = (p: string) => MODULE_ITEMS.find((m) => p === m.key || p.startsWith(m.key + "/"));
+
+/** Flat list of navigable destinations (for search). */
+export const destinations = (modules?: string[]) => navFor(modules).flatMap((s) => s.items.flatMap((i) => i.children
+  ? i.children.map((c) => ({ ...c, parent: i.label, icon: i.icon, section: s.title }))
+  : [{ key: i.key, label: i.label, ready: i.ready, parent: "", icon: i.icon, section: s.title }]));
+
+export const isActive = (key: string, path: string) => (key === "/" ? path === "/" : path === key || path.startsWith(key + "/"));
+
+export const initials = (name?: string) => (name || "?").split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") ?? "";
+
+// Phase A administration screens currently available in the ERP.
+for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
+  if (["/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+}

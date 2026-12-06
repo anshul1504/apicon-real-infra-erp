@@ -1,0 +1,127 @@
+# BridgeLink assistant — knowledge base
+
+<!--
+KEEP THIS FILE CURRENT. Every time a feature, screen, rule or flow is built or changed, update the
+matching section here in the same change (see CLAUDE.md). The assistant answers only from this file
+and from live tool results, so anything missing here is invisible to users.
+Each "## " heading is one section; the offline fallback matches questions to sections by keywords.
+-->
+
+## About BridgeLink
+BridgeLink is Apicon Real Infra's construction ERP. Apicon is primarily a **bridge-construction** company
+(cable-stayed bridges, metro viaducts, rail-over-bridges), so screens and examples are bridge-oriented:
+foundations & piles → substructure (piers, abutments) → superstructure (girders, deck) → bearings &
+expansion joints → approaches / RE wall. Web app and Android app share the same records.
+Two companies (legal entities): APC — Apicon Constructions Pvt Ltd, APR — Apicon Realty LLP.
+Demo projects: SKY Skyway Cable-Stayed Bridge (sites: Foundations & piers, Superstructure & deck),
+MET Metro Viaduct Package 4 (site: Casting yard), GRN Ghat Road Rail Over Bridge (site: Approaches & RE wall).
+
+## Signing in, OTP and sessions
+- Login page asks for the work email first, then the password. "Sign in with email code" sends a 6-digit
+  code instead (no password needed). Codes are valid 10 minutes, 5 attempts, resend after 30 seconds.
+- Correct email and password sign in directly, without an OTP. Email-code sign-in is a separate alternative.
+- A session lasts one 9-hour work shift; after that you must sign in again. Tick "Keep me signed in" to
+  stay signed in for 7 days on that device. The profile menu shows "Signed in until …".
+- Forgot password: Login → "Forgot password?" → email code → new password (min 8 chars with upper,
+  lower, number and symbol). All other sessions are signed out after a reset.
+
+## Home: All modules
+After login you land on **All modules** ([All modules](/)). It shows only the modules your role allows,
+a search box, Approvals with a count, and "New request". Click a module card to open it. The dark
+sidebar lists the same modules; clicking a module opens a flyout panel beside the sidebar with all its
+screens grouped (screens marked LIVE work today; others are scheduled phases). The header has the
+sidebar collapse button, the Company → Project → Site switcher, search (Ctrl/⌘ K), Create, the approvals
+bell and the profile menu. [Dashboard](/dashboard) shows KPIs and recent activity.
+
+## Company, project and site switcher
+Everything you create is recorded against the company, project and site chosen in the header switcher.
+Pick the right site before raising a request. You only see companies/projects/sites you are assigned to.
+
+## Modules and what is live
+- Procurement & Stores — LIVE: Material Requests, Indents. Coming in Phase B: RFQ, quotation comparison,
+  purchase orders, purchase returns, material billing, GRN/MIN/DC, raw-material QC, issue/return,
+  transfers, gate pass, warehousing, stock statement, procurement reports and MIS.
+- Vendors — LIVE: Vendor Database. Coming next in Phase B: vendor history, assessment, RFQ invitations, documents, analysis.
+- Projects & Planning — Phase C (projects, work/subwork, WBS, drawings, estimates, rate analysis, budget,
+  scheduling, Gantt, DPR) plus bridge screens: spans/piers/abutments, piling register, bar bending
+  schedule, prestressing & grouting, girder casting & launching.
+- Work & Contractors — Phase C (work orders, daily labour report, measurement book, completion
+  certificates, contractor invoices, cash flow, cost to complete, schedule vs actual).
+- QC & Snags — Phase C (inspection checklists, escalations, version reports, snags) plus bridge QA:
+  concrete pour cards, cube & material tests, pile integrity & load tests, bearing & joint inspection.
+- Sales & Billing — Phase C. Accounts & Tally — Phase E. HR, Tenant & Parking, Labour, Assets,
+  Plant & Machinery (incl. cranes, launchers, piling rigs) — Phase D. Reports — Phase F. Settings — admin.
+If a user asks for something not live yet, say which phase it is planned for.
+
+## Material Requests (how to raise one)
+Path: Procurement & Stores → [Material Requests](/procurement/material-requests) → **New request**
+([New material request](/procurement/material-requests/new)).
+1. Choose the right project and site in the header switcher.
+2. Fill "Required by" (today or later) and an optional purpose (e.g. "Pier P3 pile cap pour").
+3. Add material lines: item, WBS (e.g. "Foundations — piles & pile caps"), quantity (> 0, unit comes
+   from the item), remarks.
+4. Save draft → open it → Submit. The request number (e.g. MR/APC/2026-27/00001) is given on save.
+Who can raise: Site engineers (and roles with material_request create rights) on their assigned projects.
+
+## Material Request statuses and approval
+Draft → In review → Approved; or Returned (sent back for correction, edit and resubmit) or Rejected;
+a draft or returned request can be Cancelled. Approval goes to the Project Manager of that project.
+Rules: you cannot approve your own request (separation of duties); returning or rejecting needs a note;
+every change is versioned — if someone else changed the request first you get "changed by someone else,
+reload". Approvers see pending items in [Approvals](/inbox) and the header bell.
+
+## Vendor Database (VN-01)
+Path: Vendors → [Vendor Database](/vendors/list). Vendor types: material supplier, sub-contractor, service provider,
+transporter, equipment / crane hire. The list shows tiles for Active, In review, Drafts, Returned, Blocked and
+Bank changes pending; filter by type, status or search name/GSTIN/PAN/city/scope.
+How to onboard a vendor (vendor admin): [New vendor](/vendors/list/new) → legal name as per PAN, type, PAN and/or
+GSTIN (GSTIN must contain the PAN), MSME/Udyam, categories (e.g. Steel, Bearings & expansion joints), works/services,
+address, at least one contact, bank details (account 9–18 digits, IFSC like SBIN0001234) → Save draft → upload
+documents (PAN, GST certificate, cancelled cheque, MSME) → Submit for review. A duplicate PAN/GSTIN is blocked and
+similar names are warned while typing.
+Review: the procurement approver does the compliance review — Approve (vendor becomes Active and award-eligible),
+Return with note, or Reject with note. The maker cannot approve their own vendor.
+After approval the legal name, type, PAN and GSTIN are locked. Changing bank details on an active vendor does NOT
+apply immediately: it waits as a "bank change" until a different checker (procurement approver or finance checker)
+approves it. Full account numbers are visible only to vendor admin and finance roles; others see XXXX1234.
+Block: an active vendor can be blocked with a reason (no new RFQs, orders or work orders); old orders, receipts and
+payments stay readable. Unblock also needs a reason.
+Demo vendors: Shree Ganesh Steel Traders, Konkan Piling Works, Western Crane & Launcher Hire (active), Deccan
+Bearings & Joints (blocked), Sahyadri Roadlines (in review), Mahalaxmi Ready Mix Concrete (draft).
+
+## Indents (PR-02)
+Path: Procurement & Stores → [Indents](/procurement/indents). Used by the procurement buyer after the project manager
+approves material requests.
+How to make an indent: [New indent](/procurement/indents/new) (select the project in the header switcher first) → the
+"Approved demand open to indent" queue lists approved request lines that still have quantity open → tick lines and set
+the indent quantity (cannot exceed the open balance; you may take part of a line) → the same item from several
+requests is grouped into one consolidated indent line → choose delivery site, required-by date, budget/cost code →
+Save draft → Submit for approval. The procurement approver approves, returns (with note) or rejects (with note); the
+buyer cannot approve their own indent.
+Balances: each request keeps its own figures — Approved, Indented and Open to indent are shown on the material request
+lines. Quantity in an active indent is held so it cannot be indented twice. Cancelling or rejecting an indent releases
+the quantity back to the requests. After approval the allocations are locked and the "To source" balance goes to
+RFQ / purchase order (next phase).
+Demo: SKY project has approved requests MR/APC/2026-27/00001–00003 (cement, TMT 25mm, aggregate, HT strand, admixture
+for pier P3 pile cap, pier P4 shaft and span 2 deck).
+
+## Approvals inbox
+[Approvals](/inbox) lists documents waiting for your decision, with stage, who submitted it and due time.
+Open a document to Approve, Return (with note) or Reject (with note).
+
+## QR codes on site
+Each site office has the company QR (/q/APICON-MAIN). Scanning it opens BridgeLink, asks you to sign in
+if needed, lets you pick your authorised site and shows only the actions your role allows (for example
+"Raise material request").
+
+## Roles (summary)
+Super Admin sees every module. Organisation admin manages users, roles, QR and masters. Project manager
+approves material demand, DPR and work orders. Site engineer raises requests, DPRs, measurements, snags.
+Storekeeper receives/issues stock. Procurement buyer/approver handle indents, RFQs and POs. QA inspector
+and QA lead handle inspections. Accountant, AP/AR maker and finance checker handle accounts. HR roles
+handle employees and payroll. Management viewer and auditor have read-only access. Each user sees only
+the modules and records their roles and assignments allow.
+
+## Getting help
+For access to a module or project, ask your organisation admin. For account issues use "Forgot password?"
+on the login page. BridgeLink is designed & developed by The Webfix (thewebfix.in).

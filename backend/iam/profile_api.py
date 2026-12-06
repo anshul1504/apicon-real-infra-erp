@@ -1,0 +1,134 @@
+"""Own-account profile editing and private, validated profile photographs."""
+from io import BytesIO
+import uuid
+import warnings
+
+from django.core.files.base import ContentFile
+from django.core.files.storage import default_storage
+from django.db import transaction
+from django.db.models import F
+from django.http import FileResponse, Http404
+from django.utils import timezone
+from PIL import Image, ImageOps, UnidentifiedImageError
+from rest_framework import serializers
+from rest_framework.decorators import api_view, parser_classes
+from rest_framework.parsers import FormParser, MultiPartParser
+from rest_framework.response import Response
+
+from core.services import DomainError, audit, check_version, emit
+from .models import User, TrustedDevice, OtpChallenge
+
+
+def out(user):
+    return {"id": str(user.pk), "version": user.version, "name": user.get_full_name() or user.username,
+            "username": user.username, "first_name": user.first_name, "last_name": user.last_name,
+            "email": user.email, "mobile": user.mobile, "preferred_language": user.preferred_language,
+            "job_title": user.job_title, "bio": user.bio, "has_avatar": bool(user.avatar),
+            "is_active": user.is_active, "date_joined": user.date_joined, "last_login": user.last_login}
+
+
+class ProfileIn(serializers.Serializer):
+    expectedVersion = serializers.IntegerField(min_value=1)
+    first_name = serializers.CharField(max_length=150)
+    last_name = serializers.CharField(max_length=150, required=False, allow_blank=True)
+    email = serializers.EmailField(max_length=254, required=False)
+    mobile = serializers.RegexField(r"^\+?[0-9]{7,15}$", max_length=15, required=False, allow_blank=True)
+    preferred_language = serializers.ChoiceField(choices=["en", "hi"], required=False)
+    job_title = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    bio = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    currentPassword = serializers.CharField(required=False, allow_blank=True, write_only=True)
+
+
+def changed(user, action):
+    audit(action, user, actor=user)
+    emit("profile.changed", f"profile:{user.pk}:{user.version}", {"id": str(user.pk), "version": user.version})
+
+
+@api_view(["GET", "PATCH"])
+def profile(request):
+    if request.method == "GET": return Response(out(request.user))
+    unknown = set(request.data) - set(ProfileIn().fields)
+    if unknown: raise DomainError("Unrecognised fields", field_errors={key: ["Not writable"] for key in unknown})
+    s = ProfileIn(data=request.data)
+    s.is_valid(raise_exception=True)
+    data = dict(s.validated_data)
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        check_version(user, data.pop("expectedVersion"))
+        password = data.pop("currentPassword", "")
+        email = data.get("email", user.email).strip().lower()
+        reauthenticate = email != user.email
+        if reauthenticate:
+            if not password or not user.check_password(password):
+                raise DomainError("Confirm your current password to change your work email.", field_errors={"currentPassword": ["Current password is required and must be correct"]})
+            if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+                raise DomainError("Email is already in use.", field_errors={"email": ["Already in use"]})
+            user.security_version += 1
+            TrustedDevice.objects.filter(user=user).delete()
+            OtpChallenge.objects.filter(user=user, consumed_at__isnull=True).update(consumed_at=timezone.now())
+        for field, value in data.items(): setattr(user, field, email if field == "email" else value)
+        user.version += 1
+        user.save()
+        changed(user, "profile.update")
+    return Response({**out(user), "reauthRequired": reauthenticate})
+
+
+@api_view(["GET"])
+def avatar(request, pk):
+    user = User.objects.filter(pk=pk, org=request.user.org).first()
+    if not user: raise Http404
+    if user.pk != request.user.pk:
+        from .settings_api import SettingsViewSet
+        scope = SettingsViewSet()
+        scope.request = request
+        scope.setup_access("users")
+        if not scope.qs().filter(pk=pk).exists(): raise Http404
+    if not user.avatar: raise Http404
+    try: handle = user.avatar.open("rb")
+    except FileNotFoundError: raise Http404
+    response = FileResponse(handle, content_type="image/jpeg")
+    response["Cache-Control"] = "private, no-store"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@api_view(["POST", "DELETE"])
+@parser_classes([MultiPartParser, FormParser])
+def my_avatar(request):
+    try: version = int(request.data.get("expectedVersion", ""))
+    except (ValueError, TypeError): raise DomainError("A valid expectedVersion is required.")
+    content = None
+    if request.method == "POST":
+        upload = request.FILES.get("file")
+        if not upload or upload.size > 2 * 1024 * 1024:
+            raise DomainError("Choose a JPG, PNG or WebP photo up to 2 MB.", field_errors={"file": ["Invalid file or exceeds 2 MB"]})
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                with Image.open(upload, formats=["JPEG", "PNG", "WEBP"]) as image:
+                    if image.width * image.height > 16_000_000: raise ValueError("Image dimensions too large")
+                    image.load()
+                    normal = ImageOps.exif_transpose(image).convert("RGB")
+                    normal.thumbnail((512, 512))
+                    buffer = BytesIO()
+                    normal.save(buffer, "JPEG", quality=88)
+                    content = ContentFile(buffer.getvalue())
+        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombWarning, Image.DecompressionBombError):
+            raise DomainError("This file is not a supported photo.", field_errors={"file": ["Choose a valid JPG, PNG or WebP image"]})
+    saved = None
+    try:
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=request.user.pk)
+            check_version(user, version)
+            previous = user.avatar.name
+            if content:
+                saved = default_storage.save(f"avatars/{user.org_id}/{user.pk}/{uuid.uuid4()}.jpg", content)
+            user.avatar = saved or ""
+            user.version += 1
+            user.save(update_fields=["avatar", "version"])
+            changed(user, "profile.photo_update" if saved else "profile.photo_remove")
+            if previous: transaction.on_commit(lambda: default_storage.delete(previous))
+    except Exception:
+        if saved: default_storage.delete(saved)
+        raise
+    return Response(out(user))

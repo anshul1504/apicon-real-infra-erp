@@ -1,0 +1,120 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Alert, App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select } from "antd";
+import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router-dom";
+import dayjs from "dayjs";
+import PageHeader from "../components/PageHeader";
+import { api, errorText, newKey } from "../lib/api";
+import { useCtx } from "../lib/context";
+
+export default function MrForm() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const { project, site } = useCtx();
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const initialized = useRef(false);
+  const baseVersion = useRef<number>();
+  const key = useRef(newKey()); // one Idempotency-Key per form session (API-03)
+  const items = useQuery({ queryKey: ["items"], queryFn: () => api<any[]>("/items") });
+  const existing = useQuery({ queryKey: ["mr", id], enabled: !!id, queryFn: () => api(`/material-requests/${id}`) });
+  const recordProject = id ? existing.data?.project : project;
+  const recordSite = id ? existing.data?.site : site;
+  const wbs = useQuery({ queryKey: ["wbs", recordProject?.id], enabled: !!recordProject, queryFn: () => api<any[]>(`/wbs?project=${recordProject!.id}`) });
+  const itemMap = useMemo(() => Object.fromEntries((items.data ?? []).filter(i => i.is_active).map((i) => [i.id, i])), [items.data]);
+  const lines = Form.useWatch("lines", form) ?? [];
+
+  useEffect(() => {
+    const d = existing.data;
+    if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes,
+      lines: d.lines.map((l: any) => ({ itemId: l.item.id, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
+  }, [existing.data]);
+
+  const save = async (v: any) => {
+    if (!recordProject || saving) return;
+    setError("");
+    if (v.lines.some((l: any) => !itemMap[l.itemId])) { setError("Reload the item catalogue before saving."); return; }
+    setSaving(true);
+    const body = {
+      siteId: recordSite?.id, needBy: v.needBy.format("YYYY-MM-DD"), purpose: v.purpose || "", notes: v.notes || "",
+      lines: v.lines.map((l: any) => ({ itemId: l.itemId, uomId: itemMap[l.itemId].baseUom.id, wbsId: l.wbsId,
+        qty: Number(l.qty).toFixed(3), remarks: l.remarks || "" })),
+    };
+    try {
+      const r = id
+        ? await api(`/material-requests/${id}`, { method: "PATCH", body: { ...body, expectedVersion: baseVersion.current } })
+        : await api(`/projects/${recordProject.id}/material-requests`, { method: "POST", body, idempotencyKey: key.current });
+      message.success("Draft saved");
+      qc.invalidateQueries({ queryKey: ["mr"] });
+      nav(`/procurement/material-requests/${r.id}`);
+    } catch (e) { setError(errorText(e)); } finally { setSaving(false); }
+  };
+
+  return (
+    <>
+      <PageHeader title={id ? `Edit ${existing.data?.documentNo || "draft request"}` : "New material request"}
+        sub={`${recordProject?.code ?? ""} · ${recordProject?.name ?? ""}${recordSite ? `  /  ${recordSite.name}` : ""}`}
+        crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: id ? "Edit" : "New" }]} />
+      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+      {existing.isError && <Alert type="error" message={errorText(existing.error)} style={{ marginBottom: 16 }} />}
+      <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} requiredMark
+        initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>
+        <Card className="card" title="Request details" style={{ marginBottom: 16 }}>
+          <Row gutter={16}>
+            <Col xs={24} md={8}>
+              <Form.Item name="needBy" label="Required by" rules={[{ required: true, message: "Select a date" }]}>
+                <DatePicker format="DD MMM YYYY" style={{ width: "100%" }} disabledDate={(d) => d.isBefore(dayjs(), "day")} />
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={16}>
+              <Form.Item name="purpose" label="Purpose"><Input maxLength={200} placeholder="e.g. Slab casting, 3rd floor" /></Form.Item>
+            </Col>
+          </Row>
+        </Card>
+
+        <Card className="card" title="Materials" extra={<span style={{ color: "#888C97", fontSize: 13 }}>{lines.length} line{lines.length === 1 ? "" : "s"}</span>} style={{ marginBottom: 16 }}>
+          <Form.List name="lines">
+            {(fields, { add, remove }) => (
+              <div className="lines">
+                <div className="lines-head"><span>#</span><span>Item</span><span>WBS</span><span>Quantity</span><span>Remarks</span><span /></div>
+                {fields.map((f, idx) => {
+                  const uom = itemMap[lines[f.name]?.itemId]?.baseUom.code;
+                  return (
+                    <div className="lines-row" key={f.key}>
+                      <span className="no">{idx + 1}</span>
+                      <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]}>
+                        <Select showSearch placeholder="Search item" optionFilterProp="label" loading={items.isLoading}
+                          options={(items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` }))} />
+                      </Form.Item>
+                      <Form.Item name={[f.name, "wbsId"]} label="WBS" rules={[{ required: true, message: "Select WBS" }]}>
+                        <Select placeholder="Select WBS" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
+                      </Form.Item>
+                      <Form.Item name={[f.name, "qty"]} label="Quantity" rules={[{ required: true, message: "Enter qty" }, { type: "number", min: 0.001, message: "Must be > 0" }]}>
+                        <InputNumber placeholder="0" min={0.001} precision={3} style={{ width: "100%" }} addonAfter={uom ?? "UOM"} />
+                      </Form.Item>
+                      <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={200} placeholder="Optional" /></Form.Item>
+                      <Button type="text" danger icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} style={{ marginTop: 3 }} />
+                    </div>
+                  );
+                })}
+                <div className="lines-foot"><Button type="dashed" icon={<PlusOutlined />} onClick={() => add()}>Add material</Button></div>
+              </div>
+            )}
+          </Form.List>
+        </Card>
+
+        <Card className="card" title="Notes">
+          <Form.Item name="notes" style={{ marginBottom: 0 }}><Input.TextArea rows={3} placeholder="Delivery instructions or any other details for the approver" /></Form.Item>
+          <div className="form-actions">
+            <Button onClick={() => nav(-1)}>Cancel</Button>
+            <Button type="primary" htmlType="submit" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}>Save draft</Button>
+          </div>
+        </Card>
+      </Form>
+    </>
+  );
+}

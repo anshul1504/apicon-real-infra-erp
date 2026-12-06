@@ -1,0 +1,159 @@
+"""PR-01 + Phase A exit criteria (QA-02, API-03, WF-02, ORG-04)."""
+import pytest
+
+from core.models import AuditEvent, Project
+from masters.models import Item, Uom
+from projects.models import WbsNode
+from procurement.models import MaterialRequest
+
+pytestmark = pytest.mark.django_db
+
+
+def _payload(project_code="SKY", qty="20.000"):
+    p = Project.objects.get(code=project_code)
+    item = Item.objects.get(code="CEM-OPC53")
+    return p, {"siteId": str(p.sites.first().pk), "needBy": "2026-12-20", "purpose": "Slab casting",
+               "lines": [{"itemId": str(item.pk), "uomId": str(item.base_uom_id),
+                          "wbsId": str(WbsNode.objects.get(project=p, code="1.2").pk), "qty": qty}]}
+
+
+def _create(c, project_code="SKY", key="k1", **kw):
+    p, body = _payload(project_code, **kw)
+    return c.post(f"/api/v1/projects/{p.pk}/material-requests", body, format="json", HTTP_IDEMPOTENCY_KEY=key)
+
+
+def _t(c, mr_id, action, version, note=""):
+    return c.post(f"/api/v1/material-requests/{mr_id}/transitions",
+                  {"action": action, "expectedVersion": version, "note": note}, format="json")
+
+
+def test_qa02_full_approval_journey(client_for):
+    eng, pm, other_pm = client_for("eng.sky"), client_for("pm.sky"), client_for("pm.met")
+    r = _create(eng)
+    assert r.status_code == 201, r.data
+    mr = r.data
+    assert mr["status"] == "draft" and mr["version"] == 1 and "submit" in mr["permittedTransitions"]
+
+    r = _t(eng, mr["id"], "submit", 1)
+    assert r.status_code == 200 and r.data["status"] == "in_review" and r.data["documentNo"].startswith("MR/APC/")
+
+    # enters PM queue; PM of another project cannot retrieve it
+    assert any(i["recordId"] == mr["id"] for i in pm.get("/api/v1/me/approvals").data["items"])
+    assert other_pm.get(f"/api/v1/material-requests/{mr['id']}").status_code == 404
+    assert other_pm.get("/api/v1/me/approvals").data["items"] == []
+
+    # return needs a note
+    assert _t(pm, mr["id"], "return", 2).status_code == 422
+    r = _t(pm, mr["id"], "return", 2, "Quantity too high")
+    assert r.data["status"] == "returned"
+
+    # engineer edits returned revision and resubmits
+    p, body = _payload(qty="15.000")
+    r = eng.patch(f"/api/v1/material-requests/{mr['id']}", {"expectedVersion": 3, "lines": body["lines"]}, format="json")
+    assert r.status_code == 200 and r.data["lines"][0]["qty"] == "15.000"
+    r = _t(eng, mr["id"], "submit", 4)
+    assert r.data["status"] == "in_review"
+
+    r = _t(pm, mr["id"], "approve", 5)
+    assert r.data["status"] == "approved"
+    line = r.data["lines"][0]
+    assert line["approvedQty"] == "15.000" and line["toProcure"] == "15.000"
+    hist = eng.get(f"/api/v1/material-requests/{mr['id']}/history").data
+    assert [i["status"] for i in hist["approvals"]] == ["returned", "approved"]
+    assert AuditEvent.objects.filter(object_id=mr["id"], action="workflow.approve").exists()
+
+
+def test_idempotent_create(client_for):
+    eng = client_for("eng.sky")
+    a, b = _create(eng, key="same"), _create(eng, key="same")
+    assert a.status_code == b.status_code == 201 and a.data["id"] == b.data["id"]
+    assert MaterialRequest.objects.count() == 1
+    c = _create(eng, key="same", qty="99.000")
+    assert c.status_code == 409 and c.data["code"] == "IDEMPOTENCY_CONFLICT"
+
+
+def test_stale_version_conflict(client_for):
+    eng = client_for("eng.sky")
+    mr = _create(eng).data
+    assert _t(eng, mr["id"], "submit", 1).status_code == 200
+    r = _t(eng, mr["id"], "submit", 1)
+    assert r.status_code == 409 and r.data["code"] == "STALE_VERSION" and r.data["traceId"]
+
+
+def test_cross_project_create_is_concealed(client_for):
+    eng = client_for("eng.sky")
+    assert _create(eng, project_code="MET").status_code == 404
+
+
+def test_validation_rejects_nonpositive_qty_and_wrong_uom(client_for):
+    eng = client_for("eng.sky")
+    r = _create(eng, qty="0")
+    assert r.status_code == 422
+    p, body = _payload()
+    body["lines"][0]["uomId"] = str(Uom.objects.get(code="MT").pk)
+    r = eng.post(f"/api/v1/projects/{p.pk}/material-requests", body, format="json")
+    assert r.status_code == 422 and "lines[0]" in r.data["fieldErrors"]
+
+
+def test_self_approval_blocked(client_for, seeded):
+    from iam.models import RoleAssignment, User
+    pm = User.objects.get(username="pm.sky")
+    p = Project.objects.get(code="SKY")
+    a = RoleAssignment.objects.create(user=pm, role_id="SITE_ENGINEER", org_id=p.org_id, entity_id=p.entity_id)
+    a.projects.set([p])
+    c = client_for("pm.sky")
+    mr = _create(c).data
+    _t(c, mr["id"], "submit", 1)
+    r = _t(c, mr["id"], "approve", 2)
+    assert r.status_code == 403 and r.data["code"] == "SELF_APPROVAL"
+
+
+def test_unauthenticated_and_qr(client_for):
+    from rest_framework.test import APIClient
+    anon = APIClient()
+    assert anon.get("/api/v1/material-requests").status_code == 401
+    assert anon.get("/api/v1/qr/APICON-MAIN").data["valid"] is True
+    assert anon.get("/api/v1/qr/nope").data["valid"] is False
+    eng = client_for("eng.sky")
+    r = eng.get("/api/v1/qr/APICON-MAIN/actions").data
+    keys = {a["key"] for a in r["actions"]}
+    assert "mr_new" in keys and "approvals" not in keys
+    assert [p["code"] for e in r["contexts"] for p in e["projects"]] == ["SKY"]
+    assert "approvals" in {a["key"] for a in client_for("pm.sky").get("/api/v1/qr/APICON-MAIN/actions").data["actions"]}
+
+
+def test_list_scoped(client_for):
+    _create(client_for("eng.sky"), key="a")
+    _create(client_for("eng.met"), project_code="MET", key="b")
+    assert len(client_for("eng.sky").get("/api/v1/material-requests").data["items"]) == 1
+    assert len(client_for("mgmt").get("/api/v1/material-requests").data["items"]) == 2
+
+
+def test_patch_requires_version_and_rejects_foreign_project_site(client_for):
+    eng = client_for("eng.sky")
+    mr = _create(eng).data
+    url = f"/api/v1/material-requests/{mr['id']}"
+    missing = eng.patch(url, {"purpose": "No version"}, format="json")
+    assert missing.status_code == 422 and "expectedVersion" in missing.data["fieldErrors"]
+    other_site = Project.objects.get(code="MET").sites.first()
+    wrong_site = eng.patch(url, {"expectedVersion": 1, "siteId": str(other_site.pk)}, format="json")
+    assert wrong_site.status_code == 422
+    assert eng.get(url).data["site"]["id"] == mr["site"]["id"]
+
+
+def test_global_uom_conversion_is_accepted_and_foreign_items_rejected(client_for):
+    from masters.models import UomConversion
+    from core.models import Organisation
+    from decimal import Decimal
+    eng = client_for("eng.sky")
+    project, body = _payload()
+    item = Item.objects.get(code="CEM-OPC53")
+    alternate = Uom.objects.create(org=project.org, code="PALLET", name="Pallet")
+    UomConversion.objects.create(from_uom=alternate, to_uom=item.base_uom, item=None, factor=Decimal("40"))
+    body["lines"][0]["uomId"] = str(alternate.pk)
+    assert eng.post(f"/api/v1/projects/{project.pk}/material-requests", body, format="json").status_code == 201
+    other = Organisation.objects.create(code="ALIEN", name="Other organisation")
+    other_item = Item.objects.create(org=other, code="ALIEN-ITEM", name="Foreign", base_uom=item.base_uom)
+    body["lines"][0]["itemId"] = str(other_item.pk)
+    denied = eng.post(f"/api/v1/projects/{project.pk}/material-requests", body, format="json")
+    assert denied.status_code == 422

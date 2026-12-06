@@ -1,0 +1,17 @@
+Django==5.1.*
+djangorestframework==3.15.*
+djangorestframework-simplejwt==5.3.*
+drf-spectacular==0.27.*
+django-cors-headers==4.4.*
+django-filter==24.*
+psycopg[binary]==3.2.*
+celery==5.4.*
+redis>=6.1,<7
+boto3==1.35.*
+anthropic>=1.17,<2
+django-storages==1.14.*
+pytest==8.*
+pytest-django==4.9.*
+freezegun==1.5.*
+
+Pillow>=11,<13

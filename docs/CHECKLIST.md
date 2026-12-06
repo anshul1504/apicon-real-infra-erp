@@ -1,0 +1,180 @@
+# BridgeLink ERP — Master Checklist
+
+Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~kaat~~ kar ✅ lagaya jaata hai.
+🟡 = shuru ho gaya / aadha bana hai · ⬜ = abhi baaki hai · ⭐ = SRS ke upar extra (sarkari bridge contractor ke liye).
+
+**Done ka matlab:** web screen + backend API + permissions + automated test pass. Detail ke liye `docs/feature-coverage.md`.
+
+---
+
+## Progress summary
+
+| Phase | Kya hai | Status |
+|---|---|---|
+| A | Foundation — login, roles, settings, masters, workflow, QR, shell | 🟡 Web lagbhag poora · Android baad mein |
+| B | Procurement, Vendors, Stores | 🟡 Chal raha hai |
+| C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ⬜ |
+| D | HR, Labour, Assets, Plant & Machinery | ⬜ |
+| E | Accounts & Tally | ⬜ |
+| F | AI assistant (poora), performance, backup, Android | 🟡 Ask Span preview chal raha hai |
+
+---
+
+## Phase A — Foundation
+
+- ~~Login: email pehle, phir password ya email code (OTP)~~ ✅
+- ~~Forgot / reset password OTP se~~ ✅
+- ~~Session 9 ghante (shift), "Keep me signed in" 7 din~~ ✅
+- ~~Super Admin + 38 SRS roles, role-wise modules~~ ✅
+- ~~Company (legal entity) → Project → Site switcher~~ ✅
+- ~~Organisation setup: company profile, legal entities, projects, sites, documents~~ ✅
+- ~~Users, role assignments (dated, scoped), delegation, permission matrix~~ ✅
+- ~~Masters: items, categories, UOM, conversions, warehouses, bins, WBS, accounts skeleton~~ ✅
+- ~~Document numbering (PREFIX/ENTITY/FY/#####)~~ ✅
+- ~~Approval workflow engine (templates, stages, SLA, self-approval block)~~ ✅
+- ~~Audit trail, outbox, idempotency, stale-version protection~~ ✅
+- ~~File attachments (private, scope-checked, PDF/images)~~ ✅
+- ~~Company QR (/q/APICON-MAIN), site picker, role-wise actions~~ ✅
+- ~~ERP shell: dark sidebar + flyout menus, header switcher, ⌘K search, launcher, dashboard, footer~~ ✅
+- ~~Approvals inbox + notification bell~~ ✅
+- ~~Document lifecycle stepper + summary stats on detail pages~~ ✅
+- ~~Bridge-oriented demo data (projects, sites, WBS, items)~~ ✅ ⭐
+- 🟡 Android shell (login, QR scan) — prototype bana hai; client ne web pehle bola hai
+- ⬜ Android encrypted offline queue + sync screen
+
+## Phase B — Procurement, Vendors, Stores
+
+### Vendors
+- 🟡 VN-01 Vendor Database — ~~onboarding, duplicate PAN/GSTIN check, compliance review, block/unblock, bank change via checker, masked bank, documents~~ ✅ · baaki: vendor ka apna login (external) + award par block rokna (RFQ/PO ke saath)
+- ⬜ VN-02 Vendor History (bids, POs, receipts, QC, returns, payments ki timeline)
+- ⬜ VN-03 Vendor Assessment (delivery/quality score, versioned template)
+- ⬜ VN-04 RFQ invitations (vendor portal)
+- ⬜ VN-05 Vendor documents (expiry alerts) ⭐ GST/MSME/insurance expiry
+- ⬜ VN-06 Vendor Analysis
+- ⬜ ⭐ Vendor blacklisting / debarment register (govt requirement)
+
+### Procurement & Stores
+- 🟡 PR-01 Material Request — ~~create, submit, PM approve/return/reject, attachments~~ ✅ · baaki: stock se reserve, issue, "to procure" balance
+- ~~PR-02 Indent — buyer queue, requests jodna, har request ka balance alag, double-indent rok, cancel/reject par wapas, approve par lock~~ ✅
+- ⬜ PR-03 Request for Quotation (sealed bids, deadline)
+- ⬜ PR-04 Quotation Comparison (landed cost, split award)
+- ⬜ PR-05 Purchase Order (amendments, tax, terms)
+- ⬜ PR-06 MIN / GRN / DC (receipt, OCR)
+- ⬜ PR-07 Raw Material Quality Check (quarantine) ⭐ steel/cement test certificates, cube tests
+- ⬜ PR-08 Purchase Return
+- ⬜ PR-09 Material Transfers (site to site, in-transit)
+- ⬜ PR-10 Material Billing (3-way match PO–GRN–invoice)
+- ⬜ PR-11 Warehousing (bins, stock ledger)
+- ⬜ PR-12 Material Issue / Return (site consumption against WBS)
+- ⬜ PR-13 Gate Pass
+- ⬜ PR-14 Stock Statement
+- ⬜ PR-15 Document Management
+- ⬜ PR-16 Pending Transactions (project-wise)
+- ⬜ PR-17 Vendor-wise Reporting
+- ⬜ PR-18 Material-wise Reports
+- ⬜ PR-19 Material Rate History
+- ⬜ PR-20 Material Consumption & Costing ⭐ theoretical vs actual (steel/cement reconciliation for govt audit)
+- ⬜ PR-21 Procurement MIS
+- ⬜ ⭐ Free-issue material from client department (govt supplied steel/cement) register
+
+## Phase C — Projects, Contracts, QC, Sales (sarkari contract ke saath)
+
+### ⭐ Govt contract foundation
+- ⬜ Tender register (NIT, bid submission, result) & LOA / agreement
+- ⬜ EMD, performance BG, security deposit — expiry alerts
+- ⬜ BOQ / SOR items with agreement rates
+- ⬜ Mobilisation & machinery advance + recovery
+- ⬜ Price variation / escalation clause (index-based)
+- ⬜ Extension of time (EOT) & LD tracking
+- ⬜ Independent Engineer / Authority Engineer inspection log
+
+### Projects & Planning
+- ⬜ PL-01 Project Master
+- ⬜ PL-02 Work / Subwork Master
+- ⬜ PL-03 Material, Labour & Manpower Estimate
+- ⬜ PL-04 Resource Requirement & Rate Analysis
+- ⬜ PL-05 Drawing Management (revisions, GFC)
+- ⬜ PL-06 Activity Breakdown & DPR
+- ⬜ PL-07 Budgeting & Forecasting
+- ⬜ PL-08 Work Breakdown Structure
+- ⬜ PL-09 Planning & Scheduling
+- ⬜ PL-10 Rescheduling (baseline versions)
+- ⬜ PL-11 Gantt Chart
+- ⬜ PL-12 Projects MIS
+- ⬜ ⭐ Bridge structure register: spans, piers, abutments, foundations
+- ⬜ ⭐ Piling register (bore log, depth, concreting)
+- ⬜ ⭐ Bar Bending Schedule (BBS)
+- ⬜ ⭐ Prestressing & grouting records
+- ⬜ ⭐ Girder casting & launching tracker
+
+### Work & Contractors
+- ⬜ WK-01 Work Order
+- ⬜ WK-02 Daily Labour Report
+- ⬜ WK-03 Daily Progress / Measurement Book (MB)
+- ⬜ WK-04 Work Completion Certificate
+- ⬜ WK-05 Document Management
+- ⬜ WK-06 Contractor Invoice
+- ⬜ WK-07 Project Cash Flow
+- ⬜ WK-08 Cost to Complete
+- ⬜ WK-09 Schedule vs Actual
+- ⬜ WK-10 Contracts MIS
+
+### QC & Snags
+- ⬜ QC-01 Activity Checklist with Remark
+- ⬜ QC-02 Photo Attachment
+- ⬜ QC-03 Escalation
+- ⬜ QC-04 Version Report
+- ⬜ SN-01 Issue Creation with Image
+- ⬜ SN-02 Issue Tracking & Assignment
+- ⬜ SN-03 Issue Status Update
+- ⬜ ⭐ Concrete pour cards, cube test register
+- ⬜ ⭐ Pile integrity / load test register
+- ⬜ ⭐ Bearing & expansion joint inspection, NCR register
+
+### Sales & Client Billing (govt department billing)
+- ⬜ SL-01 Sales Order Punching
+- ⬜ SL-02 Running (RA) Bills ⭐ from MB quantities, BOQ rates
+- ⬜ SL-03 Abstract Sheet
+- ⬜ SL-04 Submitted Bills
+- ⬜ SL-05 Client Certified Bills ⭐ deductions: retention, SD, TDS, GST-TDS, LD, advance recovery
+- ⬜ SL-06 Sales MIS
+- ⬜ SL-07 Client Payment Collection
+
+## Phase D — HR, Labour, Assets, Plant
+
+### HR, Tenant & Parking
+- ⬜ HR-01 Employee Database · ⬜ HR-02 Recruitment · ⬜ HR-03 Travel Reimbursement · ⬜ HR-04 Transfers
+- ⬜ HR-05 Loans & Advances · ⬜ HR-06 Claims · ⬜ HR-07 Insurance · ⬜ HR-08 PF
+- ⬜ HR-09 Evaluation · ⬜ HR-10 Attendance · ⬜ HR-11 Leaves · ⬜ HR-12 Payroll & accounts update
+- ⬜ HR-13 Comp Off & OT · ⬜ HR-14 Documents · ⬜ HR-15 MIS · ⬜ HR-16 Reports & Dashboard
+- ⬜ HR-17 Tenant Management · ⬜ HR-18 Parking Management
+
+### Labour
+- ⬜ LB-01 Labour Master · ⬜ LB-02 Labour Type · ⬜ LB-03 Labour Rate · ⬜ LB-04 Attendance
+- ⬜ LB-05 Wage Processing · ⬜ LB-06 Payment · ⬜ LB-07 Site-wise Contractor Labour Count
+- ⬜ ⭐ BOCW / labour licence & safety induction compliance
+
+### Assets
+- ⬜ AS-01 Asset Master · ⬜ AS-02 Issue · ⬜ AS-03 Return · ⬜ AS-04 Sale / Scrap · ⬜ AS-05 Depreciation · ⬜ AS-06 Maintenance
+
+### Plant & Machinery
+- ⬜ MC-01 Machine Master · ⬜ MC-02 Specification · ⬜ MC-03 Rent / Owned · ⬜ MC-04 Scheduling
+- ⬜ MC-05 Fuel Consumption · ⬜ MC-06 Downtime · ⬜ MC-07 Fuel Issue · ⬜ MC-08 Repair & Maintenance
+- ⬜ MC-09 Servicing · ⬜ MC-10 Machine Work Order
+- ⬜ ⭐ Cranes, launching gantries, piling rigs — load-test / fitness certificate expiry
+
+## Phase E — Accounts & Tally
+- ⬜ AC-01 Chart of Accounts · ⬜ AC-02 Ledgers & Groups · ⬜ AC-03 Customer Payment · ⬜ AC-04 Vendor Payment
+- ⬜ AC-05 Bank Reconciliation · ⬜ AC-06 GSTR-1 / 2 / 3B · ⬜ AC-07 Profit & Loss · ⬜ AC-08 Trial Balance
+- ⬜ AC-09 Balance Sheet · ⬜ AC-10 Cash Flow · ⬜ AC-11 Forecasting · ⬜ AC-12 Expense Tracking · ⬜ AC-13 JV Entry
+- ⬜ TL-01 Tally Excel Export
+- ⬜ ⭐ TDS (194C etc.) & GST-TDS working schedules · ⬜ ⭐ Project-wise P&L
+
+## Phase F — AI, quality, mobile
+- 🟡 Ask Span assistant — ~~web chat, role-scoped tools (approvals, requests, vendors, projects), offline guide, Hinglish~~ ✅ · baaki: AI-03 full tool set, AI-06 UAT prompts, Android
+- ⬜ NFR-01 Performance targets · ⬜ Backup / restore drill · ⬜ Security review
+- ⬜ Android MB-01..08 (site capture, offline, sync)
+- ⬜ E2E-01..08 end-to-end journeys
+
+---
+*Last updated: 2026-12-06 — PR-02 Indent done; next PR-03 RFQ → PR-04 Comparison → PR-05 Purchase Order.*

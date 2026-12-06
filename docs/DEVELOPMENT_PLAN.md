@@ -1,0 +1,182 @@
+# BridgeLink ERP — Development Plan (Approved)
+
+**Client:** Apicon  **Source of truth:** [`docs/srs/BuildSmart-ERP-SRS.pdf`](srs/BuildSmart-ERP-SRS.pdf) (product renamed BuildSmart → **BridgeLink** on 2026-12-06) (SRS v1.1, 6 Dec 2026)
+**Plan status:** Approved by client on 2026-12-06. Every phase follows this plan + SRS. Changes are recorded in §11 (Change log).
+
+---
+
+## 1. Scope summary (126 features)
+
+| Module | IDs | Count | Phase |
+|---|---|---|---|
+| Procurement & Stores | PR-01 → PR-21 | 21 | B |
+| Vendor Management | VN-01 → VN-06 | 6 | B |
+| Projects, Planning & Estimation | PL-01 → PL-12 | 12 | C |
+| Work Progress & Contractor | WK-01 → WK-10 | 10 | C |
+| Issue / Snag | SN-01 → SN-03 | 3 | C |
+| QC & Inspection | QC-01 → QC-04 | 4 | C |
+| Sales & Client Billing | SL-01 → SL-07 | 7 | C |
+| HRMS, Tenant & Parking | HR-01 → HR-18 | 18 | D |
+| Tally Export | TL-01 | 1 | E |
+| Mobile App (Android, iOS later) | MB-01 → MB-08 | 8 | B–D |
+| Labour Management | LB-01 → LB-07 | 7 | D |
+| Asset Management | AS-01 → AS-06 | 6 | D |
+| Plant & Machinery | MC-01 → MC-10 | 10 | D |
+| In-house Accounting | AC-01 → AC-13 | 13 | E |
+
+Cross-cutting contracts (SRS pp. 3–14): ORG-01..04, QR-01..07, AUTO-01..05, AI-01..06, WF-01..04, DATA-01..07, API-01..04, UI-01..02, RBAC-01..03 + 38 roles, UX-03..05, QA-01..04, E2E-01..08, NFR-01..05.
+
+## 2. Technology stack
+
+| Layer | Choice |
+|---|---|
+| Backend | Django 5 + Django REST Framework, Python 3.12 (Docker) |
+| Database | PostgreSQL 16 (exclusion constraints for overlaps, fixed decimals) |
+| Async | Redis + Celery + celery-beat (reports, exports, OCR, escalation, outbox) |
+| API contract | drf-spectacular OpenAPI 3; regression-checked in CI |
+| Object storage | MinIO locally, S3-compatible in prod; private buckets, signed URLs |
+| Web ERP | React 18 + TypeScript + Vite, Ant Design 5 (custom Apicon theme), TanStack Query, React Router, Orval (typed client from OpenAPI), i18next (hi/en), ECharts, Gantt component |
+| Android | Kotlin + Jetpack Compose (Material 3), Hilt, Retrofit/OkHttp, Room + SQLCipher, WorkManager, CameraX, ML Kit (QR + on-device OCR), verified App Links. minSdk 26 |
+| AI assistant | Provider-neutral gateway in Django (`assistant` app); default Claude; tools call scoped ERP services only |
+| Dev/CI | Docker Compose, GitHub Actions, pytest, Vitest, Playwright, JUnit/Compose UI tests |
+
+## 3. Brand theme (from apicon.in + Apicon logo)
+
+| Token | Hex | Usage |
+|---|---|---|
+| `primary` | `#465AA3` | Buttons, links, active states (apicon.in `--theme-color`) |
+| `ink` | `#0E121D` | Headings, sidebar background (apicon.in `--title-color`) |
+| `dark` | `#080E1C` | Auth hero panel (apicon.in `--black-color2`) |
+| `body` | `#4D5765` | Body text (apicon.in `--body-color`) |
+| `accent` | `#FFB539` | Highlights, active-menu marker (apicon.in `--yellow-color`) |
+| `success` | `#367A3F` | Approved/Posted (logo green) |
+| `danger` | `#DC3545` | Reject, overdue, errors |
+| `surface` / `border` | `#F3F4F6` / `#E9EDF5` | Page background, dividers |
+
+Font: **Poppins** (self-hosted via @fontsource). Auth hero image: Apicon's Chikhaldara suspension bridge (from apicon.in). Logo: `docs/apicon-logo.png`.
+
+## 4. Repository layout
+
+```
+/ (repo root)
+├── backend/            Django project
+│   ├── config/         settings, urls, celery
+│   ├── core/           org/entity/project/site, envelope base model, numbering, audit, outbox, idempotency
+│   ├── iam/            users, roles (38 templates), assignments, delegation, RBAC resolver, field masking
+│   ├── workflow/       approval templates, stages, transitions, inbox, SLA/escalation
+│   ├── files/          uploads, versions, scoped download, OCR jobs
+│   ├── qr/             aliases, routing profiles, scan audit, action map
+│   ├── masters/        items, UOM, conversions, warehouses/bins, cost codes
+│   ├── reports/        report jobs and exports
+│   ├── procurement/ vendors/ inventory/
+│   ├── projects/ contracts/ quality/ snags/
+│   ├── sales/ hr/ payroll/ property/
+│   ├── labour/ assets/ plant/
+│   ├── accounting/ tally/
+│   └── assistant/
+├── web/                React + TS ERP
+├── android/            Kotlin/Compose app
+├── docs/               this plan, SRS, feature-coverage, ADRs, UAT scripts
+└── docker-compose.yml
+```
+
+## 5. Core architecture rules (apply to every module)
+
+1. **Envelope (DATA-01):** UUID id, org, entity, optional project/site, `document_no`, `status`, integer `version`, created/updated at/by, `effective_date`, `supersedes_id`. Money/qty = `Decimal` with UOM/currency.
+2. **RBAC (RBAC-02):** entity match → record/party/assignment visibility → role action grant → workflow stage/named reviewer → threshold & separation of duties → field masking. One resolver for API, reports, exports, attachments. Never trust client-supplied role/scope/amount.
+3. **Workflow (WF-01/02):** Draft → Submitted → In Review → Approved → Executed/Posted → Closed; Returned / Rejected / Delegated. Versioned templates, route materialised at submit, self-approval blocked where configured, note required on return/reject/override/reversal.
+4. **Safe writes (WF-03):** `expectedVersion` on every mutation (409 `STALE_VERSION`); `Idempotency-Key` on creates (same key + same payload → same record; changed payload → 409). Domain change + audit + outbox in one transaction.
+5. **Stock:** on-hand derived only from posted stock events; reservations and in-transit separate.
+6. **Accounting:** unique `source_event_id` → one balanced journal. Corrections by reversal only.
+7. **Numbering (AUTO-04):** server-side after validation, per entity/doc type/FY; voided numbers never reused.
+8. **API (API-01):** `/api/v1`, cursor lists `{items, nextCursor}`, errors `{code, message, fieldErrors, traceId, retryable}`, responses include `permissions` and `permittedTransitions`. 401/403/404/409/422/429 per SRS.
+9. **Timestamps:** stored UTC, displayed Asia/Kolkata (WF-04).
+10. **No duplicate copies:** Android and web use the same API and records (QA-04).
+
+## 6. Phases and exit criteria
+
+**Current delivery priority (client update, 6 Dec 2026): finish web Phase A first, especially Settings, Organisation, Users and Roles; web ERP before Android.** Android work is deferred until the ERP workflows are complete; the existing Android shell is preserved as a prototype and its UI will be redesigned before further mobile delivery. Web phases may proceed after their web/backend foundation gates pass; deferred Android gates remain open and do not block ERP development. This changes delivery order, not SRS scope.
+
+
+### Phase A — Foundation
+Org/entity/project/site; users, 38 role templates, dated assignments, delegation, MFA hook; workflow engine; audit/outbox/idempotency/numbering; file service; QR `/q/{code}` + resume + site picker + role shortcuts; masters (item, UOM, warehouse/bin, WBS skeleton, CoA skeleton); web shell (login, context switcher, dashboard, inbox, generic list/detail/history, theme); Android shell (login, QR scan, action picker, encrypted offline queue, sync screen).
+**Exit:** cross-project access tests, resumable QR actions, attachment upload, duplicate-safe writes, seeded field roles.
+
+### Phase B — Procurement, Vendor, Stores
+PR-01..21, VN-01..06, GRN OCR, QC quarantine, 3-way match, AP source events; Android MB-01, MB-03.
+**Exit:** all PR/VN acceptance cases; E2E-01 through verified invoice settlement.
+
+### Phase C — Projects, Contracts, QC/Snag, Sales
+PL-01..12 (incl. Gantt), WK-01..10, SN-01..03, QC-01..04, SL-01..07; Android MB-02, MB-04, MB-05, MB-07, MB-08.
+**Exit:** E2E-02/03, baseline versioning, dual-billing protection, mobile pre/post-sales.
+
+### Phase D — HR, Labour, Tenant/Parking, Asset, Plant
+HR-01..18, LB-01..07, AS-01..06, MC-01..10; Android MB-06 + operator flows.
+**Exit:** E2E-04/05/06, all mobile source flows, sensitive-field access tests.
+
+### Phase E — Accounting & Tally
+AC-01..13, TL-01, statutory working schedules (config-driven, nothing hardcoded).
+**Exit:** E2E-07/08, verified parallel financial run.
+
+### Phase F — Assistant & hardening
+Embedded assistant (web + Android) with tools from AI-03, Hindi/Hinglish, AI-06 UAT prompts, NFR-01 perf, backup/restore drill. iOS and ChatGPT plugin only after client confirmation.
+
+## 7. Definition of Done (per feature)
+Each feature ID is Done only when `docs/feature-coverage.md` lists: UI route(s), API, role grant, state change, side effect, failure codes, **passing test name**. Tests cover the acceptance clause plus zero/invalid input, out-of-scope principal, stale version, duplicate operation, self-approval and over-threshold (QA-01).
+
+## 8. Testing & CI
+pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JUnit + Compose UI (offline, retry, app-kill). CI: migrations, seed, OpenAPI diff, smoke tests.
+
+## 9. Working defaults for client decisions (SRS p. 52)
+
+| ID | Default used until client says otherwise |
+|---|---|
+| D-01 | One company-wide QR; user picks authorised site; location denial → supervisor exception |
+| D-02 | Weighted-average valuation; GRN accrual OFF (AP on invoice); tolerances configurable (default 0%) |
+| D-03 | Demo seed: 1 org, 2 legal entities, 3 projects; Indian FY numbering `PREFIX/ENT/FY/#####` |
+| D-04 | GST/PF as working schedules; rates & Tally template via config |
+| D-05 | Tenant/parking rules per SRS minimum; contractor wage responsibility configurable |
+| D-06 | Android minSdk 26; email/mobile + password login (OTP/SSO later); AI provider = Claude via gateway |
+| D-07 | Synthetic seed data until client provides masters |
+
+## 10. Environment prerequisites
+- Docker (present) — runs Postgres, Redis, MinIO, backend (Python 3.12).
+- Node.js 20+ for web (`brew install node`).
+- Android Studio (JDK 17 + SDK) for the app.
+
+## 11. Change log
+| Date | Change |
+|---|---|
+| 2026-12-06 | Plan approved; Phase A started. |
+| 2026-12-06 | PR-01 Material Request built in Phase A as the reference slice (SRS QA-02 sample flow); stock reservation/issue completes in Phase B. |
+| 2026-12-06 | MinIO image unavailable from registry; dev uses local disk storage (`S3_ENDPOINT` empty). S3/MinIO config retained for prod. |
+| 2026-12-06 | Node 26 used (Node 20 disabled in Homebrew). |
+| 2026-12-06 | Product renamed BuildSmart → **BridgeLink** (client request). Internal DB/user names left as `buildsmart` to keep local data. |
+| 2026-12-06 | Auth: email + password → 6-digit email OTP (2-step), forgot/reset via OTP, logout with token blacklist. SMTP via Apicon mail server (credentials in gitignored backend/.env). |
+| 2026-12-06 | UI theme switched to apicon.in palette and Poppins font. |
+| 2026-12-06 | Login offers Password or Email-OTP. Password sign-in asks for OTP only on risk: unknown/expired device (30-day trust after OTP), ≥3 failed attempts in 15 min, or missing device id. |
+| 2026-12-06 | Added `SUPER_ADMIN` role (client request, beyond SRS's 38): union of all grants, rebuilt by `seed_demo`; SoD/self-approval rules still apply. User `superadmin` (email noreply@apicon.in). |
+| 2026-12-06 | Login is identifier-first: email → password (default) with “Sign in with email code” as the alternative; Password/OTP toggle removed. |
+| 2026-12-06 | Sign-in session = one 9-hour shift (hard end; refresh cannot extend it). "Keep me signed in" = 7 days. Configurable via `SESSION_HOURS` / `REMEMBER_DAYS`. |
+| 2026-12-06 | Admin shell redesigned: dark sidebar with bottom profile menu (roles, session end, sign out); header holds sidebar collapse, company → project → site switcher, ⌘K search, Create, approvals bell. New dashboard (hero, KPIs, recent/approvals, module roadmap). |
+| 2026-12-06 | Post-login home = module launcher. Modules shown per role (`iam/modules.py`, returned in `/me.modules`; SUPER_ADMIN sees all); other module URLs show “no access” (API stays RBAC-checked). Dashboard moved to `/dashboard`. Sidebar module screens open in a flyout beside the sidebar; sidebar keeps its scroll position. Header has profile menu. Footer: “Design & Developed by The Webfix” → thewebfix.in (app + auth pages). |
+| 2026-12-06 | Client-requested web assistant delivered early as a read-only preview during Phase A. Scoped request/approval/project tools and offline guide fallback; full AI-01..06 and Android remain Phase F. Compact idle card (344px wide), bounded conversation, Poppins; browser history isolated per user. |
+| 2026-12-06 | Client named the assistant Ask Span; refined compact welcome with readable 14px message/input text, 13px suggestion chips and 16px header. |
+| 2026-12-06 | Ask Span launcher and panel avoid the visible footer. Shared authentication layout includes local sign-in/OTP/reset help only; no ERP tools, provider calls or saved auth transcript. |
+| 2026-12-06 | Ask Span position refined at client discretion: aligned bottom-right anchor, 24px desktop/16px mobile edge spacing, 12px panel-to-launcher gap, footer clearance and device safe-area support. |
+| 2026-12-06 | Client requested removal of yellow from Ask Span; launcher uses brand blue with white icon and header avatar uses a soft blue accent. |
+| 2026-12-06 | Rechecked Downloads SRS against repository copy: identical SHA-1 `b719257997dd5e76bfe91c5059ee56d4bcfdbeb4`. Continued Phase A with Android Kotlin/Compose shell; installed JDK 17 alongside Android Studio JBR 25 to build with pinned AGP 8.7.3 / Gradle 8.10.2. |
+| 2026-12-06 | Android first increment uses OkHttp and Android Keystore AES-GCM for session credentials; Hilt, Retrofit, Room/SQLCipher and WorkManager remain pending. QR capture currently uses Google Code Scanner with manual-code fallback; CameraX/OCR follows later. Current QR sign-in handoff is memory-only, ten minutes; server opaque resume token/process-death handling remain open. Production host and signed App Links association are not configured. |
+| 2026-12-06 | Android debug APK built and installed on API 37 emulator. Three unit and three device tests passed; lint reports zero errors (six version/target warnings). Phase A remains open; next dependency is encrypted account-scoped offline drafts/sync, followed by durable QR resume and full exit-suite verification. |
+| 2026-12-06 | Client explicitly prioritised completing web ERP before further Android work. Android UI, offline queue and remaining mobile gates deferred; preserve prototype. Continue web/backend foundation, then ERP phases B–E; mobile scope remains pending for a later delivery. |
+| 2026-12-06 | Web Phase A administration implemented: organisation contact/tax/regional profile, legal entities, projects/sites, user directory, immutable role catalogue, permission matrix, dated scoped assignments and bounded delegation/revocation. Corporate SUPER_ADMIN administers organisation-wide settings; entity admins remain bounded and cannot grant administrator roles. |
+| 2026-12-06 | Client-approved authentication override: correct email/password now signs in directly for every role, without risk/MFA OTP challenge. Email-code login stays an explicit alternative; recovery remains OTP-based. This supersedes earlier risk-OTP decisions and defers the SRS ORG-03 privileged MFA requirement. Account identity changes still invalidate old access/refresh sessions using a security version. |
+| 2026-12-06 | Organisation setup includes the client-provided public company profile PDF, preserved from https://apicon.in/media/company_profiles/apicon-final.pdf and available through a same-origin download. Organisation fiscal-year preference now drives new number sequences; issued numbers remain unchanged. |
+| 2026-12-06 | UI updated per client review: role cards, compact matrix with optional all-actions view, user and assignment summary/filter/detail views, dedicated create/read/edit/delete routes, centered table pagination. Delete deactivates/closes/revokes audited records instead of removing history. Top submenu was removed on request; sticky clickable breadcrumbs and sidebar remain. Auth blank grid row fixed by removing the floating assistant wrapper from grid layout. |
+| 2026-12-06 | Audited delivered forms: full-width admin create/edit/read layouts; server-provided field requirements and bounds via scoped `/settings/{kind}/schema`; visible required markers, conditional project/date/coordinate checks, inline server errors and precise decimal inputs. Added existing site latitude/longitude/geofence model fields to ERP/API. Preserve unsaved input and its original version on background refetch. Fixed MR edit context, missing-version handling, cross-project site/foreign-item validation and global UOM conversion lookup; material lines now adapt to panel width. |
+| 2026-12-06 | User profile redesigned with account/status hero, contact/activity cards, unique active-role summary and entity-specific assignment cards. Profile actions link to dedicated user create/edit/delete and assignment create/read/edit/revoke pages; assignment creation can prefill the selected user. Duplicate role names removed from user API output; self-deletion and scoped permissions retained. Admin profile-menu link now opens the profile. |
+| 2026-12-06 | Client-requested organisation workspace adds setup checklist, company details, legal entities, project/site board, access links, preferences, documents and history. Documents have private administrator downloads, dedicated upload/read/edit/replace/remove pages, 50 MB PDF/image limit, revision retention, optimistic versions and operation UUID replay protection. Self-service profile adds personal details and private image upload/change/remove. Table borders/fixed-column shadows removed, narrow-screen actions grouped, footer flush and trackpad overscroll constrained. Android remains deferred; remaining Phase A gates remain pending. |
+| 2026-12-06 | Client authorised completing organisation, identity/access, remaining Settings and a final web audit before Procurement. Added scoped versioned masters CRUD for items/categories/UOM/conversions, warehouses/bins, WBS and account skeleton; configurable per-entity numbering preserves issued sequences. Approval edits publish immutable template revisions and retain submitted routes; configured stage SLAs carry forward, with duplicate-safe overdue reminder events and no automatic decisions. QR administration supports creation, site binding, image download and irreversible alias revocation; short-lived hashed server resume pointers preserve web login handoff and site-specific shortcuts use live authorisation. Legal entity profile expanded with legal structure, registration and address/contact fields. |
+| 2026-12-06 | Foundation evidence service hardened: explicit owning-record registry, entity/project scope, signature-checked PDF/images, private download, replay-safe upload, versioned checksum completion and audited removal. Material Request exposes dedicated attachment upload/removal routes. Initial evidence UI accepts PDF/images; spreadsheet ingestion and malware scanning remain separate hardening work. Browser flow fixes include safe internal login redirects, corrupt/stale context fallback, nested Settings navigation, functional page-size selection and read-error retry. Added local/CI migration, backend-test and production-build checks; remote CI execution is not claimed. |
+| 2026-12-06 | Phase B started with VN-01 Vendor Database (vendor master precedes RFQ/PO). Govt-bridge additions beyond SRS: vendor types incl. equipment/crane hire, PAN↔GSTIN consistency, MSME/Udyam, IFSC/account validation, identity locked after approval, bank change held for an independent checker, blocked vendors keep history readable. Client direction: build every module “complete advanced” for a large govt bridge contractor (tender/LOA, EMD/BG, BOQ/MB/RA bills, escalation, retention, TDS). New demo users `vendor.admin`, `proc.approver`, `accounts`. Inbox/assistant links now come from `engine.record_link`. |
+| 2026-12-06 | PR-02 Indent delivered: buyer queue of approved MR lines with open balance, item-wise consolidation with per-request allocations, held quantity prevents double indenting, release on cancel/reject, lock on approve, `IND` approval template (procurement approver). Seed adds approved SKY demand (skipped in tests via `--no-demo-transactions`). Added `docs/CHECKLIST.md` for client progress tracking and a shared document stepper on detail pages. |

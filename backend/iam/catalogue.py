@@ -1,0 +1,82 @@
+"""Seed role catalogue (SRS pp. 11–13). Grants grow as each module is delivered.
+
+Format: ROLE_CODE: (name, privileged, external, description, {resource: (scope, [actions])})
+"""
+
+VIEW = ["list", "view"]
+DRAFT = ["list", "view", "create_draft", "edit_draft", "submit"]
+MASTER_VIEW = {r: ("entity", VIEW) for r in ["item", "uom", "warehouse", "wbs", "project", "site"]}
+# VN-01 vendor database: maker (vendor admin) / checker (procurement approver); bank numbers only for finance-side roles
+VENDOR_VIEW = {"vendor": ("entity", VIEW)}
+
+ROLES = {
+    "SUPER_ADMIN": ("Super admin", True, False,
+                    "Client-requested superuser role. Every resource/action in every assigned entity; grants are "
+                    "rebuilt on each seed as the union of all other roles. Separation-of-duties rules still apply.",
+                    {}),
+    "ORG_ADMIN": ("Organisation admin", True, False,
+                  "Users, invitations, role templates, QR profiles and assignments. No implicit payroll/posting authority.",
+                  {"user": ("entity", ["list", "view", "administer"]),
+                   "role_assignment": ("entity", ["list", "view", "administer"]),
+                   "qr_alias": ("entity", ["list", "view", "administer"]),
+                   "project": ("entity", ["list", "view", "administer"]),
+                   "site": ("entity", ["list", "view", "administer"]),
+                   "item": ("entity", ["list", "view", "administer"]),
+                   "uom": ("entity", ["list", "view", "administer"]),
+                   "warehouse": ("entity", ["list", "view", "administer"]),
+                   "wbs": ("entity", ["list", "view", "administer"]),
+                   "approval_template": ("entity", ["list", "view", "administer"])}),
+    "PROJECT_MANAGER": ("Project manager", False, False,
+                        "Approves material demand, DPR, WO and completion gates within authority.",
+                        {**MASTER_VIEW, "material_request": ("project", ["list", "view", "review", "approve"]),
+                         "indent": ("project", VIEW)}),
+    "PMO_PLANNER": ("PMO / planner", False, False, "WBS, schedules, estimates and forecasts.",
+                    {**MASTER_VIEW, "wbs": ("project", ["list", "view", "create_draft", "edit_draft", "submit"])}),
+    "SITE_ENGINEER": ("Site engineer", False, False, "Requests, DPRs, measurements and snag drafts.",
+                      {**MASTER_VIEW, "material_request": ("project", DRAFT)}),
+    "MEASUREMENT_CHECKER": ("Measurement checker", False, False, "Verifies measurements.", dict(MASTER_VIEW)),
+    "PROCUREMENT_BUYER": ("Procurement buyer", False, False, "Indents, RFQs, comparisons, award and PO drafts.",
+                          {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("project", VIEW), "indent": ("project", DRAFT)}),
+    "PROCUREMENT_APPROVER": ("Procurement approver", False, False, "Approves indents, awards and POs.",
+                             {**MASTER_VIEW, "vendor": ("entity", VIEW + ["approve", "block", "approve_bank"]),
+                              "material_request": ("entity", VIEW), "indent": ("entity", VIEW + ["approve"])}),
+    "VENDOR_ADMIN": ("Vendor admin", False, False, "Vendor identity, documents and assessments.",
+                     {**MASTER_VIEW, "vendor": ("entity", DRAFT + ["block", "view_bank"])}),
+    "VENDOR_EXTERNAL": ("Vendor (external)", False, True, "Own RFQ invites, quotes, POs and GRN outcomes.", {}),
+    "STORE_KEEPER": ("Storekeeper", False, False, "Receive, reserve, issue, transfer, count.",
+                     {**MASTER_VIEW, "material_request": ("project", ["list", "view", "reserve"])}),
+    "STORE_CHECKER": ("Store checker", False, False, "Reviews movements and count adjustments.", dict(MASTER_VIEW)),
+    "GATE_OPERATOR": ("Gate operator", False, False, "DC/vehicle arrivals and pass verification.", {}),
+    "QA_INSPECTOR": ("QA inspector", False, False, "Checklists, photos, dispositions, snags.", dict(MASTER_VIEW)),
+    "QA_LEAD": ("QA lead", False, False, "Approves dispositions, waivers, closes inspections.", dict(MASTER_VIEW)),
+    "CONTRACTS_MAKER": ("Contracts maker", False, False, "WOs, variations, contractor invoices.", dict(MASTER_VIEW)),
+    "CONTRACTOR_EXTERNAL": ("Contractor (external)", False, True, "Own released WOs and uploads.", {}),
+    "SALES_EXECUTIVE": ("Sales executive", False, False, "Leads, follow-ups, visits, order drafts.", {}),
+    "BILLING_ENGINEER": ("Billing engineer", False, False, "RA bills, abstracts, certificates.", dict(MASTER_VIEW)),
+    "CLIENT_EXTERNAL": ("Client (external)", False, True, "Released milestones, bills, certificates.", {}),
+    "EMPLOYEE_SELF": ("Employee self-service", False, False, "Own attendance, leave, claims, slips.", {}),
+    "LINE_MANAGER": ("Line manager", False, False, "Reviews team attendance, leave, OT, claims.", {}),
+    "HR_ADMIN": ("HR admin", True, False, "Hiring, employee master, transfers, leave rules.", {}),
+    "BENEFITS_ADMIN": ("Benefits admin", True, False, "Insurance enrolment and dependants.", {}),
+    "PAYROLL_MAKER": ("Payroll maker", True, False, "Builds payroll runs.", {}),
+    "PAYROLL_CHECKER": ("Payroll checker", True, False, "Approves payroll publication.", {}),
+    "REDEVELOPMENT_OFFICER": ("Redevelopment officer", False, False, "Tenant cases and handover.", {}),
+    "PARKING_OPERATOR": ("Parking operator", False, False, "Bay availability and assignments.", {}),
+    "LABOUR_SUPERVISOR": ("Labour supervisor", False, False, "Roster attendance and exceptions.", {}),
+    "LABOUR_RATE_CHECKER": ("Labour rate checker", False, False, "Approves rates and wages.", {}),
+    "ASSET_CUSTODIAN": ("Asset custodian", False, False, "Registers and issues assets.", {}),
+    "PLANT_DISPATCHER": ("Plant dispatcher", False, False, "Machine scheduling and dispatch.", {}),
+    "MACHINE_OPERATOR": ("Machine operator", False, False, "Meter, fuel, downtime.", {}),
+    "MAINTENANCE_CHECKER": ("Maintenance checker", False, False, "Verifies repair readiness.", {}),
+    "AP_AR_MAKER": ("AP/AR maker", True, False, "Invoice/receipt/payment allocations.",
+                    {"vendor": ("entity", VIEW + ["view_bank"])}),
+    "ACCOUNTANT": ("Accountant", True, False, "Journals, reconciliations, mappings.", {}),
+    "FINANCE_CHECKER": ("Finance checker", True, False, "Approves postings, reversals, exports.",
+                        {"vendor": ("entity", VIEW + ["view_bank", "approve_bank"])}),
+    "MANAGEMENT_VIEWER": ("Management viewer", False, False, "Approved KPIs and scoped reports.",
+                          {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("entity", VIEW), "indent": ("entity", VIEW)}),
+    "AUDITOR": ("Auditor", False, False, "Time-bound read and trace access.",
+                {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("entity", VIEW), "indent": ("entity", VIEW)}),
+}
+
+assert len(ROLES) == 39, len(ROLES)  # 38 SRS roles + SUPER_ADMIN

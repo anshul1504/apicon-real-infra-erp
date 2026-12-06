@@ -1,0 +1,78 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+import { auth } from "./lib/api";
+import { ContextProvider } from "./lib/context";
+import Shell from "./Shell";
+import Login from "./pages/auth/Login";
+import VerifyOtp from "./pages/auth/VerifyOtp";
+import ForgotPassword from "./pages/auth/ForgotPassword";
+import ResetPassword from "./pages/auth/ResetPassword";
+import QrLanding from "./pages/QrLanding";
+import Dashboard from "./pages/Dashboard";
+import MyProfile from "./pages/MyProfile";
+import Launcher from "./pages/Launcher";
+import Inbox from "./pages/Inbox";
+import MrList from "./pages/MrList";
+import MrForm from "./pages/MrForm";
+import MrDetail from "./pages/MrDetail";
+import VendorList from "./pages/vendors/VendorList";
+import IndentList from "./pages/indents/IndentList";
+import IndentForm from "./pages/indents/IndentForm";
+import IndentDetail from "./pages/indents/IndentDetail";
+import VendorForm from "./pages/vendors/VendorForm";
+import VendorDetail from "./pages/vendors/VendorDetail";
+import PermissionMatrix from "./pages/settings/PermissionMatrix";
+import SettingsPage from "./pages/settings/SettingsPage";
+import ComingSoon from "./pages/ComingSoon";
+
+function Private({ children }: { children: JSX.Element }) {
+  return auth.token ? children : <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+}
+
+function PublicOnly({ children }: { children: JSX.Element }) {
+  return auth.token ? <Navigate to="/" replace /> : children;
+}
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<PublicOnly><Login /></PublicOnly>} />
+      <Route path="/login/verify" element={<PublicOnly><VerifyOtp /></PublicOnly>} />
+      <Route path="/forgot-password" element={<PublicOnly><ForgotPassword /></PublicOnly>} />
+      <Route path="/reset-password" element={<PublicOnly><ResetPassword /></PublicOnly>} />
+      <Route path="/q/resume" element={<QrLanding />} />
+      <Route path="/q/:code" element={<QrLanding />} />
+      <Route path="/*" element={
+        <Private>
+          <ContextProvider>
+            <Shell>
+              <Routes>
+                <Route path="/" element={<Launcher />} />
+                <Route path="/dashboard" element={<Dashboard />} />
+                <Route path="/profile/*" element={<MyProfile />} />
+                <Route path="/inbox" element={<Inbox />} />
+                <Route path="/procurement/material-requests" element={<MrList />} />
+                <Route path="/procurement/material-requests/new" element={<MrForm />} />
+                <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
+                <Route path="/procurement/material-requests/:id" element={<MrDetail />} />
+                <Route path="/procurement/material-requests/:id/edit" element={<MrForm />} />
+                <Route path="/procurement/indents" element={<IndentList />} />
+                <Route path="/procurement/indents/new" element={<IndentForm />} />
+                <Route path="/procurement/indents/:id/edit" element={<IndentForm />} />
+                <Route path="/procurement/indents/:id" element={<IndentDetail />} />
+                <Route path="/vendors" element={<Navigate to="/vendors/list" replace />} />
+                <Route path="/vendors/list" element={<VendorList />} />
+                <Route path="/vendors/list/new" element={<VendorForm />} />
+                <Route path="/vendors/list/:id/edit" element={<VendorForm />} />
+                <Route path="/vendors/list/:id/attachments/*" element={<VendorDetail />} />
+                <Route path="/vendors/list/:id" element={<VendorDetail />} />
+                <Route path="/settings/permissions" element={<PermissionMatrix />} />
+                <Route path="/settings/*" element={<SettingsPage />} />
+                <Route path="*" element={<ComingSoon />} />
+              </Routes>
+            </Shell>
+          </ContextProvider>
+        </Private>
+      } />
+    </Routes>
+  );
+}

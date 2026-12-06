@@ -1,0 +1,132 @@
+"""Assistant tools (AI-03). Every tool runs as the signed-in user through the same RBAC resolver the API
+uses, so the assistant can never reveal a record the user could not open themselves."""
+from django.db.models import Q
+
+from iam.authz import Authz
+from procurement.models import MaterialRequest
+from workflow import engine
+
+MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
+
+TOOLS = [
+    {
+        "name": "list_my_approvals",
+        "description": "List documents currently waiting for the signed-in user's approval decision "
+                       "(document number, stage, submitted by, due time). Use for 'what do I need to approve'.",
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+    {
+        "name": "search_material_requests",
+        "description": "Search material requests the user is allowed to see. Optional filters: status, "
+                       "project code (e.g. SKY, MET, GRN), free text matched against item names/purpose. "
+                       "Returns up to `limit` newest first.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "enum": MR_STATUSES},
+                "project_code": {"type": "string"},
+                "text": {"type": "string"},
+                "limit": {"type": "integer", "minimum": 1, "maximum": 20},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_material_request",
+        "description": "Full detail of one material request by its document number (e.g. MR/APC/2026-27/00001): "
+                       "status, project, site, need-by date, lines (item, qty, unit, WBS) and approval history.",
+        "input_schema": {
+            "type": "object",
+            "properties": {"document_no": {"type": "string"}},
+            "required": ["document_no"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "search_vendors",
+        "description": "Search the vendor database the user may see: by text (name, GSTIN, PAN, city, scope), status "
+                       "(draft, in_review, returned, active, blocked, rejected) or type (supplier, contractor, service, "
+                       "transporter, equipment). Returns name, number, status, award eligibility, contact and link.",
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+                "status": {"type": "string", "enum": ["draft", "in_review", "returned", "active", "blocked", "rejected"]},
+                "vendor_type": {"type": "string", "enum": ["supplier", "contractor", "service", "transporter", "equipment"]},
+            },
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "list_my_projects",
+        "description": "Companies, projects and sites the user is assigned to (what they can pick in the switcher).",
+        "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
+    },
+]
+
+
+def _mr_q(authz: Authz) -> Q:
+    return authz.scope_q("material_request", "view")
+
+
+def _mr_row(m):
+    return {"documentNo": m.document_no or "(draft, not numbered yet)", "status": m.status,
+            "project": f"{m.project.code} {m.project.name}", "site": m.site.name if m.site_id else "",
+            "needBy": str(m.need_by), "purpose": m.purpose,
+            "items": [f"{l.item.name} {l.qty.normalize()} {l.uom.code}" for l in m.lines.all()],
+            "link": f"/procurement/material-requests/{m.pk}"}
+
+
+def run(user, name: str, args: dict):
+    authz = Authz(user)
+    if name == "list_my_approvals":
+        return [{"documentNo": d.document_no, "stage": t.stage_name, "status": d.status,
+                 "submittedBy": t.instance.submitted_by.get_full_name() or t.instance.submitted_by.username,
+                 "dueAt": t.due_at.isoformat() if t.due_at else None,
+                 "link": engine.record_link(t.instance.resource, d.pk)} for t, d in engine.inbox(user)]
+
+    if name == "search_material_requests":
+        qs = (MaterialRequest.objects.filter(_mr_q(authz)).select_related("project", "site")
+              .prefetch_related("lines__item", "lines__uom").order_by("-created_at"))
+        if args.get("status") in MR_STATUSES:
+            qs = qs.filter(status=args["status"])
+        if args.get("project_code"):
+            qs = qs.filter(project__code__iexact=args["project_code"].strip())
+        if args.get("text"):
+            t = args["text"].strip()
+            qs = qs.filter(Q(purpose__icontains=t) | Q(lines__item__name__icontains=t) | Q(document_no__icontains=t)).distinct()
+        limit = min(max(int(args.get("limit") or 10), 1), 20)
+        return {"count": qs.count(), "items": [_mr_row(m) for m in qs[:limit]]}
+
+    if name == "get_material_request":
+        m = (MaterialRequest.objects.filter(_mr_q(authz), document_no__iexact=str(args.get("document_no", "")).strip())
+             .select_related("project", "site").prefetch_related("lines__item", "lines__uom", "lines__wbs").first())
+        if not m:  # not found and not visible are indistinguishable (no existence leak)
+            return {"error": "No material request with that number is visible to you."}
+        row = _mr_row(m)
+        row["lines"] = [{"item": l.item.name, "qty": str(l.qty.normalize()), "uom": l.uom.code,
+                         "wbs": f"{l.wbs.code} {l.wbs.name}", "remarks": l.remarks} for l in m.lines.all()]
+        row["history"] = engine.history(m)  # JSON-encoded by the gateway (DjangoJSONEncoder)
+        return row
+
+    if name == "search_vendors":
+        from vendors.models import Vendor
+        qs = Vendor.objects.filter(authz.scope_q("vendor", "view", project_field=None, site_field=None)).prefetch_related("contacts")
+        if args.get("status"):
+            qs = qs.filter(status=args["status"])
+        if args.get("vendor_type"):
+            qs = qs.filter(vendor_type=args["vendor_type"])
+        if args.get("text"):
+            t = args["text"].strip()
+            qs = qs.filter(Q(legal_name__icontains=t) | Q(gstin__icontains=t) | Q(pan__icontains=t) | Q(city__icontains=t)
+                           | Q(services__icontains=t))
+        return {"count": qs.count(), "items": [
+            {"name": v.legal_name, "documentNo": v.document_no, "status": v.status, "type": v.get_vendor_type_display(),
+             "awardEligible": v.award_eligible, "city": v.city, "blockReason": v.block_reason,
+             "contact": next(({"name": c.name, "phone": c.phone} for c in v.contacts.all()), None),
+             "link": f"/vendors/list/{v.pk}"} for v in qs[:15]]}
+
+    if name == "list_my_projects":
+        return authz.contexts()
+
+    return {"error": f"Unknown tool {name}"}

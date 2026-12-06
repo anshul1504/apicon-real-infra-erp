@@ -1,0 +1,300 @@
+# Feature Coverage (QA-04)
+
+Status: `Todo` → `In progress` → `Done` (Done only with passing test evidence).
+
+
+## Procurement & Stores — Phase B
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| PR-01 | Material Request | /procurement/material-requests[/new,/:id] | POST /projects/{id}/material-requests, PATCH/transitions/history | SITE_ENGINEER create/submit; PROJECT_MANAGER approve | procurement/tests/test_material_request.py (8) | In progress (reserve/issue in Phase B stock ledger) |
+| PR-02 | Indent | /procurement/indents[/new,/:id,/:id/edit] | GET /projects/{id}/indent-demand, POST /projects/{id}/indents (Idempotency-Key), GET/PATCH /indents/{id}, POST /indents/{id}/transitions (submit/approve/return/reject/cancel), GET /indents/{id}/history; MR lines expose indentedQty/openToIndent | PROCUREMENT_BUYER create/edit/submit/cancel (project); PROCUREMENT_APPROVER approve (entity); PM/mgmt/auditor read | procurement/tests/test_indent.py (4): two_requests_merge_and_keep_individual_balances, cancel_and_reject_release_demand, only_approved_same_project_lines, scope_idempotency_and_stale_version | Done |
+| PR-03 | Request For Quotation | | | | | Todo |
+| PR-04 | Quotation Comparison | | | | | Todo |
+| PR-05 | Purchase Order | | | | | Todo |
+| PR-06 | MIN / GRN / DC | | | | | Todo |
+| PR-07 | Raw Material Quality Check | | | | | Todo |
+| PR-08 | Purchase Return | | | | | Todo |
+| PR-09 | Material Transfers | | | | | Todo |
+| PR-10 | Material Billing | | | | | Todo |
+| PR-11 | Warehousing | | | | | Todo |
+| PR-12 | Material Issue / Return | | | | | Todo |
+| PR-13 | Gate Pass | | | | | Todo |
+| PR-14 | Stock Statement | | | | | Todo |
+| PR-15 | Document Management | | | | | Todo |
+| PR-16 | Pending Transactions – Project-wise | | | | | Todo |
+| PR-17 | Vendor-wise Reporting | | | | | Todo |
+| PR-18 | Material-wise Reports | | | | | Todo |
+| PR-19 | Material Rate History | | | | | Todo |
+| PR-20 | Material Consumption & Costing | | | | | Todo |
+| PR-21 | MIS | | | | | Todo |
+
+## Vendor Management — Phase B
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| VN-01 | Vendor Database | /vendors/list[/new,/:id,/:id/edit,/:id/attachments/*] | GET/POST /vendors, GET/PATCH /vendors/{id}, POST /vendors/{id}/transitions (submit/approve/return/reject/block/unblock/approve_bank/reject_bank), GET /vendors/{id}/history, /vendors/summary, /vendors/dedupe, /vendors/categories; files ownerType `vendors.vendor` | VENDOR_ADMIN maker (create/edit/submit/block, view_bank); PROCUREMENT_APPROVER compliance review + block + approve_bank; FINANCE_CHECKER approve_bank; AP_AR_MAKER view_bank; buyer/mgmt/auditor read (bank masked) | vendors/tests/test_vendors.py (7): onboarding_review_and_activation, duplicate_pan_or_gstin_rejected, identity_validation, blocked_vendor_not_award_eligible_but_readable, bank_change_needs_independent_checker, bank_masking_and_scope, stale_version_and_idempotent_create | In progress — onboarding, dedupe, review, block, checked bank change done; VENDOR_EXTERNAL principal binding and award gate enforcement land with PR-03/PR-04 |
+| VN-02 | Vendor History | | | | | Todo |
+| VN-03 | Vendor Assessment | | | | | Todo |
+| VN-04 | Request for Quotation | | | | | Todo |
+| VN-05 | Document Management | | | | | Todo |
+| VN-06 | Vendor Analysis | | | | | Todo |
+
+## Projects, Planning & Estimation — Phase C
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| PL-01 | Project Master | | | | | Todo |
+| PL-02 | Work / Subwork Master | | | | | Todo |
+| PL-03 | Material, Labour & Manpower Estimate | | | | | Todo |
+| PL-04 | Resource Requirement & Rate Analysis | | | | | Todo |
+| PL-05 | Drawing Management | | | | | Todo |
+| PL-06 | Activity Breakdown & DPR | | | | | Todo |
+| PL-07 | Budgeting & Forecasting | | | | | Todo |
+| PL-08 | Work Breakdown Structure | | | | | Todo |
+| PL-09 | Planning & Scheduling | | | | | Todo |
+| PL-10 | Rescheduling | | | | | Todo |
+| PL-11 | Gantt Chart | | | | | Todo |
+| PL-12 | MIS | | | | | Todo |
+
+## Work Progress & Contractor — Phase C
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| WK-01 | Work Order | | | | | Todo |
+| WK-02 | Daily Labour Report | | | | | Todo |
+| WK-03 | Daily Progress / Measurement Book | | | | | Todo |
+| WK-04 | Work Completion Certificate | | | | | Todo |
+| WK-05 | Document Management | | | | | Todo |
+| WK-06 | Contractor Invoice | | | | | Todo |
+| WK-07 | Project Cash Flow | | | | | Todo |
+| WK-08 | Cost to Complete | | | | | Todo |
+| WK-09 | Schedule vs Actual | | | | | Todo |
+| WK-10 | MIS | | | | | Todo |
+
+## Issue / Snag — Phase C
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| SN-01 | Issue Creation with Image Upload | | | | | Todo |
+| SN-02 | Issue Tracking and Assignment | | | | | Todo |
+| SN-03 | Issue Status Update | | | | | Todo |
+
+## QC & Inspection — Phase C
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| QC-01 | Activity Checklist with Remark | | | | | Todo |
+| QC-02 | Photo Attachment | | | | | Todo |
+| QC-03 | Escalation | | | | | Todo |
+| QC-04 | Version Report | | | | | Todo |
+
+## Sales & Client Billing — Phase C
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| SL-01 | Sales Order Punching | | | | | Todo |
+| SL-02 | Running Bills | | | | | Todo |
+| SL-03 | Abstract Sheet | | | | | Todo |
+| SL-04 | Submitted Bills | | | | | Todo |
+| SL-05 | Client Certified Bills | | | | | Todo |
+| SL-06 | MIS | | | | | Todo |
+| SL-07 | Client Payment Collection | | | | | Todo |
+
+## HRMS, Tenant & Parking — Phase D
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| HR-01 | Employee Database & Records | | | | | Todo |
+| HR-02 | Recruitment & Resume Database | | | | | Todo |
+| HR-03 | Travel Reimbursement | | | | | Todo |
+| HR-04 | Transfers | | | | | Todo |
+| HR-05 | Loans & Advances | | | | | Todo |
+| HR-06 | Claims Management | | | | | Todo |
+| HR-07 | Insurance | | | | | Todo |
+| HR-08 | PF | | | | | Todo |
+| HR-09 | Employee Evaluation | | | | | Todo |
+| HR-10 | Daily / Monthly Attendance | | | | | Todo |
+| HR-11 | Leaves & Permissions | | | | | Todo |
+| HR-12 | Automated Payroll & Accounts Update | | | | | Todo |
+| HR-13 | Comp Off & OT | | | | | Todo |
+| HR-14 | Document Management | | | | | Todo |
+| HR-15 | MIS | | | | | Todo |
+| HR-16 | Reports & Dashboard | | | | | Todo |
+| HR-17 | Redevelopment – Tenant Management | | | | | Todo |
+| HR-18 | Parking Management | | | | | Todo |
+
+## Tally Export — Phase E
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| TL-01 | Tally Excel Export | | | | | Todo |
+
+## Mobile App — Phase B–D
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| MB-01 | Material Request | | | | | Todo |
+| MB-02 | Approvals on Phone | | | | | Todo |
+| MB-03 | Goods Receipt Notes | | | | | Todo |
+| MB-04 | Daily Progress Report | | | | | Todo |
+| MB-05 | Pre-sales – Lead, Follow-up, Site Visit | | | | | Todo |
+| MB-06 | HR – Attendance, Leave & Salary Slip | | | | | Todo |
+| MB-07 | Post-sales Dashboard | | | | | Todo |
+| MB-08 | Inspection (QC) | | | | | Todo |
+
+## Labour Management — Phase D
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| LB-01 | Labour Master | | | | | Todo |
+| LB-02 | Labour Type | | | | | Todo |
+| LB-03 | Labour Rate | | | | | Todo |
+| LB-04 | Labour Attendance | | | | | Todo |
+| LB-05 | Labour Wage Processing | | | | | Todo |
+| LB-06 | Labour Payment | | | | | Todo |
+| LB-07 | Site-wise Contractor Labour Count | | | | | Todo |
+
+## Asset Management — Phase D
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| AS-01 | Asset Master | | | | | Todo |
+| AS-02 | Asset Issue | | | | | Todo |
+| AS-03 | Asset Return | | | | | Todo |
+| AS-04 | Asset Sale / Scrap | | | | | Todo |
+| AS-05 | Asset Depreciation | | | | | Todo |
+| AS-06 | Asset Maintenance | | | | | Todo |
+
+## Plant & Machinery — Phase D
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| MC-01 | Machine Master | | | | | Todo |
+| MC-02 | Machine Specification | | | | | Todo |
+| MC-03 | Machine Type – Rent / Owned | | | | | Todo |
+| MC-04 | Machine Scheduling | | | | | Todo |
+| MC-05 | Machine Fuel Consumption | | | | | Todo |
+| MC-06 | Machine Downtime | | | | | Todo |
+| MC-07 | Machine Fuel Issue | | | | | Todo |
+| MC-08 | Machine Repair & Maintenance | | | | | Todo |
+| MC-09 | Machine Servicing | | | | | Todo |
+| MC-10 | Machine Work Order | | | | | Todo |
+
+## In-house Accounting — Phase E
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| AC-01 | Chart of Accounts | | | | | Todo |
+| AC-02 | Ledger, Grouping & Subgroup Master | | | | | Todo |
+| AC-03 | Customer Payment | | | | | Todo |
+| AC-04 | Vendor Payment | | | | | Todo |
+| AC-05 | Bank Reconciliation | | | | | Todo |
+| AC-06 | GSTR-1, GSTR-2 Reference & GSTR-3B | | | | | Todo |
+| AC-07 | Profit & Loss | | | | | Todo |
+| AC-08 | Trial Balance | | | | | Todo |
+| AC-09 | Balance Sheet | | | | | Todo |
+| AC-10 | Cash Flow Statement | | | | | Todo |
+| AC-11 | Forecasting | | | | | Todo |
+| AC-12 | Expense Tracking | | | | | Todo |
+| AC-13 | JV Entry | | | | | Todo |
+
+## Cross-cutting (Phase A)
+
+| ID | Contract | Test | Status |
+|---|---|---|---|
+| ORG-01..04 | Identity & scope | test_cross_project_create_is_concealed, test_list_scoped | In progress |
+| RBAC-01..03 | + 38 roles | test_self_approval_blocked, test_qa02_full_approval_journey | In progress |
+| WF-01..04 | Workflow engine | test_qa02_full_approval_journey, test_stale_version_conflict | In progress |
+| QR-01..07 | Single QR | test_unauthenticated_and_qr | In progress |
+| AUTO-01..05 | Data-entry reduction | | Todo |
+| DATA-01 | Envelope | envelope in use by MR | In progress |
+| API-01..04 | Conventions | test_idempotent_create, test_validation_rejects_* | In progress |
+| UI-01/02 | ERP & Android shell | Web browser assistant checks; Android shell tests listed below | In progress |
+| NFR-02/03 | Security & audit | | Todo |
+
+## Assistant preview — delivered early by client request
+
+| ID | Surface / API | Scope / tests | Status |
+|---|---|---|---|
+| AI-01..03 (partial) | Floating web assistant on ERP pages; `/api/v1/assistant/chat`, `/api/v1/assistant/status` | Authenticated, read-only scoped tools; `test_offline_answers_from_knowledge_base`, `test_tools_respect_rbac_scope`, `test_claude_tool_loop`, `test_claude_failure_falls_back_offline` | In progress; Android and full contracted tool registry pending |
+| UI-01 (assistant) | Compact idle card, suggestion chips, bounded conversation, per-user browser history | `web/scripts/check-assistant.mjs` at 360/768/1440px | Browser checks passed at all three widths; does not complete UI-01/02 |
+
+Ask Span authentication help: shared auth layout; local guidance only (no unauthenticated assistant endpoint). Browser verification: `web/scripts/check-auth-assistant.mjs` (360/1440px, OTP help, ERP questions redirected to sign-in, no assistant API calls, footer clearance).
+
+## Phase A Android — first increment
+
+| Contract | Native surface / API | Validation | Status |
+|---|---|---|---|
+| ORG-01..04 / UI-02 | Sign-in, email OTP, resend, password recovery; `/auth/*`, `/me`, `/contexts`; selected entity/project/site shown | PASS: `ShellTest.signInAndRecoveryUseSharedShell`; three device tests on API 37 | In progress |
+| QR-01..07 (partial) | QR scan/manual code, same-origin route validation, backend role-filtered action picker; `/qr/{code}` and `/qr/{code}/actions` | PASS: three `LinkPolicyTest` unit tests; `ShellTest.externalQrIsRejectedBeforeNavigation` | In progress; durable opaque resume and release App Links not yet implemented |
+| NFR-02 (partial) | Keystore AES-GCM session storage, no password/OTP persistence, no backups, release HTTPS; debug emulator HTTP allowlist | PASS: `VaultTest.tokensAreEncryptedAndCorruptionDoesNotRestoreSession` | In progress; full mobile security acceptance pending |
+| UI-02 offline queue | Room/SQLCipher, scoped offline cache, entitlement expiry, WorkManager retries/dependencies and 409 review | Not implemented | Todo |
+
+Android native transaction capture is not yet MB-01..08 delivery. Current approval summaries link to web; decisions are never queued offline. No SRS feature is marked Done by the initial shell.
+
+Android validation (2026-12-06): `assembleDebug`, `testDebugUnitTest` (3 passed), `connectedDebugAndroidTest` (3 passed), `lintDebug` (0 errors; version/target update warnings remain). Login screenshot visually reviewed on API 37 emulator. Full successful OTP sign-in and recovery round trips are not yet covered by Android device tests.
+
+## Phase A web administration — current priority
+
+| Contract / slice | ERP routes | API | Roles / state changes | Verification | Status |
+|---|---|---|---|---|---|
+| Organisation and legal entities | `/settings/company`, `/settings/entities` and dedicated record pages | `/settings/organisation`, `/settings/entities` | Corporate SUPER_ADMIN profile/entity creation; scoped entity edits. Versioned saves, audit/outbox; deactivate retains history. | `test_company_project_site_create_version_audit_and_idempotency`, `test_profile_validation_and_configured_financial_year` | Implemented increment; full ORG contract remains In progress |
+| Project/site setup | `/settings/projects`, `/settings/sites` + `/new`, `/:id`, `/:id/edit`, `/:id/delete` | `/settings/projects`, `/settings/sites` | Entity-bound administrators; no cross-entity moves; project close/site deactivate | `test_company_project_site_create_version_audit_and_idempotency` | Foundation implemented; PL-01 full delivery remains Phase C |
+| Users | `/settings/users` + dedicated CRUD pages | `/settings/users[/id]` | Create, read, edit, deactivate; no staff/superuser field elevation; identity changes revoke sessions | `test_admin_directory_and_roles_are_scoped`, `test_user_cannot_elevate_flags_and_self_deactivate`, `test_identity_changes_invalidate_access_and_refresh_tokens`, `test_record_read_and_delete_preserve_user_history` | Implemented increment |
+| Role cards and matrix | `/settings/roles`, `/settings/permissions?role=CODE` | GET `/settings/roles` | Read-only 38 SRS templates + approved SUPER_ADMIN; actual grants, scopes, masks; no fabricated future grants | `test_admin_directory_and_roles_are_scoped`; `web/scripts/check-settings.mjs` | Implemented increment; custom per-org role editing is not implemented |
+| Scoped assignments | `/settings/assignments` + dedicated CRUD pages; legacy `/settings/roles?tab=assignments` | `/settings/assignments[/id]`, `/revoke` | Entity/project/site, dates, ceiling, overlap checks, immediate revocation; stale/duplicate/invalid changes rejected | `test_assignment_scope_duplicate_revoke_and_privileged_mfa`, `test_delete_assignment_revokes_live_access` | Implemented increment |
+| Delegation | `/settings/delegations` + dedicated CRUD pages | `/settings/delegations[/id]`, `/revoke` | Bounded dates/ceiling, original actor retained, no internal authority for external accounts | `test_delegation_bounds_revocation_and_live_scope` | Implemented increment |
+| Password and email-code authentication | `/login`, `/login/verify`, `/forgot-password`, `/reset-password` | `/auth/*` | Password signs in directly; optional email-code sign-in; OTP recovery; existing session boundary retained | `test_password_login_is_direct_without_email_otp`, `test_privileged_user_password_is_direct_without_otp`, auth suite; `web/scripts/check-password-login.mjs` | Implemented client policy; ORG-03 privileged MFA deferred by explicit override |
+| Responsive admin UI | Settings routes above | Existing scoped APIs | Role cards, summary cards, resource matrix, dedicated record pages, centered pagination, sticky breadcrumbs; top submenu removed | `web/scripts/check-settings.mjs`, `web/scripts/check-auth-layout.mjs`, `web/scripts/check-auth-assistant.mjs` | Browser verification at 360/768/1440px |
+
+Failure handling: `STALE_VERSION`/`DUPLICATE_ASSIGNMENT`/duplicate keys → 409; invalid dates/relationships/password/version → 422; unauthorised settings → 403; concealed out-of-scope records → 404. Mutations emit versioned audit/outbox entries; creates use idempotency keys from the web.
+
+**Phase A overall acceptance remains open.** The previously missing web settings, approval configuration, QR administration/web resume and attachment UI are implemented in the foundation completion increment below. Remaining release acceptance includes deployed HTTPS/private storage and malware-scanning policy, production security/performance/backup checks, downstream outbox consumers, and remote CI execution. Deferred Android offline/App Links and native resume acceptance remain open. Web Settings completion does not imply delivery of procurement, accounting posting or Android features.
+
+Validation for this web administration increment: 35 backend tests pass; Django system and migration checks clean; web production build passes. Browser checks cover 360/768/1440px for dedicated CRUD routes, profile PDF download, role cards/matrix, centered pagination, sticky breadcrumbs, no submenu and no horizontal page overflow. Live browser password login opens the ERP without calling OTP endpoints.
+
+## Delivered-form audit — 6 December 2026
+
+- Full-width Settings create/edit/read pages; two-column sections and full-row address/reason fields, one-column mobile layout.
+- Scoped `/api/v1/settings/{kind}/schema` supplies actual field requirements, formats and bounds. Conditional project selection, start/end dates and coordinate pairs are checked in the form; server field errors appear beside the relevant input. Optional fields remain optional.
+- Site forms now expose existing latitude, longitude and geofence-radius fields. `test_form_schema_and_site_location_validation` verifies schema access and invalid-location rejection.
+- Material request edits use their own project/site/WBS even when the header selector differs. Required-version checks, cross-project site validation, organisation-bound catalogue validation and global UOM conversion lookup fixed. Regression tests: `test_patch_requires_version_and_rejects_foreign_project_site`, `test_global_uom_conversion_is_accepted_and_foreign_items_rejected`.
+- Dirty forms retain their initial version when background data refreshes; concurrent changes still require explicit reload/review.
+- Browser audit: `web/scripts/check-form-audit.mjs` covers full-width layouts, required/conditional fields, inline API errors and coordinate validation; it mocks rejected writes and does not create live user records. Existing Settings smoke suite retained.
+- Backend suite: 38 tests passed. These fixes do not mark the remaining Phase A feature scope complete.
+
+Form audit validation passed at 360/768/1024/1440px, including Material Request line-layout overflow checks. Settings regression browser suite passed at 360/768/1440px; production build and Django checks passed.
+
+## User profile increment
+
+`/settings/users/:id`: responsive account overview, contact and sign-in activity, unique active roles/entities/assignments, and entity-specific access cards. Create, edit, delete and access actions use dedicated routes and API permissions. Own-account deletion remains unavailable; assignment authority rules are unchanged.
+
+Verification: `test_user_profile_roles_are_unique_and_crud_permissions_are_enforced`; `web/scripts/check-profile.mjs` verifies 360/768/1440px, role de-duplication, entity cards, selected-user prefill, CRUD routing and self-delete protection. No live profile or role records are mutated by the browser checks.
+
+## Organisation workspace, profile and document library
+
+- `/settings/company?tab=projects`: searchable project cards, entity/status filters, nested sites and scoped dedicated CRUD links; create forms accept project/entity prefill. `/settings/organisation/setup` returns actual completion/missing fields and scoped settings history.
+- `/settings/company?tab=documents`: company document library. Dedicated `/settings/company/documents/new`, `/:id`, `/:id/edit`, `/:id/replace`, `/:id/delete` pages. API `/api/v1/settings/organisation/documents[/<id>,/<id>/revisions,/<id>/download]`; SUPER_ADMIN writes, scoped settings administrators read. Supports PDF/JPG/PNG/WebP up to 50 MB, checksum, upload operation replay, version checking, retained previous revisions, removal reason and private downloads. PDF acceptance checks its header; malware scanning is not implemented in this increment. Published Apicon profile download remains available, with the header preferring the latest uploaded company-profile document.
+- `/profile[/edit]`: self-service personal details and photo upload/change/remove for all authenticated users. `/api/v1/me/profile`, `/me/avatar`, `/users/<id>/avatar`; own profile only, scoped admin photo reads, 2 MB decoded/re-encoded avatar limit, password-gated email changes invalidate older sessions. Role/staff fields cannot be changed through self-service.
+- Borderless tables, responsive action menus, centered pagination and viewport footer fit retained across Settings.
+- Validation: 21 focused backend tests pass (`files/tests/test_company_documents.py`, `iam/tests/test_profile.py`, `iam/tests/test_settings.py`). Production build passes. Browser `check-organisation.mjs` and `check-settings.mjs` pass at 360/768/1440px, covering project workspace, document file selection, profile/photo controls, CRUD routes, pagination and permissions without mutating live records. Footer regression uses `check-footer.mjs` on assignments, projects and profile. This increment does not close the remaining Phase A scope.
+
+
+## Web Settings completion and audit — 6 December 2026
+
+| Slice | ERP routes | API / authority | State and failure handling | Passing evidence | Status |
+|---|---|---|---|---|---|
+| Company/firm setup | `/settings/company`, entity/project/site dedicated pages | Existing scoped Settings API; entity legal structure/registration/website/city/state/postal/country added | Existing versions, field validation and audit retained; actual company information is entered by authorised users, never invented | `test_company_project_site_create_version_audit_and_idempotency`, `check-organisation.mjs`, `check-form-audit.mjs` | Implemented and locally verified |
+| Identity/access audit | `/profile`, users, role cards, matrix, assignments, delegations | Self-service whitelist; backend-admin scope; immutable shared role templates | Profile/photo, identity-change session revocation, duplicate-role removal, bounded/revoked assignments/delegations retained; required password login remains direct | Full IAM suite, `check-profile.mjs`, `check-settings.mjs` | Implemented and locally verified |
+| Catalogue masters | `/settings/items` with category/UOM/conversion tabs; nested dedicated CRUD routes | `/settings/foundation/{items,categories,uoms,conversions}`; corporate SUPER_ADMIN writes, settings admins read | Positive conversion factors/different units, same-org references, decimal precision 0–6, unique codes, duplicate-safe creates, stale writes, soft deactivation | `test_master_crud_idempotency_validation_and_audit`, `test_hierarchy_conversions_and_numbering`, `check-foundation.mjs`, `check-foundation-writes.mjs` | Done for foundation CRUD |
+| Storage masters | `/settings/warehouses[/bins]` and dedicated CRUD routes | `/settings/foundation/{warehouses,bins}`; bounded settings admin | Entity/project/site relationships checked; foreign scope concealed; close blocked until active bins deactivated; records retained | `test_warehouses_bins_and_cross_scope_validation`, `check-foundation.mjs` | Done for foundation CRUD; stock ledger remains Phase B |
+| WBS / account skeleton | `/settings/wbs`, `/settings/accounts` + CRUD | `/settings/foundation/{wbs,accounts}`; bounded settings admin | Same-project/entity parents, hierarchy cycles rejected, account type consistency, active-child deactivation guard | `test_hierarchy_conversions_and_numbering`, `check-foundation.mjs` | Done for Phase A skeleton; PL-08 revisions and AC posting remain later phases |
+| Numbering configuration | `/settings/numbering` + CRUD | `/settings/foundation/numbering`; entity-scoped settings admin | Prefix/padding, live next-number preview without allocation; sequence never reset or reused; defaults used when no active rule | `test_hierarchy_conversions_and_numbering` | Done for configuration; AUTO-01..05 overall remain broader |
+| Approval templates / SLA | `/settings/approvals` + dedicated create/read/edit/deactivate | `/settings/foundation/approvals`; corporate SUPER_ADMIN | MR template revisions, sequential/parallel stages, granted internal roles, thresholds, SoD and SLA; existing instances retain route; reminder event only, never auto-decides | `test_workflow_revision_retains_routes_and_sla`, `test_overdue_approval_reminder_never_decides_and_is_duplicate_safe`; existing procurement self-approval/threshold/journey tests | Done for MR foundation configuration; future document types follow their modules |
+| QR administration / web resume | `/settings/qr`, `/q/:code`, `/q/resume?token=…` | `/settings/foundation/qr`, `/qr/resume`, `/qr/:code[/actions]`; corporate writes, fresh scoped site actions | Random aliases, image download, site binding, irreversible revoke, 10-minute hashed opaque pointer, current-org/alias/expiry checks; anonymous landing has no business actions | `test_qr_admin_revocation_site_actions_and_resume`, `check-qr-resume.mjs`, `check-foundation.mjs` | Done for web foundation; Android/App Links/offline remain deferred |
+| Record evidence | MR detail + `/:id/attachments/new`, `/:id/attachments/:file/delete` | `/files`, `/files/uploads`, `/files/:id/complete`, `/files/:id/download`, DELETE `/files/:id`; owning-record read/edit authority | 25 MB PDF/images, checksum completion, replay-safe upload, private/no-store downloads, explicit owner registry, wrong-project/approved-record writes rejected, reasoned soft removal | `test_evidence_upload_complete_list_scope_and_remove`, `test_attachment_cannot_be_linked_to_foreign_or_approved_record`, `check-attachments.mjs` | Implemented and locally verified; production malware scanning not included |
+
+All new foundation creates require `Idempotency-Key`; edits/deactivation require the loaded version and emit audit/outbox atomically. API failures use 403/404/409/422 envelopes. Approval template edit creates a new record revision; materialised work never changes retrospectively. Global master writes remain corporate-only to avoid an entity administrator changing another company's shared catalogue.
+
+Local validation: **55 backend tests pass**, Django system/migration checks clean, production web build passes. Foundation pages cover 11 settings types at 360/768/1440px; form audit covers 360/768/1024/1440px. Organisation, profile, settings permissions and attachment UI checks pass; mocked form writes verify payload/idempotency, stale-edit handling and nested-tab navigation without changing live business records. QR scan-to-login-to-current-site resume passes. `.github/workflows/erp-checks.yml` adds backend/migration/build jobs; its remote execution awaits repository CI. Vite retains a large-chunk advisory; it does not block the build.

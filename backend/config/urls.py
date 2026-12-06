@@ -1,0 +1,81 @@
+from django.contrib import admin
+from django.urls import include, path
+from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from rest_framework.routers import DefaultRouter
+from iam.session import BoundedRefreshView
+
+from core.api import views as core_views
+from files import api as files_api, company_api
+from assistant import api as assistant_api
+from iam import auth_api, settings_api, profile_api, foundation_api
+from masters import api as masters_api
+from procurement import api as proc_api
+from procurement import indent_api
+from qr import api as qr_api
+from vendors import api as vendor_api
+
+router = DefaultRouter(trailing_slash=False)
+router.register("items", masters_api.ItemViewSet, basename="item")
+router.register("uoms", masters_api.UomViewSet, basename="uom")
+router.register("warehouses", masters_api.WarehouseViewSet, basename="warehouse")
+router.register("projects", masters_api.ProjectViewSet, basename="project")
+router.register("sites", masters_api.SiteViewSet, basename="site")
+router.register("wbs", masters_api.WbsViewSet, basename="wbs")
+router.register("material-requests", proc_api.MaterialRequestViewSet, basename="material-request")
+router.register("vendors", vendor_api.VendorViewSet, basename="vendor")
+router.register("indents", indent_api.IndentViewSet, basename="indent")
+
+api = [
+    path("settings/foundation/<str:kind>", foundation_api.FoundationViewSet.as_view({"get":"list","post":"create"})),
+    path("settings/foundation/<str:kind>/<str:pk>/history", foundation_api.FoundationViewSet.as_view({"get":"history"})),
+    path("settings/foundation/<str:kind>/<str:pk>", foundation_api.FoundationViewSet.as_view({"get":"retrieve","patch":"partial_update","delete":"destroy"})),
+    path("settings/organisation/documents", company_api.documents),
+    path("settings/organisation/documents/<uuid:pk>", company_api.document),
+    path("settings/organisation/documents/<uuid:pk>/revisions", company_api.revisions),
+    path("settings/organisation/documents/<uuid:pk>/download", company_api.download),
+    path("settings/organisation/setup", settings_api.SettingsViewSet.as_view({"get": "setup"}), {"kind": "organisation"}),
+    path("settings/<str:kind>", settings_api.SettingsViewSet.as_view({"get": "list", "post": "create"})),
+    path("settings/<str:kind>/schema", settings_api.SettingsViewSet.as_view({"get": "schema"})),
+    path("settings/<str:kind>/<str:pk>", settings_api.SettingsViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"})),
+    path("settings/<str:kind>/<str:pk>/revoke", settings_api.SettingsViewSet.as_view({"post": "revoke"})),
+    path("auth/login", auth_api.login),
+    path("auth/otp/request", auth_api.otp_request),
+    path("auth/otp/verify", auth_api.verify_login),
+    path("auth/otp/resend", auth_api.resend),
+    path("auth/password/forgot", auth_api.forgot),
+    path("auth/password/reset", auth_api.reset),
+    path("auth/logout", auth_api.logout),
+    path("auth/refresh", BoundedRefreshView.as_view()),
+    path("assistant/chat", assistant_api.chat),
+    path("assistant/status", assistant_api.status),
+    path("me/profile", profile_api.profile),
+    path("me/avatar", profile_api.my_avatar),
+    path("users/<uuid:pk>/avatar", profile_api.avatar),
+    path("me", core_views.me),
+    path("me/approvals", core_views.my_approvals),
+    path("contexts", core_views.contexts),
+    path("qr/resume", qr_api.resume),
+    path("qr/<str:code>", qr_api.landing),
+    path("qr/<str:code>/actions", qr_api.actions),
+    path("files", files_api.listing),
+    path("files/<uuid:pk>", files_api.remove),
+    path("files/uploads", files_api.upload),
+    path("files/<uuid:pk>/complete", files_api.complete),
+    path("files/<uuid:pk>/download", files_api.download),
+    path("projects/<uuid:project_pk>/indent-demand", indent_api.ProjectIndents.as_view({"get": "demand"})),
+    path("projects/<uuid:project_pk>/indents", indent_api.ProjectIndents.as_view({"post": "create"})),
+    path("projects/<uuid:project_pk>/material-requests",
+         proc_api.ProjectMaterialRequests.as_view({"post": "create"})),
+    path("", include(router.urls)),
+]
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("q/<str:code>", qr_api.qr_redirect),
+    path("api/v1/", include(api)),
+    path("api/schema", SpectacularAPIView.as_view(), name="schema"),
+    path("api/docs", SpectacularSwaggerView.as_view(url_name="schema")),
+]
+
+admin.site.site_header = "BridgeLink ERP — Apicon"
+admin.site.site_title = "BridgeLink Admin"

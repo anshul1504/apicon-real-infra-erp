@@ -6,6 +6,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
+import PoDocument from "../po/PoDocument";
 import Countdown from "../../components/Countdown";
 
 const inr = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -119,6 +120,60 @@ export function PortalRfq() {
         onOk={async () => { try { await api(`/portal/rfqs/${id}/decline`, { method: "POST", body: { reason } }); setDecline(false); qc.invalidateQueries({ queryKey: ["portal"] }); } catch (e) { message.error(errorText(e)); } }}>
         <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Optional reason (e.g. item not in our range)" />
       </Modal>
+    </Space>
+  );
+}
+
+/** VN-04: the vendor's released purchase orders (signed revision only) with acknowledgement. */
+export function PortalPoList() {
+  const nav = useNavigate();
+  const q = useQuery({ queryKey: ["portal-pos"], queryFn: () => api<any>("/portal/purchase-orders") });
+  const items: any[] = q.data?.items ?? [];
+  return (
+    <>
+      <PageHeader title="My purchase orders" sub="Signed purchase orders from Apicon Real Infra. Acknowledge each new revision." crumbs={[{ label: "Vendor portal" }, { label: "Purchase orders" }]} />
+      <div className="vd-tiles" style={{ gridTemplateColumns: "repeat(3, minmax(0,1fr))" }}>
+        <div className="vd-tile t-in_review"><b>{items.filter((p) => !p.acknowledgedAt && p.status === "released").length}</b><span>To acknowledge</span><small>New orders and revisions</small></div>
+        <div className="vd-tile t-active"><b>{items.filter((p) => p.status === "released").length}</b><span>Open orders</span><small>Deliver as per schedule</small></div>
+        <div className="vd-tile t-draft"><b>{inr(items.filter((p) => p.status === "released").reduce((s, p) => s + Number(p.total), 0))}</b><span>Open order value</span><small>Incl. GST & freight</small></div>
+      </div>
+      <Card className="card">
+        <Table rowKey="id" loading={q.isLoading} dataSource={items} scroll={{ x: 800 }} locale={{ emptyText: <Empty description="No purchase orders yet" /> }}
+          onRow={(r: any) => ({ onClick: () => nav(`/portal-orders/${r.id}`), className: "clickable-row" })}
+          columns={[
+            { title: "PO", render: (_, r: any) => <div className="vd-name"><b>{r.documentNo}</b><small>Rev {r.revision} · {r.project.name}</small></div> },
+            { title: "Items", dataIndex: "items", render: (l: string[]) => l.join(", ") },
+            { title: "Next delivery", dataIndex: "nextDelivery", width: 140, render: (v) => (v ? dayjs(v).format("DD MMM YYYY") : "—") },
+            { title: "Value", dataIndex: "total", width: 150, align: "right", render: (v) => <b>{inr(Number(v))}</b> },
+            { title: "Status", width: 170, render: (_, r: any) => r.status !== "released" ? <Tag>{r.status}</Tag> : r.acknowledgedAt ? <Tag color="green" icon={<CheckCircleFilled />}>Acknowledged</Tag> : <Tag color="blue">Please acknowledge</Tag> },
+          ]} />
+      </Card>
+    </>
+  );
+}
+
+export function PortalPo() {
+  const { id } = useParams();
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const q = useQuery({ queryKey: ["portal-po", id], queryFn: () => api<any>(`/portal/purchase-orders/${id}`) });
+  const d = q.data;
+  if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} />;
+  if (!d) return <Card loading />;
+  const ack = async () => {
+    try { await api(`/portal/purchase-orders/${id}/acknowledge`, { method: "POST" }); message.success("Purchase order acknowledged"); qc.invalidateQueries({ queryKey: ["portal-po"] }); qc.invalidateQueries({ queryKey: ["portal-pos"] }); }
+    catch (e) { message.error(errorText(e)); }
+  };
+  return (
+    <Space direction="vertical" style={{ width: "100%" }} size="middle">
+      <PageHeader title={`${d.documentNo} · Rev ${d.revision}`} sub={`${d.project.name} · ${inr(Number(d.total))}`} crumbs={[{ label: "Vendor portal" }, { label: "Purchase orders", to: "/portal-orders" }, { label: d.documentNo }]}
+        actions={<Space>
+          <Button onClick={() => window.open(`/print/po/${id}?portal=1`, "_blank")}>Print / PDF</Button>
+          {d.status === "released" && !d.acknowledgedAt && <Button type="primary" icon={<CheckCircleFilled />} onClick={() => Modal.confirm({ title: "Acknowledge this purchase order?", content: "You confirm receipt and acceptance of the quantities, delivery schedule and terms of this revision.", okText: "Acknowledge", onOk: ack })}>Acknowledge PO</Button>}
+        </Space>} />
+      {d.amendmentPending && <Alert type="info" showIcon message="Apicon is preparing an amendment to this order. Continue as per the revision below until a new revision is issued." />}
+      {d.status === "cancelled" && <Alert type="error" showIcon message="This purchase order has been cancelled." />}
+      <Card className="card po-preview" bodyStyle={{ padding: 0 }}><PoDocument po={d} /></Card>
     </Space>
   );
 }

@@ -1,0 +1,289 @@
+"""PR-05 Purchase Order API (buyer / signatory) and vendor-portal PO view."""
+from decimal import Decimal
+
+from django.http import Http404
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins, serializers, status, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
+from core.api.idempotency import idempotent
+from core.api.scoped import ScopedViewSetMixin
+from core.models import AuditEvent, Project, Site
+from core.services import Forbidden
+from vendors.models import Vendor
+from workflow import engine
+
+from . import purchase_orders as svc
+from .models import Award, AwardLine, PurchaseOrder
+from .rfq_api import _q
+from .rfqs import vendor_of
+
+
+class SchedIn(serializers.Serializer):
+    date = serializers.DateField(source="due_date")
+    qty = serializers.DecimalField(max_digits=18, decimal_places=3)
+
+
+class LineIn(serializers.Serializer):
+    awardLineId = serializers.PrimaryKeyRelatedField(queryset=AwardLine.objects.select_related("rfq_line__uom"),
+                                                     source="award_line", required=False)
+    lineId = serializers.UUIDField(source="line_id", required=False)
+    qty = serializers.DecimalField(max_digits=18, decimal_places=3)
+    schedule = SchedIn(many=True)
+
+
+class TermsIn(serializers.Serializer):
+    siteId = serializers.PrimaryKeyRelatedField(queryset=Site.objects.all(), source="site", required=False, allow_null=True)
+    shipTo = serializers.CharField(source="ship_to", max_length=1000)
+    placeOfSupply = serializers.CharField(source="place_of_supply", max_length=80)
+    deliveryTerms = serializers.CharField(source="delivery_terms", max_length=300, required=False, allow_blank=True)
+    paymentTerms = serializers.CharField(source="payment_terms", max_length=300, required=False, allow_blank=True)
+    retentionPct = serializers.DecimalField(source="retention_pct", max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("20"), required=False)
+    ldClause = serializers.CharField(source="ld_clause", max_length=300, required=False, allow_blank=True)
+    inspection = serializers.ChoiceField(choices=PurchaseOrder.Inspection.choices, required=False)
+    testCertificate = serializers.BooleanField(source="test_certificate", required=False)
+    warranty = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    notes = serializers.CharField(required=False, allow_blank=True)
+
+
+class PoIn(TermsIn):
+    awardId = serializers.PrimaryKeyRelatedField(queryset=Award.objects.all(), source="award")
+    vendorId = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), source="vendor")
+    lines = LineIn(many=True)
+
+
+class PoPatch(TermsIn):
+    expectedVersion = serializers.IntegerField()
+    shipTo = serializers.CharField(source="ship_to", max_length=1000, required=False)
+    placeOfSupply = serializers.CharField(source="place_of_supply", max_length=80, required=False)
+    amendmentReason = serializers.CharField(source="amendment_reason", max_length=500, required=False, allow_blank=True)
+    lines = LineIn(many=True, required=False)
+
+
+class TransitionIn(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["submit", "approve", "return", "reject", "amend", "discard_amendment", "cancel"])
+    expectedVersion = serializers.IntegerField()
+    note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+class DispatchIn(serializers.Serializer):
+    via = serializers.ChoiceField(choices=["email", "hand", "courier", "portal"])
+    to = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    note = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
+def _who(u):
+    return (u.get_full_name() or u.username) if u else None
+
+
+def po_row(p, view=None, detail=True):
+    e, v = p.entity, p.vendor
+    row = {"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "version": p.version, "revision": p.revision,
+           "inAmendment": p.in_amendment or p.status == "amending", "vendor": {"id": str(v.pk), "name": v.legal_name},
+           "project": {"id": str(p.project_id), "code": p.project.code, "name": p.project.name},
+           "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
+           "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
+           "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None,
+           "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
+           "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
+    if not detail:
+        return row
+    row.update({
+        "site": {"id": str(p.site_id), "name": p.site.name} if p.site_id else None, "shipTo": p.ship_to, "placeOfSupply": p.place_of_supply,
+        "intraState": p.intra_state, "deliveryTerms": p.delivery_terms, "paymentTerms": p.payment_terms,
+        "retentionPct": _q(p.retention_pct), "ldClause": p.ld_clause, "inspection": p.inspection,
+        "inspectionLabel": p.get_inspection_display(), "testCertificate": p.test_certificate, "warranty": p.warranty, "notes": p.notes,
+        "amendmentReason": p.amendment_reason, "subtotal": _q(p.subtotal), "cgst": _q(p.cgst), "sgst": _q(p.sgst),
+        "igst": _q(p.igst), "freight": _q(p.freight),
+        "billTo": {"name": e.name, "gstin": e.gstin, "pan": e.pan, "address": e.address, "city": e.city, "state": e.state,
+                   "pincode": e.pincode, "email": e.email, "phone": e.phone},
+        "vendorInfo": {"name": v.legal_name, "gstin": v.gstin, "pan": v.pan, "address": v.address, "city": v.city,
+                       "state": v.state, "code": v.document_no},
+        "lines": [{"id": str(ln.pk), "lineNo": ln.line_no, "awardLineId": str(ln.award_line_id), "item": {"code": ln.item.code, "name": ln.item.name, "hsn": getattr(ln.item, "hsn_code", "")},
+                   "uom": ln.uom.code, "spec": ln.spec, "qty": _q(ln.qty), "releasedQty": _q(ln.released_qty), "receivedQty": _q(ln.received_qty),
+                   "outstanding": _q(ln.outstanding), "rate": _q(ln.rate), "taxPct": _q(ln.tax_pct), "amount": _q(ln.amount),
+                   "tax": _q(ln.tax), "freight": _q(ln.freight), "awardOpen": _q(ln.award_line.open_qty),
+                   "schedule": [{"date": s.due_date.isoformat(), "qty": _q(s.qty)} for s in ln.schedule.all()]} for ln in p.lines.all()],
+        "revisions": [{"revision": r.revision, "total": _q(r.total), "reason": r.reason, "releasedAt": r.released_at.isoformat(),
+                       "releasedBy": _who(r.released_by), "snapshot": r.snapshot} for r in p.revisions.all()],
+        "dispatches": [{"via": d.via, "to": d.to, "note": d.note, "at": d.at.isoformat(), "by": _who(d.by), "revision": d.revision}
+                       for d in p.dispatches.all()],
+        "acknowledgedBy": _who(p.acknowledged_by),
+        "committed": _q(svc.committed(p.project)),
+    })
+    if view is not None:
+        row["permittedActions"] = svc.permitted_transitions(view.request.user, p, view.authz)
+    return row
+
+
+PREFETCH = ("lines__item", "lines__uom", "lines__schedule", "lines__award_line", "revisions__released_by", "dispatches__by")
+
+
+def base_qs():
+    return PurchaseOrder.objects.select_related("vendor", "project", "entity", "site", "award", "created_by",
+                                                "acknowledged_by").prefetch_related(*PREFETCH)
+
+
+class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    resource = "purchase_order"
+
+    def get_queryset(self):
+        qs = self.scope_filter(base_qs())
+        st = self.request.query_params.get("status")
+        return qs.filter(status=st) if st else qs
+
+    def list(self, request):
+        return Response({"items": [po_row(p, detail=False) for p in self.get_queryset()[:200]]})
+
+    def _get(self, pk):
+        return self.get_object_or_404(base_qs(), pk)
+
+    def _out(self, pk):
+        return Response(po_row(self._get(pk), self))
+
+    def retrieve(self, request, pk=None):
+        return self._out(pk)
+
+    @extend_schema(request=PoPatch)
+    def partial_update(self, request, pk=None):
+        p = self._get(pk)
+        if not self.authz.can(p.RESOURCE, "edit_draft", p).allowed:
+            raise Forbidden("Not allowed to edit purchase orders")
+        s = PoPatch(data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        if d.get("site") and d["site"].project_id != p.project_id:
+            raise Forbidden("Site does not belong to project", code="WRONG_SITE")
+        svc.update(request.user, p, d.pop("expectedVersion"), **d)
+        return self._out(pk)
+
+    @extend_schema(request=TransitionIn)
+    @action(detail=True, methods=["post"])
+    def transitions(self, request, pk=None):
+        p = self._get(pk)
+        s = TransitionIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        act = s.validated_data["action"]
+        if act not in ("approve", "return", "reject") and not self.authz.can(p.RESOURCE, "submit", p).allowed:
+            raise Forbidden("Not allowed")
+        svc.transition(request.user, p, act, s.validated_data["expectedVersion"], s.validated_data.get("note", ""), authz=self.authz)
+        return self._out(pk)
+
+    @extend_schema(request=DispatchIn)
+    @action(detail=True, methods=["post"], url_path="dispatch")
+    def dispatch_record(self, request, pk=None):
+        p = self._get(pk)
+        if not self.authz.can(p.RESOURCE, "submit", p).allowed:
+            raise Forbidden("Not allowed")
+        s = DispatchIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        svc.dispatch(request.user, p, **s.validated_data)
+        return self._out(pk)
+
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        p = self._get(pk)
+        events = AuditEvent.objects.filter(object_type=p._meta.label_lower, object_id=str(p.pk)).order_by("at")
+        return Response({"approvals": engine.history(p), "audit": [
+            {"at": e.at, "action": e.action, "actor": _who(e.actor), "role": e.effective_role, "reason": e.reason} for e in events]})
+
+
+class ProjectPos(ScopedViewSetMixin, viewsets.GenericViewSet):
+    """GET /projects/{id}/po-sources and POST /projects/{id}/purchase-orders."""
+    resource = "purchase_order"
+
+    def _project(self, pk):
+        p = Project.objects.select_related("entity").filter(pk=pk).first()
+        if not p or not self.authz.check(self.resource, "create_draft", entity_id=p.entity_id, project_id=p.pk).allowed:
+            raise Http404
+        return p
+
+    @extend_schema(responses=serializers.DictField())
+    def sources(self, request, project_pk=None):
+        p = self._project(project_pk)
+        awards = []
+        for a in Award.objects.filter(project=p, status=Award.Status.APPROVED).select_related("rfq").order_by("-created_at"):
+            vendors = []
+            for v, lines in svc.po_sources(a).items():
+                q = next((x for x in a.rfq.quotations.all() if x.vendor_id == v.pk and x.is_current), None)
+                vendors.append({"id": str(v.pk), "name": v.legal_name, "state": v.state, "eligible": v.award_eligible,
+                                "paymentTerms": (q.payment_terms if q else "") or a.rfq.payment_terms,
+                                "deliveryTerms": (q.delivery_terms if q else "") or a.rfq.delivery_terms,
+                                "lines": [{"awardLineId": str(l.pk), "item": {"code": l.rfq_line.item.code, "name": l.rfq_line.item.name},
+                                           "uom": l.rfq_line.uom.code, "spec": l.rfq_line.spec, "awarded": _q(l.qty),
+                                           "ordered": _q(l.ordered_qty), "open": _q(l.open_qty), "rate": _q(l.rate),
+                                           "taxPct": _q(l.tax_pct), "requiredBy": l.rfq_line.indent_line.indent.required_by.isoformat()}
+                                          for l in lines]})
+            if vendors:
+                awards.append({"id": str(a.pk), "documentNo": a.document_no, "rfq": {"documentNo": a.rfq.document_no, "title": a.rfq.title},
+                               "vendors": vendors})
+        sites = [{"id": str(s.pk), "name": s.name, "address": s.address} for s in p.sites.filter(is_active=True)]
+        e = p.entity
+        return Response({"awards": awards, "sites": sites, "defaults": {"placeOfSupply": e.state, "billTo": e.name}})
+
+    @extend_schema(request=PoIn)
+    @idempotent
+    def create(self, request, project_pk=None):
+        p = self._project(project_pk)
+        s = PoIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        if d["award"].project_id != p.pk or (d.get("site") and d["site"].project_id != p.pk):
+            raise Http404
+        po = svc.create(request.user, **d)
+        return Response(po_row(base_qs().get(pk=po.pk), _Ctx(self)), status=status.HTTP_201_CREATED)
+
+
+class _Ctx:
+    def __init__(self, view):
+        self.request, self.authz = view.request, view.authz
+
+
+# ------------------------------------------------------------------ VN-04 portal: the vendor's released POs
+class PortalPoViewSet(viewsets.GenericViewSet):
+    def _vendor(self):
+        v = vendor_of(self.request.user)
+        if not v:
+            raise Http404
+        return v
+
+    def _qs(self, v):
+        return base_qs().filter(vendor=v, revisions__isnull=False).distinct()
+
+    def _row(self, p):
+        """Vendors see the last *released* revision — never an amendment still in preparation."""
+        snap = p.revisions.first()
+        row = po_row(p)
+        for k in ("committed", "permittedActions", "awardOpen"):
+            row.pop(k, None)
+        row["status"] = "cancelled" if p.status == "cancelled" else "closed" if p.status == "closed" else "released"
+        row["amendmentPending"] = p.status == "amending" or (p.status == "in_review" and p.in_amendment)
+        if snap:  # figures and lines exactly as signed
+            sn = snap.snapshot
+            row.update({k: sn[k] for k in ("subtotal", "cgst", "sgst", "igst", "freight", "total") if k in sn})
+            row["revision"] = snap.revision
+            cur = {l["id"]: l for l in row["lines"]}
+            row["lines"] = [{**cur.get(l["id"], {}), "qty": l["qty"], "rate": l["rate"], "taxPct": l["taxPct"], "amount": l["amount"],
+                             "schedule": l["schedule"]} for l in sn["lines"]]
+            for l in row["lines"]:
+                l.pop("awardOpen", None)
+        return row
+
+    def list(self, request):
+        v = self._vendor()
+        return Response({"items": [self._row(p) for p in self._qs(v)]})
+
+    def retrieve(self, request, pk=None):
+        p = self._qs(self._vendor()).filter(pk=pk).first()
+        if not p:
+            raise Http404
+        return Response(self._row(p))
+
+    @action(detail=True, methods=["post"])
+    def acknowledge(self, request, pk=None):
+        p = self._qs(self._vendor()).filter(pk=pk).first()
+        if not p:
+            raise Http404
+        svc.acknowledge(request.user, p)
+        return Response(self._row(base_qs().get(pk=pk)))

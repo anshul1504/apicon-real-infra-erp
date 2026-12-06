@@ -67,6 +67,14 @@ TOOLS = [
             "text": {"type": "string"}}, "additionalProperties": False},
     },
     {
+        "name": "search_purchase_orders",
+        "description": "List purchase orders (PR-05) the user may see: number, revision, status, vendor, order value, "
+                       "next delivery date, outstanding quantity and whether the vendor acknowledged it.",
+        "input_schema": {"type": "object", "properties": {
+            "status": {"type": "string", "enum": ["draft", "in_review", "returned", "released", "amending", "cancelled"]},
+            "text": {"type": "string", "description": "PO number, vendor or item"}}, "additionalProperties": False},
+    },
+    {
         "name": "list_my_projects",
         "description": "Companies, projects and sites the user is assigned to (what they can pick in the switcher).",
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
@@ -161,6 +169,23 @@ def run(user, name: str, args: dict):
                                 "link": f"/procurement/rfqs/{r.pk}/award"}
             out.append(row)
         return out
+
+    if name == "search_purchase_orders":
+        from procurement.models import PurchaseOrder
+        qs = (PurchaseOrder.objects.filter(authz.scope_q("purchase_order", "view")).select_related("vendor")
+              .prefetch_related("lines__item", "lines__uom", "lines__schedule"))
+        if user.party_type == "vendor":
+            return {"error": "Vendors see their POs under My purchase orders"}
+        if args.get("status"):
+            qs = qs.filter(status=args["status"])
+        if args.get("text"):
+            t = args["text"]
+            qs = qs.filter(Q(document_no__icontains=t) | Q(vendor__legal_name__icontains=t) | Q(lines__item__name__icontains=t)).distinct()
+        return [{"documentNo": p.document_no or "(draft)", "revision": p.revision, "status": p.status, "vendor": p.vendor.legal_name,
+                 "orderValueInr": str(p.total), "acknowledged": bool(p.acknowledged_at),
+                 "nextDelivery": min((s.due_date.isoformat() for l in p.lines.all() for s in l.schedule.all()), default=None),
+                 "lines": [f"{l.item.name}: ordered {l.released_qty.normalize():f}, outstanding {l.outstanding.normalize():f} {l.uom.code}" for l in p.lines.all()],
+                 "link": f"/procurement/purchase-orders/{p.pk}"} for p in qs.order_by("-created_at")[:10]]
 
     if name == "list_my_projects":
         return authz.contexts()

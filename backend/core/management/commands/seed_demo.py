@@ -48,6 +48,11 @@ class Command(BaseCommand):
         org, _ = Organisation.objects.get_or_create(code="APICON", defaults={"name": "Apicon Real Infra", "website": "https://apicon.in", "company_profile_url": "https://apicon.in/media/company_profiles/apicon-final.pdf"})
         e1, _ = LegalEntity.objects.get_or_create(org=org, code="APC", defaults={"name": "Apicon Constructions Pvt Ltd"})
         e2, _ = LegalEntity.objects.get_or_create(org=org, code="APR", defaults={"name": "Apicon Realty LLP"})
+        for e in (e1, e2):  # PO bill-to / GST place of supply need an address (demo values; editable in Settings)
+            if not e.state:
+                e.city, e.state, e.pincode = "Mumbai", "Maharashtra", "400051"
+                e.address = e.address or "Apicon House, Bandra-Kurla Complex"
+                e.save(update_fields=["city", "state", "pincode", "address"])
 
         def proj(entity, code, name, client):
             p, _ = Project.objects.update_or_create(entity=entity, code=code, defaults={
@@ -134,6 +139,13 @@ class Command(BaseCommand):
                                                                defaults={"name": "Award approval"})
         if created:
             ApprovalStage.objects.create(template=atpl, sequence=1, name="Award approval",
+                                         roles=["PROCUREMENT_APPROVER"], sla_hours=24)
+
+        # Purchase order (PR-05): buyer → authorised signatory (procurement approver)
+        ptpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="PO", version=1,
+                                                               defaults={"name": "Purchase order signature"})
+        if created:
+            ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=24)
 
         # QR

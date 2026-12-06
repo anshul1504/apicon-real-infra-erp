@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import {
   AppstoreOutlined, AuditOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
-  DollarOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
+  DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
   UserOutlined, LayoutOutlined,
 } from "@ant-design/icons";
 
@@ -22,6 +22,8 @@ export const NAV: NavSection[] = [
   { title: "Vendor portal", items: [
     { key: "/portal", module: "portal", label: "My RFQ invitations", icon: <InboxOutlined />, ready: true, phase: "Live", color: "#465AA3",
       desc: "Quote against Apicon RFQs — sealed until the deadline" },
+    { key: "/portal-orders", module: "portal", label: "My purchase orders", icon: <FileDoneOutlined />, ready: true, phase: "Live", color: "#1E8E4E",
+      desc: "Signed POs, delivery schedule and acknowledgement" },
   ] },
   { title: "Workspace", items: [
     { key: "/", label: "All modules", icon: <LayoutOutlined />, ready: true },
@@ -35,7 +37,8 @@ export const NAV: NavSection[] = [
       { key: "/procurement/indents", label: "Indents", ready: true, group: "Requisition", srs: "PR-02" },
       { key: "/procurement/rfqs", label: "Requests for Quotation", ready: true, group: "Purchasing", srs: "PR-03" },
       { key: "/procurement/comparison", label: "Quotation Comparison", ready: true, group: "Purchasing", srs: "PR-04" },
-      ...g("Purchasing", "/procurement", [["purchase-orders", "Purchase Orders", "PR-05"], ["returns", "Purchase Returns", "PR-08"], ["billing", "Material Billing", "PR-10"]]),
+      { key: "/procurement/purchase-orders", label: "Purchase Orders", ready: true, group: "Purchasing", srs: "PR-05" },
+      ...g("Purchasing", "/procurement", [["returns", "Purchase Returns", "PR-08"], ["billing", "Material Billing", "PR-10"]]),
       ...g("Stores", "/procurement", [["grn", "GRN / MIN / DC", "PR-06"], ["quality-check", "Raw Material QC", "PR-07"],
         ["issues", "Material Issue / Return", "PR-12"], ["transfers", "Material Transfers", "PR-09"], ["gate-pass", "Gate Pass", "PR-13"],
         ["warehousing", "Warehousing", "PR-11"], ["stock", "Stock Statement", "PR-14"]]),

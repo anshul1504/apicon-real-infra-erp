@@ -274,3 +274,146 @@ class AwardLine(models.Model):
     @property
     def open_qty(self):
         return max(self.qty - self.ordered_qty, Decimal("0"))
+
+
+class PurchaseOrder(Envelope):
+    """PR-05 Purchase Order: drawn from an approved award for one vendor; released by the authorised signatory."""
+    DOC_TYPE = "PO"
+    RESOURCE = "purchase_order"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft"
+        IN_REVIEW = "in_review"
+        RETURNED = "returned"
+        RELEASED = "released"  # signed; commitment reserved; vendor can see it
+        AMENDING = "amending"  # released PO with an amendment being prepared (released values stay in force)
+        REJECTED = "rejected"
+        CANCELLED = "cancelled"
+        CLOSED = "closed"
+
+    class Inspection(models.TextChoices):
+        NONE = "none", "No pre-dispatch inspection"
+        APICON = "apicon", "Apicon QA at vendor works"
+        THIRD_PARTY = "third_party", "Third-party inspection (RITES / client engineer)"
+
+    award = models.ForeignKey(Award, on_delete=models.PROTECT, related_name="purchase_orders")
+    vendor = models.ForeignKey("vendors.Vendor", on_delete=models.PROTECT, related_name="purchase_orders")
+    site = models.ForeignKey("core.Site", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    ship_to = models.TextField()
+    place_of_supply = models.CharField(max_length=80)  # state; decides CGST+SGST vs IGST
+    revision = models.PositiveSmallIntegerField(default=0)
+    in_amendment = models.BooleanField(default=False)  # in_review/returned of an amendment, not the first release
+    amendment_reason = models.CharField(max_length=500, blank=True)
+    delivery_terms = models.CharField(max_length=300, blank=True)
+    payment_terms = models.CharField(max_length=300, blank=True)
+    retention_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("0"))
+    ld_clause = models.CharField(max_length=300, blank=True)  # liquidated damages for late delivery
+    inspection = models.CharField(max_length=12, choices=Inspection.choices, default=Inspection.NONE)
+    test_certificate = models.BooleanField(default=True)  # MTC / test certificate with each lot
+    warranty = models.CharField(max_length=300, blank=True)
+    notes = models.TextField(blank=True)
+    subtotal = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    cgst = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    sgst = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    igst = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    freight = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    released_at = models.DateTimeField(null=True, blank=True)
+    released_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    acknowledged_at = models.DateTimeField(null=True, blank=True)  # vendor acceptance via portal
+    acknowledged_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+
+    class Meta(Envelope.Meta):
+        pass
+
+    @property
+    def intra_state(self):
+        return bool(self.vendor.state) and self.vendor.state.strip().lower() == self.place_of_supply.strip().lower()
+
+
+class PurchaseOrderLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    po = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="lines")
+    line_no = models.PositiveSmallIntegerField()
+    award_line = models.ForeignKey(AwardLine, on_delete=models.PROTECT, related_name="po_lines")
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    uom = models.ForeignKey(Uom, on_delete=models.PROTECT)
+    spec = models.CharField(max_length=500, blank=True)
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    released_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))  # drawn from award
+    received_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))  # PR-06 GRN
+    rate = models.DecimalField(max_digits=18, decimal_places=4)  # INR per UOM from the award
+    tax_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    freight = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+    amount = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))  # qty × rate
+    tax = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))
+
+    class Meta:
+        ordering = ["line_no"]
+        constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name="po_line_qty_positive")]
+
+    @property
+    def outstanding(self):
+        return max(self.released_qty - self.received_qty, Decimal("0"))
+
+
+class PurchaseOrderSchedule(models.Model):
+    """Delivery schedule per PO line (e.g. TMT in lots matched to the pier pour cycle)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    line = models.ForeignKey(PurchaseOrderLine, on_delete=models.CASCADE, related_name="schedule")
+    due_date = models.DateField()
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+
+    class Meta:
+        ordering = ["due_date"]
+        constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name="po_sched_qty_positive")]
+
+
+class PurchaseOrderRevision(models.Model):
+    """Immutable snapshot of each released revision (PO version history)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    po = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="revisions")
+    revision = models.PositiveSmallIntegerField()
+    snapshot = models.JSONField()
+    reason = models.CharField(max_length=500, blank=True)
+    total = models.DecimalField(max_digits=18, decimal_places=2)
+    released_at = models.DateTimeField(auto_now_add=True)
+    released_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-revision"]
+        unique_together = [("po", "revision")]
+
+
+class PurchaseOrderDispatch(models.Model):
+    """Dispatch record: how/when the signed PO went to the vendor."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    po = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name="dispatches")
+    revision = models.PositiveSmallIntegerField()
+    via = models.CharField(max_length=10)  # portal | email | hand | courier
+    to = models.CharField(max_length=200, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+    by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+
+    class Meta:
+        ordering = ["-at"]
+
+
+class Commitment(models.Model):
+    """Append-only commitment ledger (PO now; work orders later). Sum per project/budget code = committed value."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    org = models.ForeignKey("core.Organisation", on_delete=models.PROTECT, related_name="+")
+    project = models.ForeignKey("core.Project", on_delete=models.PROTECT, related_name="commitments")
+    budget_code = models.CharField(max_length=60, blank=True)
+    source_type = models.CharField(max_length=40)  # procurement.purchaseorder
+    source_id = models.UUIDField()
+    document_no = models.CharField(max_length=40)
+    revision = models.PositiveSmallIntegerField(default=0)
+    amount = models.DecimalField(max_digits=18, decimal_places=2)  # +reserve / −release (delta)
+    reason = models.CharField(max_length=40)  # release | amendment | cancel
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["at"]
+        indexes = [models.Index(fields=["project", "budget_code"])]

@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import UserAvatar from "./components/UserAvatar";
 import Sidebar from "./components/Sidebar";
+import ErrorBoundary from "./components/ErrorBoundary";
 import CommandPalette from "./components/CommandPalette";
 import ContextSwitcher from "./components/ContextSwitcher";
 import Assistant from "./components/Assistant";
@@ -125,7 +126,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             <Result icon={<LockOutlined style={{ color: "#888C97" }} />} title="You don’t have access to this module"
               subTitle={`${mod?.label} isn’t part of your role. Ask your administrator if you need it.`}
               extra={<Button type="primary" onClick={() => nav("/")}>Back to modules</Button>} />
-          ) : children}
+          ) : <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>}
         </main>
         <Footer />
       </div>

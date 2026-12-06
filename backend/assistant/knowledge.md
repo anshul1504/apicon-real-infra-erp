@@ -39,7 +39,7 @@ Pick the right site before raising a request. You only see companies/projects/si
 
 ## Modules and what is live
 - Procurement & Stores — LIVE: Material Requests, Indents, Requests for Quotation (with vendor portal), Quotation
-  Comparison & Award. Coming next in Phase B: purchase orders, purchase returns, material billing, GRN/MIN/DC, raw-material QC, issue/return,
+  Comparison & Award, Purchase Orders. Coming next in Phase B: purchase returns, material billing, GRN/MIN/DC, raw-material QC, issue/return,
   transfers, gate pass, warehousing, stock statement, procurement reports and MIS.
 - Vendors — LIVE: Vendor Database. Coming next in Phase B: vendor history, assessment, RFQ invitations, documents, analysis.
 - Projects & Planning — Phase C (projects, work/subwork, WBS, drawings, estimates, rate analysis, budget,
@@ -145,7 +145,31 @@ Award: enter "Award qty" against one or more vendors per line ("Award all to L1"
 Save draft → Submit for approval → the procurement approver (award approver) approves, returns (with reason) or rejects.
 The buyer cannot approve their own award. On approval the RFQ becomes "Awarded" and any quantity not awarded goes back
 to the indent balance so it can be sourced again; awarded quantities are then converted into purchase orders (PR-05,
-coming next). Original quotations and all revisions remain visible on the RFQ. Award numbers look like AWD/APC/2026-27/00001.
+see Purchase Orders). Original quotations and all revisions remain visible on the RFQ. Award numbers look like AWD/APC/2026-27/00001.
+
+## Purchase Orders (PR-05)
+Path: Procurement & Stores → [Purchase Orders](/procurement/purchase-orders) → New PO, or "Raise PO · <vendor>" on an
+approved award. One PO per vendor per award. Steps: 1) pick the approved award and vendor (cards show open quantity)
+2) quantity per line (cannot exceed the open awarded quantity) and a delivery schedule in lots — e.g. TMT 12 MT on
+14 Dec + 8 MT on 21 Dec matched to the pour cycle; the lots must add up to the line quantity and dates cannot be in the
+past 3) delivery site and ship-to address, place of supply (state), payment and delivery terms, retention %, liquidated
+damages clause, inspection (none / Apicon QA at works / third-party such as RITES or client engineer), test certificate
+with every lot, warranty, other conditions → Create PO draft.
+GST: if the vendor's state equals the place of supply the PO shows CGST + SGST, otherwise IGST. Rates and GST come from the
+award; freight is the awarded freight pro-rata to the ordered quantity.
+Approval: Submit for signature → the authorised signatory (procurement approver) clicks "Sign & release". Release
+atomically draws the quantity from the award, reserves the order value in the project commitment ledger and stores an
+immutable revision snapshot. If another PO already took the same awarded quantity, release is refused (no overcommit).
+Released PO: the vendor sees it under "My purchase orders" on the vendor portal and clicks "Acknowledge PO" (each new
+revision needs a fresh acknowledgement). The buyer records how the signed copy was sent ("Record dispatch": email,
+courier, by hand, portal). "Print / PDF" opens a formal A4 purchase order (amount in words, GST split, delivery schedule,
+terms, signature block) — use the browser's Save as PDF.
+Amendments: on a released PO click Amend → change quantities, schedule or terms with a reason → submit → signatory signs →
+new revision (Rev 1, 2…). The released revision stays in force for the vendor and stores until the amendment is signed;
+a rejected or discarded amendment restores it. Increases must fit the open award quantity — extra quantity needs a fresh
+award. Cancelling a released PO (with a reason, only before any receipt) returns the quantity to the award and reverses
+the commitment. Budget checks against project budgets arrive with the Phase C budget module.
+PO numbers look like PO/APC/2026-27/00001.
 
 ## Approvals inbox
 [Approvals](/inbox) lists documents waiting for your decision, with stage, who submitted it and due time.

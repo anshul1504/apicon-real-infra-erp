@@ -10,7 +10,7 @@ from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import award_api, indent_api, rfq_api
+from procurement import award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
@@ -26,6 +26,8 @@ router.register("vendors", vendor_api.VendorViewSet, basename="vendor")
 router.register("indents", indent_api.IndentViewSet, basename="indent")
 router.register("rfqs", rfq_api.RfqViewSet, basename="rfq")
 router.register("awards", award_api.AwardViewSet, basename="award")
+router.register("purchase-orders", po_api.PurchaseOrderViewSet, basename="purchase-order")
+router.register("portal/purchase-orders", po_api.PortalPoViewSet, basename="portal-po")
 router.register("portal/rfqs", rfq_api.PortalRfqViewSet, basename="portal-rfq")
 
 api = [
@@ -68,6 +70,8 @@ api = [
     path("projects/<uuid:project_pk>/indent-demand", indent_api.ProjectIndents.as_view({"get": "demand"})),
     path("projects/<uuid:project_pk>/rfq-sources", rfq_api.ProjectRfqs.as_view({"get": "sources"})),
     path("projects/<uuid:project_pk>/rfqs", rfq_api.ProjectRfqs.as_view({"post": "create"})),
+    path("projects/<uuid:project_pk>/po-sources", po_api.ProjectPos.as_view({"get": "sources"})),
+    path("projects/<uuid:project_pk>/purchase-orders", po_api.ProjectPos.as_view({"post": "create"})),
     path("rfqs/<uuid:pk>/comparison", award_api.RfqComparison.as_view({"get": "comparison"})),
     path("rfqs/<uuid:pk>/award", award_api.RfqComparison.as_view({"post": "award"})),
     path("projects/<uuid:project_pk>/indents", indent_api.ProjectIndents.as_view({"post": "create"})),

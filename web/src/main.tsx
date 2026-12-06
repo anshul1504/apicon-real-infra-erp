@@ -6,6 +6,7 @@ import { App as AntApp, ConfigProvider } from "antd";
 import { theme } from "./lib/theme";
 import "./styles/global.css";
 import App from "./App";
+import ErrorBoundary from "./components/ErrorBoundary";
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
@@ -15,7 +16,9 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
       <AntApp>
         <QueryClientProvider client={qc}>
           <BrowserRouter>
-            <App />
+            <ErrorBoundary>
+              <App />
+            </ErrorBoundary>
           </BrowserRouter>
         </QueryClientProvider>
       </AntApp>

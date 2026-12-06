@@ -117,7 +117,8 @@ export default function AwardWorkspace() {
         </div>
       </Card>
 
-      {r.status === "awarded" && award?.status === "approved" && <Alert type="success" showIcon message="Award approved — the awarded quantities are ready to be converted into purchase orders (PR-05). Unawarded quantity went back to the indent for re-sourcing." />}
+      {r.status === "awarded" && award?.status === "approved" && <Alert type="success" showIcon message="Award approved — convert the awarded quantities into purchase orders, one per vendor. Unawarded quantity went back to the indent for re-sourcing."
+        action={<Space direction="vertical">{award.vendors.map((v: any) => <Button key={v.id} size="small" type="primary" onClick={() => nav(`/procurement/purchase-orders/new?award=${award.id}&vendor=${v.id}`)}>Raise PO · {v.name}</Button>)}</Space>} />}
       {award?.status === "returned" && <Alert type="warning" showIcon message="Returned by the award approver — revise and resubmit." description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
       {stats.over && <Alert type="error" showIcon message="A line is awarded beyond its RFQ / indent balance." />}
 

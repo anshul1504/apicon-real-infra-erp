@@ -21,7 +21,11 @@ import RfqForm from "./pages/rfqs/RfqForm";
 import RfqDetail from "./pages/rfqs/RfqDetail";
 import AwardWorkspace from "./pages/awards/AwardWorkspace";
 import AwardList, { AwardRedirect } from "./pages/awards/AwardList";
-import { PortalHome, PortalRfq } from "./pages/portal/Portal";
+import { PortalHome, PortalPo, PortalPoList, PortalRfq } from "./pages/portal/Portal";
+import PoList from "./pages/po/PoList";
+import PoForm from "./pages/po/PoForm";
+import PoDetail from "./pages/po/PoDetail";
+import PoPrint from "./pages/po/PoPrint";
 import IndentForm from "./pages/indents/IndentForm";
 import IndentDetail from "./pages/indents/IndentDetail";
 import VendorForm from "./pages/vendors/VendorForm";
@@ -47,6 +51,7 @@ export default function App() {
       <Route path="/reset-password" element={<PublicOnly><ResetPassword /></PublicOnly>} />
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
+      <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
       <Route path="/*" element={
         <Private>
           <ContextProvider>
@@ -66,6 +71,12 @@ export default function App() {
                 <Route path="/procurement/rfqs/:id" element={<RfqDetail />} />
                 <Route path="/procurement/rfqs/:id/award" element={<AwardWorkspace />} />
                 <Route path="/procurement/comparison" element={<AwardList />} />
+                <Route path="/procurement/purchase-orders" element={<PoList />} />
+                <Route path="/procurement/purchase-orders/new" element={<PoForm />} />
+                <Route path="/procurement/purchase-orders/:id" element={<PoDetail />} />
+                <Route path="/procurement/purchase-orders/:id/edit" element={<PoForm />} />
+                <Route path="/portal-orders" element={<PortalPoList />} />
+                <Route path="/portal-orders/:id" element={<PortalPo />} />
                 <Route path="/procurement/comparison/:awardId" element={<AwardRedirect />} />
                 <Route path="/portal" element={<PortalHome />} />
                 <Route path="/portal/rfqs/:id" element={<PortalRfq />} />

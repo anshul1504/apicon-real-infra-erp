@@ -179,3 +179,13 @@ for code,scope in [('PROJECT_MANAGER','project'),('PROCUREMENT_BUYER','entity'),
 # Project managers own demand follow-up: read the procurement pipeline of their projects.
 for resource in ['rfq','award','purchase_order','gate_entry','goods_receipt','raw_material_qc','stock_lot','purchase_return','material_transfer']:
     ROLES['PROJECT_MANAGER'][4].setdefault(resource,('project',VIEW))
+# PR-17 vendor-wise report: buyers / finance / management across the entity, project managers for their projects.
+for code,scope in [('PROCUREMENT_BUYER','entity'),('PROCUREMENT_APPROVER','entity'),('AP_AR_MAKER','entity'),('FINANCE_CHECKER','entity'),
+                   ('MANAGEMENT_VIEWER','entity'),('AUDITOR','entity'),('PROJECT_MANAGER','project')]:
+    ROLES[code][4]['vendor_report']=(scope,VIEW+['export'])
+# Finance reconciles vendor balances: read returns and their credit cases across the entity.
+for code in ['AP_AR_MAKER','FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR','PROCUREMENT_BUYER','PROCUREMENT_APPROVER']:
+    for resource in ['purchase_return','purchase_return_credit']:
+        ROLES[code][4].setdefault(resource,('entity',VIEW))
+# SRS PR-17 actors include the buyer: read posted supplier invoices to follow up vendor balances (no AP actions).
+ROLES['PROCUREMENT_BUYER'][4].setdefault('material_bill',('entity',VIEW))

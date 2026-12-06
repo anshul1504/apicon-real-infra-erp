@@ -74,7 +74,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-14 Stock Statement — saved as-of/period warehouse/material/lot/batch/heat/condition balances; exact opening/inward/outward/closing quantity and posted value, per-UOM totals, separate holds/transit, immutable drill-down and matching formula-safe CSV exports, scope/revocation checks~~ ✅
 - ~~PR-15 Document Management — classified uploads on every procurement record, structural upload scan (active-content PDF / EICAR rejected), revision chain with superseded copies kept readable, owning-record revision tag (signed PO rev 0 survives amendment), exact evidence revisions + checksums frozen on approvals (locked from withdrawal), PO signed-copy tab, scoped central register; access only via owning record~~ ✅
 - ~~PR-16 Pending Transactions — project-wise open items across 8 stages (demand → sourcing → PO → receipt → QC hold → invoice → unapplied returns → transit) with current owner, explicit due/stage-entry ageing basis, cutoff and ageing bands matrix, identical-filter CSV export, immutable fingerprinted dated snapshots (closed items stay in history), per-row scope re-check; Ask Span tool~~ ✅
-- ⬜ PR-17 Vendor-wise Reporting
+- ~~PR-17 Vendor-wise Reporting — entity vendor list and per-vendor detail: awarded value, PO / open PO value, posted GRNs, QC accepted/rejected/held per item & UOM with acceptance %, posted invoices / net payable, returns with credit awaited/reconciled, balance before payments; project, period and PO-status filters; every total drills to its contributing scoped records; PO quotation currency + stored FX beside INR base; formula-safe CSV export; Ask Span tool~~ ✅
 - ⬜ PR-18 Material-wise Reports
 - ⬜ PR-19 Material Rate History
 - ⬜ PR-20 Material Consumption & Costing ⭐ theoretical vs actual (steel/cement reconciliation for govt audit)
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-07 — PR-16 Pending Transactions delivered; IST business-date fix across procurement. Next: PR-17 Vendor-wise Reporting.*
+*Last updated: 2026-12-07 — PR-17 Vendor-wise Reporting delivered. Next: PR-18 Material-wise Reports.*

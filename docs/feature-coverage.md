@@ -23,7 +23,7 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 | PR-14 | Stock Statement | `/procurement/stock-statement[/new,/:id]`; legacy `/procurement/stock` redirects | `/stock-statements[/sources,/:id/rows,/:id/movements,/:id/export]` | Scoped storekeeper/checker, procurement, auditor and management; immutable report generation/read/export | `procurement/tests/test_stock_statements.py` (8 acceptance/security/concurrency tests) | Done |
 | PR-15 | Document Management | `/procurement/documents`; record documents cards (incl. PO `…/purchase-orders/:id` → Signed copies & documents) | `/documents`, `/files[?history=1]`, `/files/uploads` (docType, supersedesId), `/files/:id` PATCH classify / DELETE withdraw, `/files/:id/download` | Record owners upload/revise; viewers of the owning record read; auditor/management entity-wide read | `files/tests/test_documents.py` (3 acceptance/security/concurrency tests) | Done |
 | PR-16 | Pending Transactions | `/procurement/pending[?tab=snapshots]`, `/procurement/pending/snapshots/:id` | `/projects/:id/pending-transactions[/export]`, `/projects/:id/pending-snapshots`, `/pending-snapshots/:id[/export]` | PM (project), buyer/approver, store keeper/checker, AP, finance, management: view/export/snapshot; auditor: view/export; stages scoped by each source's view grant | `procurement/tests/test_pending.py` (3 acceptance/export/scope tests) | Done |
-| PR-17 | Vendor-wise Reporting | | | | | Todo |
+| PR-17 | Vendor-wise Reporting | `/procurement/vendor-report[?vendor=&metric=]` | `/vendor-report`, `/vendor-report/export` | Buyer, approver, AP, finance, management, auditor (entity); PM (project): view/export. Each section is scoped by its own source view grant (award, PO, GRN, QC, bill, return/credit) | `procurement/tests/test_vendor_report.py` (3 drill/currency, filter/export, scope tests) | Done |
 | PR-18 | Material-wise Reports | | | | | Todo |
 | PR-19 | Material Rate History | | | | | Todo |
 | PR-20 | Material Consumption & Costing | | | | | Todo |
@@ -379,3 +379,11 @@ PR-08 final validation: **102 backend tests passed** (92 existing + 10 supplier-
 - Backend: `procurement/pending.py` (stage builder, owner, ageing basis, bands, summary, fingerprint), `procurement/pending_api.py`, model `PendingSnapshot` (immutable, migration 0021), grants `pending_report`; `core.services.business_date()` (IST) used by procurement date rules and numbering.
 - Web: `web/src/pages/pending/Pending.tsx` (live report, ageing matrix, filters, export, snapshots list/detail).
 - Verified 2026-12-07: buyer on SKY sees 12 open items in 6 stages; matrix cell filter; snapshot PTS/APC/2026-27/00001 saved and opened; AP clerk sees no demand rows; vendor/site engineer 404.
+
+### PR-17 vendor-wise report implementation evidence
+- `procurement/vendor_report.py` builds one scoped pass: approved award lines → released/amending/closed POs → posted GRNs → posted GRN-sourced QC → posted / in-process supplier invoices → dispatched returns and their credit cases.
+- Each row carries the metric keys it contributes to; `totals()` recomputes every headline from those rows, so `?metric=` returns exactly the contributing records (test asserts sum equality for every money metric).
+- PO / award rows show the vendor quotation currency and the FX rate stored on that quotation at bid next to the INR base value; mixed-currency POs are labelled, never re-rated.
+- Quantities are reported per item and UOM only (`qualityByItem`); never summed across units.
+- Vendor list and detail come from the same entity build, so list totals equal the vendor detail (asserted).
+- Balance before payments = posted net payable − reconciled supplier credit; payments arrive with Phase E AP.

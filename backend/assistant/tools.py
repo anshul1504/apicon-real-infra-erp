@@ -10,6 +10,14 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 
 TOOLS = [
     {
+        'name':'vendor_report',
+        'description':'PR-17 vendor-wise procurement report for one legal entity: awarded value, PO value, open PO value, QC accepted/rejected '
+                      'quantities per item, posted invoices / net payable, supplier returns and credit awaited/reconciled, and balance before payments. '
+                      'Without vendorName lists every vendor with activity. Scoped to the user; values in INR with the PO quotation currency/FX.',
+        'input_schema':{'type':'object','properties':{'vendorName':{'type':'string'},'projectCode':{'type':'string'},
+                        'dateFrom':{'type':'string','description':'YYYY-MM-DD'},'dateTo':{'type':'string','description':'YYYY-MM-DD'}},'additionalProperties':False},
+    },
+    {
         'name':'pending_transactions',
         'description':'PR-16 project pending procurement items (unmet demand, sourcing, open PO, receipt, QC hold, invoice pending, unapplied returns, transit) '
                       'with current owner, ageing basis/days and links. Use for "what is pending / overdue on project X". Scoped to the user.',
@@ -233,6 +241,33 @@ def run(user, name: str, args: dict):
                 row.update(vendor=obj.vendor.legal_name,invoiceNo=obj.invoice_no,netPayable=f'{obj.net_payable.normalize():f}',holds=sorted({f['code'] for f in obj.match_flags or []}))
             out.append(row)
         return out
+
+    if name == 'vendor_report':
+        from datetime import date as _date
+        from core.models import LegalEntity, Project
+        from procurement import vendor_report
+        p = None
+        if args.get('projectCode'):
+            p = Project.objects.filter(org=user.org, code__iexact=str(args['projectCode'])[:20]).first()
+            if not p:return {'error': 'Project not found'}
+        entities = [p.entity] if p else [e for e in LegalEntity.objects.filter(org=user.org) if authz.check('vendor_report', 'view', entity_id=e.pk).allowed]
+        entities = [e for e in entities if authz.check('vendor_report', 'view', entity_id=e.pk, project_id=p.pk if p else None).allowed]
+        if not entities:return {'error': 'Vendor report not permitted'}
+        try:
+            start = _date.fromisoformat(args['dateFrom']) if args.get('dateFrom') else None
+            end = _date.fromisoformat(args['dateTo']) if args.get('dateTo') else None
+        except ValueError:
+            return {'error': 'Dates must be YYYY-MM-DD'}
+        data = vendor_report.build(authz, entities[0], project=p, start=start, end=end)
+        text = str(args.get('vendorName') or '').strip().lower()
+        vendors = [v for v in data['vendors'] if not text or text in v['vendor'].lower()]
+        if text and len(vendors) == 1:
+            vid = vendors[0]['vendorId']
+            pick = lambda key: [{k: r.get(k) for k in ('documentNo', 'status', 'project', 'date', 'description', 'values', 'currency', 'link')}
+                                for r in data['rows'][key] if r['vendorId'] == vid][:15]
+            return {'vendor': vendors[0], 'orders': pick('orders'), 'invoices': pick('invoices'), 'returns': pick('returns'),
+                    'qualityByItem': [q for q in data['qualityByItem'] if q['vendorId'] == vid], 'page': f'/procurement/vendor-report?vendor={vid}'}
+        return {'entity': entities[0].name, 'vendors': vendors[:25], 'page': '/procurement/vendor-report'}
 
     if name == 'pending_transactions':
         from core.models import Project

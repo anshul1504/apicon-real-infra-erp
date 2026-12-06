@@ -282,3 +282,12 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
 - Access: project manager, buyer/approver, storekeeper/checker, AP clerk, finance checker and management can view, export and snapshot; auditors view and export. Each stage only shows records the user may view (e.g. an AP clerk does not see material-request demand).
 - Ask Span tool `pending_transactions` (projectCode, optional stage/overdueOnly) answers "what is pending/overdue on SKY".
 - Business dates (challan/invoice/credit "not in future", PO schedule dates, document numbering FY, pending cutoff) now use the IST calendar day even between 00:00 and 05:30 IST.
+
+## PR-17 vendor-wise report
+- Page: Procurement & Stores → Reports → **Vendor-wise Report** (`/procurement/vendor-report`). Pick the company in the header; filters: vendor, project (or all projects in your scope), period (start/end date), PO status (all / open / closed).
+- Without a vendor: every vendor with activity, showing awarded value, PO value, open PO value, net payable, credit awaited, QC rejections and balance. Click a row to open that vendor.
+- Vendor detail: KPI tiles (awarded, open PO, net payable, credit awaited) — **click a tile to see exactly the records behind that total**; "Show all" clears it. Commercial position card (awarded, ordered, open PO, invoiced gross, net payable, returned, credit reconciled, balance before payments). "Accepted / rejected by material" shows received, accepted, rejected and held quantities per item in its own UOM with acceptance %. Tabs: Awards, Purchase orders, Receipts, Quality, Invoices, Returns & credits — each document links to its record.
+- Values are in INR (base). A PO or award from a foreign-currency quotation shows that currency and the FX rate stored at bid time ("Quotation FX at bid"); history is never re-rated.
+- Balance before payments = posted net payable − reconciled supplier credit (payments come with the accounts module).
+- Only records you may open are counted; sections outside your role are listed as "Not in your role scope". Access: buyer, procurement approver, AP clerk, finance checker, management, auditor (whole company); project managers (their projects). Export CSV uses the same filters.
+- Ask Span tool `vendor_report` answers "how much do we owe vendor X", "open PO value with Y", "which vendors had QC rejections".

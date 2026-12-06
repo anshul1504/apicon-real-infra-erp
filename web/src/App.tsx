@@ -5,6 +5,7 @@ import PurchaseReturnList from './pages/purchaseReturns/PurchaseReturnList';
 import BillList from './pages/billing/BillList';
 import DocumentRegister from './pages/documents/DocumentRegister';
 import Pending,{PendingSnapshot} from './pages/pending/Pending';
+import VendorReport from './pages/vendorReport/VendorReport';
 import BillForm from './pages/billing/BillForm';
 import BillDetail from './pages/billing/BillDetail';
 import BillPolicy from './pages/billing/BillPolicy';
@@ -102,6 +103,7 @@ export default function App() {
                 <Route path="/procurement/transfers/discrepancies/:id/*" element={<TransferChild kind="discrepancies" />} />
                 <Route path="/procurement/transfers/:id/*" element={<TransferDetail />} />
                 <Route path="/procurement/documents" element={<DocumentRegister />} />
+                <Route path="/procurement/vendor-report" element={<VendorReport />} />
                 <Route path="/procurement/pending" element={<Pending />} />
                 <Route path="/procurement/pending/snapshots/:id" element={<PendingSnapshot />} />
                 <Route path="/procurement/billing" element={<BillList />} />

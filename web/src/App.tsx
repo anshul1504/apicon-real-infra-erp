@@ -1,3 +1,4 @@
+import {StockStatementList,StockStatementForm,StockStatementDetail} from './pages/stockStatements/StockStatements';
 import {GatePassList,GatePassForm,GatePassDetail,GatePassPrint} from './pages/gatePasses/GatePasses';
 import {TransferList,TransferForm,TransferDetail,TransferChild,TransferPrint} from './pages/transfers/Transfers';
 import PurchaseReturnList from './pages/purchaseReturns/PurchaseReturnList';
@@ -80,6 +81,10 @@ export default function App() {
                 <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id/edit" element={<MrForm />} />
+                <Route path="/procurement/stock" element={<Navigate to="/procurement/stock-statement" replace />} />
+                <Route path="/procurement/stock-statement" element={<StockStatementList />} />
+                <Route path="/procurement/stock-statement/new" element={<StockStatementForm />} />
+                <Route path="/procurement/stock-statement/:id" element={<StockStatementDetail />} />
                 <Route path="/procurement/gate-pass" element={<GatePassList />} />
                 <Route path="/procurement/gate-pass/new" element={<GatePassForm />} />
                 <Route path="/procurement/gate-pass/:id/edit" element={<GatePassForm />} />

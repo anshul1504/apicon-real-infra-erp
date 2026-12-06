@@ -71,7 +71,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-11 Warehousing — bin/batch/condition stock ledger, approved openings, dated count snapshots, stale-count protection, reorder/FIFO rules, live-bin/store closure guard, append-only stock events~~ ✅
 - ~~PR-12 Material Issue / Return — base-UOM reservations, named-recipient confirmation, FIFO/weighted-average valuation, WBS consumption, inspected net-issue-capped returns and original-cost reversals~~ ✅
 - ~~PR-13 Gate Pass — authorised PO/transfer/supplier-return sources, checker activation, identity/direction/window/proof verification, pre-use amendment with fresh approval, cancellation and immutable single-use entry/exit; A4 preview~~ ✅
-- ⬜ PR-14 Stock Statement
+- ~~PR-14 Stock Statement — saved as-of/period warehouse/material/lot/batch/heat/condition balances; exact opening/inward/outward/closing quantity and posted value, per-UOM totals, separate holds/transit, immutable drill-down and matching formula-safe CSV exports, scope/revocation checks~~ ✅
 - ⬜ PR-15 Document Management
 - ⬜ PR-16 Pending Transactions (project-wise)
 - ⬜ PR-17 Vendor-wise Reporting
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-06 — PR-13 Gate Pass and shared system spacing delivered. Next: PR-14 Stock Statement → PR-10 Material Billing.*
+*Last updated: 2026-12-06 — PR-14 Stock Statement delivered; 128 backend tests pass. Next: PR-10 Material Billing.*

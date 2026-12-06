@@ -149,3 +149,11 @@ for code in ['GATE_OPERATOR','ORG_ADMIN']:
         ROLES[code][4].setdefault(resource,('project' if code=='GATE_OPERATOR' else 'entity',VIEW))
 for code in ['PROCUREMENT_BUYER','PROCUREMENT_APPROVER','MANAGEMENT_VIEWER','AUDITOR']:
     ROLES[code][4]['gate_pass']=('entity',VIEW)
+
+# PR-14 immutable project stock statements and matching scoped exports.
+for code in ['STORE_KEEPER','STORE_CHECKER','PROCUREMENT_BUYER','PROCUREMENT_APPROVER','AUDITOR','MANAGEMENT_VIEWER']:
+    scope='project' if code in ['STORE_KEEPER','STORE_CHECKER'] else 'entity'
+    ROLES[code][4]['stock_statement']=(scope,VIEW+['generate','export'])
+for code in ['AUDITOR','MANAGEMENT_VIEWER']:
+    for resource in ['stock_lot','stock_adjustment','material_issue','goods_receipt','raw_material_qc','material_transfer','transfer_receipt','transfer_discrepancy']:
+        ROLES[code][4].setdefault(resource,('entity',VIEW))

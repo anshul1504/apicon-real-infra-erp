@@ -41,6 +41,8 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **opts):
+        from procurement.models import ReservationHistoryEpoch
+        ReservationHistoryEpoch.objects.get_or_create(pk=1)
         from django.conf import settings
         from django.core.management.base import CommandError
         if not settings.DEBUG and not os.environ.get("DEMO_PASSWORD"):

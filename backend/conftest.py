@@ -1,5 +1,7 @@
 import os
 
+if not os.environ.get("DEMO_PASSWORD"):
+    os.environ.pop("DEMO_PASSWORD", None)  # Compose may provide an empty optional value.
 os.environ.setdefault("DEMO_PASSWORD", "Demo@123")  # test-only demo password
 import pytest
 from django.core.management import call_command

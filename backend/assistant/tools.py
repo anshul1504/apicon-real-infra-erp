@@ -11,8 +11,8 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 TOOLS = [
     {
         'name':'search_store_records',
-        'description':'Read scoped GRN, raw material QC, stock lots, material issues, supplier returns, supplier-credit cases, material transfers, destination receipts, transit investigations and physical gate passes. Includes quarantine / accepted / held balances; never posts or approves.',
-        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits','transfers','transfer_receipts','transfer_discrepancies','gate_passes']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
+        'description':'Read scoped GRN, raw material QC, stock lots, material issues, supplier returns, supplier-credit cases, material transfers, destination receipts, transit investigations and physical gate passes and immutable stock statements. Includes quarantine / accepted / held balances; never posts or approves.',
+        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits','transfers','transfer_receipts','transfer_discrepancies','gate_passes','stock_statements']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
     },
     {
         "name": "list_my_approvals",
@@ -193,10 +193,11 @@ def run(user, name: str, args: dict):
                  "link": f"/procurement/purchase-orders/{p.pk}"} for p in qs.order_by("-created_at")[:10]]
 
     if name == 'search_store_records':
-        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue, PurchaseReturn, PurchaseReturnCredit, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass
+        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue, PurchaseReturn, PurchaseReturnCredit, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass, StockStatement
         from procurement.stock import available
         from procurement.receipts import balance
-        options={'gate_passes':(MaterialGatePass,'gate_pass','/procurement/gate-pass/'),
+        options={'stock_statements':(StockStatement,'stock_statement','/procurement/stock-statement/'),
+                 'gate_passes':(MaterialGatePass,'gate_pass','/procurement/gate-pass/'),
                  'receipts':(GoodsReceipt,'goods_receipt','/procurement/grn/'),
                  'quality':(QualityInspection,'raw_material_qc','/procurement/quality-check/'),
                  'stock':(StockLot,'stock_lot','/procurement/warehousing/lots/'),
@@ -212,6 +213,9 @@ def run(user, name: str, args: dict):
         if args.get('text'):qs=qs.filter(document_no__icontains=str(args['text'])[:100])
         out=[]
         for obj in qs.order_by('-created_at')[:20]:
+            if isinstance(obj,StockStatement):
+                from procurement.stock_statements import can_read
+                if not can_read(authz,obj):continue
             row={'documentNo':obj.document_no,'status':obj.status,'link':path+str(obj.pk)}
             if isinstance(obj,StockLot):
                 row.update(item=obj.item.name,batch=obj.batch,heat=obj.heat,uom=obj.uom.code,

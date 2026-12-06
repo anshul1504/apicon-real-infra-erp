@@ -3,6 +3,7 @@ import uuid
 from decimal import Decimal
 
 from django.db import models
+from django.utils import timezone
 
 from core.models import Envelope
 from masters.models import Item, Uom
@@ -777,3 +778,72 @@ class GateMovementEvent(models.Model):
 
     class Meta:
         ordering = ['at','id']
+
+
+class ReservationHistoryEpoch(models.Model):
+    """Historical holds before this adoption point are explicitly unknown, never fabricated."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1)
+    started_at = models.DateTimeField(default=timezone.now)
+
+
+class StockReservationEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='reservation_events')
+    condition = models.CharField(max_length=12)
+    qty = models.DecimalField(max_digits=18, decimal_places=3)  # signed hold / release delta
+    source_type = models.CharField(max_length=60)
+    source_id = models.UUIDField()
+    source_line_id = models.UUIDField()
+    source_key = models.CharField(max_length=180, unique=True)
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['at','id']
+        indexes = [models.Index(fields=['source_type','source_id']),models.Index(fields=['lot','at'])]
+
+
+class StockStatement(Envelope):
+    DOC_TYPE = 'SST'
+    RESOURCE = 'stock_statement'
+    from_date = models.DateField()
+    as_of_date = models.DateField()
+    period_start = models.DateTimeField()
+    cutoff_at = models.DateTimeField()  # exclusive: next local midnight, or generation time for today
+    warehouse = models.ForeignKey('masters.Warehouse', on_delete=models.PROTECT, null=True, blank=True)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, null=True, blank=True)
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, null=True, blank=True)
+    batch = models.CharField(max_length=100, blank=True)
+    heat = models.CharField(max_length=100, blank=True)
+    condition = models.CharField(max_length=12, blank=True)
+    include_zero = models.BooleanField(default=False)
+    summary = models.JSONField(default=dict)
+    row_count = models.PositiveIntegerField(default=0)
+    movement_count = models.PositiveIntegerField(default=0)
+    fingerprint = models.CharField(max_length=64, blank=True)
+    reservation_history_from = models.DateTimeField(null=True, blank=True)
+    generated_at = models.DateTimeField(auto_now_add=True)
+
+
+class StockStatementRow(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    statement = models.ForeignKey(StockStatement, on_delete=models.PROTECT, related_name='rows')
+    position = models.PositiveIntegerField()
+    site = models.ForeignKey('core.Site', on_delete=models.PROTECT, null=True, blank=True)
+    data = models.JSONField()  # frozen labels and exact decimal strings
+
+    class Meta:
+        ordering = ['position']
+        constraints = [models.UniqueConstraint(fields=['statement','position'], name='statement_row_position_unique')]
+
+
+class StockStatementMovement(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    statement = models.ForeignKey(StockStatement, on_delete=models.PROTECT, related_name='movements')
+    row = models.ForeignKey(StockStatementRow, on_delete=models.PROTECT, related_name='movements')
+    position = models.PositiveIntegerField()
+    data = models.JSONField()  # original immutable event identity / phase / values / actor / source
+
+    class Meta:
+        ordering = ['position']
+        constraints = [models.UniqueConstraint(fields=['statement','position'], name='statement_movement_position_unique')]

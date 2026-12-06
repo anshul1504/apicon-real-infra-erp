@@ -18,7 +18,7 @@ def overview(request):
     ctx=s.validated_data;authz=Authz(request.user)
     from procurement.models import (MaterialRequest, Indent, Rfq, Award, PurchaseOrder, GateEntry, GoodsReceipt,
         QualityInspection, StockLot, StockEvent, MaterialIssue, PurchaseReturn, PurchaseReturnCredit,
-        MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass)
+        MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass, StockStatement)
     from vendors.models import Vendor
     specs=[('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
         ('indent','Indents',Indent,'/procurement/indents'),('rfq','Requests for quotation',Rfq,'/procurement/rfqs'),
@@ -27,11 +27,15 @@ def overview(request):
         ('raw_material_qc','Raw material QC',QualityInspection,'/procurement/quality-check'),('stock_lot','Stock batches',StockLot,'/procurement/warehousing/lots'),
         ('material_issue','Material issues',MaterialIssue,'/procurement/issues'),('purchase_return','Supplier returns',PurchaseReturn,'/procurement/returns'),
         ('purchase_return_credit','Vendor credit cases',PurchaseReturnCredit,'/procurement/returns/credits'),
+        ('stock_statement','Saved stock statements',StockStatement,'/procurement/stock-statement'),
         ('gate_pass','Gate passes',MaterialGatePass,'/procurement/gate-pass'),
         ('material_transfer','Material transfers',MaterialTransfer,'/procurement/transfers'),('transfer_receipt','Destination receipts',TransferReceipt,'/procurement/transfers/receipts'),
         ('transfer_discrepancy','Transit investigations',TransferDiscrepancy,'/procurement/transfers/discrepancies'),('vendor','Vendors',Vendor,'/vendors/list')]
     def scoped(model,resource):
         qs=model.objects.filter(authz.scope_q(resource,'view'))
+        if resource=='stock_statement':
+            from procurement.stock_statements import can_read
+            qs=qs.filter(pk__in=[o.pk for o in qs.filter(status='posted') if can_read(authz,o)])
         if ctx.get('entity'):qs=qs.filter(entity_id=ctx['entity'])
         if ctx.get('project') and resource!='vendor':
             match=Q(project_id=ctx['project'])
@@ -65,6 +69,8 @@ def overview(request):
         ('vendor','New vendor','/vendors/list/new')]:
         if ctx.get('entity') and authz.check(resource,'create_draft',entity_id=ctx['entity'],project_id=ctx.get('project'),site_id=ctx.get('site')).allowed:
             actions.append({'label':label,'link':path,'resource':resource})
+    if ctx.get('entity') and authz.check('stock_statement','generate',entity_id=ctx['entity'],project_id=ctx.get('project'),site_id=ctx.get('site')).allowed:
+        actions.append({'label':'Generate stock statement','link':'/procurement/stock-statement/new','resource':'stock_statement'})
     stock_conditions=[]
     if stock is not None:
         for row in StockEvent.objects.filter(lot__in=stock).values('condition','lot__uom__code').annotate(qty=Sum('qty')).order_by('condition','lot__uom__code'):

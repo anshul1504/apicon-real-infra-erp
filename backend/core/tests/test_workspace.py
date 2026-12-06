@@ -40,7 +40,7 @@ def test_workspace_destination_sees_shared_transfer_without_origin_stock_and_che
     source=client_for('store.sky').get('/api/v1/workspace/overview',context('SKY')).data
     assert source['stockConditions']==[{'condition':'accepted','uom':lot.uom.code,'qty':'100'}]
     checker=client_for('checker.sky').get('/api/v1/workspace/overview',context('SKY')).data
-    assert not checker['quickActions']
+    assert {a['resource'] for a in checker['quickActions']}=={'stock_statement'}  # read snapshot generation, no inventory maker authority
     cross=client_for('store.sky').get('/api/v1/workspace/overview',context('MET')).data
     assert {x['resource'] for x in cross['recent']}=={'material_transfer'}
     assert not cross['stockConditions'] and not cross['quickActions']

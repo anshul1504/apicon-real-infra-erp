@@ -20,6 +20,8 @@ def require(authz, doc, action):
 def changed(doc, user, action, note=''):
     doc.save()
     bump(doc, user)
+    from .reservation_history import capture
+    capture(doc,user)
     audit(f'{doc.RESOURCE}.{action}', doc, actor=user, reason=note)
     emit(f'{doc.RESOURCE}.{action}', f'{doc.RESOURCE}:{doc.pk}:{doc.version}', {'id': str(doc.pk)})
 

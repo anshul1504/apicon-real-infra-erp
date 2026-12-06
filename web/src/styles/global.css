@@ -1364,3 +1364,8 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
  .content .register-card.ant-card>.ant-card-body{padding:0 14px 14px;}
  .content .doc-stats{gap:10px;margin-top:12px;padding-top:12px;}.content .doc-stats>div{padding:10px;}.content .doc-stats b{font-size:16px;}
 }
+
+/* PR-14: use shared compact workspaces and independently scrollable audit tables. */
+.stock-statement-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 16px;}.stock-statement-filters .ant-picker{width:100%;}.stock-statement-hash{font-size:11px;overflow-wrap:anywhere;word-break:break-all;}
+@media(max-width:1100px){.stock-statement-filters{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:640px){.stock-statement-filters{grid-template-columns:1fr;}}

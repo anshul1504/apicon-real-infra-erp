@@ -32,3 +32,4 @@ export default function DocSteps({ steps, status, at }: { steps: Step[]; status:
 export const MR_STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "PM review" }, { key: "approved", label: "Approved" }, { key: "closed", label: "Fulfilled" }];
 export const INDENT_STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Procurement approval" }, { key: "approved", label: "Approved" }, { key: "closed", label: "Sourced" }];
 export const VENDOR_STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Compliance review" }, { key: "active", label: "Active" }];
+export const AWARD_STEPS = [{ key: "draft", label: "Draft award" }, { key: "in_review", label: "Award approval" }, { key: "approved", label: "Approved" }, { key: "ordered", label: "PO raised" }];

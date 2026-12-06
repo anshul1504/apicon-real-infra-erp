@@ -1,0 +1,160 @@
+"""PR-04 Quotation Comparison & award API."""
+from django.http import Http404
+from drf_spectacular.utils import extend_schema
+from rest_framework import mixins, serializers, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
+from core.api.scoped import ScopedViewSetMixin
+from core.models import AuditEvent
+from core.services import Forbidden
+from workflow import engine
+
+from . import awards as svc
+from . import rfqs as rfq_svc
+from .models import Award, QuotationLine, Rfq
+from .rfq_api import _q
+
+
+class AwardLineIn(serializers.Serializer):
+    quoteLineId = serializers.PrimaryKeyRelatedField(queryset=QuotationLine.objects.select_related("quotation", "rfq_line"),
+                                                     source="quote_line")
+    qty = serializers.DecimalField(max_digits=18, decimal_places=3)
+    reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class AwardIn(serializers.Serializer):
+    justification = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+    expectedVersion = serializers.IntegerField(required=False)
+    lines = AwardLineIn(many=True)
+
+
+class TransitionIn(serializers.Serializer):
+    action = serializers.ChoiceField(choices=["submit", "approve", "return", "reject", "cancel"])
+    expectedVersion = serializers.IntegerField()
+    note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+
+
+def award_row(a, view):
+    lines = [{"id": str(l.pk), "rfqLineId": str(l.rfq_line_id), "lineNo": l.rfq_line.line_no, "item": l.rfq_line.item.name,
+              "uom": l.rfq_line.uom.code, "quoteLineId": str(l.quote_line_id), "quoteRevision": l.quote_line.quotation.revision,
+              "vendor": {"id": str(l.vendor_id), "name": l.vendor.legal_name}, "qty": _q(l.qty), "rate": _q(l.rate),
+              "taxPct": _q(l.tax_pct), "freight": _q(l.freight), "landed": _q(l.landed), "rank": l.rank, "reason": l.reason,
+              "offeredItem": l.quote_line.offered_item, "orderedQty": _q(l.ordered_qty)} for l in a.lines.all()]
+    vendors = {}
+    for l in a.lines.all():
+        v = vendors.setdefault(l.vendor_id, {"id": str(l.vendor_id), "name": l.vendor.legal_name, "total": 0, "lines": 0})
+        v["total"] += float(l.landed)
+        v["lines"] += 1
+    return {"id": str(a.pk), "documentNo": a.document_no, "status": a.status, "version": a.version, "total": _q(a.total),
+            "justification": a.justification, "rfq": {"id": str(a.rfq_id), "documentNo": a.rfq.document_no, "title": a.rfq.title},
+            "project": {"id": str(a.project_id), "code": a.project.code, "name": a.project.name},
+            "createdBy": a.created_by.get_full_name() or a.created_by.username, "createdAt": a.created_at.isoformat(),
+            "lines": lines, "vendors": list(vendors.values()),
+            "permittedActions": svc.permitted_transitions(view.request.user, a, view.authz)}
+
+
+AWARD_PREFETCH = ("lines__rfq_line__item", "lines__rfq_line__uom", "lines__vendor", "lines__quote_line__quotation")
+
+
+def offer_row(o):
+    ql, q = o["line"], o["quote"]
+    return {"quoteId": str(q.pk), "quoteLineId": str(ql.pk), "vendor": {"id": str(q.vendor_id), "name": q.vendor.legal_name},
+            "revision": q.revision, "via": q.via, "isLate": q.is_late, "currency": q.currency, "fxRate": _q(q.fx_rate),
+            "rate": _q(ql.rate), "quoteUom": ql.quote_uom.code if ql.quote_uom_id else None, "uomFactor": _q(ql.uom_factor),
+            "unitRateInr": _q(ql.unit_rate_inr.quantize(svc.CENT)), "taxPct": _q(ql.tax_pct), "base": _q(o["base"]),
+            "tax": _q(o["tax"]), "freight": _q(o["freight"]), "landed": _q(o["landed"]), "unitLanded": _q(o["unit"].quantize(svc.CENT)),
+            "leadTimeDays": ql.lead_time_days, "offeredItem": ql.offered_item, "remarks": ql.remarks, "rank": o["rank"],
+            "eligible": o["eligible"], "expired": o["expired"], "substitute": o["substitute"],
+            "validityDays": q.validity_days, "paymentTerms": q.payment_terms, "deliveryTerms": q.delivery_terms}
+
+
+class AwardViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
+    resource = "award"
+
+    def base(self):
+        return Award.objects.select_related("rfq", "project", "created_by").prefetch_related(*AWARD_PREFETCH)
+
+    def get_queryset(self):
+        qs = self.scope_filter(self.base())
+        st = self.request.query_params.get("status")
+        return qs.filter(status=st) if st else qs
+
+    def list(self, request):
+        return Response({"items": [award_row(a, self) for a in self.get_queryset()[:200]]})
+
+    def _get(self, pk):
+        return self.get_object_or_404(self.base(), pk)
+
+    def retrieve(self, request, pk=None):
+        return Response(award_row(self._get(pk), self))
+
+    @extend_schema(request=TransitionIn)
+    @action(detail=True, methods=["post"])
+    def transitions(self, request, pk=None):
+        a = self._get(pk)
+        s = TransitionIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        act = s.validated_data["action"]
+        if act in ("submit", "cancel") and not self.authz.can(a.RESOURCE, "submit", a).allowed:
+            raise Forbidden("Not allowed")
+        svc.transition(request.user, a, act, s.validated_data["expectedVersion"], s.validated_data.get("note", ""), authz=self.authz)
+        return Response(award_row(self._get(pk), self))
+
+    @action(detail=True, methods=["get"])
+    def history(self, request, pk=None):
+        a = self._get(pk)
+        events = AuditEvent.objects.filter(object_type=a._meta.label_lower, object_id=str(a.pk)).order_by("at")
+        return Response({"approvals": engine.history(a), "audit": [
+            {"at": e.at, "action": e.action, "actor": (e.actor.get_full_name() or e.actor.username) if e.actor else None,
+             "role": e.effective_role, "reason": e.reason} for e in events]})
+
+
+class RfqComparison(ScopedViewSetMixin, viewsets.GenericViewSet):
+    """GET /rfqs/{id}/comparison and POST /rfqs/{id}/award."""
+    resource = "rfq"
+
+    def _rfq(self, pk):
+        r = self.get_object_or_404(Rfq.objects.select_related("project").prefetch_related(
+            "lines__item", "lines__uom", "quotations__vendor", "quotations__lines__rfq_line", "quotations__lines__quote_uom",
+            "quotations__lines__quotation"), pk)
+        return r
+
+    @extend_schema(responses=serializers.DictField())
+    def comparison(self, request, pk=None):
+        r = self._rfq(pk)
+        if rfq_svc.sealed(r):
+            raise Forbidden("Bids are sealed until authorised opening", code="SEALED_UNTIL_DEADLINE")
+        cmp = svc.comparison(r)
+        lines = [{"id": str(ln.pk), "lineNo": ln.line_no, "item": {"code": ln.item.code, "name": ln.item.name}, "uom": ln.uom.code,
+                  "qty": _q(ln.qty), "spec": ln.spec, "offers": [offer_row(o) for o in e["offers"]],
+                  "missing": [v.legal_name for v in e["missing"]]} for ln, e in ((x["line"], x) for x in cmp.values())]
+        a = svc.live_award(r)
+        a = Award.objects.select_related("rfq", "project", "created_by").prefetch_related(*AWARD_PREFETCH).get(pk=a.pk) if a else None
+        aview = _AwardCtx(self)
+        can_award = (r.status == Rfq.Status.OPENED and aview.authz.check("award", "create_draft", entity_id=r.entity_id,
+                                                                          project_id=r.project_id).allowed)
+        return Response({"lines": lines, "award": award_row(a, aview) if a else None, "canAward": can_award and not
+                         (a and a.status not in svc.EDITABLE)})
+
+    @extend_schema(request=AwardIn)
+    def award(self, request, pk=None):
+        r = self._rfq(pk)
+        if not self.authz.check("award", "create_draft", entity_id=r.entity_id, project_id=r.project_id).allowed:
+            raise Forbidden("You are not allowed to prepare awards")
+        s = AwardIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        if any(l["quote_line"].quotation.rfq_id != r.pk for l in d["lines"]):
+            raise Http404
+        a = svc.save(request.user, r, lines=d["lines"], justification=d.get("justification", ""),
+                     expected_version=d.get("expectedVersion"))
+        a = Award.objects.select_related("rfq", "project", "created_by").prefetch_related(*AWARD_PREFETCH).get(pk=a.pk)
+        return Response(award_row(a, _AwardCtx(self)))
+
+
+class _AwardCtx:
+    """Lets award_row compute permitted actions from an RFQ view (same request/authz)."""
+
+    def __init__(self, view):
+        self.request, self.authz = view.request, view.authz

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
 import { CheckCircleFilled, ClockCircleOutlined, LockOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
@@ -15,6 +15,7 @@ type Modal_ = null | "amend" | "invite" | "record" | "cancel" | "open";
 
 export default function RfqDetail() {
   const { id } = useParams();
+  const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
   const [modal, setModal] = useState<Modal_>(null);
@@ -35,8 +36,9 @@ export default function RfqDetail() {
   };
   const record = async (v: any) => {
     try {
-      await api(`/rfqs/${id}/quotes`, { method: "POST", body: { vendorId: v.vendorId, validityDays: v.validityDays, lines: d.lines.map((l: any) => ({
-        rfqLineId: l.id, rate: v[`rate_${l.id}`], taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? 7 })) } });
+      await api(`/rfqs/${id}/quotes`, { method: "POST", body: { vendorId: v.vendorId, validityDays: v.validityDays, currency: v.currency, fxRate: v.currency === "INR" ? 1 : v.fxRate, lines: d.lines.map((l: any) => ({
+        rfqLineId: l.id, rate: v[`rate_${l.id}`], taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? 7,
+        uomFactor: v[`uf_${l.id}`] || 1, offeredItem: v[`sub_${l.id}`] || "" })) } });
       message.success("Offline quotation recorded and sealed"); setModal(null); form.resetFields(); refresh();
     } catch (e) { message.error(errorText(e)); }
   };
@@ -62,6 +64,7 @@ export default function RfqDetail() {
         crumbs={[{ label: "Procurement" }, { label: "RFQ & Comparison", to: "/procurement/rfqs" }, { label: d.documentNo || "Draft" }]}
         actions={<Space wrap>
           {can("publish") && <Button type="primary" onClick={() => Modal.confirm({ title: "Publish this RFQ?", content: `${d.invites.length} vendor(s) will be invited to submit sealed bids until ${dayjs(d.bidDeadline).format("DD MMM, h:mm A")}.`, okText: "Publish", onOk: () => act("publish") })}>Publish RFQ</Button>}
+          {(d.status === "opened" || d.award) && <Button type={d.status === "opened" && !d.award ? "primary" : "default"} icon={<TrophyFilled />} onClick={() => nav(`/procurement/rfqs/${id}/award`)}>{d.award ? `Award · ${d.award.status.replace("_", " ")}` : "Compare & award"}</Button>}
           {can("open") && <Button type="primary" icon={<LockOutlined />} onClick={() => setModal("open")}>Open bids</Button>}
           {can("record_quote") && <Button onClick={() => setModal("record")}>Record offline quote</Button>}
           {can("invite") && <Button onClick={() => setModal("invite")}>Invite vendors</Button>}
@@ -158,16 +161,21 @@ export default function RfqDetail() {
         </Form>
       </Modal>
       <Modal open={modal === "record"} title="Record offline quotation" okText="Record sealed quote" width={760} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
-        <Form form={form} layout="vertical" onFinish={record} initialValues={{ validityDays: 30 }}>
+        <Form form={form} layout="vertical" onFinish={record} initialValues={{ validityDays: 30, currency: "INR", fxRate: 1 }}>
           <Alert type="info" showIcon style={{ marginBottom: 16 }} message="For quotes received by email or hard copy. It stays sealed until the bids are opened — attach the original to the RFQ." />
           <Space wrap><Form.Item name="vendorId" label="Vendor" rules={[{ required: true }]} style={{ minWidth: 320 }}><Select options={d.invites.map((i: any) => ({ value: i.vendor.id, label: i.vendor.name }))} /></Form.Item>
-            <Form.Item name="validityDays" label="Validity (days)"><InputNumber min={1} max={365} /></Form.Item></Space>
+            <Form.Item name="validityDays" label="Validity (days)"><InputNumber min={1} max={365} /></Form.Item>
+            <Form.Item name="currency" label="Currency"><Select style={{ width: 100 }} options={["INR", "USD", "EUR", "GBP", "JPY", "CNY", "AED"].map((c) => ({ value: c, label: c }))} /></Form.Item>
+            <Form.Item noStyle shouldUpdate={(a, b) => a.currency !== b.currency}>{({ getFieldValue }) => getFieldValue("currency") !== "INR" &&
+              <Form.Item name="fxRate" label="₹ per 1 unit" rules={[{ required: true }]}><InputNumber min={0.0001} style={{ width: 120 }} /></Form.Item>}</Form.Item></Space>
           {d.lines.map((l: any) => (
             <div key={l.id} className="quote-row"><b>{l.item.name} · {Number(l.qty)} {l.uom}</b>
               <Space wrap><Form.Item name={`rate_${l.id}`} label={`Rate / ${l.uom}`} rules={[{ required: true }]}><InputNumber min={0.01} prefix="₹" /></Form.Item>
                 <Form.Item name={`tax_${l.id}`} label="GST %"><InputNumber min={0} max={40} placeholder="18" /></Form.Item>
                 <Form.Item name={`fr_${l.id}`} label="Freight ₹"><InputNumber min={0} placeholder="0" /></Form.Item>
-                <Form.Item name={`lt_${l.id}`} label="Lead time (days)"><InputNumber min={0} max={365} placeholder="7" /></Form.Item></Space>
+                <Form.Item name={`lt_${l.id}`} label="Lead time (days)"><InputNumber min={0} max={365} placeholder="7" /></Form.Item>
+                <Form.Item name={`uf_${l.id}`} label={`${l.uom} per quoted unit`} tooltip={`If the vendor quoted per a different unit (e.g. per tonne while the RFQ is in ${l.uom}), enter how many ${l.uom} make one quoted unit — rates are normalised before ranking.`}><InputNumber min={0.000001} placeholder="1" /></Form.Item>
+                <Form.Item name={`sub_${l.id}`} label="Substitute offered"><Input placeholder="Brand / grade if different" /></Form.Item></Space>
             </div>))}
         </Form>
       </Modal>

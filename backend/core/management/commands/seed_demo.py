@@ -129,6 +129,13 @@ class Command(BaseCommand):
             ApprovalStage.objects.create(template=vtpl, sequence=1, name="Compliance review",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=48)
 
+        # Award (PR-04): buyer → award approver (procurement approver)
+        atpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="AWD", version=1,
+                                                               defaults={"name": "Award approval"})
+        if created:
+            ApprovalStage.objects.create(template=atpl, sequence=1, name="Award approval",
+                                         roles=["PROCUREMENT_APPROVER"], sla_hours=24)
+
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
         for key, label, hi, icon, web, android, res, act, sort in QR_ROUTES:

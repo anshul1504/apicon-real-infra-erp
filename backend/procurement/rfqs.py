@@ -157,6 +157,9 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
             raise DomainError("This RFQ cannot be cancelled", code="INVALID_TRANSITION", status=409)
         if r.status != S.DRAFT and not note:
             raise DomainError("A note is required", field_errors={"note": ["required"]})
+        if r.awards.filter(status__in=("in_review", "approved")).exists():
+            raise DomainError("An award is in review or approved — cancel or reject it first", code="AWARD_EXISTS", status=409)
+        r.awards.filter(status__in=("draft", "returned")).update(status="cancelled")
         _release(r)
         r.status = S.CANCELLED
     else:
@@ -196,12 +199,16 @@ def submit_quote(user, rfq, vendor, data, *, via="portal"):
         rfq=r, vendor=vendor, revision=(prev.revision + 1) if prev else 1, rfq_revision=r.revision, via=via,
         submitted_by=user, validity_days=data.get("validity_days", 30), delivery_terms=data.get("delivery_terms", ""),
         payment_terms=data.get("payment_terms", ""), notes=data.get("notes", ""), is_late=late,
-        late_status=Quotation.Late.PENDING if late else Quotation.Late.NONE)
+        late_status=Quotation.Late.PENDING if late else Quotation.Late.NONE,
+        currency=(data.get("currency") or "INR").upper(), fx_rate=data.get("fx_rate") or Decimal("1"))
+    if q.currency == "INR" and q.fx_rate != 1:
+        raise DomainError("Exchange rate must be 1 for INR quotes", field_errors={"fxRate": ["must be 1 for INR"]})
     for l in lines:
         QuotationLine.objects.create(quotation=q, rfq_line=l["rfq_line"], rate=l["rate"],
                                      tax_pct=l.get("tax_pct", Decimal("18")), freight=l.get("freight", Decimal("0")),
                                      lead_time_days=l.get("lead_time_days", 7), offered_item=l.get("offered_item", ""),
-                                     remarks=l.get("remarks", ""))
+                                     remarks=l.get("remarks", ""), quote_uom=l.get("quote_uom"),
+                                     uom_factor=l.get("uom_factor") or Decimal("1"))
     invite.status = RfqInvite.Status.QUOTED
     invite.save(update_fields=["status"])
     audit("rfq.quote_late" if late else "rfq.quote", r, actor=user,

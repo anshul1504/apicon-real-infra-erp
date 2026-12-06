@@ -38,8 +38,8 @@ Everything you create is recorded against the company, project and site chosen i
 Pick the right site before raising a request. You only see companies/projects/sites you are assigned to.
 
 ## Modules and what is live
-- Procurement & Stores — LIVE: Material Requests, Indents, Requests for Quotation (with vendor portal). Coming in Phase B: RFQ, quotation comparison,
-  purchase orders, purchase returns, material billing, GRN/MIN/DC, raw-material QC, issue/return,
+- Procurement & Stores — LIVE: Material Requests, Indents, Requests for Quotation (with vendor portal), Quotation
+  Comparison & Award. Coming next in Phase B: purchase orders, purchase returns, material billing, GRN/MIN/DC, raw-material QC, issue/return,
   transfers, gate pass, warehousing, stock statement, procurement reports and MIS.
 - Vendors — LIVE: Vendor Database. Coming next in Phase B: vendor history, assessment, RFQ invitations, documents, analysis.
 - Projects & Planning — Phase C (projects, work/subwork, WBS, drawings, estimates, rate analysis, budget,
@@ -126,6 +126,26 @@ GST %, freight, delivery days, optional substitute, validity and terms; the tota
 revise until the deadline (each submission is a new revision) or decline to bid.
 Demo: RFQ/APC/2026-27/00001 cement (published, sealed, Ganesh has bid); RFQ/APC/2026-27/00002 TMT 25mm (opened,
 three bids — Western Crane L1 in the demo data).
+
+## Quotation Comparison & Award (PR-04)
+Path: Procurement & Stores → [Quotation Comparison](/procurement/comparison). The "To award" tab lists opened RFQs
+waiting for an award; other tabs list awards by status. From an opened RFQ click "Compare & award".
+Comparison: for every RFQ line, each offer in the opening set is shown with rate normalised to ₹ per RFQ unit, GST
+(shown separately), freight (separately), lead time and landed cost per unit, ranked L1/L2/L3 on landed cost
+(rate + GST + freight). Vendors who did not quote a line are listed as "Not quoted by". Substitutes are tagged
+"Substitute"; expired offers (validity over) and vendors no longer award-eligible are greyed out and cannot be awarded.
+Normalising currency and units: when recording an offline quote the buyer can choose the currency and ₹ exchange rate
+and, per line, "<RFQ unit> per quoted unit" (e.g. vendor quoted per tonne, RFQ in kg → 1000). Ranking always uses the
+normalised ₹ rate per RFQ unit.
+Award: enter "Award qty" against one or more vendors per line ("Award all to L1" fills L1 for every line). Rules:
+- awarding anything other than L1, or accepting a substitute, needs a justification on that row;
+- a split award (two or more vendors on a line) needs a split-award justification;
+- the total awarded on a line cannot exceed the RFQ quantity (which is the indent balance held for this RFQ);
+- the header shows award value, the all-L1 benchmark and the premium over L1.
+Save draft → Submit for approval → the procurement approver (award approver) approves, returns (with reason) or rejects.
+The buyer cannot approve their own award. On approval the RFQ becomes "Awarded" and any quantity not awarded goes back
+to the indent balance so it can be sourced again; awarded quantities are then converted into purchase orders (PR-05,
+coming next). Original quotations and all revisions remain visible on the RFQ. Award numbers look like AWD/APC/2026-27/00001.
 
 ## Approvals inbox
 [Approvals](/inbox) lists documents waiting for your decision, with stage, who submitted it and due time.

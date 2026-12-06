@@ -37,11 +37,11 @@ ROLES = {
     "MEASUREMENT_CHECKER": ("Measurement checker", False, False, "Verifies measurements.", dict(MASTER_VIEW)),
     "PROCUREMENT_BUYER": ("Procurement buyer", False, False, "Indents, RFQs, comparisons, award and PO drafts.",
                           {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("project", VIEW), "indent": ("project", DRAFT),
-                           "rfq": ("project", DRAFT + ["open"])}),
+                           "rfq": ("project", DRAFT + ["open"]), "award": ("project", DRAFT)}),
     "PROCUREMENT_APPROVER": ("Procurement approver", False, False, "Approves indents, awards and POs.",
                              {**MASTER_VIEW, "vendor": ("entity", VIEW + ["approve", "block", "approve_bank"]),
                               "material_request": ("entity", VIEW), "indent": ("entity", VIEW + ["approve"]),
-                              "rfq": ("entity", VIEW + ["approve", "open"])}),
+                              "rfq": ("entity", VIEW + ["approve", "open"]), "award": ("entity", VIEW + ["approve"])}),
     "VENDOR_ADMIN": ("Vendor admin", False, False, "Vendor identity, documents and assessments.",
                      {**MASTER_VIEW, "vendor": ("entity", DRAFT + ["block", "view_bank"])}),
     "VENDOR_EXTERNAL": ("Vendor (external)", False, True, "Own RFQ invites, quotes, POs and GRN outcomes.", {}),
@@ -77,10 +77,10 @@ ROLES = {
                         {"vendor": ("entity", VIEW + ["view_bank", "approve_bank"])}),
     "MANAGEMENT_VIEWER": ("Management viewer", False, False, "Approved KPIs and scoped reports.",
                           {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("entity", VIEW), "indent": ("entity", VIEW),
-                           "rfq": ("entity", VIEW)}),
+                           "rfq": ("entity", VIEW), "award": ("entity", VIEW)}),
     "AUDITOR": ("Auditor", False, False, "Time-bound read and trace access.",
                 {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("entity", VIEW), "indent": ("entity", VIEW),
-                 "rfq": ("entity", VIEW)}),
+                 "rfq": ("entity", VIEW), "award": ("entity", VIEW)}),
 }
 
 assert len(ROLES) == 39, len(ROLES)  # 38 SRS roles + SUPER_ADMIN

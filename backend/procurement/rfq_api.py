@@ -14,6 +14,8 @@ from core.services import Forbidden
 from vendors.models import Vendor
 
 from . import rfqs as svc
+from masters.models import Uom
+
 from .models import IndentLine, Quotation, Rfq, RfqLine
 
 
@@ -62,6 +64,10 @@ class QuoteLineIn(serializers.Serializer):
     leadTimeDays = serializers.IntegerField(min_value=0, max_value=365, required=False, source="lead_time_days")
     offeredItem = serializers.CharField(max_length=200, required=False, allow_blank=True, source="offered_item")
     remarks = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    # PR-04 normalisation: quoted per another unit → factor = RFQ units in one quoted unit
+    quoteUomId = serializers.PrimaryKeyRelatedField(queryset=Uom.objects.all(), source="quote_uom", required=False, allow_null=True)
+    uomFactor = serializers.DecimalField(max_digits=14, decimal_places=6, min_value=Decimal("0.000001"), required=False,
+                                         source="uom_factor")
 
 
 class QuoteIn(serializers.Serializer):
@@ -69,6 +75,8 @@ class QuoteIn(serializers.Serializer):
     deliveryTerms = serializers.CharField(max_length=300, required=False, allow_blank=True, source="delivery_terms")
     paymentTerms = serializers.CharField(max_length=300, required=False, allow_blank=True, source="payment_terms")
     notes = serializers.CharField(required=False, allow_blank=True)
+    currency = serializers.ChoiceField(choices=["INR", "USD", "EUR", "GBP", "JPY", "CNY", "AED"], required=False)
+    fxRate = serializers.DecimalField(max_digits=12, decimal_places=4, min_value=Decimal("0.0001"), required=False, source="fx_rate")
     lines = QuoteLineIn(many=True)
 
 
@@ -94,15 +102,18 @@ def quote_row(q, rfq, *, with_rates):
            "countsInOpening": svc.counts_for_opening(q)}
     if with_rates:
         lines, total = [], Decimal("0")
-        for l in q.lines.all():
-            base = l.rate * l.rfq_line.qty
+        for l in q.lines.all():  # normalised to INR per RFQ UOM (PR-04)
+            base = (l.unit_rate_inr * l.rfq_line.qty).quantize(Decimal("0.01"))
             tax = (base * l.tax_pct / 100).quantize(Decimal("0.01"))
-            landed = base + tax + l.freight
+            freight = l.freight_inr.quantize(Decimal("0.01"))
+            landed = base + tax + freight
             total += landed
-            lines.append({"rfqLineId": str(l.rfq_line_id), "rate": _q(l.rate), "taxPct": _q(l.tax_pct), "freight": _q(l.freight),
+            lines.append({"rfqLineId": str(l.rfq_line_id), "rate": _q(l.rate), "unitRateInr": _q(l.unit_rate_inr.quantize(Decimal("0.01"))),
+                          "quoteUom": l.quote_uom.code if l.quote_uom_id else None, "uomFactor": _q(l.uom_factor),
+                          "taxPct": _q(l.tax_pct), "freight": _q(freight),
                           "leadTimeDays": l.lead_time_days, "offeredItem": l.offered_item, "remarks": l.remarks,
                           "amount": _q(base), "tax": _q(tax), "landed": _q(landed)})
-        row.update({"lines": lines, "total": _q(total), "validityDays": q.validity_days, "deliveryTerms": q.delivery_terms,
+        row.update({"currency": q.currency, "fxRate": _q(q.fx_rate), "lines": lines, "total": _q(total), "validityDays": q.validity_days, "deliveryTerms": q.delivery_terms,
                     "paymentTerms": q.payment_terms, "notes": q.notes})
     return row
 
@@ -120,12 +131,17 @@ class RfqOut(serializers.ModelSerializer):
     createdBy = serializers.SerializerMethodField()
     permittedActions = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
+    award = serializers.SerializerMethodField()
 
     class Meta:
         model = Rfq
         fields = ["id", "documentNo", "status", "version", "revision", "title", "bidDeadline", "deliveryTerms",
                   "paymentTerms", "notes", "openedAt", "project", "lines", "invites", "bids", "createdBy",
-                  "permittedActions", "permissions"]
+                  "permittedActions", "permissions", "award"]
+
+    def get_award(self, o):
+        a = o.awards.exclude(status__in=("cancelled", "rejected")).order_by("-created_at").first()
+        return {"id": str(a.pk), "documentNo": a.document_no, "status": a.status, "total": _q(a.total)} if a else None
 
     def get_project(self, o):
         return {"id": str(o.project_id), "code": o.project.code, "name": o.project.name}

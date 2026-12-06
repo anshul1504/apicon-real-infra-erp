@@ -59,8 +59,9 @@ TOOLS = [
     },
     {
         "name": "search_rfqs",
-        "description": "List RFQs the user may see with status, deadline, invited and received bid counts. Rates are "
-                       "returned only after the bids are opened (sealed bidding).",
+        "description": "List RFQs the user may see with status, deadline, invited and received bid counts, and the award "
+                       "(PR-04: status, value, vendors). Normalised landed rates are returned only after the bids are "
+                       "opened (sealed bidding).",
         "input_schema": {"type": "object", "properties": {
             "status": {"type": "string", "enum": ["draft", "published", "opened", "awarded", "cancelled"]},
             "text": {"type": "string"}}, "additionalProperties": False},
@@ -136,8 +137,10 @@ def run(user, name: str, args: dict):
 
     if name == "search_rfqs":
         from procurement.models import Rfq
+        from procurement.awards import landed
         from procurement.rfqs import counts_for_opening, sealed
-        qs = Rfq.objects.filter(authz.scope_q("rfq", "view")).prefetch_related("invites", "quotations__vendor", "quotations__lines__rfq_line")
+        qs = Rfq.objects.filter(authz.scope_q("rfq", "view")).prefetch_related(
+            "invites", "quotations__vendor", "quotations__lines__rfq_line", "quotations__lines__quotation", "awards__lines__vendor")
         if args.get("status"):
             qs = qs.filter(status=args["status"])
         if args.get("text"):
@@ -148,9 +151,14 @@ def run(user, name: str, args: dict):
                    "deadline": r.bid_deadline.isoformat(), "invited": r.invites.count(),
                    "received": len({q.vendor_id for q in r.quotations.all()}), "link": f"/procurement/rfqs/{r.pk}"}
             if not sealed(r):  # rates only after authorised opening
-                row["bids"] = sorted(({"vendor": q.vendor.legal_name, "landed": str(sum(
-                    (l.rate * l.rfq_line.qty) * (1 + l.tax_pct / 100) + l.freight for l in q.lines.all()))}
-                    for q in r.quotations.all() if counts_for_opening(q)), key=lambda b: float(b["landed"]))
+                row["bids"] = sorted(({"vendor": q.vendor.legal_name, "landedInr": str(sum(
+                    landed(l, l.rfq_line.qty)[3] for l in q.lines.all()))}
+                    for q in r.quotations.all() if counts_for_opening(q)), key=lambda b: float(b["landedInr"]))
+            a = next((x for x in r.awards.all() if x.status not in ("cancelled", "rejected")), None)
+            if a:
+                row["award"] = {"documentNo": a.document_no or "(draft)", "status": a.status, "landedInr": str(a.total),
+                                "vendors": sorted({l.vendor.legal_name for l in a.lines.all()}),
+                                "link": f"/procurement/rfqs/{r.pk}/award"}
             out.append(row)
         return out
 

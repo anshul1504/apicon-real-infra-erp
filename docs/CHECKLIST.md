@@ -57,7 +57,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - 🟡 PR-01 Material Request — ~~create, submit, PM approve/return/reject, attachments~~ ✅ · baaki: stock se reserve, issue, "to procure" balance
 - ~~PR-02 Indent — buyer queue, requests jodna, har request ka balance alag, double-indent rok, cancel/reject par wapas, approve par lock~~ ✅
 - ~~PR-03 Request for Quotation — indent balance se RFQ, specs, active vendors ko invite, sealed bids, deadline amendment (sirf badhana), offline quote, late bid queue, bids opening + landed-cost comparison L1/L2/L3~~ ✅
-- ⬜ PR-04 Quotation Comparison (landed cost, split award)
+- ~~PR-04 Quotation Comparison & Award — ₹ + RFQ-unit normalisation (currency/FX, quoted-unit factor), GST & freight alag, L1/L2/L3 landed ranking, missing/substitute/expired flags, split award with justification, non-L1/substitute reason, indent balance se zyada award nahi, award approver approval, unawarded qty indent ko wapas~~ ✅
 - ⬜ PR-05 Purchase Order (amendments, tax, terms)
 - ⬜ PR-06 MIN / GRN / DC (receipt, OCR)
 - ⬜ PR-07 Raw Material Quality Check (quarantine) ⭐ steel/cement test certificates, cube tests
@@ -177,4 +177,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-06 — PR-03 RFQ + vendor portal done; next PR-04 Quotation Comparison (award) → PR-05 Purchase Order.*
+*Last updated: 2026-12-06 — PR-04 Quotation Comparison & Award done; next PR-05 Purchase Order → PR-06 GRN.*

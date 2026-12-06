@@ -1023,3 +1023,22 @@ b.best { color: var(--bs-success); font-size: 15px; }
 .quote-total { align-items: center; justify-content: space-between !important; }
 .quote-total span { font-size: 14px; color: var(--bs-body); } .quote-total b { font-size: 18px; color: var(--bs-ink); }
 .cmp-cell .rate { white-space: nowrap; }
+
+/* ---------- PR-04 comparison & award ---------- */
+.aw-line .ant-card-head { min-height: 58px; }
+.aw-lh { display: flex; align-items: center; gap: 12px; }
+.aw-lh .no { width: 28px; height: 28px; border-radius: 8px; background: #EEF1FA; color: #465AA3; display: grid; place-items: center; font-size: 13px; font-weight: 600; flex: none; }
+.aw-meter { display: flex; flex-direction: column; align-items: flex-end; min-width: 210px; font-size: 12.5px; color: var(--bs-gray); }
+.aw-meter b { color: var(--bs-ink); }
+.aw-meter .ant-progress { width: 210px; margin: 2px 0 0; }
+.aw-rank { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #F1F3F7; color: var(--bs-body); }
+.aw-rank.r1 { background: #E7F6EC; color: #1E8E4E; }
+.aw-rank.r2 { background: #EEF1FA; color: #465AA3; }
+.aw-num { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.3; }
+.aw-num small { color: var(--bs-gray); font-size: 11.5px; white-space: nowrap; }
+.aw-best { color: #1E8E4E; }
+.aw-up { color: #C2410C; } .aw-ok { color: #1E8E4E; }
+.ant-table-tbody > tr.aw-picked > td { background: #F5FAF6; }
+.ant-table-tbody > tr.aw-picked > td:first-child { box-shadow: inset 3px 0 0 #22A559; }
+.ant-table-tbody > tr.aw-off > td { opacity: .55; }
+@media (max-width: 640px) { .aw-meter, .aw-meter .ant-progress { min-width: 0; width: 140px; } }

@@ -195,6 +195,9 @@ class Quotation(models.Model):
     is_late = models.BooleanField(default=False)
     late_status = models.CharField(max_length=10, choices=Late.choices, blank=True, default="")
     late_note = models.CharField(max_length=300, blank=True)
+    # PR-04: commercial basis is normalised to INR before ranking
+    currency = models.CharField(max_length=3, default="INR")
+    fx_rate = models.DecimalField(max_digits=12, decimal_places=4, default=Decimal("1"))  # INR per 1 unit of currency
 
     class Meta:
         ordering = ["vendor_id", "-revision"]
@@ -210,6 +213,64 @@ class QuotationLine(models.Model):
     lead_time_days = models.PositiveSmallIntegerField(default=7)
     offered_item = models.CharField(max_length=200, blank=True)  # filled when the vendor offers a substitute
     remarks = models.CharField(max_length=300, blank=True)
+    # PR-04 UOM normalisation: vendor may quote per a different unit (e.g. per tonne when RFQ is in kg)
+    quote_uom = models.ForeignKey(Uom, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    uom_factor = models.DecimalField(max_digits=14, decimal_places=6, default=Decimal("1"))  # RFQ units per quoted unit
 
     class Meta:
-        constraints = [models.CheckConstraint(condition=models.Q(rate__gt=0), name="quote_rate_positive")]
+        constraints = [models.CheckConstraint(condition=models.Q(rate__gt=0), name="quote_rate_positive"),
+                       models.CheckConstraint(condition=models.Q(uom_factor__gt=0), name="quote_uom_factor_positive")]
+
+    @property
+    def unit_rate_inr(self):
+        """Rate per RFQ UOM in INR, before tax."""
+        return self.rate * self.quotation.fx_rate / self.uom_factor
+
+    @property
+    def freight_inr(self):
+        return self.freight * self.quotation.fx_rate
+
+
+class Award(Envelope):
+    """PR-04 award from an opened RFQ: one or more vendors (split award) per line, approved by the award approver."""
+    DOC_TYPE = "AWD"
+    RESOURCE = "award"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft"
+        IN_REVIEW = "in_review"
+        RETURNED = "returned"
+        APPROVED = "approved"
+        REJECTED = "rejected"
+        CANCELLED = "cancelled"
+
+    rfq = models.ForeignKey(Rfq, on_delete=models.PROTECT, related_name="awards")
+    justification = models.TextField(blank=True)  # required for split award
+    total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))  # landed, INR
+
+    class Meta(Envelope.Meta):
+        pass
+
+
+class AwardLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    award = models.ForeignKey(Award, on_delete=models.CASCADE, related_name="lines")
+    rfq_line = models.ForeignKey(RfqLine, on_delete=models.PROTECT, related_name="award_lines")
+    quote_line = models.ForeignKey(QuotationLine, on_delete=models.PROTECT, related_name="award_lines")  # exact revision
+    vendor = models.ForeignKey("vendors.Vendor", on_delete=models.PROTECT, related_name="award_lines")
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    rate = models.DecimalField(max_digits=18, decimal_places=4)  # INR per RFQ UOM, normalised
+    tax_pct = models.DecimalField(max_digits=5, decimal_places=2)
+    freight = models.DecimalField(max_digits=18, decimal_places=2)  # INR, pro-rata to awarded qty
+    landed = models.DecimalField(max_digits=18, decimal_places=2)
+    rank = models.PositiveSmallIntegerField()  # 1 = L1 on normalised landed unit cost
+    reason = models.CharField(max_length=500, blank=True)  # non-lowest or substitute
+    ordered_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))  # PR-05 PO draw-down
+
+    class Meta:
+        ordering = ["rfq_line__line_no", "rank"]
+        constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name="award_line_qty_positive")]
+
+    @property
+    def open_qty(self):
+        return max(self.qty - self.ordered_qty, Decimal("0"))

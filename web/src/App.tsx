@@ -19,6 +19,8 @@ import IndentList from "./pages/indents/IndentList";
 import RfqList from "./pages/rfqs/RfqList";
 import RfqForm from "./pages/rfqs/RfqForm";
 import RfqDetail from "./pages/rfqs/RfqDetail";
+import AwardWorkspace from "./pages/awards/AwardWorkspace";
+import AwardList, { AwardRedirect } from "./pages/awards/AwardList";
 import { PortalHome, PortalRfq } from "./pages/portal/Portal";
 import IndentForm from "./pages/indents/IndentForm";
 import IndentDetail from "./pages/indents/IndentDetail";
@@ -62,6 +64,9 @@ export default function App() {
                 <Route path="/procurement/rfqs" element={<RfqList />} />
                 <Route path="/procurement/rfqs/new" element={<RfqForm />} />
                 <Route path="/procurement/rfqs/:id" element={<RfqDetail />} />
+                <Route path="/procurement/rfqs/:id/award" element={<AwardWorkspace />} />
+                <Route path="/procurement/comparison" element={<AwardList />} />
+                <Route path="/procurement/comparison/:awardId" element={<AwardRedirect />} />
                 <Route path="/portal" element={<PortalHome />} />
                 <Route path="/portal/rfqs/:id" element={<PortalRfq />} />
                 <Route path="/procurement/indents" element={<IndentList />} />

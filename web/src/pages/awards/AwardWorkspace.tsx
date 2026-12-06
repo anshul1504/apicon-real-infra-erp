@@ -1,0 +1,182 @@
+import { useEffect, useMemo, useState } from "react";
+import { Alert, App, Button, Card, Empty, Form, Input, InputNumber, Modal, Progress, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
+import { CheckOutlined, ThunderboltOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useNavigate, useParams } from "react-router-dom";
+import dayjs from "dayjs";
+import { api, errorText } from "../../lib/api";
+import { statusColor } from "../../lib/theme";
+import PageHeader from "../../components/PageHeader";
+import DocSteps, { AWARD_STEPS } from "../../components/DocSteps";
+
+const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const num = (v: string | number) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
+type Pick = { qty: number | null; reason: string };
+type Decision = null | "approve" | "return" | "reject" | "cancel";
+
+/** PR-04: normalised landed-cost comparison → (split) award with justification → award approver. */
+export default function AwardWorkspace() {
+  const { id } = useParams();
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const { message } = App.useApp();
+  const [form] = Form.useForm();
+  const [picks, setPicks] = useState<Record<string, Pick>>({});
+  const [just, setJust] = useState("");
+  const [dirty, setDirty] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [decision, setDecision] = useState<Decision>(null);
+  const rfq = useQuery({ queryKey: ["rfq", id], queryFn: () => api<any>(`/rfqs/${id}`) });
+  const q = useQuery({ queryKey: ["cmp", id], queryFn: () => api<any>(`/rfqs/${id}/comparison`), retry: false });
+  const award = q.data?.award;
+  const h = useQuery({ queryKey: ["award-h", award?.id], enabled: !!award?.id, queryFn: () => api<any>(`/awards/${award.id}/history`) });
+  const lines: any[] = q.data?.lines ?? [];
+
+  useEffect(() => {
+    if (!q.data || dirty) return;
+    const p: Record<string, Pick> = {};
+    if (award) award.lines.forEach((l: any) => { p[l.quoteLineId] = { qty: Number(l.qty), reason: l.reason }; });
+    else lines.forEach((ln) => { const l1 = ln.offers.find((o: any) => o.rank === 1); if (l1) p[l1.quoteLineId] = { qty: Number(ln.qty), reason: "" }; });
+    setPicks(p); setJust(award?.justification ?? "");
+  }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const editable = !!q.data?.canAward && (!award || award.permittedActions.includes("edit"));
+  const can = (a: string) => !!award?.permittedActions.includes(a);
+  const stats = useMemo(() => {
+    let value = 0, l1 = 0, vendors = new Set<string>(), split = false, over = false, needReason = false, missingReason = false;
+    lines.forEach((ln) => {
+      const best = ln.offers.find((o: any) => o.rank === 1);
+      if (best) l1 += Number(best.unitLanded) * Number(ln.qty);
+      let sum = 0, n = 0;
+      ln.offers.forEach((o: any) => {
+        const p = picks[o.quoteLineId];
+        if (!p?.qty) return;
+        sum += p.qty; n += 1; value += p.qty * Number(o.unitLanded); vendors.add(o.vendor.id);
+        if (o.rank !== 1 || o.substitute) { needReason = true; if (!p.reason?.trim()) missingReason = true; }
+      });
+      if (n > 1) split = true;
+      if (sum > Number(ln.qty) + 1e-9) over = true;
+    });
+    return { value, l1, vendors: vendors.size, split, over, needReason, missingReason };
+  }, [lines, picks]);
+
+  const set = (qlId: string, patch: Partial<Pick>) => { setDirty(true); setPicks((p) => ({ ...p, [qlId]: { ...({ qty: null, reason: "" } as Pick), ...p[qlId], ...patch } })); };
+  const allL1 = () => { const p: Record<string, Pick> = {}; lines.forEach((ln) => { const l1 = ln.offers.find((o: any) => o.rank === 1); if (l1) p[l1.quoteLineId] = { qty: Number(ln.qty), reason: "" }; }); setPicks(p); setDirty(true); };
+  const refresh = () => { setDirty(false); ["cmp", "rfq", "rfqs", "awards"].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); qc.invalidateQueries({ queryKey: ["award-h"] }); };
+
+  const save = async (): Promise<any> => {
+    const body = { justification: just, expectedVersion: award?.version, lines: Object.entries(picks).filter(([, p]) => p.qty && p.qty > 0).map(([k, p]) => ({ quoteLineId: k, qty: Number(p.qty).toFixed(3), reason: p.reason || "" })) };
+    return api<any>(`/rfqs/${id}/award`, { method: "POST", body });
+  };
+  const onSave = async () => { setBusy(true); try { await save(); message.success("Award draft saved"); refresh(); } catch (e) { message.error(errorText(e)); } finally { setBusy(false); } };
+  const onSubmit = async () => {
+    setBusy(true);
+    try {
+      const a = dirty || !award ? await save() : award;
+      await api(`/awards/${a.id}/transitions`, { method: "POST", body: { action: "submit", expectedVersion: a.version } });
+      message.success("Award sent to the award approver"); refresh();
+    } catch (e) { message.error(errorText(e)); } finally { setBusy(false); }
+  };
+  const decide = async (note: string) => {
+    try {
+      await api(`/awards/${award.id}/transitions`, { method: "POST", body: { action: decision, expectedVersion: award.version, note } });
+      message.success({ approve: "Award approved — ready for purchase order", return: "Returned to buyer", reject: "Award rejected", cancel: "Award cancelled" }[decision!]);
+      setDecision(null); form.resetFields(); refresh();
+    } catch (e) { message.error(errorText(e)); }
+  };
+
+  if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={() => nav(`/procurement/rfqs/${id}`)}>Back to RFQ</Button>} />;
+  if (!q.data || !rfq.data) return <Card loading />;
+  const r = rfq.data;
+  const status = award?.status ?? "draft";
+  const diff = stats.value - stats.l1;
+
+  return (
+    <Space direction="vertical" style={{ width: "100%" }} size="middle">
+      <PageHeader title={<Space wrap>Comparison & award {award && <Tag color={statusColor[award.status]}>{award.status.replace("_", " ")}</Tag>}
+        <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>{award?.documentNo || (award ? "Draft" : "")}</Typography.Text></Space>}
+        sub={`${r.documentNo} · ${r.title} · ${r.project.code}`}
+        crumbs={[{ label: "Procurement" }, { label: "Quotation Comparison", to: "/procurement/comparison" }, { label: r.documentNo, to: `/procurement/rfqs/${id}` }, { label: "Award" }]}
+        actions={<Space wrap>
+          {editable && <Button icon={<ThunderboltOutlined />} onClick={allL1}>Award all to L1</Button>}
+          {editable && <Button loading={busy} disabled={!dirty && !!award} onClick={onSave}>Save draft</Button>}
+          {editable && <Button type="primary" loading={busy} disabled={stats.over || stats.missingReason || (stats.split && !just.trim()) || stats.vendors === 0} onClick={onSubmit}>Submit for approval</Button>}
+          {can("approve") && <Button type="primary" icon={<CheckOutlined />} onClick={() => setDecision("approve")}>Approve award</Button>}
+          {can("return") && <Button onClick={() => setDecision("return")}>Return</Button>}
+          {can("reject") && <Button danger onClick={() => setDecision("reject")}>Reject</Button>}
+          {can("cancel") && <Button danger type="text" onClick={() => setDecision("cancel")}>Cancel award</Button>}
+        </Space>} />
+
+      <Card className="card doc-top">
+        <DocSteps steps={AWARD_STEPS} status={status} />
+        <div className="doc-stats">
+          <div><span>Award value (landed)</span><b>{inr(Math.round(stats.value))}</b></div>
+          <div><span>All-L1 benchmark</span><b>{inr(Math.round(stats.l1))}</b></div>
+          <div><span>vs L1</span><b className={diff > 0.5 ? "aw-up" : "aw-ok"}>{Math.abs(diff) < 0.5 ? "At L1" : `${diff > 0 ? "+" : "−"}${inr(Math.round(Math.abs(diff)))} (${((Math.abs(diff) / (stats.l1 || 1)) * 100).toFixed(2)}%)`}</b></div>
+          <div><span>Vendors</span><b>{stats.vendors}{stats.split && <Tag color="purple" style={{ marginLeft: 8 }}>Split</Tag>}</b></div>
+        </div>
+      </Card>
+
+      {r.status === "awarded" && award?.status === "approved" && <Alert type="success" showIcon message="Award approved — the awarded quantities are ready to be converted into purchase orders (PR-05). Unawarded quantity went back to the indent for re-sourcing." />}
+      {award?.status === "returned" && <Alert type="warning" showIcon message="Returned by the award approver — revise and resubmit." description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
+      {stats.over && <Alert type="error" showIcon message="A line is awarded beyond its RFQ / indent balance." />}
+
+      {lines.map((ln) => {
+        const awarded = ln.offers.reduce((s: number, o: any) => s + (picks[o.quoteLineId]?.qty || 0), 0);
+        const pct = Math.min(100, (awarded / Number(ln.qty)) * 100);
+        return (
+          <Card key={ln.id} className="card aw-line" title={<div className="aw-lh"><span className="no">{ln.lineNo}</span><div className="vd-name"><b>{ln.item.name}</b><small>{ln.item.code}{ln.spec && ` · ${ln.spec}`}</small></div></div>}
+            extra={<div className="aw-meter"><span><b>{num(awarded)}</b> / {num(ln.qty)} {ln.uom} awarded</span><Progress percent={pct} showInfo={false} size="small" status={awarded > Number(ln.qty) ? "exception" : pct === 100 ? "success" : "active"} /></div>}>
+            {ln.missing.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`Not quoted by: ${ln.missing.join(", ")}`} />}
+            {ln.offers.length === 0 ? <Empty description="No offers in the opening set" /> : (
+              <Table rowKey="quoteLineId" pagination={false} dataSource={ln.offers} scroll={{ x: 1100 }} rowClassName={(o: any) => (picks[o.quoteLineId]?.qty ? "aw-picked" : !o.eligible ? "aw-off" : "")} columns={[
+                { title: "Rank", width: 70, render: (_, o: any) => o.rank ? <span className={`aw-rank r${Math.min(o.rank, 3)}`}>{o.rank === 1 && <TrophyFilled />}L{o.rank}</span> : <Tag>—</Tag> },
+                { title: "Vendor", width: 220, render: (_, o: any) => <div className="vd-name"><b>{o.vendor.name}</b><small>Rev {o.revision}{o.via === "buyer" ? " · offline" : ""}{o.isLate ? " · late (accepted)" : ""}</small>
+                  <div style={{ marginTop: 2 }}>{o.substitute && <Tooltip title={o.offeredItem}><Tag color="orange">Substitute</Tag></Tooltip>}{o.expired && <Tag color="red">Validity expired</Tag>}{!o.eligible && !o.expired && <Tag color="red">Not eligible</Tag>}</div></div> },
+                { title: `Rate (₹ / ${ln.uom})`, width: 150, align: "right", render: (_, o: any) => <div className="aw-num"><b>{inr(o.unitRateInr)}</b>{(o.currency !== "INR" || Number(o.uomFactor) !== 1) && <small>{o.currency} {num(o.rate)}{o.quoteUom ? ` / ${o.quoteUom}` : ""}{Number(o.uomFactor) !== 1 ? ` ÷ ${num(o.uomFactor)}` : ""}{o.currency !== "INR" ? ` × ${num(o.fxRate)}` : ""}</small>}</div> },
+                { title: "GST", width: 110, align: "right", render: (_, o: any) => <div className="aw-num"><span>{inr(o.tax)}</span><small>{Number(o.taxPct)}%</small></div> },
+                { title: "Freight", width: 110, align: "right", render: (_, o: any) => inr(o.freight) },
+                { title: "Lead time", width: 90, align: "right", render: (_, o: any) => `${o.leadTimeDays} d` },
+                { title: `Landed / ${ln.uom}`, width: 130, align: "right", render: (_, o: any) => <b className={o.rank === 1 ? "aw-best" : ""}>{inr(o.unitLanded)}</b> },
+                { title: "Award qty", width: 150, render: (_, o: any) => <InputNumber size="small" min={0} max={Number(ln.qty)} disabled={!editable || !o.eligible} value={picks[o.quoteLineId]?.qty ?? undefined}
+                  onChange={(v) => set(o.quoteLineId, { qty: v === null ? null : Number(v) })} addonAfter={ln.uom} style={{ width: "100%" }} placeholder="0" /> },
+                { title: "Justification", width: 260, render: (_, o: any) => {
+                  const p = picks[o.quoteLineId];
+                  const need = !!p?.qty && (o.rank !== 1 || o.substitute);
+                  if (!editable) return p?.reason ? <i>“{p.reason}”</i> : <span className="muted">—</span>;
+                  return p?.qty ? <Input size="small" status={need && !p.reason?.trim() ? "error" : undefined} value={p.reason} onChange={(e) => set(o.quoteLineId, { reason: e.target.value })}
+                    placeholder={need ? (o.substitute ? "Why accept the substitute?" : `Why L${o.rank} over L1?`) : "Optional"} /> : <span className="muted">—</span>;
+                } },
+              ]} />
+            )}
+          </Card>
+        );
+      })}
+
+      {(stats.split || just) && (
+        <Card className="card" title={<><WarningOutlined style={{ color: "#7B4FC9" }} /> Split award justification</>}>
+          {editable ? <Input.TextArea rows={3} value={just} status={stats.split && !just.trim() ? "error" : undefined} onChange={(e) => { setJust(e.target.value); setDirty(true); }}
+            placeholder="e.g. Single vendor cannot supply 100 MT inside the pier P4 pour window — second source de-risks the casting cycle" /> : <p style={{ margin: 0 }}>{just || "—"}</p>}
+        </Card>
+      )}
+
+      {award && (
+        <Card className="card" title="Approval & audit trail">
+          <Timeline items={(h.data?.audit ?? []).map((e: any) => ({ color: /approve/.test(e.action) ? "green" : /reject|cancel/.test(e.action) ? "red" : /return/.test(e.action) ? "orange" : "blue",
+              children: <><b>{e.action.replace(/^(award|workflow)\./, "").replace(/_/g, " ")}</b>{e.actor && ` by ${e.actor}`} · {dayjs(e.at).format("DD MMM YYYY HH:mm")}{e.reason && <div><i>“{e.reason}”</i></div>}</> }))} />
+        </Card>
+      )}
+
+      <Modal open={!!decision} title={{ approve: "Approve award", return: "Return award to buyer", reject: "Reject award", cancel: "Cancel award" }[decision ?? "approve"]}
+        okText={{ approve: "Approve", return: "Return", reject: "Reject", cancel: "Cancel award" }[decision ?? "approve"]} okButtonProps={{ danger: decision === "reject" || decision === "cancel" }}
+        onCancel={() => setDecision(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={(v) => decide(v.note || "")}>
+          {decision === "approve" && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`${stats.vendors} vendor(s) · ${inr(award?.total ?? 0)} landed. On approval the RFQ is marked awarded and any unawarded quantity returns to the indent.`} />}
+          <Form.Item name="note" label={decision === "approve" ? "Note (optional)" : "Reason (audited)"} rules={decision === "approve" || (decision === "cancel" && award?.status === "draft") ? [] : [{ required: true, message: "A reason is required" }]}>
+            <Input.TextArea rows={3} />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </Space>
+  );
+}

@@ -1,3 +1,8 @@
+import PurchaseReturnList from './pages/purchaseReturns/PurchaseReturnList';
+import PurchaseReturnForm from './pages/purchaseReturns/PurchaseReturnForm';
+import PurchaseReturnDetail from './pages/purchaseReturns/PurchaseReturnDetail';
+import ReturnCredit from './pages/purchaseReturns/ReturnCredit';
+import {ReturnPassDetail,ReturnPassPrint} from './pages/purchaseReturns/ReturnPass';
 import { WarehouseWorkspace, LotDetail, AdjustmentForm, AdjustmentDetail } from './pages/stock/Warehousing';
 import { IssueList, IssueForm, IssueDetail, ReturnDetail } from './pages/stock/Issues';
 import { QualityList, QualityDetail } from './pages/quality/RawQuality';
@@ -55,6 +60,7 @@ export default function App() {
       <Route path="/reset-password" element={<PublicOnly><ResetPassword /></PublicOnly>} />
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
+      <Route path="/print/return-pass/:id" element={<Private><ReturnPassPrint /></Private>} />
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
       <Route path="/*" element={
         <Private>
@@ -70,6 +76,12 @@ export default function App() {
                 <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id/edit" element={<MrForm />} />
+                <Route path="/procurement/returns" element={<PurchaseReturnList />} />
+                <Route path="/procurement/returns/new" element={<PurchaseReturnForm />} />
+                <Route path="/procurement/returns/:id/edit" element={<PurchaseReturnForm />} />
+                <Route path="/procurement/returns/passes/:id/*" element={<ReturnPassDetail />} />
+                <Route path="/procurement/returns/credits/:id/*" element={<ReturnCredit />} />
+                <Route path="/procurement/returns/:id/*" element={<PurchaseReturnDetail />} />
                 <Route path="/procurement/warehousing" element={<WarehouseWorkspace />} />
                 <Route path="/procurement/warehousing/lots/:id" element={<LotDetail />} />
                 <Route path="/procurement/warehousing/adjustments/new" element={<AdjustmentForm />} />

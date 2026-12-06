@@ -168,5 +168,5 @@ export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => 
 
 // Phase A administration screens currently available in the ERP.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+  if (["/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
 }

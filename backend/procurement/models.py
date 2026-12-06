@@ -560,3 +560,69 @@ class StockRule(Envelope):
 
     class Meta(Envelope.Meta):
         constraints = [models.UniqueConstraint(fields=['bin','item'],name='stock_rule_bin_item')]
+
+
+class PurchaseReturn(Envelope):
+    """PR-08 supplier return; its reservation stays separate from posted stock."""
+    DOC_TYPE = 'PRT'
+    RESOURCE = 'purchase_return'
+    vendor = models.ForeignKey('vendors.Vendor', on_delete=models.PROTECT, related_name='purchase_returns')
+    reason = models.CharField(max_length=500)
+    notes = models.TextField(blank=True)
+
+
+class PurchaseReturnLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    purchase_return = models.ForeignKey(PurchaseReturn, on_delete=models.CASCADE, related_name='lines')
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='supplier_returns')
+    condition = models.CharField(max_length=12, choices=[('accepted', 'Accepted'), ('rejected', 'Rejected')])
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    credit_unit_value = models.DecimalField(max_digits=18, decimal_places=6)
+    dispatch_unit_cost = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['purchase_return', 'lot', 'condition'], name='purchase_return_lot_condition'),
+            models.CheckConstraint(condition=models.Q(qty__gt=0), name='purchase_return_qty_positive'),
+        ]
+
+
+class PurchaseReturnPass(Envelope):
+    """Return-specific outward authority; general PR-13 gate passes follow separately."""
+    DOC_TYPE = 'RGP'
+    RESOURCE = 'purchase_return_pass'
+    purchase_return = models.ForeignKey(PurchaseReturn, on_delete=models.PROTECT, related_name='passes')
+    direction = models.CharField(max_length=10, default='outward', editable=False)
+    vehicle = models.CharField(max_length=40)
+    driver_name = models.CharField(max_length=100)
+    dispatch_ref = models.CharField(max_length=100)
+    valid_from = models.DateTimeField()
+    valid_until = models.DateTimeField()
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    consumed_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    gate_note = models.CharField(max_length=1000, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=['purchase_return'], condition=models.Q(status='active'), name='one_active_return_pass'),
+            models.CheckConstraint(condition=models.Q(valid_until__gt=models.F('valid_from')), name='return_pass_valid_window'),
+        ]
+
+
+class PurchaseReturnCredit(Envelope):
+    """One downstream credit case per dispatch; reconciliation does not move stock."""
+    DOC_TYPE = 'PCR'
+    RESOURCE = 'purchase_return_credit'
+    purchase_return = models.OneToOneField(PurchaseReturn, on_delete=models.PROTECT, related_name='credit_case')
+    vendor = models.ForeignKey('vendors.Vendor', on_delete=models.PROTECT, related_name='+')
+    expected_amount = models.DecimalField(max_digits=18, decimal_places=2)
+    credit_note_no = models.CharField(max_length=100, blank=True)
+    credit_key = models.CharField(max_length=100, blank=True)
+    credit_date = models.DateField(null=True, blank=True)
+    credited_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    variance_reason = models.CharField(max_length=500, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=['entity', 'vendor', 'credit_key'], condition=~models.Q(credit_key=''), name='unique_vendor_return_credit_note'),
+        ]

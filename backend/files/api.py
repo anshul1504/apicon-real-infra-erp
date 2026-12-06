@@ -21,9 +21,12 @@ from .models import FileObject
 
 def _owner_models():
     """Explicit owner registry: owner_type -> (model, statuses in which attachments may change)."""
-    from procurement.models import MaterialRequest, GateEntry, QualityInspection
+    from procurement.models import MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
     from vendors.models import Vendor
     return {
+        "procurement.purchasereturn": (PurchaseReturn, {"draft", "returned"}),
+        "procurement.purchasereturnpass": (PurchaseReturnPass, {"active"}),
+        "procurement.purchasereturncredit": (PurchaseReturnCredit, {"awaiting_credit", "returned", "rejected"}),
         "procurement.gateentry": (GateEntry, {"draft"}),
         "procurement.qualityinspection": (QualityInspection, {"draft", "returned"}),
         "procurement.materialrequest": (MaterialRequest, {"draft", "returned"}),

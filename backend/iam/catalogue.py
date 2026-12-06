@@ -105,3 +105,25 @@ for code in ['SITE_ENGINEER','PROJECT_MANAGER']:
     ROLES[code][4]['material_issue']=('project',VIEW+['receive','return'])
 
 ROLES['PROCUREMENT_APPROVER'][4]['receipt_policy']=('entity',VIEW+['administer'])
+
+# PR-08: store maker -> purchase approver -> gate; credit has its own finance workflow.
+ROLES['STORE_KEEPER'][4]['purchase_return'] = ('project', DRAFT)
+ROLES['STORE_KEEPER'][4]['purchase_return_pass'] = ('project', VIEW)
+ROLES['STORE_CHECKER'][4]['purchase_return'] = ('project', VIEW)
+ROLES['STORE_CHECKER'][4]['purchase_return_pass'] = ('project', VIEW)
+for code in ['PROCUREMENT_BUYER','PROCUREMENT_APPROVER']:
+    ROLES[code][4]['purchase_return'] = ('entity', VIEW + (['approve'] if code=='PROCUREMENT_APPROVER' else []))
+    ROLES[code][4]['purchase_return_pass'] = ('entity', VIEW)
+ROLES['GATE_OPERATOR'][4]['purchase_return'] = ('project', VIEW)
+ROLES['GATE_OPERATOR'][4]['purchase_return_pass'] = ('project', VIEW + ['edit_draft','verify'])
+ROLES['AP_AR_MAKER'][4]['purchase_return'] = ('entity', VIEW)
+ROLES['AP_AR_MAKER'][4]['purchase_return_credit'] = ('entity', DRAFT)
+ROLES['FINANCE_CHECKER'][4]['purchase_return'] = ('entity', VIEW)
+ROLES['FINANCE_CHECKER'][4]['purchase_return_credit'] = ('entity', VIEW + ['approve'])
+for code in ['MANAGEMENT_VIEWER','AUDITOR']:
+    for resource in ['purchase_return','purchase_return_pass','purchase_return_credit']:
+        ROLES[code][4][resource] = ('entity', VIEW)
+
+for code in ['PROCUREMENT_BUYER','PROCUREMENT_APPROVER']:
+    for resource in ['stock_lot','goods_receipt','gate_entry','raw_material_qc']:
+        ROLES[code][4].setdefault(resource, ('entity', VIEW))

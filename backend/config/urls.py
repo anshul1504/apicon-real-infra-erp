@@ -10,11 +10,14 @@ from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
+from procurement import purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
 router = DefaultRouter(trailing_slash=False)
+router.register("purchase-returns", purchase_return_api.PurchaseReturnViewSet, basename="purchase-return")
+router.register("purchase-return-passes", purchase_return_api.ReturnPassViewSet, basename="purchase-return-pass")
+router.register("purchase-return-credits", purchase_return_api.ReturnCreditViewSet, basename="purchase-return-credit")
 router.register("stock-rules", stock_api.StockRuleViewSet, basename="stock-rule")
 router.register("stock-lots", stock_api.LotViewSet, basename="stock-lot")
 router.register("stock-adjustments", stock_api.AdjustmentViewSet, basename="stock-adjustment")

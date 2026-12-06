@@ -19,7 +19,15 @@ def base_factor(item,uom):
 
 
 def reserved(lot):
-    return MaterialIssue.objects.filter(lot=lot,status='reserved').aggregate(q=Sum('qty'))['q'] or Decimal('0')
+    from .models import PurchaseReturnLine
+    issue_qty = MaterialIssue.objects.filter(lot=lot,status='reserved').aggregate(q=Sum('qty'))['q'] or Decimal('0')
+    supplier_qty = PurchaseReturnLine.objects.filter(lot=lot, condition='accepted', purchase_return__status__in=['draft','returned','in_review','approved']).aggregate(q=Sum('qty'))['q'] or Decimal('0')
+    return issue_qty + supplier_qty
+
+
+def has_reservations(lot):
+    from .models import PurchaseReturnLine
+    return bool(reserved(lot)) or PurchaseReturnLine.objects.filter(lot=lot, purchase_return__status__in=['draft','returned','in_review','approved']).exists()
 
 
 def available(lot):return max(balance(lot,'accepted')-reserved(lot),Decimal('0'))
@@ -48,7 +56,7 @@ def create_adjustment(user, *, bin, item, kind, counted_qty, unit_cost, reason, 
     if kind=='count':
         if not lot or lot.bin_id!=b.pk or lot.item_id!=item.pk:raise DomainError('Count must reference a lot in this bin')
         lot=StockLot.objects.select_for_update().get(pk=lot.pk)
-        if reserved(lot):raise DomainError('Resolve lot reservations before count',code='RESERVATIONS_EXIST',status=409)
+        if has_reservations(lot):raise DomainError('Resolve lot reservations before count',code='RESERVATIONS_EXIST',status=409)
         snapshot=balance(lot,'accepted')
     else:
         if counted_qty<=0 or not batch.strip():raise DomainError('Opening requires positive quantity and batch')
@@ -73,7 +81,7 @@ def transition(user,adjustment,action,expected_version,note='',authz=None):
         if outcome=='approved':
             if obj.lot_id:
                 lot=obj.lot
-                if lot.events.filter(at__gt=obj.snapshot_at).exists() or reserved(lot):
+                if lot.events.filter(at__gt=obj.snapshot_at).exists() or has_reservations(lot):
                     raise DomainError('Stock changed after dated count snapshot; recount required',code='STALE_COUNT',status=409)
             else:
                 lot=StockLot.objects.create(org_id=obj.org_id,entity_id=obj.entity_id,project_id=obj.project_id,site_id=obj.site_id,

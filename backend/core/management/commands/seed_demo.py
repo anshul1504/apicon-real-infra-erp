@@ -148,7 +148,7 @@ class Command(BaseCommand):
             ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=24)
 
-        for dtype, name, role in [('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER')]:
+        for dtype, name, role in [('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER')]:
             tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
             if made:
                 ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
@@ -208,6 +208,7 @@ class Command(BaseCommand):
         assign(user("buyer", "Pooja", "Mehta"), "PROCUREMENT_BUYER", e1, all_projects=True)
         assign(user("vendor.admin", "Ritu", "Desai"), "VENDOR_ADMIN", e1, all_projects=True)
         assign(user("proc.approver", "Manoj", "Iyer"), "PROCUREMENT_APPROVER", e1, all_projects=True)
+        assign(user("finance.checker", "Finance", "Checker"), "FINANCE_CHECKER", e1, all_projects=True)
         assign(user("accounts", "Sneha", "Kulkarni"), "AP_AR_MAKER", e1, all_projects=True)
         assign(user("mgmt", "Anil", "Kapoor"), "MANAGEMENT_VIEWER", e1, all_projects=True)
         assign(user("auditor", "Kiran", "Rao"), "AUDITOR", e1, all_projects=True)

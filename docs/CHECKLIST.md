@@ -63,7 +63,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-05 print refinement — A4 columns, one-page standard PO, long-order pagination; browser date/title/URL/page-number removed~~ ✅
 - ~~PR-06 MIN / GRN / DC — vehicle/challan/photos, schedule/batch/heat receipts, reasoned partials, duplicate/invoice/unexpected/excess flags, reviewed local OCR proposals, store-checker posting, quarantine/QA tasks, PO balances and reasoned close/short-close commitment reversal; vendor receipt status~~ ✅
 - ~~PR-07 Raw Material QC — frozen specs, sample results/photos/certificates/lab references, exact accepted/rejected/held split, independent QA approval, held review and residual quarantine tasks~~ ✅ ⭐ steel heat / cement certificates; activity concrete cube-test register remains Phase C
-- ⬜ PR-08 Purchase Return
+- ~~PR-08 Purchase Return — posted GRN batches, accepted/rejected stock reservations, purchase approval, single-use printable outward pass, gate identity/validity/proof verification, duplicate-safe stock exit and separate vendor-credit maker/checker reconciliation; reasoned credit variance/correction~~ ✅
 - ⬜ PR-09 Material Transfers (site to site, in-transit)
 - ⬜ PR-10 Material Billing (3-way match PO–GRN–invoice)
 - ~~PR-11 Warehousing — bin/batch/condition stock ledger, approved openings, dated count snapshots, stale-count protection, reorder/FIFO rules, live-bin/store closure guard, append-only stock events~~ ✅
@@ -179,4 +179,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-06 — PR-06, PR-07, PR-11 and PR-12 delivered; shared document UI and inline PO print preview refined. Next: PR-08 Purchase Return → PR-09 Transfers → PR-13 Gate Pass → PR-14 Stock Statement.*
+*Last updated: 2026-12-06 — PR-08 supplier return / gate dispatch / vendor credit done. Next: PR-09 Transfers → PR-13 Gate Pass → PR-14 Stock Statement.*

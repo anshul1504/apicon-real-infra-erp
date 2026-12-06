@@ -15,10 +15,11 @@ from workflow import engine
 
 
 def lot_row(l):
+    from .purchase_returns import held_for_return
     return {'id':str(l.pk),'documentNo':l.document_no,'version':l.version,'projectId':str(l.project_id),'itemId':str(l.item_id),
         'item':l.item.name,'uom':l.uom.code,'binId':str(l.bin_id),'bin':f'{l.bin.warehouse.code} / {l.bin.code}',
         'batch':l.batch,'heat':l.heat,'status':l.status,'balances':{c:q(balance(l,c)) for c in ['quarantine','accepted','rejected','hold']},
-        'reserved':q(svc.reserved(l)),'available':q(svc.available(l))}
+        'supplierReturnReserved':{c:q(held_for_return(l,c)) for c in ['accepted','rejected']},'reserved':q(svc.reserved(l)),'available':q(svc.available(l))}
 
 
 class LotViewSet(ScopedViewSetMixin,viewsets.GenericViewSet):

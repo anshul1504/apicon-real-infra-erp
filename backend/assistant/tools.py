@@ -11,8 +11,8 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 TOOLS = [
     {
         'name':'search_store_records',
-        'description':'Read scoped GRN, raw material QC, stock lot or material issue records. Includes quarantine / accepted / held stock balances; never posts or approves.',
-        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
+        'description':'Read scoped GRN, raw material QC, stock lots, material issues, supplier returns and supplier-credit cases. Includes quarantine / accepted / held balances; never posts or approves.',
+        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
     },
     {
         "name": "list_my_approvals",
@@ -193,14 +193,16 @@ def run(user, name: str, args: dict):
                  "link": f"/procurement/purchase-orders/{p.pk}"} for p in qs.order_by("-created_at")[:10]]
 
     if name == 'search_store_records':
-        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue
+        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue, PurchaseReturn, PurchaseReturnCredit
         from procurement.stock import available
         from procurement.receipts import balance
         options={'receipts':(GoodsReceipt,'goods_receipt','/procurement/grn/'),
                  'quality':(QualityInspection,'raw_material_qc','/procurement/quality-check/'),
                  'stock':(StockLot,'stock_lot','/procurement/warehousing/lots/'),
-                 'issues':(MaterialIssue,'material_issue','/procurement/issues/')}
-        if args.get('kind') not in options:return {'error':'Choose receipts, quality, stock or issues'}
+                 'issues':(MaterialIssue,'material_issue','/procurement/issues/'),
+                 'supplier_returns':(PurchaseReturn,'purchase_return','/procurement/returns/'),
+                 'supplier_credits':(PurchaseReturnCredit,'purchase_return_credit','/procurement/returns/credits/')}
+        if args.get('kind') not in options:return {'error':'Choose receipts, quality, stock, issues, supplier_returns or supplier_credits'}
         model,resource,path=options[args['kind']]
         qs=model.objects.filter(authz.scope_q(resource,'view'))
         if args.get('text'):qs=qs.filter(document_no__icontains=str(args['text'])[:100])

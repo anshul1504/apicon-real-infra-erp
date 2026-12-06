@@ -62,6 +62,7 @@ export const statusColor: Record<string, string> = {
   closed: "default",
   active: "success",
   posted: "success",
+  consumed: "success",
   received: "success",
   part_received: "warning",
   dispatched: "processing",

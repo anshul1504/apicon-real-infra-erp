@@ -189,17 +189,21 @@ def transition(user, obj, action, expected_version, note='', authz=None):
 
 
 @transaction.atomic
-def dispatch(user, obj, expected_version, *, vehicle, shipment_ref, note, authz):
+def dispatch(user, obj, expected_version, *, vehicle, shipment_ref, note, authz, gate_authority=None):
     obj = _locked_transfer(obj)
     check_version(obj, expected_version)
-    require(authz, obj, 'dispatch')
+    if gate_authority is None:
+        require(authz, obj, 'dispatch')
+    else:
+        from .gate_passes import require_movement
+        require_movement(gate_authority, user, obj, 'transfer_out')
     if obj.status in (*MOVING, 'closed') and obj.dispatched_at:
         return obj
     if obj.status != 'approved':
         raise DomainError('Transfer must be approved before dispatch', code='NOT_APPROVED', status=409)
     if not vehicle.strip() or not shipment_ref.strip():
         raise DomainError('Vehicle and shipment reference are required')
-    if not note.strip() or not evidence(obj).exists():
+    if not note.strip() or not evidence(gate_authority or obj).exists():
         raise DomainError('Attach shipment evidence and record dispatch findings', code='SHIPMENT_PROOF_REQUIRED')
     for ln in obj.lines.select_related('lot__bin', 'lot__item'):
         if balance(ln.lot, 'accepted') < ln.qty:

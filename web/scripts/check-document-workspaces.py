@@ -24,6 +24,9 @@ with sync_playwright() as p:
   assert not page.get_by_text('Something went wrong',exact=True).count(),path
   overflow=page.evaluate('document.documentElement.scrollWidth>innerWidth+1')
   assert not overflow,(path,width,page.evaluate('document.documentElement.scrollWidth'))
+  if width==1440:
+   for metric in page.locator('.overview-card').all():
+    assert metric.bounding_box()['height']<=145,(path,'summary height',metric.bounding_box())
   page.screenshot(path=f'/tmp/bridgelink-ui/{name}-{width}.png',full_page=True);checked.append([path,width])
   if '/purchase-orders/' in path:
    assert page.locator('.po-document-sheet .po-doc').count()==1

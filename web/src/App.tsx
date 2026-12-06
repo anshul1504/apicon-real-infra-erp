@@ -1,3 +1,4 @@
+import {GatePassList,GatePassForm,GatePassDetail,GatePassPrint} from './pages/gatePasses/GatePasses';
 import {TransferList,TransferForm,TransferDetail,TransferChild,TransferPrint} from './pages/transfers/Transfers';
 import PurchaseReturnList from './pages/purchaseReturns/PurchaseReturnList';
 import PurchaseReturnForm from './pages/purchaseReturns/PurchaseReturnForm';
@@ -61,6 +62,7 @@ export default function App() {
       <Route path="/reset-password" element={<PublicOnly><ResetPassword /></PublicOnly>} />
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
+      <Route path="/print/gate-pass/:id" element={<Private><GatePassPrint /></Private>} />
       <Route path="/print/transfer/:id" element={<Private><TransferPrint /></Private>} />
       <Route path="/print/return-pass/:id" element={<Private><ReturnPassPrint /></Private>} />
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
@@ -78,6 +80,10 @@ export default function App() {
                 <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id/edit" element={<MrForm />} />
+                <Route path="/procurement/gate-pass" element={<GatePassList />} />
+                <Route path="/procurement/gate-pass/new" element={<GatePassForm />} />
+                <Route path="/procurement/gate-pass/:id/edit" element={<GatePassForm />} />
+                <Route path="/procurement/gate-pass/:id/*" element={<GatePassDetail />} />
                 <Route path="/procurement/transfers" element={<TransferList />} />
                 <Route path="/procurement/transfers/new" element={<TransferForm />} />
                 <Route path="/procurement/transfers/:id/edit" element={<TransferForm />} />

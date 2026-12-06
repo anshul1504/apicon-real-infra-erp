@@ -728,3 +728,52 @@ class TransferDiscrepancy(Envelope):
 
     class Meta(Envelope.Meta):
         constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name='transfer_discrepancy_qty_positive')]
+
+
+class MaterialGatePass(Envelope):
+    """PR-13 physical gate authority, anchored to an existing authorised transaction."""
+    DOC_TYPE = 'GTP'
+    RESOURCE = 'gate_pass'
+    source_type = models.CharField(max_length=30)  # po_in / transfer_out / transfer_in / supplier_return
+    source_id = models.UUIDField()
+    source_version = models.PositiveIntegerField()
+    authority_key = models.CharField(max_length=180)
+    direction = models.CharField(max_length=10)
+    vehicle = models.CharField(max_length=40)
+    driver_name = models.CharField(max_length=100)
+    driver_identity = models.CharField(max_length=100)
+    movement_ref = models.CharField(max_length=100)
+    challan_date = models.DateField(null=True, blank=True)
+    valid_from = models.DateTimeField()
+    valid_until = models.DateTimeField()
+    purpose = models.CharField(max_length=500)
+    snapshot = models.JSONField(default=dict)
+    consumed_at = models.DateTimeField(null=True, blank=True)
+    consumed_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    gate_note = models.CharField(max_length=1000, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [
+            models.UniqueConstraint(fields=['authority_key'], condition=models.Q(status__in=['draft','returned','in_review','active','consumed']), name='unique_live_gate_authority'),
+            models.CheckConstraint(condition=models.Q(valid_until__gt=models.F('valid_from')), name='gate_pass_valid_window'),
+        ]
+
+
+class GateMovementEvent(models.Model):
+    """A physical gate entry/exit is immutable and cannot be replayed through another pass."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    gate_pass = models.OneToOneField(MaterialGatePass, on_delete=models.PROTECT, related_name='movement')
+    authority_key = models.CharField(max_length=180, unique=True)
+    source_type = models.CharField(max_length=30)
+    source_id = models.UUIDField()
+    direction = models.CharField(max_length=10)
+    vehicle = models.CharField(max_length=40)
+    driver_name = models.CharField(max_length=100)
+    proof_ids = models.JSONField(default=list)
+    result_type = models.CharField(max_length=60)
+    result_id = models.UUIDField()
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['at','id']

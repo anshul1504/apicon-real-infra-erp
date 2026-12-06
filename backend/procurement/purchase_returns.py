@@ -209,7 +209,7 @@ def cancel_pass(user, gate_pass, expected_version, note, authz):
 
 
 @transaction.atomic
-def dispatch(user, gate_pass, expected_version, *, vehicle, driver_name, direction, note, authz):
+def dispatch(user, gate_pass, expected_version, *, vehicle, driver_name, direction, note, authz, gate_authority=None):
     lots = _lock_lots(list(gate_pass.purchase_return.lines.values_list('lot_id', flat=True)))
     obj = PurchaseReturn.objects.select_for_update().get(pk=gate_pass.purchase_return_id)
     gate_pass = PurchaseReturnPass.objects.select_for_update().get(pk=gate_pass.pk)
@@ -225,7 +225,10 @@ def dispatch(user, gate_pass, expected_version, *, vehicle, driver_name, directi
         raise DomainError('Gate pass is outside its validity window', code='PASS_EXPIRED', status=409)
     if user.pk == obj.created_by_id:
         raise Forbidden('The return maker cannot verify their own dispatch', code='SELF_DISPATCH')
-    if not note.strip() or not evidence(gate_pass).exists():
+    if gate_authority is not None:
+        from .gate_passes import require_movement
+        require_movement(gate_authority, user, gate_pass, 'supplier_return')
+    if not note.strip() or not evidence(gate_authority or gate_pass).exists():
         raise DomainError('Attach dispatch proof and record gate verification findings', code='DISPATCH_PROOF_REQUIRED')
     proposed = [{'lot': lots[ln.lot_id], 'condition': ln.condition, 'qty': ln.qty} for ln in obj.lines.all()]
     _validate_lines(obj, proposed, lots)

@@ -18,7 +18,7 @@ def overview(request):
     ctx=s.validated_data;authz=Authz(request.user)
     from procurement.models import (MaterialRequest, Indent, Rfq, Award, PurchaseOrder, GateEntry, GoodsReceipt,
         QualityInspection, StockLot, StockEvent, MaterialIssue, PurchaseReturn, PurchaseReturnCredit,
-        MaterialTransfer, TransferReceipt, TransferDiscrepancy)
+        MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass)
     from vendors.models import Vendor
     specs=[('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
         ('indent','Indents',Indent,'/procurement/indents'),('rfq','Requests for quotation',Rfq,'/procurement/rfqs'),
@@ -27,6 +27,7 @@ def overview(request):
         ('raw_material_qc','Raw material QC',QualityInspection,'/procurement/quality-check'),('stock_lot','Stock batches',StockLot,'/procurement/warehousing/lots'),
         ('material_issue','Material issues',MaterialIssue,'/procurement/issues'),('purchase_return','Supplier returns',PurchaseReturn,'/procurement/returns'),
         ('purchase_return_credit','Vendor credit cases',PurchaseReturnCredit,'/procurement/returns/credits'),
+        ('gate_pass','Gate passes',MaterialGatePass,'/procurement/gate-pass'),
         ('material_transfer','Material transfers',MaterialTransfer,'/procurement/transfers'),('transfer_receipt','Destination receipts',TransferReceipt,'/procurement/transfers/receipts'),
         ('transfer_discrepancy','Transit investigations',TransferDiscrepancy,'/procurement/transfers/discrepancies'),('vendor','Vendors',Vendor,'/vendors/list')]
     def scoped(model,resource):
@@ -60,6 +61,7 @@ def overview(request):
         ('indent','New indent','/procurement/indents/new'),('purchase_order','New purchase order','/procurement/purchase-orders/new'),
         ('goods_receipt','Receive goods','/procurement/grn/new'),('stock_adjustment','Opening / stock count','/procurement/warehousing/adjustments/new'),
         ('purchase_return','New supplier return','/procurement/returns/new'),('material_transfer','New material transfer','/procurement/transfers/new'),
+        ('gate_pass','New gate pass','/procurement/gate-pass/new'),
         ('vendor','New vendor','/vendors/list/new')]:
         if ctx.get('entity') and authz.check(resource,'create_draft',entity_id=ctx['entity'],project_id=ctx.get('project'),site_id=ctx.get('site')).allowed:
             actions.append({'label':label,'link':path,'resource':resource})

@@ -138,3 +138,14 @@ ROLES['STORE_CHECKER'][4]['transfer_discrepancy'] = ('project', VIEW + ['approve
 for code in ['MANAGEMENT_VIEWER','AUDITOR','PROCUREMENT_BUYER','PROCUREMENT_APPROVER','QA_INSPECTOR','QA_LEAD']:
     for resource in ['material_transfer','transfer_receipt','transfer_discrepancy']:
         ROLES[code][4][resource] = ('entity' if code in ['MANAGEMENT_VIEWER','AUDITOR','PROCUREMENT_BUYER','PROCUREMENT_APPROVER'] else 'project', VIEW)
+
+# PR-13: store/admin drafts; independent checker activates; guard verifies actual movement.
+ROLES['STORE_KEEPER'][4]['gate_pass']=('project',DRAFT+['amend'])
+ROLES['STORE_CHECKER'][4]['gate_pass']=('project',VIEW+['approve'])
+ROLES['GATE_OPERATOR'][4]['gate_pass']=('project',VIEW+['edit_draft','verify'])
+ROLES['ORG_ADMIN'][4]['gate_pass']=('entity',DRAFT+['amend'])
+for code in ['GATE_OPERATOR','ORG_ADMIN']:
+    for resource in ['purchase_order','material_transfer','purchase_return_pass']:
+        ROLES[code][4].setdefault(resource,('project' if code=='GATE_OPERATOR' else 'entity',VIEW))
+for code in ['PROCUREMENT_BUYER','PROCUREMENT_APPROVER','MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['gate_pass']=('entity',VIEW)

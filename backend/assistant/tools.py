@@ -11,8 +11,8 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 TOOLS = [
     {
         'name':'search_store_records',
-        'description':'Read scoped GRN, raw material QC, stock lots, material issues, supplier returns, supplier-credit cases, material transfers, destination receipts and transit investigations. Includes quarantine / accepted / held balances; never posts or approves.',
-        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits','transfers','transfer_receipts','transfer_discrepancies']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
+        'description':'Read scoped GRN, raw material QC, stock lots, material issues, supplier returns, supplier-credit cases, material transfers, destination receipts, transit investigations and physical gate passes. Includes quarantine / accepted / held balances; never posts or approves.',
+        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits','transfers','transfer_receipts','transfer_discrepancies','gate_passes']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
     },
     {
         "name": "list_my_approvals",
@@ -193,10 +193,11 @@ def run(user, name: str, args: dict):
                  "link": f"/procurement/purchase-orders/{p.pk}"} for p in qs.order_by("-created_at")[:10]]
 
     if name == 'search_store_records':
-        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue, PurchaseReturn, PurchaseReturnCredit, MaterialTransfer, TransferReceipt, TransferDiscrepancy
+        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue, PurchaseReturn, PurchaseReturnCredit, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass
         from procurement.stock import available
         from procurement.receipts import balance
-        options={'receipts':(GoodsReceipt,'goods_receipt','/procurement/grn/'),
+        options={'gate_passes':(MaterialGatePass,'gate_pass','/procurement/gate-pass/'),
+                 'receipts':(GoodsReceipt,'goods_receipt','/procurement/grn/'),
                  'quality':(QualityInspection,'raw_material_qc','/procurement/quality-check/'),
                  'stock':(StockLot,'stock_lot','/procurement/warehousing/lots/'),
                  'issues':(MaterialIssue,'material_issue','/procurement/issues/'),

@@ -10,11 +10,12 @@ from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
+from procurement import gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
 router = DefaultRouter(trailing_slash=False)
+router.register("gate-passes", gate_pass_api.GatePassViewSet, basename="gate-pass")
 router.register("material-transfers", transfer_api.TransferViewSet, basename="material-transfer")
 router.register("transfer-receipts", transfer_api.TransferReceiptViewSet, basename="transfer-receipt")
 router.register("transfer-discrepancies", transfer_api.TransferDiscrepancyViewSet, basename="transfer-discrepancy")

@@ -22,10 +22,11 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | PR-07 Raw Material QC | Frozen spec/certificates/lab samples/heat; exact accepted/rejected/held split; QA-lead approval; held review and residual quarantine tasks |
   | PR-08 Purchase Return | GRN batch reservations shared with issues, purchase approval, printable single-use outward pass, verified gate exit and one separate vendor-credit case with finance maker/checker reconciliation |
   | PR-09 Material Transfers | Origin reservations, checker dispatch release, separate transit, checked actual/partial destination receipts, quarantine QA, joint loss/return investigation, reconciled closure and shipment preview |
+  | PR-13 Gate Pass | Authorised transaction sources, independent checker activation, observed identity/window/direction/proof verification, reasoned pre-use amendment/cancel, immutable single-use movement and A4 pass |
   | PR-11 Warehousing | Base-UOM append-only ledger, bins/batches/conditions, checker openings and dated counts, reorder/FIFO/manual rules, live-location closure guards |
   | PR-12 Issue / Return | MR/WBS accepted-stock reservations, named-recipient handover, weighted-average costs, inspected/capped partial returns and original-cost consumption reversals |
 
-- **Status:** 112 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
+- **Status:** 120 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
 - **Git:** `main` on https://github.com/anshul1504/apicon-real-infra-erp (public until the project is complete). Never commit `.env`, secrets or `docs/srs/`.
 
 ## 2. How to run
@@ -58,7 +59,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | Part | Files |
   |---|---|
   | Models | `models.py` |
-  | Service | `indents.py`, `rfqs.py`, `awards.py`, `purchase_orders.py`, `receipts.py`, `challan_ocr.py`, `raw_quality.py`, `stock.py`, `issues.py`, `purchase_returns.py`, `transfers.py` |
+  | Service | `indents.py`, `rfqs.py`, `awards.py`, `purchase_orders.py`, `receipts.py`, `challan_ocr.py`, `raw_quality.py`, `stock.py`, `issues.py`, `purchase_returns.py`, `transfers.py`, `gate_passes.py` |
   | API | `*_api.py` |
   | Tests | `tests/test_*.py` |
 
@@ -68,7 +69,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   - Record every change with `audit(...)`; publish events with `emit(...)` (outbox).
   - Raise `DomainError(code, field_errors)` for rule failures.
 - **Approvals:** `workflow.engine.submit/decide/cancel/eligible_task/history`.
-  - Templates are seeded in `seed_demo.py` (doc types MR, IND, VND, AWD, PO, GRN, RQC, SADJ, SRET, PRT, PCR, MTR, TRC, TDC).
+  - Templates are seeded in `seed_demo.py` (doc types MR, IND, VND, AWD, PO, GRN, RQC, SADJ, SRET, PRT, PCR, MTR, TRC, TDC, GTP).
   - Deep links come from `engine.RECORD_PATHS`.
 - **APIs:**
   - Use `ScopedViewSetMixin` (`scope_filter`, `get_object_or_404`, which returns 404 when out of scope) and `@idempotent` on creates.
@@ -98,7 +99,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - **Not built:** Android (deferred by the client), PDF challan OCR and malware scanning. Photo OCR is local Tesseract, added to the backend image; rebuild it for a fresh environment. OCR proposals always require physical verification.
 
 ## 5. Next plan (in order)
-1. **PR-13 Gate Pass**, then **PR-14 Stock Statement**. PR-09 Transfers is delivered. Keep in-transit separate from on-hand and reservations.
+1. **PR-14 Stock Statement**. PR-09 Transfers and PR-13 Gate Pass are delivered. Keep in-transit separate from on-hand and reservations.
 2. **PR-10 Material Billing:** PO–accepted-GRN–invoice matching, duplicate vendor invoices, TDS/retention.
 3. Remaining vendor VN-02/03/05/06 + debarment register; reports PR-15…21.
 4. **Phase C:** govt tender/LOA/EMD/BG, BOQ/SOR, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
@@ -110,7 +111,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - GRN posts quarantine only; QA accepted quantity is the only issuable quantity. A frozen spec accompanies each task; steel/cement require certificate evidence and lab references. Held review does not release stock by itself.
 - All movement services lock locations/lots, then documents; receipt services also lock the PO first. Reservations are separate, posted stock/consumption events are append-only (PostgreSQL triggers). Count snapshots reject intervening movement/reservations.
 - Issue quantities are base UOM; MR reserved/issued balances stay in request UOM. Named recipient independently confirms issue. Return approval reverses original issue cost and net consumption; quarantine returns create QA tasks.
-- `docker compose exec -T backend pytest -q`: **102 passing**. `npx tsc --noEmit -p .` + `npx vite build`: pass. Migration/system checks: clean.
+- `docker compose exec -T backend pytest -q`: **120 passing**. `npx tsc --noEmit -p .` + `npx vite build`: pass. Migration/system checks: clean.
 - Role browser flows: gate → store → checker; inspector → QA lead; stock opening → checker → recipient issue → inspected partial return; vendor GRN status. UI audited at 360/768/1440px using `web/scripts/check-document-workspaces.py` (Python Playwright + local seeded stack). Screenshots are local under `/tmp/bridgelink-ui`; no private data or credentials are committed.
 - Print check: one-page signed demo PO and three-page 46-line PO, signatory retained. Browser headers/footers enabled: no browser URL/date/title/page-count margin text. Inline preview uses the same `PoDocument` as the A4 print route.
 
@@ -138,3 +139,13 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - Browser audit `web/scripts/check-workspace.py` checks original launcher and dashboard for six roles, 36 responsive views plus module search/navigation. It writes screenshots only under `/tmp/bridgelink-workspace`.
 
 - Exit verification: 112 backend tests pass; TypeScript/Vite production build passes; Django system/migration checks clean. Transfer journey: four scoped origin/destination store/checker identities, 15 responsive views and one-page A4 shipment. Workspace journey: six roles, 36 responsive views, original module layout and compact dashboard spacing. Next feature: PR-13 Gate Pass, then PR-14 Stock Statement.
+
+## 10. PR-13 gate-pass implementation
+- `MaterialGatePass` + immutable `GateMovementEvent`; `gate_passes.py` registry validates only existing authorised sources and endpoint scope, snapshots materials/amount, and issues GTP workflow authority. `gate_pass_api.py` exposes keyset queues, source choices, amendment/transitions and idempotent guard verification. Gate movements lock the originating transaction/locations before the pass, matching existing stock writers.
+- Active pass amendments preserve an audit snapshot and go back to draft; the same source/location remains fixed. Source version changes require amendment/resubmission. Maker and pass approver cannot perform physical guard verification. Observed direction/vehicle/driver/ID, proof and validity must match. Unique authority/event keys plus immutable DB trigger prevent another effect from a used pass or newly issued duplicate authority.
+- Source adapters: released PO → inward MIN/photo handoff for PR-06; approved MTR → origin stock-to-transit dispatch; dispatched MTR → destination physical gate entry, with actual receipt/QA separate; active PR-08 return-specific authority → existing one-exit/one-credit dispatch. Asset sources are registered when the asset register exists; never authorise free-text unapproved stock movements.
+- Source/destination gate roles: existing `gate.sky` plus `gate.met`; templates include GTP. UI `/procurement/gate-pass[/new,/:id/edit]` with private attachment subroutes and A4 `/print/gate-pass/:id`. It reuses shared summary/header/stepper/table/print components and updates original module availability.
+- Shared system spacing now lives in the final screen-only block in `global.css`. Avoid adding extra section margins inside vertical Space layouts; use the shared compact header/card/table/form spacing. Print styles are isolated from these density rules.
+- Client's repeated spacing correction is implemented in shared RegisterOverview/RegisterToolbar and the final screen-only density block: compact numeric KPI layout (wide currency variant), no duplicate category/helper lines, uniform section gaps, compact table/forms and hidden unnecessary single-page pagination while preserving explicit size controls. Read-only audits cover 59 document views, 36 launcher/dashboard views and 36 settings/profile/forms/gate views.
+
+- PR-13 exit verified: 120 backend tests pass, TypeScript/Vite build and system/migration checks pass. Six-role gate journey and 36 responsive gate views pass; shared spacing audits cover another 131 views. PO and gate pass each print on one A4 page with browser margin artifacts suppressed. Next: PR-14 Stock Statement, then PR-10 billing.

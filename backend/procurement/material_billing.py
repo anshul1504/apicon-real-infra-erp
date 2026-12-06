@@ -3,6 +3,7 @@
 Lock order: PO -> vendor -> GRN lines -> bill. No stock location / lot locks here.
 Quantity claims survive commercial holds; rejected/cancelled/reversed bills release them.
 """
+from core.services import business_date
 import re
 from decimal import Decimal
 from django.db import transaction
@@ -60,7 +61,7 @@ def _fields(obj,data):
     for field in allowed:
         if field in data:setattr(obj,field,data[field])
     obj.invoice_no=obj.invoice_no.strip();obj.invoice_key=key(obj.invoice_no)
-    if not obj.invoice_key or obj.invoice_date>timezone.localdate():raise DomainError('Enter a supplier invoice number and a non-future date',code='INVALID_INVOICE')
+    if not obj.invoice_key or obj.invoice_date>business_date():raise DomainError('Enter a supplier invoice number and a non-future date',code='INVALID_INVOICE')
     if obj.due_date and obj.due_date<obj.invoice_date:raise DomainError('Due date precedes invoice date')
     if min(obj.additional_charges,obj.tds_amount,obj.retention_override or ZERO)<0:raise DomainError('Charges and deductions cannot be negative')
     if obj.additional_charges and not obj.charge_reason.strip():raise DomainError('Explain additional charges')
@@ -143,7 +144,7 @@ def create(user,*,vendor,lines,authz,invoice_file=None,invoice_file_version=None
         from core.services import audit
         f=FileObject.objects.select_for_update().filter(pk=invoice_file,uploaded_by=user,entity_id=obj.entity_id,org_id=obj.org_id,status='complete',is_removed=False,owner_type='',owner_id=None).first()
         if not f:raise Forbidden('Select your completed, unlinked supplier invoice upload in this entity')
-        check_version(f,invoice_file_version);f.owner_type=obj._meta.label_lower;f.owner_id=obj.pk;f.version+=1;f.save(update_fields=['owner_type','owner_id','version'])
+        check_version(f,invoice_file_version);f.owner_type=obj._meta.label_lower;f.owner_id=obj.pk;f.doc_type='invoice';f.owner_revision=obj.version;f.version+=1;f.save(update_fields=['owner_type','owner_id','doc_type','owner_revision','version'])
         audit('material_bill.invoice_attached',obj,actor=user,data={'fileId':str(f.pk),'checksum':f.checksum_sha256})
     _lines(obj,lines,rows);flags,_=match(obj,user);obj.status='on_hold' if flags else 'draft';changed(obj,user,'create');return obj
 

@@ -9,6 +9,7 @@ import pytest
 from django.db import DatabaseError,transaction
 from django.utils import timezone
 from core.models import Project,Site
+from core.services import business_date
 from iam.models import RoleAssignment,User
 from masters.models import Bin
 from procurement.models import StockEvent,StockStatement,StockStatementRow,StockStatementMovement,StockReservationEvent
@@ -21,7 +22,7 @@ BASE='/api/v1/stock-statements'
 
 
 def generate(client_for,actor='store.sky',project='SKY',key=None,**extra):
-    today=timezone.localdate();p=Project.objects.get(code=project)
+    today=business_date();p=Project.objects.get(code=project)
     data={'projectId':str(p.pk),'fromDate':str(today.replace(day=1)),'asOfDate':str(today)};data.update(extra)
     return client_for(actor).post(BASE,data,format='json',HTTP_IDEMPOTENCY_KEY=key or str(uuid.uuid4()))
 
@@ -58,7 +59,7 @@ def test_export_reconciles_each_frozen_row_and_ignores_later_inventory_changes(s
 
 
 def test_historical_period_uses_local_day_boundaries_and_unknown_pretracking_holds(seeded,client_for):
-    today=timezone.localdate();yesterday=today-timedelta(days=1)
+    today=business_date();yesterday=today-timedelta(days=1)
     old=timezone.now()-timedelta(days=2)
     RoleAssignment.objects.all().update(valid_from=today-timedelta(days=30))
     with patch('django.utils.timezone.now',return_value=old):lot=opening(client_for)

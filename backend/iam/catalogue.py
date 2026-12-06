@@ -168,3 +168,14 @@ for code in ['AP_AR_MAKER','FINANCE_CHECKER']:
         ROLES[code][4][resource]=('entity',VIEW)
 for code in ['AUDITOR','MANAGEMENT_VIEWER','PROCUREMENT_APPROVER']:
     ROLES[code][4]['material_bill']=('entity',VIEW)
+# PR-15: auditors and management trace procurement evidence (signed PO copies, MIN/GRN, QC certificates) read-only.
+for code in ['AUDITOR','MANAGEMENT_VIEWER']:
+    for resource in ['purchase_order','gate_entry','goods_receipt','raw_material_qc','material_request']:
+        ROLES[code][4].setdefault(resource,('entity',VIEW))
+# PR-16 project pending transactions (live report, identical-filter export, immutable dated snapshots).
+for code,scope in [('PROJECT_MANAGER','project'),('PROCUREMENT_BUYER','entity'),('PROCUREMENT_APPROVER','entity'),('STORE_KEEPER','project'),
+                   ('STORE_CHECKER','project'),('AP_AR_MAKER','entity'),('FINANCE_CHECKER','entity'),('MANAGEMENT_VIEWER','entity'),('AUDITOR','entity')]:
+    ROLES[code][4]['pending_report']=(scope,VIEW+['export']+([] if code=='AUDITOR' else ['generate']))
+# Project managers own demand follow-up: read the procurement pipeline of their projects.
+for resource in ['rfq','award','purchase_order','gate_entry','goods_receipt','raw_material_qc','stock_lot','purchase_return','material_transfer']:
+    ROLES['PROJECT_MANAGER'][4].setdefault(resource,('project',VIEW))

@@ -21,9 +21,12 @@ from .models import FileObject
 
 def _owner_models():
     """Explicit owner registry: owner_type -> (model, statuses in which attachments may change)."""
-    from procurement.models import MaterialBill, MaterialGatePass, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
+    from procurement.models import PurchaseOrder, GoodsReceipt, MaterialBill, MaterialGatePass, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
     from vendors.models import Vendor
     return {
+        # PR-15: signed PO copies / acknowledgements stay attachable after release (each tagged with the PO revision).
+        'procurement.purchaseorder': (PurchaseOrder, {'draft','returned','released','amending'}),
+        'procurement.goodsreceipt': (GoodsReceipt, {'draft','returned'}),
         'procurement.materialbill': (MaterialBill, {'draft','returned','on_hold','rejected'}),
         'procurement.materialgatepass': (MaterialGatePass, {'draft','returned','active'}),
         'procurement.materialtransfer': (MaterialTransfer, {'draft','returned','approved'}),
@@ -52,6 +55,29 @@ def owner(user, owner_type, owner_id, write=False):
     return doc
 
 
+# PR-15 classification catalogue (stable codes; labels are display only).
+DOC_TYPES={'signed_copy':'Signed copy','invoice':'Supplier invoice','challan':'Delivery challan / e-way bill','test_certificate':'Test certificate / MTC',
+    'inspection_report':'Inspection / third-party report','photo':'Photo evidence','correspondence':'Correspondence','approval_note':'Approval note',
+    'credit_note':'Credit / debit note','contract':'Contract / agreement','other':'Other'}
+SCAN_ENGINE='structural-v1'
+# Active content that has no place in procurement evidence (PDF actions/scripts/embedded payloads) and the EICAR test marker.
+# Long tokens only, so random compressed bytes cannot plausibly false-positive. Not a substitute for AV (see plan §11).
+_UNSAFE=(b'/JavaScript',b'/Launch',b'/EmbeddedFile',b'/RichMedia',b'EICAR-STANDARD-ANTIVIRUS-TEST-FILE')
+
+
+def scan(up):
+    """Upload scan (PR-15): signature/structure already validated; reject active content before anything is stored."""
+    data=b''.join(up.chunks());up.seek(0)
+    hit=next((m for m in _UNSAFE if m in data),None)
+    if hit:raise DomainError('The file contains active or embedded content and was rejected by the upload scan.',code='FILE_UNSAFE',field_errors={'file':['Upload scan rejected this file']})
+    return SCAN_ENGINE
+
+
+def owner_revision(doc):
+    """Revision of the owning record at upload: PO release revision when present, otherwise the record version."""
+    return getattr(doc,'revision',None) if hasattr(doc,'revision') else getattr(doc,'version',None)
+
+
 def _owner_allows(user,f,action='view'):
     if f.org_id!=user.org_id:return False
     if not f.owner_type:return f.uploaded_by_id==user.pk
@@ -59,7 +85,10 @@ def _owner_allows(user,f,action='view'):
     except (Http404,DomainError):return False
 
 
-def _out(f):return {'id':str(f.pk),'filename':f.filename,'contentType':f.content_type,'size':f.size,'checksum':f.checksum_sha256,'status':f.status,'revision':f.revision,'version':f.version,'createdAt':f.created_at.isoformat()}
+def _out(f):return {'id':str(f.pk),'filename':f.filename,'contentType':f.content_type,'size':f.size,'checksum':f.checksum_sha256,'status':f.status,'revision':f.revision,'version':f.version,'createdAt':f.created_at.isoformat(),
+    'docType':f.doc_type or 'other','docTypeLabel':DOC_TYPES.get(f.doc_type or 'other',f.doc_type),'isCurrent':f.is_current,'ownerRevision':f.owner_revision,
+    'supersedesId':str(f.supersedes_id) if f.supersedes_id else None,'uploadedBy':f.uploaded_by.get_full_name() or f.uploaded_by.username,'scanStatus':f.scan_status,
+    'approvalLinked':f.approval_links.exists()}
 
 
 def event(f,actor,action,reason=''):
@@ -84,7 +113,9 @@ def validate_file(up):
 @api_view(['POST'])
 @parser_classes([MultiPartParser,FormParser])
 def upload(request):
-    up=request.FILES.get('file');mime,ext=validate_file(up)
+    up=request.FILES.get('file');mime,ext=validate_file(up);engine=scan(up)
+    doc_type=str(request.data.get('docType') or '')
+    if doc_type and doc_type not in DOC_TYPES:raise DomainError('Choose a valid document type.',field_errors={'docType':['Unknown document type']})
     try:operation=uuid.UUID(str(request.data.get('operationId','')))
     except ValueError:raise DomainError('A valid upload operationId is required.')
     entity=LegalEntity.objects.filter(pk=request.data.get('entityId'),org=request.user.org,is_active=True).first()
@@ -93,6 +124,14 @@ def upload(request):
     if request.data.get('ownerType'):
         doc=owner(request.user,request.data['ownerType'],request.data.get('ownerId'),True)
         if doc.entity_id!=entity.pk:raise DomainError('Attachment entity must match its record.')
+    prior=None
+    if request.data.get('supersedesId'):
+        # A new revision replaces the current file of the same record; the prior file stays readable as history.
+        if not doc:raise DomainError('A revision must name its owning record.')
+        prior=FileObject.objects.filter(pk=request.data['supersedesId'],org=request.user.org,owner_type=doc._meta.label_lower,owner_id=doc.pk,status='complete',is_removed=False).first()
+        if not prior:raise Http404
+        if not prior.is_current:raise DomainError('Only the current revision can be superseded.',code='REVISION_CONFLICT',status=409)
+        check_version(prior,request.data.get('supersedesVersion'))
     digest=hashlib.sha256()
     for chunk in up.chunks():digest.update(chunk)
     up.seek(0);checksum=digest.hexdigest()
@@ -104,7 +143,9 @@ def upload(request):
     try:
         with transaction.atomic():
             stored=default_storage.save(f'evidence/{request.user.org_id}/{uuid.uuid4()}{ext}',up)
-            f=FileObject.objects.create(org=request.user.org,entity=entity,filename=Path(up.name).name[:255],content_type=mime,size=up.size,checksum_sha256=checksum,storage_key=stored,uploaded_by=request.user,operation_id=operation,owner_type=doc._meta.label_lower if doc else '',owner_id=doc.pk if doc else None)
+            f=FileObject.objects.create(org=request.user.org,entity=entity,filename=Path(up.name).name[:255],content_type=mime,size=up.size,checksum_sha256=checksum,storage_key=stored,uploaded_by=request.user,operation_id=operation,owner_type=doc._meta.label_lower if doc else '',owner_id=doc.pk if doc else None,
+                doc_type=doc_type or (prior.doc_type if prior else 'other'),supersedes=prior,revision=prior.revision+1 if prior else 1,
+                owner_revision=owner_revision(doc) if doc else None,scan_status='clean',scan_engine=engine)
             event(f,request.user,'upload')
         return Response(_out(f),status=201)
     except Exception:
@@ -131,28 +172,45 @@ def complete(request,pk):
     if d.get('ownerType'):
         doc=owner(request.user,d['ownerType'],d.get('ownerId'),True)
         if doc.entity_id!=f.entity_id or f.owner_id and f.owner_id!=doc.pk:raise DomainError('An attachment cannot be moved to another record.')
-        f.owner_type=d['ownerType'];f.owner_id=doc.pk
+        f.owner_type=d['ownerType'];f.owner_id=doc.pk;f.owner_revision=owner_revision(doc)
     elif f.owner_type:owner(request.user,f.owner_type,f.owner_id,True)
-    f.status='complete';f.version+=1;f.save();event(f,request.user,'complete')
+    if f.supersedes_id:
+        prior=FileObject.objects.select_for_update().get(pk=f.supersedes_id)
+        if not prior.is_current or prior.is_removed:raise DomainError('Another revision was published first; reload and upload again.',code='REVISION_CONFLICT',status=409)
+        prior.is_current=False;prior.version+=1;prior.save(update_fields=['is_current','version']);event(prior,request.user,'superseded')
+    f.status='complete';f.is_current=True;f.version+=1;f.save();event(f,request.user,'complete')
     return Response(_out(f))
 
 
 @api_view(['GET'])
 def listing(request):
     doc=owner(request.user,request.query_params.get('ownerType'),request.query_params.get('ownerId'))
-    files=FileObject.objects.filter(org=request.user.org,owner_type=doc._meta.label_lower,owner_id=doc.pk,status='complete',is_removed=False).order_by('-created_at')
+    files=FileObject.objects.filter(org=request.user.org,owner_type=doc._meta.label_lower,owner_id=doc.pk,status='complete',is_removed=False).select_related('uploaded_by').order_by('-created_at')
+    if request.query_params.get('history')!='1':files=files.filter(is_current=True)
     return Response({'items':[_out(f) for f in files],'nextCursor':None})
 
 
-@api_view(['DELETE'])
+@api_view(['DELETE','PATCH'])
 @transaction.atomic
 def remove(request,pk):
     f=FileObject.objects.select_for_update().filter(pk=pk,org=request.user.org,is_removed=False).first()
     if not f or not _owner_allows(request.user,f,'edit'):raise Http404
     check_version(f,request.data.get('expectedVersion'))
+    if request.method=='PATCH':
+        # Reclassification only; content and revision chain are immutable.
+        doc_type=str(request.data.get('docType',''))
+        if doc_type not in DOC_TYPES:raise DomainError('Choose a valid document type.',field_errors={'docType':['Unknown document type']})
+        f.doc_type=doc_type;f.version+=1;f.save(update_fields=['doc_type','version']);event(f,request.user,'classified')
+        return Response(_out(f))
     reason=str(request.data.get('reason','')).strip()
     if not reason:raise DomainError('A reason is required.')
-    f.is_removed=True;f.version+=1;f.save();event(f,request.user,'remove',reason)
+    if f.approval_links.exists():raise DomainError('This revision is evidence on an approval and cannot be removed; publish a new revision instead.',code='EVIDENCE_LOCKED',status=409)
+    f.is_removed=True;f.version+=1
+    if f.is_current and f.supersedes_id:
+        # Removing a mistaken latest revision restores the previous one as current.
+        prior=FileObject.objects.select_for_update().get(pk=f.supersedes_id)
+        if not prior.is_removed:prior.is_current=True;prior.version+=1;prior.save(update_fields=['is_current','version'])
+    f.is_current=False;f.save();event(f,request.user,'remove',reason)
     return Response(_out(f))
 
 

@@ -5,12 +5,12 @@ from rest_framework.routers import DefaultRouter
 from iam.session import BoundedRefreshView
 
 from core.api import views as core_views, workspace
-from files import api as files_api, company_api
+from files import api as files_api, company_api, documents as files_documents
 from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
+from procurement import pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
@@ -82,6 +82,12 @@ api = [
     path("qr/<str:code>", qr_api.landing),
     path("qr/<str:code>/actions", qr_api.actions),
     path("files", files_api.listing),
+    path("documents", files_documents.register),
+    path("projects/<uuid:pk>/pending-transactions", pending_api.report),
+    path("projects/<uuid:pk>/pending-transactions/export", pending_api.export),
+    path("projects/<uuid:pk>/pending-snapshots", pending_api.snapshots),
+    path("pending-snapshots/<uuid:sid>", pending_api.snapshot),
+    path("pending-snapshots/<uuid:sid>/export", pending_api.snapshot_export),
     path("files/<uuid:pk>", files_api.remove),
     path("files/uploads", files_api.upload),
     path("files/<uuid:pk>/complete", files_api.complete),

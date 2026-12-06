@@ -1,4 +1,5 @@
 """PR-08: reserve supplier stock, authorise exit, post once, reconcile credit independently."""
+from core.services import business_date
 import re
 from decimal import Decimal
 
@@ -269,7 +270,7 @@ def update_credit(user, case, expected_version, *, authz, credit_note_no, credit
     if case.status == 'rejected' and not correction_reason.strip():
         raise DomainError('Explain the corrected note after finance rejection', code='CORRECTION_REASON_REQUIRED')
     key = normalise(credit_note_no)
-    if not key or credit_date > timezone.localdate() or credited_amount < 0:
+    if not key or credit_date > business_date() or credited_amount < 0:
         raise DomainError('Enter a valid credit note, date and non-negative amount', code='INVALID_CREDIT')
     if credited_amount != case.expected_amount and not variance_reason.strip():
         raise DomainError('Explain the difference from the expected supplier credit', code='CREDIT_VARIANCE', field_errors={'varianceReason': ['required']})

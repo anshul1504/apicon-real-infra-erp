@@ -960,3 +960,23 @@ class ProcurementApEvent(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(debit_total=models.F('credit_total')), name='procurement_ap_event_balanced')]
+
+
+class PendingSnapshot(Envelope):
+    """PR-16 dated, immutable copy of the project pending-transactions report (rows re-scoped on every read)."""
+    DOC_TYPE = 'PTS'
+    RESOURCE = 'pending_report'
+    as_of_date = models.DateField()
+    generated_at = models.DateTimeField(auto_now_add=True)
+    filters = models.JSONField(default=dict)
+    summary = models.JSONField(default=dict)
+    rows = models.JSONField(default=list)
+    row_count = models.PositiveIntegerField(default=0)
+    fingerprint = models.CharField(max_length=64)
+    note = models.CharField(max_length=300, blank=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            from core.services import DomainError
+            raise DomainError('Pending-transaction snapshots are immutable', code='IMMUTABLE_SNAPSHOT', status=409)
+        super().save(*args, **kwargs)

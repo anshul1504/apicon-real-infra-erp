@@ -29,9 +29,31 @@ class FileObject(models.Model):
     storage_key = models.CharField(max_length=300, blank=True)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     revision = models.PositiveIntegerField(default=1)
-    supersedes = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True)
+    supersedes = models.ForeignKey("self", on_delete=models.PROTECT, null=True, blank=True, related_name="revisions")
     uploaded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
     created_at = models.DateTimeField(auto_now_add=True)
+    # PR-15: revision chain, owning-record revision at upload, and upload scan verdict.
+    is_current = models.BooleanField(default=True)
+    owner_revision = models.PositiveIntegerField(null=True, blank=True)
+    scan_status = models.CharField(max_length=12, default="clean")
+    scan_engine = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["owner_type", "owner_id", "is_current"])]
+
+
+class ApprovalEvidence(models.Model):
+    """Exact attachment revisions frozen onto an approval route at submission (PR-15)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    instance = models.ForeignKey("workflow.WorkflowInstance", on_delete=models.PROTECT, related_name="evidence")
+    file = models.ForeignKey(FileObject, on_delete=models.PROTECT, related_name="approval_links")
+    revision = models.PositiveIntegerField()
+    checksum_sha256 = models.CharField(max_length=64)
+    doc_type = models.CharField(max_length=40, blank=True)
+    filename = models.CharField(max_length=255)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["instance", "file"], name="one_evidence_link_per_file")]
 
 
 class OrganisationDocument(TimeStamped):

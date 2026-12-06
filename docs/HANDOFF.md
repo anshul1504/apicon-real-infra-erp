@@ -97,13 +97,15 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - **Document UI:** shared professional headers/summary cards and register filters. Opening existing PO/MR/indent/RFQ/vendor details aligns the authorised entity/project in the header; PO defaults to a real print preview with a separate operational detail/history tab.
 - **Stock valuation:** moving weighted average per bin/material; receipt/request UOM conversions must be active and fit 3-decimal stock precision. FIFO is default; a versioned bin/material rule can select manual lots.
 - **Notifications:** outbox events are emitted (`purchase_order.released` etc.), but email/notification delivery for vendors is not wired yet.
-- **Not built:** Android (deferred by the client), PDF challan OCR (supplier invoice PDF OCR exists for PR-10) and malware scanning. Photo OCR is local Tesseract, added to the backend image; rebuild it for a fresh environment. OCR proposals always require physical verification.
+- **Not built:** Android (deferred by the client), PDF challan OCR (supplier invoice PDF OCR exists for PR-10) and full antivirus scanning (PR-15 has a structural active-content scan only). Photo OCR is local Tesseract, added to the backend image; rebuild it for a fresh environment. OCR proposals always require physical verification.
 
 ## 5. Next plan (in order)
 1. ✅ **PR-10 Material Billing** delivered (`/procurement/billing`): invoice upload + OCR proposal, 3-way match with entity tolerances, holds, duplicate block, TDS/retention, AP clerk → finance approval posting balanced AP events, approved reversals. Tab titles are dynamic system-wide (`lib/title.ts`).
-2. Remaining vendor VN-02/03/05/06 + debarment register; reports PR-15…21.
-3. **Phase C:** govt tender/LOA/EMD/BG, BOQ/SOR, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
-4. Phases D–F per the plan; Android remains deferred.
+2. ✅ **PR-15 Document Management** delivered (`/procurement/documents`, revisions, approval evidence, structural scan).
+3. ✅ **PR-16 Pending Transactions** delivered (`/procurement/pending`, ageing matrix, snapshots). Use `core.services.business_date()` (IST) for any business-day rule — never `timezone.localdate()` (UTC).
+4. Next: **PR-17 Vendor-wise Reporting**, then PR-18…21 reports; remaining vendor VN-02/03/05/06 + debarment register.
+5. **Phase C:** govt tender/LOA/EMD/BG, BOQ/SOR, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
+6. Phases D–F per the plan; Android remains deferred.
 
 ## 6. Receipt / stock invariants and local verification
 - MIN is the internal gate-arrival number; vendor DC is a separate reference, not an invoice. Photo evidence freezes when counted. PO schedules cannot be amended after any gate arrival; use a new PO for changed delivery schedules.

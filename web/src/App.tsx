@@ -3,6 +3,8 @@ import {GatePassList,GatePassForm,GatePassDetail,GatePassPrint} from './pages/ga
 import {TransferList,TransferForm,TransferDetail,TransferChild,TransferPrint} from './pages/transfers/Transfers';
 import PurchaseReturnList from './pages/purchaseReturns/PurchaseReturnList';
 import BillList from './pages/billing/BillList';
+import DocumentRegister from './pages/documents/DocumentRegister';
+import Pending,{PendingSnapshot} from './pages/pending/Pending';
 import BillForm from './pages/billing/BillForm';
 import BillDetail from './pages/billing/BillDetail';
 import BillPolicy from './pages/billing/BillPolicy';
@@ -99,6 +101,9 @@ export default function App() {
                 <Route path="/procurement/transfers/receipts/:id/*" element={<TransferChild kind="receipts" />} />
                 <Route path="/procurement/transfers/discrepancies/:id/*" element={<TransferChild kind="discrepancies" />} />
                 <Route path="/procurement/transfers/:id/*" element={<TransferDetail />} />
+                <Route path="/procurement/documents" element={<DocumentRegister />} />
+                <Route path="/procurement/pending" element={<Pending />} />
+                <Route path="/procurement/pending/snapshots/:id" element={<PendingSnapshot />} />
                 <Route path="/procurement/billing" element={<BillList />} />
                 <Route path="/procurement/billing/new" element={<BillForm />} />
                 <Route path="/procurement/billing/policy" element={<BillPolicy />} />
@@ -132,7 +137,7 @@ export default function App() {
                 <Route path="/procurement/comparison" element={<AwardList />} />
                 <Route path="/procurement/purchase-orders" element={<PoList />} />
                 <Route path="/procurement/purchase-orders/new" element={<PoForm />} />
-                <Route path="/procurement/purchase-orders/:id" element={<PoDetail />} />
+                <Route path="/procurement/purchase-orders/:id/*" element={<PoDetail />} />
                 <Route path="/procurement/purchase-orders/:id/edit" element={<PoForm />} />
                 <Route path="/portal-orders" element={<PortalPoList />} />
                 <Route path="/portal-orders/:id" element={<PortalPo />} />

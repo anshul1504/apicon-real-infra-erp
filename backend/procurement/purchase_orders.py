@@ -7,6 +7,7 @@ Acceptance: concurrent PO releases cannot overcommit the same awarded quantity.
 Amendments exceeding the awarded quantity are refused here (they need a fresh award); budget checks arrive with the
 Phase C budget module — until then the commitment ledger records what each release reserves.
 """
+from core.services import business_date
 from decimal import ROUND_HALF_UP, Decimal
 
 from django.db import transaction
@@ -65,7 +66,7 @@ def _schedule_errors(qty, schedule, check_dates=True):
         e.append("Delivery schedule must add up to the line quantity")
     if any(s["qty"] <= 0 for s in schedule):
         e.append("Scheduled quantities must be positive")
-    if check_dates and any(s["due_date"] < timezone.localdate() for s in schedule):
+    if check_dates and any(s["due_date"] < business_date() for s in schedule):
         e.append("Delivery dates cannot be in the past")
     return e
 

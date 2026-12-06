@@ -43,8 +43,18 @@ def submit(doc, user, *, amount=None):
             separation_of_duties=s.separation_of_duties,
             status=WorkflowTask.Status.PENDING if s.sequence == first_seq else WorkflowTask.Status.WAITING,
             due_at=now + timedelta(hours=s.sla_hours) if s.sequence == first_seq else None)
+    _freeze_evidence(inst, doc)
     emit("workflow.task_opened", f"wf:{inst.pk}:{first_seq}:open", {"instance": str(inst.pk)})
     return inst
+
+
+def _freeze_evidence(inst, doc):
+    """PR-15: link the exact current attachment revisions (with checksums) to this approval route."""
+    from files.models import ApprovalEvidence, FileObject
+    files = FileObject.objects.filter(org_id=doc.org_id, owner_type=_label(doc), owner_id=doc.pk, status="complete",
+                                      is_removed=False, is_current=True)
+    ApprovalEvidence.objects.bulk_create([ApprovalEvidence(instance=inst, file=f, revision=f.revision, checksum_sha256=f.checksum_sha256,
+                                                           doc_type=f.doc_type, filename=f.filename) for f in files])
 
 
 def eligible_task(doc, user, authz=None, inst=None):
@@ -135,6 +145,8 @@ def history(doc):
                        "decidedBy": (t.decided_by.get_full_name() or t.decided_by.username) if t.decided_by else None,
                        "decidedRole": t.decided_role, "decidedAt": t.decided_at, "note": t.note,
                        "dueAt": t.due_at} for t in inst.tasks.select_related("decided_by")],
+            "evidence": [{"fileId": str(e.file_id), "filename": e.filename, "revision": e.revision, "docType": e.doc_type or "other",
+                          "checksum": e.checksum_sha256} for e in inst.evidence.all()],
         })
     return out
 

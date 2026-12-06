@@ -21,8 +21,8 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 | PR-12 | Material Issue / Return | `/procurement/issues[/new,/:id,/returns/:id]`; MR reserve/issue shortcut | `/material-issues[/sources,/:id/transitions,/:id/returns]`, `/material-returns[/:id/transitions]` | STORE_KEEPER reserve/return; named SITE_ENGINEER/PROJECT_MANAGER confirm; STORE_CHECKER inspected return | `test_issue_partial_return_reconciles_lot_and_wbs`, `test_no_quarantine_issue_scope_stale_and_cancel`, `test_concurrent_reservations_cannot_overdraw`, `test_base_uom_conversion_and_weighted_average_return_cost`, `test_assistant_store_records_respect_scope` | Done |
 | PR-13 | Gate Pass | `/procurement/gate-pass[/new,/:id/edit,/:id/attachments/*]`, `/print/gate-pass/:id` | `/gate-passes[/sources,/:id/transitions,/:id/verify]` | STORE_KEEPER / ORG_ADMIN draft; STORE_CHECKER activate; independent GATE_OPERATOR verify | `procurement/tests/test_gate_passes.py` (8 acceptance/security/concurrency tests) | Done |
 | PR-14 | Stock Statement | `/procurement/stock-statement[/new,/:id]`; legacy `/procurement/stock` redirects | `/stock-statements[/sources,/:id/rows,/:id/movements,/:id/export]` | Scoped storekeeper/checker, procurement, auditor and management; immutable report generation/read/export | `procurement/tests/test_stock_statements.py` (8 acceptance/security/concurrency tests) | Done |
-| PR-15 | Document Management | | | | | Todo |
-| PR-16 | Pending Transactions – Project-wise | | | | | Todo |
+| PR-15 | Document Management | `/procurement/documents`; record documents cards (incl. PO `…/purchase-orders/:id` → Signed copies & documents) | `/documents`, `/files[?history=1]`, `/files/uploads` (docType, supersedesId), `/files/:id` PATCH classify / DELETE withdraw, `/files/:id/download` | Record owners upload/revise; viewers of the owning record read; auditor/management entity-wide read | `files/tests/test_documents.py` (3 acceptance/security/concurrency tests) | Done |
+| PR-16 | Pending Transactions | `/procurement/pending[?tab=snapshots]`, `/procurement/pending/snapshots/:id` | `/projects/:id/pending-transactions[/export]`, `/projects/:id/pending-snapshots`, `/pending-snapshots/:id[/export]` | PM (project), buyer/approver, store keeper/checker, AP, finance, management: view/export/snapshot; auditor: view/export; stages scoped by each source's view grant | `procurement/tests/test_pending.py` (3 acceptance/export/scope tests) | Done |
 | PR-17 | Vendor-wise Reporting | | | | | Todo |
 | PR-18 | Material-wise Reports | | | | | Todo |
 | PR-19 | Material Rate History | | | | | Todo |
@@ -369,3 +369,13 @@ PR-08 final validation: **102 backend tests passed** (92 existing + 10 supplier-
 - Web: `web/src/pages/billing/` (list, form with upload + OCR + GRN allocation, detail with match table / decisions / AP entries / reversal, policy).
 - Verified 2026-12-06: `accounts` uploaded a PDF, OCR proposed the invoice no., allocated an accepted GRN line, matched clean and submitted; `finance.checker` approved and the AP event balanced (₹2,40,872.33 Dr = Cr). Full backend suite: 132 passed; TypeScript + Vite build pass.
 - System-wide dynamic tab titles: `web/src/lib/title.ts`, used by `PageHeader` (heading / document number) with a nav-based fallback in `Shell`.
+
+### PR-15 document management implementation evidence
+- Backend: `files/models.py` (`is_current`, `owner_revision`, `scan_status/engine`, `ApprovalEvidence`), `files/api.py` (scan, revisions, classify, evidence lock), `files/documents.py` (scoped register), `workflow/engine.py` (`_freeze_evidence` at submit, `evidence` in history); migrations files 0005–0006.
+- Web: `components/RecordAttachments.tsx` (type, revisions, history, evidence tag), `pages/documents/DocumentRegister.tsx`, PO detail documents tab, approval history evidence line.
+- Acceptance verified: signed copy at PO rev 0 → amendment approved (rev 1, evidence frozen with checksum) → re-signed copy supersedes → auditor still lists/downloads the original. Browser: buyer upload + revision on a released PO; auditor register with history (2026-12-06).
+
+### PR-16 pending transactions implementation evidence
+- Backend: `procurement/pending.py` (stage builder, owner, ageing basis, bands, summary, fingerprint), `procurement/pending_api.py`, model `PendingSnapshot` (immutable, migration 0021), grants `pending_report`; `core.services.business_date()` (IST) used by procurement date rules and numbering.
+- Web: `web/src/pages/pending/Pending.tsx` (live report, ageing matrix, filters, export, snapshots list/detail).
+- Verified 2026-12-07: buyer on SKY sees 12 open items in 6 stages; matrix cell filter; snapshot PTS/APC/2026-27/00001 saved and opened; AP clerk sees no demand rows; vendor/site engineer 404.

@@ -3,7 +3,9 @@ import { useState } from "react";
 import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Table, Tag, Tabs, Timeline, Typography } from "antd";
 import { CheckCircleFilled, CheckOutlined, EditOutlined, PrinterOutlined, SendOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import RecordAttachments from "../../components/RecordAttachments";
+import { ApprovalHistory } from "../purchaseReturns/shared";
 import dayjs from "dayjs";
 import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
@@ -17,6 +19,8 @@ const TITLES: Record<string, string> = { close: "Close delivered PO", short_clos
 
 export default function PoDetail() {
   const { id } = useParams();
+  const { pathname } = useLocation();
+  const [tab, setTab] = useState(pathname.includes("/attachments") ? "documents" : "document");
   const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
@@ -86,7 +90,7 @@ export default function PoDetail() {
       {d.status === "returned" && <Alert type="warning" showIcon message="Returned by the signatory" description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
       {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the vendor can see and acknowledge it on the vendor portal. Record how the signed copy was sent (email / courier / by hand)." />}
 
-      <Tabs className="po-detail-tabs" defaultActiveKey="document" items={[
+      <Tabs className="po-detail-tabs" activeKey={tab} onChange={(k) => { setTab(k); if (k !== "documents" && pathname.includes("/attachments")) nav(`/procurement/purchase-orders/${id}`); }} items={[
         {key:'document',label:'PO print preview',children:<Card className="card po-document-card" title="Purchase order document" extra={<Button icon={<PrinterOutlined/>} onClick={()=>window.open(`/print/po/${id}`,'_blank')}>Print / Save as PDF</Button>}><div className="po-document-stage"><div className="po-document-sheet"><PoDocument po={d} draft={!d.releasedAt}/></div></div></Card>},
         {key:'details',label:'Order details & history',children:<Row gutter={[20, 20]}>
         <Col xs={24} xl={16}><div className="po-detail-stack">
@@ -147,6 +151,8 @@ export default function PoDetail() {
           </Space>
         </Col>
       </Row>},
+      {key:'documents',label:'Signed copies & documents',children:<><RecordAttachments record={d.id} entity={d.entityId} editable={!!d.permissions?.attach} ownerType="procurement.purchaseorder" basePath={`/procurement/purchase-orders/${d.id}`} backLabel="Back to documents" title="Signed copies, acknowledgements & PO documents"/>
+        <div style={{marginTop:16}}><ApprovalHistory items={h.data?.approvals ?? []}/></div></>},
       ]}/>
 
       <Modal open={!!dlg} title={dlg ? TITLES[dlg] : ""} okText={dlg ? TITLES[dlg] : ""} okButtonProps={{ danger: dlg === "reject" || dlg === "cancel" }} onCancel={() => setDlg(null)} onOk={() => form.submit()} destroyOnHidden>

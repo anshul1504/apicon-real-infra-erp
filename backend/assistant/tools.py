@@ -10,6 +10,13 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 
 TOOLS = [
     {
+        'name':'pending_transactions',
+        'description':'PR-16 project pending procurement items (unmet demand, sourcing, open PO, receipt, QC hold, invoice pending, unapplied returns, transit) '
+                      'with current owner, ageing basis/days and links. Use for "what is pending / overdue on project X". Scoped to the user.',
+        'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'stage':{'type':'string','enum':['demand','sourcing','po','receipt','qc','invoice','returns','transit']},
+                        'overdueOnly':{'type':'boolean'}},'required':['projectCode'],'additionalProperties':False},
+    },
+    {
         'name':'search_store_records',
         'description':'Read scoped supplier material bills (kind material_bills: invoice no., net payable, match holds), GRN, raw material QC, stock lots, material issues, supplier returns, supplier-credit cases, material transfers, destination receipts, transit investigations and physical gate passes and immutable stock statements. Includes quarantine / accepted / held balances; never posts or approves.',
         'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues','supplier_returns','supplier_credits','transfers','transfer_receipts','transfer_discrepancies','gate_passes','stock_statements','material_bills']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
@@ -226,6 +233,18 @@ def run(user, name: str, args: dict):
                 row.update(vendor=obj.vendor.legal_name,invoiceNo=obj.invoice_no,netPayable=f'{obj.net_payable.normalize():f}',holds=sorted({f['code'] for f in obj.match_flags or []}))
             out.append(row)
         return out
+
+    if name == 'pending_transactions':
+        from core.models import Project
+        from core.services import business_date
+        from procurement import pending
+        p = Project.objects.filter(org=user.org, code__iexact=str(args.get('projectCode', ''))[:20]).first()
+        if not p or not authz.check('pending_report', 'view', entity_id=p.entity_id, project_id=p.pk).allowed:
+            return {'error': 'Project unavailable or pending report not permitted'}
+        rows = pending.apply_filters(pending.build(authz, p, business_date()), stage=args.get('stage'), overdue=bool(args.get('overdueOnly')))
+        keep = ['stageLabel', 'documentNo', 'action', 'description', 'ownerRoles', 'qty', 'uom', 'value', 'basis', 'basisDate', 'ageDays', 'bandLabel', 'link']
+        return {'summary': pending.summarize(rows), 'items': [{k: r[k] for k in keep} for r in sorted(rows, key=lambda r: -r['ageDays'])[:25]],
+                'page': f'/procurement/pending'}
 
     if name == "list_my_projects":
         return authz.contexts()

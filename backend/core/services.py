@@ -38,8 +38,16 @@ def fiscal_year(d: date, start_month: int = 4) -> str:
     return str(start) if start_month == 1 else f"{start}-{str(start + 1)[-2:]}"
 
 
+def business_date():
+    """Today's business date in the display zone (IST). Storage stays UTC, so plain timezone.localdate() would be the
+    UTC date and lag IST between 00:00 and 05:30 (rejecting today's challans/invoices, wrong FY on 1 April)."""
+    from zoneinfo import ZoneInfo
+    from django.conf import settings
+    return timezone.localdate(timezone=ZoneInfo(settings.DISPLAY_TIME_ZONE))
+
+
 def next_document_no(entity, doc_type: str, on: date | None = None) -> str:
-    on = on or timezone.localdate()
+    on = on or business_date()
     fy = fiscal_year(on, entity.org.financial_year_start_month)
     with transaction.atomic():
         seq, _ = NumberSequence.objects.select_for_update().get_or_create(

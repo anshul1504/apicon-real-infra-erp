@@ -1371,3 +1371,33 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 @media(max-width:640px){.stock-statement-filters{grid-template-columns:1fr;}}
 /* PR-10 invoice OCR proposal — monospace, scrollable, never mistaken for verified data */
 .ocr-text{max-height:260px;overflow:auto;margin:0;padding:12px 14px;background:#F3F4F6;border:1px dashed #E9EDF5;border-radius:8px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.5;color:#4D5765;white-space:pre-wrap;}
+.row-superseded td{opacity:.62}
+/* PR-16 ageing matrix */
+.ageing-matrix .band-cell{min-width:34px;font-weight:600}
+.ageing-matrix .band-8_15:not(.ant-btn-primary){color:#B7791F}.ageing-matrix .band-16_30:not(.ant-btn-primary){color:#C05621}
+.ageing-matrix .band-31_60:not(.ant-btn-primary),.ageing-matrix .band-60_plus:not(.ant-btn-primary){color:#DC3545}
+
+/* ── Global page rhythm (all modules) ─────────────────────────────────────────────────────────────
+   Exactly one 16px gap between top-level page blocks (header, tabs, KPI tiles, cards, alerts), whatever
+   Space size a page passed. Block-level margins are removed so they cannot stack on top of the gap. */
+.page-head,.content .page-head,.content .register-overview,.content .vd-tiles{margin-bottom:16px;}
+.content .ant-space-vertical:has(> .ant-space-item > .page-head){row-gap:16px!important;}
+.content .ant-space-vertical:has(> .ant-space-item > .page-head) > .ant-space-item > :is(.page-head,.register-overview,.vd-tiles,.org-setup-banner,.ant-alert){margin-bottom:0!important;margin-top:0!important;}
+/* Plain-div page stacks follow the same rhythm. */
+.content .foundation-summary{margin-bottom:16px;}
+.content .organisation-setup{display:flex;flex-direction:column;gap:16px;}
+.content .organisation-setup>*{margin-top:0!important;margin-bottom:0!important;}
+/* Page-level tabs: the label sits on the rhythm line; navigation-only tabs (no panes) add no space below. */
+:is(.content .ant-space-item,.content .organisation-setup,main.content) > .ant-tabs-top > .ant-tabs-nav{margin-bottom:16px;}
+:is(.content .ant-space-item,.content .organisation-setup,main.content) > .ant-tabs-top > .ant-tabs-nav .ant-tabs-tab{padding-top:0;}
+:is(.content .ant-space-item,.content .organisation-setup) > .ant-tabs-top:not(:has(.ant-tabs-tabpane > *)) > .ant-tabs-nav{margin-bottom:0;}
+:is(.content .ant-space-item,.content .organisation-setup) > .ant-tabs-top:not(:has(.ant-tabs-tabpane > *)) > .ant-tabs-content-holder{display:none;}
+/* Register cards: one toolbar rhythm whether the card uses RegisterToolbar or a custom filter row. */
+.content .register-toolbar{padding:16px 0;}
+.content .register-filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:16px 0;}
+.content .register-card.ant-card>.ant-card-body>.register-filters-search{margin:16px 0;}
+.content .register-card.ant-card>.ant-card-head+.ant-card-body{padding-top:16px;}
+.content .register-card.ant-card>.ant-card-body>.ant-alert:first-child{margin-top:16px;}
+/* Tables flush with the card bottom: no phantom gap from scroll wrappers or empty pagination. */
+.content .card.ant-card>.ant-card-body>.ant-table-wrapper:last-child .ant-table{margin-bottom:0;}
+.content .card.ant-card>.ant-card-body>:last-child{margin-bottom:0!important;}

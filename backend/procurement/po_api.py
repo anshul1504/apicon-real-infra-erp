@@ -79,7 +79,7 @@ def _who(u):
 
 def po_row(p, view=None, detail=True):
     e, v = p.entity, p.vendor
-    row = {"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "version": p.version, "revision": p.revision,
+    row = {"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "version": p.version, "revision": p.revision, "entityId": str(p.entity_id),
            "inAmendment": p.in_amendment or p.status == "amending", "vendor": {"id": str(v.pk), "name": v.legal_name},
            "project": {"id": str(p.project_id), "code": p.project.code, "name": p.project.name},
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
@@ -116,6 +116,9 @@ def po_row(p, view=None, detail=True):
                        for r in __import__('procurement.models',fromlist=['GoodsReceipt']).GoodsReceipt.objects.filter(gate__po=p)]
     if view is not None:
         row["permittedActions"] = svc.permitted_transitions(view.request.user, p, view.authz)
+        # PR-15: signed copies / PO documents may be attached while the PO is live (tagged with its revision).
+        row["permissions"] = {"attach": p.status in ("draft", "returned", "released", "amending")
+                              and view.authz.can(p.RESOURCE, "edit_draft", p).allowed}
     return row
 
 

@@ -1,4 +1,5 @@
 """PR-06: locked receiving, pre-post exceptions and quarantine handoff."""
+from core.services import business_date
 import re
 from decimal import Decimal
 from django.db import transaction
@@ -40,7 +41,7 @@ def gate_create(user, po, vehicle, challan_no, challan_date):
     p = PurchaseOrder.objects.select_for_update().get(pk=po.pk)
     if p.status != 'released':
         raise DomainError('Select a released PO', code='PO_NOT_RELEASED', status=409)
-    if challan_date > timezone.localdate():
+    if challan_date > business_date():
         raise DomainError('Challan date cannot be in the future')
     g = GateEntry.objects.create(org_id=p.org_id, entity_id=p.entity_id, project_id=p.project_id, site_id=p.site_id,
                                 po=p, vehicle=vehicle.strip().upper(), challan_no=challan_no.strip(),

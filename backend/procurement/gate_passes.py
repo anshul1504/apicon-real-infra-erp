@@ -1,4 +1,5 @@
 """PR-13: checker-issued gate authority and exactly-once physical entry / exit."""
+from core.services import business_date
 from decimal import Decimal
 from django.db import transaction
 from django.utils import timezone
@@ -68,7 +69,7 @@ def _validate_details(obj,kind,data):
         if not data[field].strip():raise DomainError('Vehicle, driver, identity, reference and purpose are required')
     if not normalise(data['vehicle']) or not normalise(data['movement_ref']):raise DomainError('Enter a valid vehicle and movement reference')
     if kind=='po_in':
-        if not data.get('challan_date') or data['challan_date']>timezone.localdate():raise DomainError('Enter a delivery challan date no later than today')
+        if not data.get('challan_date') or data['challan_date']>business_date():raise DomainError('Enter a delivery challan date no later than today')
         if len(data['movement_ref'])>80:raise DomainError('Delivery challan number must be at most 80 characters')
         if GateEntry.objects.filter(entity_id=obj.entity_id,po__vendor_id=obj.vendor_id,challan_key=normalise(data['movement_ref'])).exists():
             raise DomainError('This vendor challan already has a gate arrival',code='DUPLICATE_CHALLAN',status=409)

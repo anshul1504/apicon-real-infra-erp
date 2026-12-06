@@ -1,3 +1,5 @@
+import {useState} from 'react';
+import RegisterOverview, {RegisterToolbar,searchRows,titleStatus} from '../../components/RegisterOverview';
 import { useEffect } from "react";
 import { Alert, Card, Segmented, Table, Tag } from "antd";
 import { TrophyOutlined } from "@ant-design/icons";
@@ -19,19 +21,28 @@ export default function AwardList() {
   const [sp, setSp] = useSearchParams();
   const view = sp.get("view") || "to award";
   const pend = useQuery({ queryKey: ["rfqs", project?.id, "opened"], enabled: !!project, queryFn: () => api<any>(`/rfqs?project=${project!.id}&status=opened`) });
-  const aw = useQuery({ queryKey: ["awards", project?.id, view], enabled: !!project && view !== "to award",
-    queryFn: () => api<any>(`/awards?project=${project!.id}${!["all", "to award"].includes(view) ? `&status=${view}` : ""}`) });
+  const aw = useQuery({ queryKey: ["awards", project?.id], enabled: !!project,
+    queryFn: () => api<any>(`/awards?project=${project!.id}`) });
   const empty = `${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others`;
+  const [text,setText]=useState('');
+  const awards=aw.data?.items??[];
+  const visible=searchRows(view==='to award'?(pend.data?.items??[]):view==='all'?awards:awards.filter((a:any)=>a.status===view),text);
   return (
     <>
       <PageHeader title="Quotation Comparison & Award" sub="Landed-cost comparison of opened bids, split awards with justification and award approval"
         crumbs={[{ label: "Procurement" }, { label: "Quotation Comparison" }]} />
-      <Card className="card">
-        <div style={{ marginBottom: 12, overflowX: "auto" }}>
-          <Segmented value={view} onChange={(v) => setSp({ view: String(v) })} options={VIEWS.map((s) => ({ value: s, label: s === "to award" ? `To award${pend.data ? ` (${pend.data.items.length})` : ""}` : s.replace("_", " ") }))} />
-        </div>
+      <RegisterOverview loading={aw.isLoading||pend.isLoading} metrics={[
+        {label:'Ready to award',value:pend.data?.items.length??0,hint:'Opened RFQs awaiting selection',tone:'blue',onClick:()=>setSp({view:'to award'})},
+        {label:'Approved award value',value:inr(awards.filter((a:any)=>a.status==='approved').reduce((s:number,a:any)=>s+Number(a.total),0)),hint:'Approved commercial commitments',tone:'green'},
+        {label:'Awaiting approval',value:awards.filter((a:any)=>a.status==='in_review').length,hint:'Independent award review',tone:'amber',onClick:()=>setSp({view:'in_review'})},
+        {label:'Awards',value:awards.length,hint:'In the selected project',tone:'slate',onClick:()=>setSp({view:'all'})},
+      ]}/>
+      <Card className="card register-card">
+        <RegisterToolbar title="Comparison & award register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>{aw.refetch();pend.refetch();}} loading={aw.isFetching||pend.isFetching}>
+          <Segmented value={view} onChange={v=>setSp({view:String(v)})} options={VIEWS.map(s=>({value:s,label:titleStatus(s)}))}/>
+        </RegisterToolbar>
         {view === "to award" ? (
-          <Table rowKey="id" loading={pend.isLoading} dataSource={pend.data?.items ?? []} scroll={{ x: 800 }} locale={{ emptyText: `No opened RFQs waiting for an award in ${empty}` }}
+          <Table rowKey="id" loading={pend.isLoading} dataSource={visible} scroll={{ x: 800 }} locale={{ emptyText: `No opened RFQs waiting for an award in ${empty}` }}
             onRow={(r: any) => ({ onClick: () => nav(`/procurement/rfqs/${r.id}/award`), className: "clickable-row" })}
             columns={[
               { title: "RFQ", width: 280, render: (_, r: any) => <div className="vd-name"><b>{r.title}</b><small>{r.documentNo}</small></div> },
@@ -40,7 +51,7 @@ export default function AwardList() {
               { title: "", width: 150, align: "right", render: () => <Tag color="purple" icon={<TrophyOutlined />}>Compare & award</Tag> },
             ]} />
         ) : (
-          <Table rowKey="id" loading={aw.isLoading} dataSource={aw.data?.items ?? []} scroll={{ x: 900 }} locale={{ emptyText: `No awards in ${empty}` }}
+          <Table rowKey="id" loading={aw.isLoading} dataSource={visible} scroll={{ x: 900 }} locale={{ emptyText: `No awards in ${empty}` }}
             onRow={(r: any) => ({ onClick: () => nav(`/procurement/rfqs/${r.rfq.id}/award`), className: "clickable-row" })}
             columns={[
               { title: "Award", width: 200, render: (_, a: any) => <div className="vd-name"><b>{a.documentNo || "Draft"}</b><small>{dayjs(a.createdAt).format("DD MMM YYYY")} · {a.createdBy}</small></div> },

@@ -271,6 +271,9 @@ def transition(user, po, action, expected_version, note="", authz=None):
     elif action == "amend":
         if p.status != S.RELEASED:
             raise DomainError("Only a released PO can be amended", code="INVALID_TRANSITION", status=409)
+        from .models import GateEntry
+        if GateEntry.objects.filter(po=p).exists():
+            raise DomainError('Resolve deliveries and use a new PO for changed schedules after arrival', code='RECEIPTS_EXIST', status=409)
         p.status, p.amendment_reason = S.AMENDING, note
     elif action == "discard_amendment":
         if p.status != S.AMENDING:
@@ -345,4 +348,6 @@ def permitted_transitions(user, p, authz):
     if can and (p.status in (S.DRAFT, S.RETURNED, S.IN_REVIEW) and not p.revisions.exists()
                 or p.status == S.RELEASED and not p.lines.filter(received_qty__gt=0).exists()):
         out.append("cancel")
+    if p.status == S.RELEASED and authz.can(p.RESOURCE, 'close', p).allowed:
+        out += ['close', 'short_close']
     return out

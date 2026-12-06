@@ -1,3 +1,4 @@
+import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Table, Tag, Timeline, Typography } from "antd";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -20,6 +21,7 @@ export default function IndentDetail() {
   const q = useQuery({ queryKey: ["indent", id], queryFn: () => api<any>(`/indents/${id}`) });
   const h = useQuery({ queryKey: ["indent-h", id], queryFn: () => api<any>(`/indents/${id}/history`) });
   const d = q.data;
+  useRecordContext(d?.id,d?.project?.id,d?.site?.id);
 
   const run = async (action: string, n = "") => {
     try {

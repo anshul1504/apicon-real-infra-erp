@@ -1,5 +1,6 @@
+import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Table, Tag, Timeline, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Table, Tag, Tabs, Timeline, Typography } from "antd";
 import { CheckCircleFilled, CheckOutlined, EditOutlined, PrinterOutlined, SendOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -7,12 +8,12 @@ import dayjs from "dayjs";
 import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
 import DocSteps from "../../components/DocSteps";
-import PoDocument, { inr, qn } from "./PoDocument";
+import PoDocument, { inr, qn, inWords } from "./PoDocument";
 import { poColor } from "./PoList";
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Signatory approval" }, { key: "released", label: "Released" }, { key: "closed", label: "Delivered" }];
-type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment";
-const TITLES: Record<string, string> = { approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "Record dispatch to vendor", discard_amendment: "Discard amendment" };
+type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment" | "close" | "short_close";
+const TITLES: Record<string, string> = { close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "Record dispatch to vendor", discard_amendment: "Discard amendment" };
 
 export default function PoDetail() {
   const { id } = useParams();
@@ -24,11 +25,13 @@ export default function PoDetail() {
   const q = useQuery({ queryKey: ["po", id], queryFn: () => api<any>(`/purchase-orders/${id}`) });
   const h = useQuery({ queryKey: ["po-h", id], queryFn: () => api<any>(`/purchase-orders/${id}/history`) });
   const d = q.data;
+  useRecordContext(d?.id,d?.project?.id,d?.site?.id);
   const refresh = () => { ["po", "po-h", "pos", "po-sources"].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); };
   const can = (a: string) => !!d?.permittedActions.includes(a);
   const run = async (action: string, note = "") => {
     try {
-      await api(`/purchase-orders/${id}/transitions`, { method: "POST", body: { action, expectedVersion: d.version, note } });
+      if (action === 'close' || action === 'short_close') await api(`/purchase-orders/${id}/close`, { method:'POST',body:{expectedVersion:d.version,short:action==='short_close',note}});
+      else await api(`/purchase-orders/${id}/transitions`, { method: "POST", body: { action, expectedVersion: d.version, note } });
       message.success({ submit: "Sent to the authorised signatory", approve: "PO signed and released — commitment reserved", return: "Returned to buyer", reject: "Rejected", cancel: "PO cancelled — awarded quantity released", amend: "Amendment started — edit and resubmit", discard_amendment: "Amendment discarded" }[action] ?? "Done");
       setDlg(null); form.resetFields(); refresh();
       if (action === "amend") nav(`/procurement/purchase-orders/${id}/edit`);
@@ -43,9 +46,8 @@ export default function PoDetail() {
 
   if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} />;
   if (!d) return <Card loading />;
-  const received = d.lines.reduce((s: number, l: any) => s + Number(l.receivedQty), 0);
-  const ordered = d.lines.reduce((s: number, l: any) => s + Number(l.releasedQty), 0);
-  const noteReq = dlg && ["return", "reject", "dispatch"].includes(dlg) ? dlg !== "dispatch" : dlg === "cancel" && d.status === "released";
+  const deliveredLines = d.lines.filter((l:any)=>Number(l.outstanding)===0).length;
+  const noteReq = dlg === "short_close" || dlg && ["return", "reject", "dispatch"].includes(dlg) ? dlg !== "dispatch" : dlg === "cancel" && d.status === "released";
 
   return (
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
@@ -61,6 +63,8 @@ export default function PoDetail() {
           {can("return") && <Button onClick={() => setDlg("return")}>Return</Button>}
           {can("reject") && <Button danger onClick={() => setDlg("reject")}>Reject</Button>}
           {can("dispatch") && <Button icon={<SendOutlined />} onClick={() => setDlg("dispatch")}>Record dispatch</Button>}
+          {can("close") && <Button onClick={() => setDlg('close')}>Close delivered PO</Button>}
+          {can("short_close") && <Button onClick={() => setDlg('short_close')}>Short-close</Button>}
           {can("amend") && <Button onClick={() => setDlg("amend")}>Amend</Button>}
           {can("discard_amendment") && <Button onClick={() => setDlg("discard_amendment")}>Discard amendment</Button>}
           <Button icon={<PrinterOutlined />} onClick={() => window.open(`/print/po/${id}`, "_blank")}>Print / PDF</Button>
@@ -71,7 +75,7 @@ export default function PoDetail() {
         <DocSteps steps={STEPS} status={d.status === "amending" ? "released" : d.status} at={d.status === "cancelled" ? (d.revisions.length ? "released" : "draft") : undefined} />
         <div className="doc-stats">
           <div><span>Order value</span><b>{inr(d.total, 0)}</b></div>
-          <div><span>Ordered / received</span><b>{qn(ordered)} / {qn(received)}</b></div>
+          <div><span>Delivered lines</span><b>{deliveredLines} / {d.lines.length}</b></div>
           <div><span>Next delivery</span><b style={{ fontSize: 14 }}>{d.nextDelivery ? dayjs(d.nextDelivery).format("DD MMM YYYY") : "—"}</b></div>
           <div><span>Project committed (all POs)</span><b>{inr(d.committed, 0)}</b></div>
         </div>
@@ -82,8 +86,40 @@ export default function PoDetail() {
       {d.status === "returned" && <Alert type="warning" showIcon message="Returned by the signatory" description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
       {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the vendor can see and acknowledge it on the vendor portal. Record how the signed copy was sent (email / courier / by hand)." />}
 
-      <Row gutter={16}>
-        <Col xs={24} xl={16}><Card className="card po-preview" bodyStyle={{ padding: 0 }}><PoDocument po={d} draft={d.status !== "released"} /></Card></Col>
+      <Tabs className="po-detail-tabs" defaultActiveKey="document" items={[
+        {key:'document',label:'PO print preview',children:<Card className="card po-document-card" title="Purchase order document" extra={<Button icon={<PrinterOutlined/>} onClick={()=>window.open(`/print/po/${id}`,'_blank')}>Print / Save as PDF</Button>}><div className="po-document-stage"><div className="po-document-sheet"><PoDocument po={d} draft={!d.releasedAt}/></div></div></Card>},
+        {key:'details',label:'Order details & history',children:<Row gutter={[20, 20]}>
+        <Col xs={24} xl={16}><div className="po-detail-stack">
+          <Card className="card" title="Vendor & delivery information" extra={<Tag>{d.intraState?'CGST + SGST':'IGST'}</Tag>}>
+            <Row gutter={[14,14]}>
+              <Col xs={24} md={12}><div className="po-party-box"><h4>Vendor</h4><b>{d.vendorInfo.name}</b><p>{[d.vendorInfo.address,d.vendorInfo.city,d.vendorInfo.state].filter(Boolean).join(', ')}</p><p>GSTIN {d.vendorInfo.gstin||'—'}<br/>PAN {d.vendorInfo.pan||'—'}</p></div></Col>
+              <Col xs={24} md={12}><div className="po-party-box"><h4>Deliver to</h4><b>{d.site?.name||d.project.name}</b><p>{d.shipTo}</p><p>Place of supply: {d.placeOfSupply}</p></div></Col>
+            </Row>
+            <Descriptions size="small" column={{xs:1,sm:1,md:2,lg:2,xl:2,xxl:2}} style={{marginTop:24}}>
+              <Descriptions.Item label="Bill to">{d.billTo.name}</Descriptions.Item>
+              <Descriptions.Item label="Source award"><a href={`/procurement/comparison/${d.award.id}`}>{d.award.documentNo}</a></Descriptions.Item>
+              <Descriptions.Item label="Billing address">{[d.billTo.address,d.billTo.city,d.billTo.state].filter(Boolean).join(', ')}</Descriptions.Item>
+              <Descriptions.Item label="GSTIN">{d.billTo.gstin||'—'}</Descriptions.Item>
+            </Descriptions>
+          </Card>
+          <Card className="card" title="Order lines & commercial value" extra={<span className="muted">{d.lines.length} material {d.lines.length===1?'line':'lines'}</span>}>
+            <Table rowKey="id" pagination={false} dataSource={d.lines} scroll={{x:620}} columns={[
+              {title:'Material',width:200,render:(_,l:any)=><div className="vd-name"><b>{l.item.name}</b><small>{l.spec||l.item.code}{l.item.hsn&&` · HSN ${l.item.hsn}`}</small></div>},
+              {title:'Ordered',align:'right',render:(_,l:any)=><span style={{whiteSpace:'nowrap'}}>{qn(l.qty)} {l.uom}</span>},
+              {title:'Rate',align:'right',render:(_,l:any)=>inr(l.rate)},
+              {title:'GST',align:'right',render:(_,l:any)=>`${l.taxPct}%`},
+              {title:'Line amount',align:'right',render:(_,l:any)=><b style={{whiteSpace:'nowrap'}}>{inr(l.amount)}</b>},
+            ]}/>
+            <div className="po-financials"><div><span>Amount in words</span><p>{inWords(Number(d.total))}</p></div><dl><dt>Material value</dt><dd>{inr(d.subtotal)}</dd>{d.intraState?<><dt>CGST</dt><dd>{inr(d.cgst)}</dd><dt>SGST</dt><dd>{inr(d.sgst)}</dd></>:<><dt>IGST</dt><dd>{inr(d.igst)}</dd></>}<dt>Freight</dt><dd>{inr(d.freight)}</dd><dt className="total">Order value</dt><dd className="total">{inr(d.total)}</dd></dl></div>
+          </Card>
+          <Card className="card" title="Delivery schedule"><Table rowKey="key" pagination={false} scroll={{x:500}} dataSource={d.lines.flatMap((l:any)=>l.schedule.map((s:any,i:number)=>({...s,key:`${l.id}-${i}`,item:l.item.name,uom:l.uom})))} columns={[{title:'Material',dataIndex:'item'},{title:'Due date',dataIndex:'date',render:v=>dayjs(v).format('DD MMM YYYY')},{title:'Scheduled quantity',align:'right',render:(_,l:any)=><b>{qn(l.qty)} {l.uom}</b>}]}/></Card>
+          <Card className="card" title="Terms & quality requirements"><Descriptions size="small" column={{xs:1,sm:1,md:2,lg:2,xl:2,xxl:2}}>
+            <Descriptions.Item label="Payment terms">{d.paymentTerms||'As agreed'}</Descriptions.Item><Descriptions.Item label="Delivery terms">{d.deliveryTerms||'Delivered to site'}</Descriptions.Item>
+            <Descriptions.Item label="Retention">{d.retentionPct}%</Descriptions.Item><Descriptions.Item label="Inspection">{d.inspectionLabel}</Descriptions.Item>
+            <Descriptions.Item label="Test certificates">{d.testCertificate?'Required with every batch / heat':'Not specified'}</Descriptions.Item><Descriptions.Item label="Warranty">{d.warranty||'—'}</Descriptions.Item>
+            <Descriptions.Item label="Liquidated damages" span={2}>{d.ldClause||'—'}</Descriptions.Item>{d.notes&&<Descriptions.Item label="Additional notes" span={2}>{d.notes}</Descriptions.Item>}
+          </Descriptions></Card>
+        </div></Col>
         <Col xs={24} xl={8}>
           <Space direction="vertical" style={{ width: "100%" }} size="middle">
             <Card className="card" title="Delivery status">
@@ -92,7 +128,8 @@ export default function PoDetail() {
                 { title: "Ordered", align: "right", render: (_, l: any) => `${qn(l.releasedQty)} ${l.uom}` },
                 { title: "Outstanding", align: "right", render: (_, l: any) => <b>{qn(l.outstanding)}</b> },
               ]} />
-              <small className="muted">Receipts arrive with GRN (PR-06).</small>
+              <small className="muted">Posted GRNs update delivered quantities; QA controls issue availability.</small>
+              {(d.receipts??[]).map((r:any)=><p key={r.id}><a href={`/procurement/grn/${r.id}`}>{r.documentNo}</a> · {r.status} · DC {r.challanNo}</p>)}
             </Card>
             <Card className="card" title="Revisions">
               {d.revisions.length === 0 ? <span className="muted">Not released yet</span> : (
@@ -109,7 +146,8 @@ export default function PoDetail() {
             </Card>
           </Space>
         </Col>
-      </Row>
+      </Row>},
+      ]}/>
 
       <Modal open={!!dlg} title={dlg ? TITLES[dlg] : ""} okText={dlg ? TITLES[dlg] : ""} okButtonProps={{ danger: dlg === "reject" || dlg === "cancel" }} onCancel={() => setDlg(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={onOk} initialValues={{ via: "email" }}>

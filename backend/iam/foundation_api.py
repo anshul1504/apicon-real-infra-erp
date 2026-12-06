@@ -65,6 +65,9 @@ class FoundationViewSet(viewsets.ViewSet):
 
     def obj(self,pk,lock=False):
         q=self.qs()
+        if lock and self.kind=='bins':
+            scoped=q.filter(pk=pk).first()
+            if scoped:Warehouse.objects.select_for_update().get(pk=scoped.warehouse_id)
         if lock:q=q.select_for_update(of=("self",))  # lock only this table; QR scope uses an outer join
         try: obj=q.filter(pk=pk).first()
         except (ValueError,ValidationError): raise Http404
@@ -125,6 +128,10 @@ class FoundationViewSet(viewsets.ViewSet):
         if k=='conversions':
             if val('from_uom')==val('to_uom') or val('factor')<=0:raise DomainError('Choose different units and a positive conversion factor.')
             if UomConversion.objects.filter(item=val('item'),from_uom=val('from_uom'),to_uom=val('to_uom'),is_active=True).exclude(pk=obj.pk if obj else None).exists() and val('is_active') is not False:raise DomainError('An active conversion already exists.',status=409)
+        if obj and (k=='warehouses' and val('status')=='closed' or k=='bins' and val('is_active') is False):
+            from procurement.stock import has_live_stock
+            if has_live_stock(warehouse_id=obj.pk if k=='warehouses' else None, bin_id=obj.pk if k=='bins' else None):
+                raise DomainError('Live stock / reservations prevent closing this location.',code='LIVE_STOCK',status=409)
         if k=='warehouses':
             if val('project') and val('project').entity_id!=val('entity').pk:raise DomainError('Project must belong to the selected entity.',field_errors={'project':['Entity mismatch']})
             if val('site') and (not val('project') or val('site').project_id!=val('project').pk):raise DomainError('Site must belong to the selected project.',field_errors={'site':['Project mismatch']})
@@ -222,6 +229,10 @@ class FoundationViewSet(viewsets.ViewSet):
         else:check_version(obj,raw.get('expectedVersion'))
         reason=str(raw.get('reason','')).strip()
         if not reason:raise DomainError('Enter a reason.',field_errors={'reason':['Required']})
+        if kind in {'warehouses','bins'}:
+            from procurement.stock import has_live_stock
+            if has_live_stock(warehouse_id=obj.pk if kind=='warehouses' else None,bin_id=obj.pk if kind=='bins' else None):
+                raise DomainError('Live stock prevents archiving this location.',code='LIVE_STOCK',status=409)
         if kind=='warehouses' and obj.bins.filter(is_active=True).exists():raise DomainError('Deactivate active bins before closing the warehouse.',status=409)
         if kind in {'accounts','wbs'} and MODELS[kind].objects.filter(parent=obj,is_active=True).exists():raise DomainError('Deactivate or move active child records first.',status=409)
         if kind=='qr':obj.active=False;obj.revoked_at=timezone.now()

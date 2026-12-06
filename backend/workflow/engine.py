@@ -163,7 +163,7 @@ def inbox(user):
     return out
 
 
-RECORD_PATHS = {"material_request": "/procurement/material-requests/{}", "vendor": "/vendors/list/{}",
+RECORD_PATHS = {"stock_adjustment": "/procurement/warehousing/adjustments/{}", "material_issue": "/procurement/issues/returns/{}", "goods_receipt": "/procurement/grn/{}", "raw_material_qc": "/procurement/quality-check/{}", "material_request": "/procurement/material-requests/{}", "vendor": "/vendors/list/{}",
                 "indent": "/procurement/indents/{}", "rfq": "/procurement/rfqs/{}",
                 "award": "/procurement/comparison/{}",
                 "purchase_order": "/procurement/purchase-orders/{}"}

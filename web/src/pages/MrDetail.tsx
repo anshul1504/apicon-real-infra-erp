@@ -1,3 +1,4 @@
+import {useRecordContext} from '../lib/context';
 import RecordAttachments from "../components/RecordAttachments";
 import { useState } from "react";
 import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Table, Tag, Timeline, Typography } from "antd";
@@ -21,6 +22,7 @@ export default function MrDetail() {
   const q = useQuery({ queryKey: ["mr", id], queryFn: () => api(`/material-requests/${id}`) });
   const h = useQuery({ queryKey: ["mr-h", id], queryFn: () => api(`/material-requests/${id}/history`) });
   const d = q.data;
+  useRecordContext(d?.id,d?.project?.id,d?.site?.id);
 
   const run = async (action: string, n = "") => {
     try {
@@ -39,12 +41,13 @@ export default function MrDetail() {
       <PageHeader title={<Space>{d.documentNo || "Draft request"}<Tag color={statusColor[d.status]}>{d.status.replace("_", " ")}</Tag><Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>v{d.version}</Typography.Text></Space>}
         crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: d.documentNo || "Draft" }]}
         actions={<Space wrap>
+          {d.permissions.reserve && <Button type="primary" onClick={() => nav("/procurement/issues/new")}>Reserve / issue stock</Button>}
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
           {d.permittedTransitions.map((t: string) => (
             <Button key={t} type={t === "approve" || t === "submit" ? "primary" : "default"} danger={t === "reject"}
               onClick={() => (["return", "reject", "cancel"].includes(t) && d.status !== "draft" ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>))}
         </Space>} />
-      <Card className="card doc-top"><DocSteps steps={MR_STEPS} status={d.status} /></Card>
+      <Card className="card doc-top"><DocSteps steps={MR_STEPS} status={d.status} /><div className="doc-stats"><div><span>Material lines</span><b>{d.lines.length}</b></div><div><span>Required by</span><b>{dayjs(d.needBy).format('DD MMM YYYY')}</b></div><div><span>Lines to procure</span><b>{d.lines.filter((l:any)=>Number(l.toProcure)>0).length}</b></div><div><span>Lines with issues</span><b>{d.lines.filter((l:any)=>Number(l.issuedQty)>0).length}</b></div></div></Card>
       <Card className="card" title="Request details">
         <Descriptions size="small" column={{ xs: 1, md: 3 }}>
           <Descriptions.Item label="Project">{d.project.code} · {d.project.name}</Descriptions.Item>

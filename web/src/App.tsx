@@ -1,3 +1,7 @@
+import { WarehouseWorkspace, LotDetail, AdjustmentForm, AdjustmentDetail } from './pages/stock/Warehousing';
+import { IssueList, IssueForm, IssueDetail, ReturnDetail } from './pages/stock/Issues';
+import { QualityList, QualityDetail } from './pages/quality/RawQuality';
+import { ReceivingList, GateForm, GateDetail, ReceiptForm, ReceiptDetail } from './pages/receipts/Receiving';
 import { Navigate, Route, Routes } from "react-router-dom";
 import { auth } from "./lib/api";
 import { ContextProvider } from "./lib/context";
@@ -66,6 +70,21 @@ export default function App() {
                 <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id" element={<MrDetail />} />
                 <Route path="/procurement/material-requests/:id/edit" element={<MrForm />} />
+                <Route path="/procurement/warehousing" element={<WarehouseWorkspace />} />
+                <Route path="/procurement/warehousing/lots/:id" element={<LotDetail />} />
+                <Route path="/procurement/warehousing/adjustments/new" element={<AdjustmentForm />} />
+                <Route path="/procurement/warehousing/adjustments/:id" element={<AdjustmentDetail />} />
+                <Route path="/procurement/issues" element={<IssueList />} />
+                <Route path="/procurement/issues/new" element={<IssueForm />} />
+                <Route path="/procurement/issues/returns/:id" element={<ReturnDetail />} />
+                <Route path="/procurement/issues/:id" element={<IssueDetail />} />
+                <Route path="/procurement/quality-check" element={<QualityList />} />
+                <Route path="/procurement/quality-check/:id/*" element={<QualityDetail />} />
+                <Route path="/procurement/grn" element={<ReceivingList />} />
+                <Route path="/procurement/grn/gate/new" element={<GateForm />} />
+                <Route path="/procurement/grn/gate/:id/*" element={<GateDetail />} />
+                <Route path="/procurement/grn/new" element={<ReceiptForm />} />
+                <Route path="/procurement/grn/:id" element={<ReceiptDetail />} />
                 <Route path="/procurement/rfqs" element={<RfqList />} />
                 <Route path="/procurement/rfqs/new" element={<RfqForm />} />
                 <Route path="/procurement/rfqs/:id" element={<RfqDetail />} />

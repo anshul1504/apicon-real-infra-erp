@@ -173,6 +173,7 @@ export function PortalPo() {
         </Space>} />
       {d.amendmentPending && <Alert type="info" showIcon message="Apicon is preparing an amendment to this order. Continue as per the revision below until a new revision is issued." />}
       {d.status === "cancelled" && <Alert type="error" showIcon message="This purchase order has been cancelled." />}
+      <Card className="card" title="Receipt status"><Table rowKey="id" dataSource={(d.receipts??[]).filter((r:any)=>r.status==='posted')} pagination={false} columns={[{title:'GRN',dataIndex:'documentNo'},{title:'Delivery challan',dataIndex:'challanNo'},{title:'Status',dataIndex:'status'}]}/></Card>
       <Card className="card po-preview" bodyStyle={{ padding: 0 }}><PoDocument po={d} /></Card>
     </Space>
   );

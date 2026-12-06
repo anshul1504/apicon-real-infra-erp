@@ -33,3 +33,17 @@ export function ContextProvider({ children }: { children: ReactNode }) {
 }
 
 export const useCtx = () => useContext(C);
+
+/** Align the header once when a record is opened, while preserving later manual context choices. */
+export function useRecordContext(recordId?:string, projectId?:string, siteId?:string, entityId?:string){
+ const ctx=useCtx();const [aligned,setAligned]=useState<string>();
+ useEffect(()=>{
+  if(!recordId||aligned===recordId||!ctx.entities.length||(!projectId&&!entityId))return;
+  const entity=ctx.entities.find(e=>projectId?e.projects.some(p=>p.id===projectId):e.id===entityId);
+  if(!entity)return;
+  const project=entity.projects.find(p=>p.id===projectId)??entity.projects.find(p=>p.id===ctx.project?.id)??entity.projects[0];
+  const site=project?.sites.find(s=>s.id===siteId)??project?.sites[0];
+  if(ctx.entity?.id!==entity.id||ctx.project?.id!==project?.id||(siteId&&ctx.site?.id!==site?.id))ctx.select(entity.id,project?.id,site?.id);
+  setAligned(recordId);
+ },[recordId,projectId,siteId,entityId,aligned,ctx.entities,ctx.entity?.id,ctx.project?.id,ctx.site?.id,ctx.select]);
+}

@@ -102,7 +102,7 @@ class MrOut(serializers.ModelSerializer):
 
     def get_permissions(self, o):
         v = self.context["view"]
-        return {"edit": o.status in services.EDITABLE and v.authz.can(o.RESOURCE, "edit_draft", o).allowed}
+        return {"edit": o.status in services.EDITABLE and v.authz.can(o.RESOURCE, "edit_draft", o).allowed, "reserve": o.status == "approved" and v.authz.can(o.RESOURCE, "reserve", o).allowed}
 
 
 class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericViewSet):

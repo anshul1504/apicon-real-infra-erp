@@ -10,11 +10,19 @@ from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import award_api, indent_api, po_api, rfq_api
+from procurement import stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
 router = DefaultRouter(trailing_slash=False)
+router.register("stock-rules", stock_api.StockRuleViewSet, basename="stock-rule")
+router.register("stock-lots", stock_api.LotViewSet, basename="stock-lot")
+router.register("stock-adjustments", stock_api.AdjustmentViewSet, basename="stock-adjustment")
+router.register("material-issues", issue_api.IssueViewSet, basename="material-issue")
+router.register("material-returns", issue_api.ReturnViewSet, basename="material-return")
+router.register("raw-material-qc", quality_api.QualityViewSet, basename="raw-material-qc")
+router.register("gate-entries", receipt_api.GateViewSet, basename="gate-entry")
+router.register("goods-receipts", receipt_api.ReceiptViewSet, basename="goods-receipt")
 router.register("items", masters_api.ItemViewSet, basename="item")
 router.register("uoms", masters_api.UomViewSet, basename="uom")
 router.register("warehouses", masters_api.WarehouseViewSet, basename="warehouse")
@@ -31,6 +39,7 @@ router.register("portal/purchase-orders", po_api.PortalPoViewSet, basename="port
 router.register("portal/rfqs", rfq_api.PortalRfqViewSet, basename="portal-rfq")
 
 api = [
+    path("receipt-policy", receipt_api.ReceiptPolicyViewSet.as_view({"get":"policy","post":"policy"})),
     path("settings/foundation/<str:kind>", foundation_api.FoundationViewSet.as_view({"get":"list","post":"create"})),
     path("settings/foundation/<str:kind>/<str:pk>/history", foundation_api.FoundationViewSet.as_view({"get":"history"})),
     path("settings/foundation/<str:kind>/<str:pk>", foundation_api.FoundationViewSet.as_view({"get":"retrieve","patch":"partial_update","delete":"destroy"})),

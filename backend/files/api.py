@@ -21,9 +21,11 @@ from .models import FileObject
 
 def _owner_models():
     """Explicit owner registry: owner_type -> (model, statuses in which attachments may change)."""
-    from procurement.models import MaterialRequest
+    from procurement.models import MaterialRequest, GateEntry, QualityInspection
     from vendors.models import Vendor
     return {
+        "procurement.gateentry": (GateEntry, {"draft"}),
+        "procurement.qualityinspection": (QualityInspection, {"draft", "returned"}),
         "procurement.materialrequest": (MaterialRequest, {"draft", "returned"}),
         # VN-01 evidence (PAN, GST certificate, cancelled cheque, MSME) — editable unless under review/rejected
         "vendors.vendor": (Vendor, {"draft", "returned", "active", "blocked"}),

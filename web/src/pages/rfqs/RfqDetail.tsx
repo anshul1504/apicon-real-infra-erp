@@ -1,3 +1,4 @@
+import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
 import { CheckCircleFilled, ClockCircleOutlined, LockOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
@@ -25,6 +26,7 @@ export default function RfqDetail() {
   const h = useQuery({ queryKey: ["rfq-h", id], queryFn: () => api<any>(`/rfqs/${id}/history`) });
   const vend = useQuery({ queryKey: ["rfq-vendors", q.data?.project?.id], enabled: modal === "invite" || modal === "record", queryFn: () => api<any>(`/projects/${q.data.project.id}/rfq-sources`) });
   const d = q.data;
+  useRecordContext(d?.id,d?.project?.id,d?.site?.id);
 
   const refresh = () => { qc.invalidateQueries({ queryKey: ["rfq", id] }); qc.invalidateQueries({ queryKey: ["rfq-h", id] }); qc.invalidateQueries({ queryKey: ["rfqs"] }); };
   const act = async (action: string, extra: any = {}) => {
@@ -135,7 +137,7 @@ export default function RfqDetail() {
       </Card>
 
       <Card className="card" title="Terms">
-        <Descriptions size="small" column={{ xs: 1, md: 2 }}>
+        <Descriptions size="small" column={{ xs: 1, sm:1, md: 2, lg:2, xl:2, xxl:2 }}>
           <Descriptions.Item label="Delivery">{d.deliveryTerms || "—"}</Descriptions.Item>
           <Descriptions.Item label="Payment">{d.paymentTerms || "—"}</Descriptions.Item>
           <Descriptions.Item label="Instructions" span={2}>{d.notes || "—"}</Descriptions.Item>

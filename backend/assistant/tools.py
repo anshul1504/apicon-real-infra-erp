@@ -10,6 +10,11 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 
 TOOLS = [
     {
+        'name':'search_store_records',
+        'description':'Read scoped GRN, raw material QC, stock lot or material issue records. Includes quarantine / accepted / held stock balances; never posts or approves.',
+        'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['receipts','quality','stock','issues']},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False},
+    },
+    {
         "name": "list_my_approvals",
         "description": "List documents currently waiting for the signed-in user's approval decision "
                        "(document number, stage, submitted by, due time). Use for 'what do I need to approve'.",
@@ -186,6 +191,27 @@ def run(user, name: str, args: dict):
                  "nextDelivery": min((s.due_date.isoformat() for l in p.lines.all() for s in l.schedule.all()), default=None),
                  "lines": [f"{l.item.name}: ordered {l.released_qty.normalize():f}, outstanding {l.outstanding.normalize():f} {l.uom.code}" for l in p.lines.all()],
                  "link": f"/procurement/purchase-orders/{p.pk}"} for p in qs.order_by("-created_at")[:10]]
+
+    if name == 'search_store_records':
+        from procurement.models import GoodsReceipt, QualityInspection, StockLot, MaterialIssue
+        from procurement.stock import available
+        from procurement.receipts import balance
+        options={'receipts':(GoodsReceipt,'goods_receipt','/procurement/grn/'),
+                 'quality':(QualityInspection,'raw_material_qc','/procurement/quality-check/'),
+                 'stock':(StockLot,'stock_lot','/procurement/warehousing/lots/'),
+                 'issues':(MaterialIssue,'material_issue','/procurement/issues/')}
+        if args.get('kind') not in options:return {'error':'Choose receipts, quality, stock or issues'}
+        model,resource,path=options[args['kind']]
+        qs=model.objects.filter(authz.scope_q(resource,'view'))
+        if args.get('text'):qs=qs.filter(document_no__icontains=str(args['text'])[:100])
+        out=[]
+        for obj in qs.order_by('-created_at')[:20]:
+            row={'documentNo':obj.document_no,'status':obj.status,'link':path+str(obj.pk)}
+            if isinstance(obj,StockLot):
+                row.update(item=obj.item.name,batch=obj.batch,heat=obj.heat,uom=obj.uom.code,
+                    available=f'{available(obj).normalize():f}',balances={c:f'{balance(obj,c).normalize():f}' for c in ['quarantine','accepted','rejected','hold']})
+            out.append(row)
+        return out
 
     if name == "list_my_projects":
         return authz.contexts()

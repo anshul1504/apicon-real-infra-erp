@@ -35,7 +35,7 @@ export default function PoPrint() {
           <Button icon={<CloseOutlined />} onClick={close}>Close</Button>
         </Space>
       </div>
-      <div className="po-print"><PoDocument po={q.data} draft={!portal && q.data.status !== "released"} /></div>
+      <div className="po-print"><PoDocument po={q.data} draft={!portal && !q.data.releasedAt} /></div>
     </div>
   );
 }

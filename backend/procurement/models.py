@@ -417,3 +417,146 @@ class Commitment(models.Model):
     class Meta:
         ordering = ["at"]
         indexes = [models.Index(fields=["project", "budget_code"])]
+
+
+class GateEntry(Envelope):
+    DOC_TYPE = 'MIN'
+    RESOURCE = 'gate_entry'
+    po = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name='gate_entries')
+    vehicle = models.CharField(max_length=40)
+    challan_no = models.CharField(max_length=80)
+    challan_date = models.DateField()
+    challan_key = models.CharField(max_length=80)
+
+
+class GoodsReceipt(Envelope):
+    DOC_TYPE = 'GRN'
+    RESOURCE = 'goods_receipt'
+    gate = models.OneToOneField(GateEntry, on_delete=models.PROTECT, related_name='receipt')
+    partial_reason = models.CharField(max_length=500, blank=True)
+    exception_reason = models.CharField(max_length=500, blank=True)
+    flags = models.JSONField(default=list)
+    tolerance_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+
+
+class GoodsReceiptLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    receipt = models.ForeignKey(GoodsReceipt, on_delete=models.CASCADE, related_name='lines')
+    schedule = models.ForeignKey(PurchaseOrderSchedule, on_delete=models.PROTECT, null=True, related_name='receipts')
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    uom = models.ForeignKey(Uom, on_delete=models.PROTECT)
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    batch = models.CharField(max_length=100)
+    heat = models.CharField(max_length=100, blank=True)
+    spec_snapshot = models.TextField(blank=True)
+    bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name='grn_qty_positive')]
+
+
+class StockLot(Envelope):
+    DOC_TYPE = 'LOT'
+    RESOURCE = 'stock_lot'
+    receipt_line = models.OneToOneField(GoodsReceiptLine, on_delete=models.PROTECT, related_name='lot', null=True, blank=True)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    uom = models.ForeignKey(Uom, on_delete=models.PROTECT)
+    bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT)
+    batch = models.CharField(max_length=100)
+    heat = models.CharField(max_length=100, blank=True)
+    spec_snapshot = models.TextField(blank=True)
+
+
+class ReceiptPolicy(models.Model):
+    entity = models.OneToOneField('core.LegalEntity', on_delete=models.PROTECT, primary_key=True)
+    tolerance_pct = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    version = models.PositiveIntegerField(default=1)
+
+
+class QualityInspection(Envelope):
+    DOC_TYPE = 'RQC'
+    RESOURCE = 'raw_material_qc'
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='inspections')
+    sampled_qty = models.DecimalField(max_digits=18, decimal_places=3)
+    accepted_qty = models.DecimalField(max_digits=18, decimal_places=3, default=0)
+    rejected_qty = models.DecimalField(max_digits=18, decimal_places=3, default=0)
+    held_qty = models.DecimalField(max_digits=18, decimal_places=3, default=0)
+    spec_snapshot = models.TextField(blank=True)
+    results = models.TextField(blank=True)
+    certificate_no = models.CharField(max_length=100, blank=True)
+    lab_reference = models.CharField(max_length=100, blank=True)
+
+
+class StockEvent(models.Model):
+    """Append-only posted quantities by lot and condition; availability is always a sum."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='events')
+    condition = models.CharField(max_length=20)  # quarantine / accepted / rejected / hold
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    unit_cost = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    source_key = models.CharField(max_length=150, unique=True)
+    at = models.DateTimeField(auto_now_add=True)
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+
+    class Meta:
+        ordering = ['at']
+
+
+class StockAdjustment(Envelope):
+    DOC_TYPE = 'SADJ'
+    RESOURCE = 'stock_adjustment'
+    bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, null=True, blank=True)
+    kind = models.CharField(max_length=10)  # opening / count
+    snapshot_at = models.DateTimeField()
+    snapshot_qty = models.DecimalField(max_digits=18, decimal_places=3)
+    counted_qty = models.DecimalField(max_digits=18, decimal_places=3)
+    unit_cost = models.DecimalField(max_digits=18, decimal_places=6)
+    reason = models.CharField(max_length=500)
+    batch = models.CharField(max_length=100, blank=True)
+    heat = models.CharField(max_length=100, blank=True)
+
+
+class MaterialIssue(Envelope):
+    DOC_TYPE = 'ISS'
+    RESOURCE = 'material_issue'
+    request_line = models.ForeignKey(MaterialRequestLine, on_delete=models.PROTECT, related_name='stock_issues')
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='issues')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)  # base UOM
+    request_qty = models.DecimalField(max_digits=18, decimal_places=3)
+    recipient = models.ForeignKey('iam.User', on_delete=models.PROTECT, related_name='+')
+    unit_cost = models.DecimalField(max_digits=18, decimal_places=6, default=0)
+    reason = models.CharField(max_length=500, blank=True)
+
+
+class MaterialReturn(Envelope):
+    DOC_TYPE = 'SRET'
+    RESOURCE = 'material_issue'
+    issue = models.ForeignKey(MaterialIssue, on_delete=models.PROTECT, related_name='returns')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    condition = models.CharField(max_length=12)  # accepted / quarantine / rejected
+    reason = models.CharField(max_length=500)
+    inspection_note = models.CharField(max_length=1000, blank=True)
+
+
+class ConsumptionEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    issue = models.ForeignKey(MaterialIssue, on_delete=models.PROTECT, related_name='consumption')
+    wbs = models.ForeignKey(WbsNode, on_delete=models.PROTECT)
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    source_key = models.CharField(max_length=150, unique=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+
+class StockRule(Envelope):
+    DOC_TYPE = 'SRULE'
+    RESOURCE = 'stock_adjustment'
+    bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT)
+    reorder_qty = models.DecimalField(max_digits=18, decimal_places=3, default=0)
+    lot_policy = models.CharField(max_length=10, default='fifo')
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['bin','item'],name='stock_rule_bin_item')]

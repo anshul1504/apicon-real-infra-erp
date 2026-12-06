@@ -13,13 +13,17 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | Feature | What it covers |
   |---|---|
   | VN-01 Vendor Database | Maker/checker approval; PAN↔GSTIN check; bank changes need an independent checker; block / unblock |
-  | PR-01 Material Request (partial) | Create, approve and attachments. Still to do: stock reserve / issue |
+  | PR-01 Material Request | Create/approve/attachments plus stock reserve, recipient-confirmed issue and reserved/issued/to-procure balances |
   | PR-02 Indent | Buyer queue; per-request balances; held quantity |
   | PR-03 RFQ + VN-04 Vendor portal | Sealed bids; amendments; offline quotes; late-bid queue; vendor portal |
   | PR-04 Quotation Comparison & Award | Normalised landed cost (currency/FX and unit factor); L1/L2/L3 ranking; split award with reasons; `AWD` approval; unawarded quantity released |
-  | PR-05 Purchase Order | Delivery lots; CGST+SGST or IGST; retention, LD, inspection, test-certificate (TC) and warranty terms; signatory release with award row-lock (no overcommit); `Commitment` ledger; revision snapshots and amendments; cancel reversal; dispatch record; A4 print/PDF at `/print/po/:id`; vendor portal PO with acknowledgement |
+  | PR-05 Purchase Order | Delivery lots; GST/retention/LD/TC/warranty; atomic signatory release and commitment; revisions, dispatch, vendor acknowledgement; close/short-close with commitment reversal; inline printable PO and A4 print/PDF |
+  | PR-06 GRN / MIN / DC | Vehicle/DC/date/photos, local reviewed photo OCR proposals, schedule/batch/heat receipts, partial reasons, normalized duplicate/invoice/unexpected/excess flags, independent checker, quarantine + QA tasks, PO received quantity and vendor receipt status |
+  | PR-07 Raw Material QC | Frozen spec/certificates/lab samples/heat; exact accepted/rejected/held split; QA-lead approval; held review and residual quarantine tasks |
+  | PR-11 Warehousing | Base-UOM append-only ledger, bins/batches/conditions, checker openings and dated counts, reorder/FIFO/manual rules, live-location closure guards |
+  | PR-12 Issue / Return | MR/WBS accepted-stock reservations, named-recipient handover, weighted-average costs, inspected/capped partial returns and original-cost consumption reversals |
 
-- **Status:** 76 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
+- **Status:** 92 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
 - **Git:** `main` on https://github.com/anshul1504/apicon-real-infra-erp (public until the project is complete). Never commit `.env`, secrets or `docs/srs/`.
 
 ## 2. How to run
@@ -33,7 +37,9 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   - `proc.approver` (approver / award approver / PO signatory)
   - `vendor.admin`
   - `accounts`
-  - `eng.sky`
+  - `eng.sky` (site issue recipient)
+  - `gate.sky`, `store.sky`, `checker.sky` (gate / receiving / stock checker)
+  - `qa.sky`, `qa.lead` (inspector / QA lead)
   - `vendor.ganesh`, `vendor.western` (external vendors)
   - `superadmin` (password from env or printed once)
 - **Demo data:**
@@ -48,7 +54,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | Part | Files |
   |---|---|
   | Models | `models.py` |
-  | Service | `indents.py`, `rfqs.py`, `awards.py`, `purchase_orders.py` |
+  | Service | `indents.py`, `rfqs.py`, `awards.py`, `purchase_orders.py`, `receipts.py`, `challan_ocr.py`, `raw_quality.py`, `stock.py`, `issues.py` |
   | API | `*_api.py` |
   | Tests | `tests/test_*.py` |
 
@@ -58,7 +64,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   - Record every change with `audit(...)`; publish events with `emit(...)` (outbox).
   - Raise `DomainError(code, field_errors)` for rule failures.
 - **Approvals:** `workflow.engine.submit/decide/cancel/eligible_task/history`.
-  - Templates are seeded in `seed_demo.py` (doc types MR, IND, VND, AWD, PO).
+  - Templates are seeded in `seed_demo.py` (doc types MR, IND, VND, AWD, PO, GRN, RQC, SADJ, SRET).
   - Deep links come from `engine.RECORD_PATHS`.
 - **APIs:**
   - Use `ScopedViewSetMixin` (`scope_filter`, `get_object_or_404`, which returns 404 when out of scope) and `@idempotent` on creates.
@@ -82,34 +88,25 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 ## 4. Known gaps / follow-ups
 - **PO budget check:** waits for the PL-07 budget module. The commitment ledger already records what each release reserves.
 - **Freight on PO amendments:** recomputed pro-rata from the award; fine for quantity changes.
-- **Header context switcher:** does not follow the record's project when you open a deep link (cosmetic).
-- **PR-01 stock reserve/issue:** waits for the stock ledger (PR-11/PR-12).
+- **Document UI:** shared professional headers/summary cards and register filters. Opening existing PO/MR/indent/RFQ/vendor details aligns the authorised entity/project in the header; PO defaults to a real print preview with a separate operational detail/history tab.
+- **Stock valuation:** moving weighted average per bin/material; receipt/request UOM conversions must be active and fit 3-decimal stock precision. FIFO is default; a versioned bin/material rule can select manual lots.
 - **Notifications:** outbox events are emitted (`purchase_order.released` etc.), but email/notification delivery for vendors is not wired yet.
-- **Not built:** Android (deferred by the client), OCR on challans, malware scanning of uploads.
+- **Not built:** Android (deferred by the client), PDF challan OCR and malware scanning. Photo OCR is local Tesseract, added to the backend image; rebuild it for a fresh environment. OCR proposals always require physical verification.
 
 ## 5. Next plan (in order)
-1. **PR-06 GRN / MIN / DC.**
-   - **Gate entry:** the gate operator records vehicle, delivery challan (DC) number/date and photos against a released PO.
-   - **GRN:** the storekeeper picks PO schedule lines and counts the received quantity.
-     - Partial receipts are allowed with a reason.
-     - Over-tolerance quantity (configurable %), unexpected material and a duplicate vendor + DC number are flagged **before posting**.
-     - DC numbers that look like invoice numbers are warned about.
-   - **On posting:**
-     - Stock goes into quarantine lots per batch/heat number, and a QA task is created for PR-07.
-     - Accepted receipts reduce the PO's outstanding quantity (`PurchaseOrderLine.received_qty`).
-     - The PO is closed when everything is delivered, or short-closed with a reason. A short-close reverses the commitment for the undelivered value.
-   - **New roles to use:** GATE_OPERATOR, STORE_KEEPER, STORE_CHECKER.
-   - **Vendor portal:** show GRN status against the vendor's POs.
-2. **PR-07 Raw Material QC.**
-   - Inspect quarantine lots against a frozen spec.
-   - Split each lot into accepted / rejected / held quantities; the split must equal the sampled quantity. Example: accepting 70 of 100 makes exactly 70 issuable.
-   - Bridge extras: steel mill test certificate and heat number, cement test certificate, sampling for lab tests.
-3. **PR-11 stock ledger and warehouses (bins)**, then **PR-12 Issue/Return** against WBS, then PR-08 Purchase Return, PR-09 Transfers, PR-13 Gate Pass, PR-14 Stock Statement.
-4. **PR-10 Material Billing:** 3-way match PO–GRN–invoice, TDS and retention.
-5. Remaining vendor items: VN-02/03/05/06 and the debarment register. Then the reports PR-15…21.
-6. **Phase C:**
-   - Govt contract foundation: tender/LOA, EMD/BG, BOQ/SOR, escalation, EOT/LD.
-   - Projects/budget (PL-07 unlocks the PO budget check).
-   - Bridge registers: piling, BBS, prestressing, girder launching.
-   - Work orders/MB/RA bills, QC.
-7. Phases D–F per the plan.
+1. **PR-08 Purchase Return:** reserve eligible batch quantity, authorise gate exit, post outbound stock once, reconcile vendor credit separately.
+2. **PR-09 Transfers**, then **PR-13 Gate Pass** and **PR-14 Stock Statement**. Keep in-transit separate from on-hand and reservations.
+3. **PR-10 Material Billing:** PO–accepted-GRN–invoice matching, duplicate vendor invoices, TDS/retention.
+4. Remaining vendor VN-02/03/05/06 + debarment register; reports PR-15…21.
+5. **Phase C:** govt tender/LOA/EMD/BG, BOQ/SOR, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
+6. Phases D–F per the plan; Android remains deferred.
+
+## 6. Receipt / stock invariants and local verification
+- MIN is the internal gate-arrival number; vendor DC is a separate reference, not an invoice. Photo evidence freezes when counted. PO schedules cannot be amended after any gate arrival; use a new PO for changed delivery schedules.
+- Duplicate vendor/DC within an entity is normalized and refused before posting. Other flagged receipts need maker explanation and checker note. Tolerance defaults to 0%, configurable by the procurement approver.
+- GRN posts quarantine only; QA accepted quantity is the only issuable quantity. A frozen spec accompanies each task; steel/cement require certificate evidence and lab references. Held review does not release stock by itself.
+- All movement services lock locations/lots, then documents; receipt services also lock the PO first. Reservations are separate, posted stock/consumption events are append-only (PostgreSQL triggers). Count snapshots reject intervening movement/reservations.
+- Issue quantities are base UOM; MR reserved/issued balances stay in request UOM. Named recipient independently confirms issue. Return approval reverses original issue cost and net consumption; quarantine returns create QA tasks.
+- `docker compose exec -T backend pytest -q`: **92 passing**. `npx tsc --noEmit -p .` + `npx vite build`: pass. Migration/system checks: clean.
+- Role browser flows: gate → store → checker; inspector → QA lead; stock opening → checker → recipient issue → inspected partial return; vendor GRN status. UI audited at 360/768/1440px using `web/scripts/check-document-workspaces.py` (Python Playwright + local seeded stack). Screenshots are local under `/tmp/bridgelink-ui`; no private data or credentials are committed.
+- Print check: one-page signed demo PO and three-page 46-line PO, signatory retained. Browser headers/footers enabled: no browser URL/date/title/page-count margin text. Inline preview uses the same `PoDocument` as the A4 print route.

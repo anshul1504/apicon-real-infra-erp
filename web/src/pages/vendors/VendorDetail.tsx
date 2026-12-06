@@ -1,3 +1,4 @@
+import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, Col, Descriptions, Empty, Input, Modal, Row, Space, Table, Tag, Timeline, Typography } from "antd";
 import { BankOutlined, CheckCircleFilled, StopOutlined } from "@ant-design/icons";
@@ -24,6 +25,7 @@ export default function VendorDetail() {
   const q = useQuery({ queryKey: ["vendor", id], queryFn: () => api<any>(`/vendors/${id}`) });
   const h = useQuery({ queryKey: ["vendor-h", id], queryFn: () => api<any>(`/vendors/${id}/history`) });
   const d = q.data;
+  useRecordContext(d?.id,undefined,undefined,d?.entity?.id);
 
   const run = async (action: string, n = "") => {
     try {
@@ -52,7 +54,7 @@ export default function VendorDetail() {
             onClick={() => (NEEDS_NOTE.includes(t) ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>)}
         </Space>} />
 
-      <Card className="card doc-top"><DocSteps steps={VENDOR_STEPS} status={d.status} at={d.status === "blocked" ? "active" : undefined} /></Card>
+      <Card className="card doc-top"><DocSteps steps={VENDOR_STEPS} status={d.status} at={d.status === "blocked" ? "active" : undefined} /><div className="doc-stats"><div><span>Eligibility</span><b>{d.awardEligible?'Award eligible':d.status==='blocked'?'Blocked':'Not eligible'}</b></div><div><span>Material / service categories</span><b>{d.categories.length}</b></div><div><span>Contacts</span><b>{d.contacts.length}</b></div><div><span>Bank verification</span><b>{d.pendingBank?'Change pending':d.bank.accountNo?'On record':'Not provided'}</b></div></div></Card>
       {d.awardEligible && <Alert type="success" showIcon icon={<CheckCircleFilled />} message="Award eligible — this vendor can receive RFQs, orders and work orders." />}
       {d.status === "blocked" && <Alert type="error" showIcon icon={<StopOutlined />} message="Blocked — no new awards" description={<>Reason: {d.blockReason}. Existing orders, receipts and payments remain readable.</>} />}
       {d.status === "in_review" && <Alert type="info" showIcon message="Waiting for compliance review by the procurement approver." />}
@@ -66,7 +68,7 @@ export default function VendorDetail() {
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={16}>
           <Card className="card" title="Identity & scope">
-            <Descriptions size="small" column={{ xs: 1, md: 2 }}>
+            <Descriptions size="small" column={{ xs: 1, sm:1, md: 2, lg:2, xl:2, xxl:2 }}>
               <Descriptions.Item label="PAN">{d.pan || "—"}</Descriptions.Item>
               <Descriptions.Item label="GSTIN">{d.gstin || "—"}</Descriptions.Item>
               <Descriptions.Item label="MSME / Udyam">{d.msmeNo || "—"}</Descriptions.Item>

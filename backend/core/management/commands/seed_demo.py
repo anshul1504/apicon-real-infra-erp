@@ -9,7 +9,7 @@ from django.db import transaction
 from core.models import LegalEntity, Organisation, Project, Site
 from iam.catalogue import ROLES
 from iam.models import Role, RoleAssignment, RoleGrant, User
-from masters.models import Item, ItemCategory, Uom, Warehouse
+from masters.models import Bin, Item, ItemCategory, Uom, Warehouse
 from projects.models import WbsNode
 from qr.models import QrActionRoute, QrAlias
 from workflow.models import ApprovalStage, ApprovalTemplate
@@ -148,6 +148,13 @@ class Command(BaseCommand):
             ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=24)
 
+        for dtype, name, role in [('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER')]:
+            tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
+            if made:
+                ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
+        for wh in Warehouse.objects.filter(org=org):
+            Bin.objects.get_or_create(warehouse=wh, code='RECEIVING')
+
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
         for key, label, hi, icon, web, android, res, act, sort in QR_ROUTES:
@@ -195,6 +202,8 @@ class Command(BaseCommand):
         assign(user("pm.met", "Neha", "Verma"), "PROJECT_MANAGER", e1, [pb])
         assign(user("eng.sky", "Amit", "Patil"), "SITE_ENGINEER", e1, [pa])
         assign(user("eng.met", "Sunil", "Yadav"), "SITE_ENGINEER", e1, [pb])
+        for username, role in [('gate.sky','GATE_OPERATOR'),('checker.sky','STORE_CHECKER'),('qa.sky','QA_INSPECTOR'),('qa.lead','QA_LEAD')]:
+            assign(user(username, username.split('.')[0].title(), 'Skyway'),role,e1,[pa])
         assign(user("store.sky", "Vikas", "Kumar"), "STORE_KEEPER", e1, [pa])
         assign(user("buyer", "Pooja", "Mehta"), "PROCUREMENT_BUYER", e1, all_projects=True)
         assign(user("vendor.admin", "Ritu", "Desai"), "VENDOR_ADMIN", e1, all_projects=True)

@@ -112,6 +112,8 @@ def po_row(p, view=None, detail=True):
         "acknowledgedBy": _who(p.acknowledged_by),
         "committed": _q(svc.committed(p.project)),
     })
+    row['receipts'] = [{'id':str(r.pk), 'documentNo':r.document_no, 'status':r.status, 'challanNo':r.gate.challan_no}
+                       for r in __import__('procurement.models',fromlist=['GoodsReceipt']).GoodsReceipt.objects.filter(gate__po=p)]
     if view is not None:
         row["permittedActions"] = svc.permitted_transitions(view.request.user, p, view.authz)
     return row
@@ -179,6 +181,19 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         s = DispatchIn(data=request.data)
         s.is_valid(raise_exception=True)
         svc.dispatch(request.user, p, **s.validated_data)
+        return self._out(pk)
+
+    @action(detail=True, methods=['post'], url_path='close')
+    def close(self, request, pk=None):
+        from .receipts import close_po
+        class CloseIn(serializers.Serializer):
+            expectedVersion = serializers.IntegerField(min_value=1)
+            short = serializers.BooleanField(default=False)
+            note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
+        s = CloseIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        close_po(request.user, self._get(pk), d['expectedVersion'], d['short'], d.get('note',''), self.authz)
         return self._out(pk)
 
     @action(detail=True, methods=["get"])
@@ -257,6 +272,7 @@ class PortalPoViewSet(viewsets.GenericViewSet):
         row = po_row(p)
         for k in ("committed", "permittedActions", "awardOpen"):
             row.pop(k, None)
+        row["receipts"] = [r for r in row["receipts"] if r["status"] == "posted"]
         row["status"] = "cancelled" if p.status == "cancelled" else "closed" if p.status == "closed" else "released"
         row["amendmentPending"] = p.status == "amending" or (p.status == "in_review" and p.in_amendment)
         if snap:  # figures and lines exactly as signed

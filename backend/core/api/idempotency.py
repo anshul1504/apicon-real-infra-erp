@@ -5,6 +5,7 @@ from functools import wraps
 
 from django.db import IntegrityError, transaction
 from rest_framework.response import Response
+from rest_framework.renderers import JSONRenderer
 
 from core.models import IdempotencyRecord
 from core.services import DomainError
@@ -41,7 +42,7 @@ def idempotent(view_fn):
             response = view_fn(self, request, *args, **kwargs)
             if response.status_code < 500:
                 rec.response_status = response.status_code
-                rec.response_body = response.data
+                rec.response_body = json.loads(JSONRenderer().render(response.data))
                 rec.save(update_fields=["response_status", "response_body"])
             return response
 

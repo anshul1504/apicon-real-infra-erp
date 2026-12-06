@@ -1,0 +1,39 @@
+import RegisterOverview from '../../components/RegisterOverview';
+import { useEffect, useState } from 'react';
+import { Alert, App, Button, Card, Form, Input, InputNumber, Space, Table, Tag, Timeline } from 'antd';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { api, errorText, newKey } from '../../lib/api';
+import { useCtx } from '../../lib/context';
+import PageHeader from '../../components/PageHeader';
+import DocSteps from '../../components/DocSteps';
+import RecordAttachments from '../../components/RecordAttachments';
+const BASE='/procurement/quality-check';
+export function QualityList(){
+ const {project}=useCtx();const q=useQuery({queryKey:['qc-list',project?.id],queryFn:()=>api('/raw-material-qc'+(project?`?project=${project.id}`:''))});
+ return <><PageHeader title="Raw material quality" sub="Inspect frozen specifications; usable stock follows an independent QA lead disposition."/>{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterOverview loading={q.isLoading} metrics={[
+ {label:'Inspection tasks',value:q.data?.items.length??0,hint:'Receipt and returned-stock batches',tone:'blue'},
+ {label:'Ready for inspection',value:q.data?.items.filter((x:any)=>['draft','returned'].includes(x.status)).length??0,hint:'Assigned to the inspector',tone:'slate'},
+ {label:'Awaiting QA lead',value:q.data?.items.filter((x:any)=>x.status==='in_review').length??0,hint:'Disposition approval pending',tone:'amber'},
+ {label:'Approved dispositions',value:q.data?.items.filter((x:any)=>x.status==='posted').length??0,hint:'Accepted stock released to stores',tone:'green'},
+ ]}/><Card className="card" title="Inspection register"><Table rowKey="id" loading={q.isLoading} dataSource={q.data?.items} scroll={{x:800}} columns={[
+ {title:'Inspection / lot',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo||x.lotNo}</Link>},{title:'Material',dataIndex:'item'},{title:'Batch / heat',render:(_,x:any)=>`${x.batch} / ${x.heat||'—'}`},{title:'Sampled',dataIndex:'sampledQty'},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{x.status.replace(/_/g,' ')}</Tag>},{title:'Available to issue',render:(_,x:any)=><b>{x.balances.accepted} {x.uom}</b>}]} /></Card></>;
+}
+export function QualityDetail(){
+ const {id}=useParams();const nav=useNavigate();const qc=useQueryClient();const {message}=App.useApp();const [form]=Form.useForm();const [error,setError]=useState('');const [note,setNote]=useState('');const [busy,setBusy]=useState(false);const [loaded,setLoaded]=useState<number>();
+ const q=useQuery({queryKey:['qc',id],queryFn:()=>api(`/raw-material-qc/${id}`)});const d=q.data;
+ useEffect(()=>{if(d&&loaded===undefined){form.setFieldsValue(d);setLoaded(d.version);}},[d,loaded,form]);
+ const run=async(a:string)=>{setBusy(true);try{if(a==='review_hold'){const r=await api(`/raw-material-qc/${id}/review-hold`,{method:'POST',idempotencyKey:newKey(),body:{expectedVersion:d.version}});setLoaded(undefined);nav(`${BASE}/${r.id}`);}else await api(`/raw-material-qc/${id}/transitions`,{method:'POST',body:{action:a,expectedVersion:d.version,note}});qc.invalidateQueries();message.success('Inspection updated');}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
+ return <Space direction="vertical" className="receiving-workspace" size="middle"><PageHeader title={<>{d.documentNo||'Pending inspection'} <Tag>{d.status.replace(/_/g,' ')}</Tag></>} sub={`${d.item} · ${d.lotNo} · batch ${d.batch} · heat ${d.heat||'—'}`} crumbs={[{label:'Raw material QC',to:BASE},{label:d.documentNo||d.lotNo}]} actions={<Space wrap>{d.permittedTransitions.map((a:string)=><Button loading={busy} key={a} type={['submit','approve'].includes(a)?'primary':'default'} onClick={()=>run(a)}>{a==='approve'?'Approve disposition':a.replace(/_/g,' ')}</Button>)}</Space>}/>
+ <Card className="card doc-top"><DocSteps steps={[{key:'draft',label:'Sample & tests'},{key:'in_review',label:'QA lead'},{key:'posted',label:'Disposition posted'}]} status={d.status}/><div className="doc-stats">{Object.entries(d.balances).map(([k,v])=><div key={k}><span>{k==='accepted'?'Available to issue':k}</span><b>{String(v)} {d.uom}</b></div>)}</div></Card>
+ {error&&<Alert type="error" message={error} closable onClose={()=>setError('')}/>}
+ <Card className="card" title="Frozen receipt specification"><p><b>{d.specVersion}</b></p><p>{d.specSnapshot||'No additional specification on PO'}</p>{d.sourceReceiptId&&<Link to={`/procurement/grn/${d.sourceReceiptId}`}>Source GRN</Link>}</Card>
+ <Card className="card" title="Sample results & disposition"><Form form={form} layout="vertical" disabled={!d.permissions.edit} onFinish={async v=>{setBusy(true);try{const saved=await api(`/raw-material-qc/${id}`,{method:'PATCH',body:{...v,expectedVersion:loaded}});setLoaded(saved.version);form.setFieldsValue(saved);qc.invalidateQueries();message.success('Inspection saved');}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>
+ <div className="receiving-fields">{[['sampledQty','Sampled quantity'],['acceptedQty','Accepted quantity'],['rejectedQty','Rejected quantity'],['heldQty','Held quantity']].map(([name,label])=><Form.Item key={name} name={name} label={label} rules={[{required:true}]}><InputNumber min={0} stringMode precision={3}/></Form.Item>)}<Form.Item name="certificateNo" label="Mill / cement test certificate"><Input maxLength={100}/></Form.Item><Form.Item name="labReference" label="Lab sample / test reference"><Input maxLength={100}/></Form.Item></div>
+ <Form.Item name="results" label="Tests, sample results and observations" rules={[{required:true}]}><Input.TextArea rows={5}/></Form.Item>
+ {d.permissions.edit&&<Button type="primary" htmlType="submit" loading={busy}>Save inspection</Button>}</Form><Alert type="info" style={{marginTop:16}} message="Accepted + rejected + held must equal the sampled quantity. Held stock stays unavailable until a new review is approved."/>
+ {d.permittedTransitions.length>0&&<Input.TextArea aria-label="QA decision note" placeholder="QA decision note · required for return / reject" value={note} onChange={e=>setNote(e.target.value)} style={{marginTop:16}}/>}</Card>
+ <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.qualityinspection" editable={d.permissions.edit} basePath={`${BASE}/${d.id}`} backLabel="Back to inspection" title="Certificates, sample photos & lab evidence"/>
+ <Card className="card" title="Approval history"><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({children:`${t.stage}: ${t.status} · ${t.decidedBy||'pending'} · ${t.note||''}`})))}/></Card></Space>;
+}

@@ -84,3 +84,24 @@ ROLES = {
 }
 
 assert len(ROLES) == 39, len(ROLES)  # 38 SRS roles + SUPER_ADMIN
+
+# Receiving and quarantine permissions (PR-06/07).
+for code in ['GATE_OPERATOR','STORE_KEEPER','STORE_CHECKER']:
+    grants = ROLES[code][4]
+    grants['purchase_order'] = ('project', VIEW)
+    grants['gate_entry'] = ('project', DRAFT if code=='GATE_OPERATOR' else VIEW)
+    grants['goods_receipt'] = ('project', DRAFT if code=='STORE_KEEPER' else VIEW + (['approve'] if code=='STORE_CHECKER' else []))
+ROLES['STORE_CHECKER'][4]['purchase_order'] = ('project', VIEW + ['close'])
+ROLES['PROCUREMENT_BUYER'][4]['purchase_order'] = ('project', DRAFT + ['close'])
+for code in ['QA_INSPECTOR','QA_LEAD']:
+    ROLES[code][4]['stock_lot'] = ('project', VIEW)
+    ROLES[code][4]['raw_material_qc'] = ('project', DRAFT if code=='QA_INSPECTOR' else VIEW + ['approve'])
+for code in ['STORE_KEEPER','STORE_CHECKER','SITE_ENGINEER','PROJECT_MANAGER','QA_INSPECTOR','QA_LEAD']:
+    ROLES[code][4]['stock_lot']=('project',VIEW)
+for code in ['STORE_KEEPER','STORE_CHECKER']:
+    ROLES[code][4]['stock_adjustment']=('project',DRAFT if code=='STORE_KEEPER' else VIEW+['approve'])
+    ROLES[code][4]['material_issue']=('project',DRAFT+['return'] if code=='STORE_KEEPER' else VIEW+['approve'])
+for code in ['SITE_ENGINEER','PROJECT_MANAGER']:
+    ROLES[code][4]['material_issue']=('project',VIEW+['receive','return'])
+
+ROLES['PROCUREMENT_APPROVER'][4]['receipt_policy']=('entity',VIEW+['administer'])

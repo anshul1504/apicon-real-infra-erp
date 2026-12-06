@@ -1,9 +1,11 @@
-import { Button, Card, Segmented, Table, Tag } from "antd";
+import { useState } from 'react';
+import RegisterOverview, { RegisterToolbar, searchRows, titleStatus } from '../../components/RegisterOverview';
+import { Alert, Button, Card, Segmented, Table, Tag } from "antd";
 import { PlusOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
-import { api } from "../../lib/api";
+import { api, errorText } from "../../lib/api";
 import { useCtx } from "../../lib/context";
 import { statusColor } from "../../lib/theme";
 import PageHeader from "../../components/PageHeader";
@@ -15,19 +17,24 @@ export default function IndentList() {
   const { project, me } = useCtx();
   const [sp, setSp] = useSearchParams();
   const status = sp.get("status") || "all";
-  const q = useQuery({ queryKey: ["indents", project?.id, status], enabled: !!project,
-    queryFn: () => api<any>(`/indents?project=${project!.id}${status !== "all" ? `&status=${status}` : ""}`) });
+  const q = useQuery({ queryKey: ["indents", project?.id], enabled: !!project,
+    queryFn: () => api<any>(`/indents?project=${project!.id}`) });
   const canCreate = !!me?.roles.some((r) => r === "PROCUREMENT_BUYER" || r === "SUPER_ADMIN");
+  const [text,setText]=useState('');
+  const rows=q.data?.items??[];
+  const visible=searchRows(status==='all'?rows:rows.filter((r:any)=>r.status===status),text);
   return (
     <>
       <PageHeader title="Indents" sub="Approved site demand grouped by item for sourcing — each request keeps its own balance"
         crumbs={[{ label: "Procurement" }, { label: "Indents" }]}
         actions={canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav("new")}>New indent</Button>} />
-      <Card className="card">
-        <div style={{ marginBottom: 12, overflowX: "auto" }}>
-          <Segmented options={STATUSES.map((s) => ({ label: s.replace("_", " "), value: s }))} value={status} onChange={(v) => setSp({ status: String(v) })} />
-        </div>
-        <Table rowKey="id" loading={q.isLoading} dataSource={q.data?.items ?? []} scroll={{ x: 900 }}
+      {q.isError&&<Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={()=>q.refetch()}>Retry</Button>}/>}
+      <RegisterOverview loading={q.isLoading} metrics={[{label:'Indents',value:rows.length,hint:'Consolidated site demand',tone:'blue'},{label:'Approved',value:rows.filter((r:any)=>r.status==='approved').length,hint:'Ready for vendor sourcing',tone:'green',onClick:()=>setSp({status:'approved'})},{label:'Awaiting approval',value:rows.filter((r:any)=>r.status==='in_review').length,hint:'Procurement checker queue',tone:'amber',onClick:()=>setSp({status:'in_review'})},{label:'Needs attention',value:rows.filter((r:any)=>['draft','returned'].includes(r.status)).length,hint:'Drafts and returned documents',tone:'slate'}]}/>
+      <Card className="card register-card">
+      <RegisterToolbar title="Indent register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
+        <Segmented options={STATUSES.map(s=>({label:`${titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
+      </RegisterToolbar>
+        <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 900 }}
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
           locale={{ emptyText: `No indents for ${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others` }}
           columns={[

@@ -1099,12 +1099,19 @@ b.best { color: var(--bs-success); font-size: 15px; }
 .po-sign div:last-child { text-align: right; }
 .po-sign span { font-size: 11px; color: #6B7385; } .po-sign small { color: #6B7385; }
 .po-preview { overflow: hidden; }
-.po-print { max-width: 900px; margin: 0 auto; }
+.po-print-wrap { min-height: 100vh; background: #E9ECF2; padding: 76px 16px 40px; }
+.po-print-bar { position: fixed; top: 0; left: 0; right: 0; z-index: 10; height: 56px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 20px; background: #fff; border-bottom: 1px solid var(--bs-border); box-shadow: 0 2px 10px rgba(20, 30, 60, .06); }
+.po-print-bar .t { font-weight: 600; color: var(--bs-ink); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.po-print { max-width: 860px; margin: 0 auto; box-shadow: 0 8px 30px rgba(20, 30, 60, .12); border-radius: 4px; overflow: hidden; }
+@media (max-width: 640px) { .po-print-bar .t { display: none; } }
 @media (max-width: 760px) { .po-doc { padding: 20px 16px; } .po-hd, .po-sum { flex-direction: column; } .po-co { max-width: none; } .po-parties { grid-template-columns: 1fr; } .po-ttl h1 { text-align: left; } }
 @media print {
   @page { size: A4; margin: 12mm; }
   body { background: #fff !important; }
-  .po-print { max-width: none; } .po-doc { padding: 0; font-size: 11px; }
+  .po-print-bar, .app-sider, .app-header, .topbar, .module-navigation, .app-foot, .bot, .bot-fab, .ant-message, .ant-notification { display: none !important; }
+  .po-print-wrap { background: #fff !important; padding: 0 !important; min-height: 0; }
+  .po-print { max-width: none; box-shadow: none; border-radius: 0; } .po-doc { padding: 0; font-size: 11px; }
+  .app-main, .content { margin: 0 !important; padding: 0 !important; }
   .po-tbl th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .po-tbl tr { page-break-inside: avoid; }
 }

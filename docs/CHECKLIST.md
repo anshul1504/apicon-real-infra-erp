@@ -75,7 +75,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-15 Document Management — classified uploads on every procurement record, structural upload scan (active-content PDF / EICAR rejected), revision chain with superseded copies kept readable, owning-record revision tag (signed PO rev 0 survives amendment), exact evidence revisions + checksums frozen on approvals (locked from withdrawal), PO signed-copy tab, scoped central register; access only via owning record~~ ✅
 - ~~PR-16 Pending Transactions — project-wise open items across 8 stages (demand → sourcing → PO → receipt → QC hold → invoice → unapplied returns → transit) with current owner, explicit due/stage-entry ageing basis, cutoff and ageing bands matrix, identical-filter CSV export, immutable fingerprinted dated snapshots (closed items stay in history), per-row scope re-check; Ask Span tool~~ ✅
 - ~~PR-17 Vendor-wise Reporting — entity vendor list and per-vendor detail: awarded value, PO / open PO value, posted GRNs, QC accepted/rejected/held per item & UOM with acceptance %, posted invoices / net payable, returns with credit awaited/reconciled, balance before payments; project, period and PO-status filters; every total drills to its contributing scoped records; PO quotation currency + stored FX beside INR base; formula-safe CSV export; Ask Span tool~~ ✅
-- ⬜ PR-18 Material-wise Reports
+- ~~PR-18 Material-wise Reports — per material and site in base UOM: opening, purchases (GRN), returns to supplier, transfers in/out (kept distinct), issues, returns from site, adjustments, closing with accepted/quarantine/hold/rejected split, reserved/available and in-transit; posted movements only; GRN conversion snapshot frozen at posting (base factor + base qty) so UOM master edits never re-rate history; exceptions (QC reject/hold, transit loss, adjustments, conversion changed); movement ledger drill with document links; item group/material/project/site/period filters; CSV; Ask Span tool~~ ✅
 - ⬜ PR-19 Material Rate History
 - ⬜ PR-20 Material Consumption & Costing ⭐ theoretical vs actual (steel/cement reconciliation for govt audit)
 - ⬜ PR-21 Procurement MIS
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-07 — PR-17 Vendor-wise Reporting delivered. Next: PR-18 Material-wise Reports.*
+*Last updated: 2026-12-07 — PR-18 Material-wise Reports delivered. Next: PR-19 Material Rate History.*

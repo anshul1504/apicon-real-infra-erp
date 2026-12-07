@@ -10,7 +10,7 @@ from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
+from procurement import material_report_api, vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
@@ -83,6 +83,8 @@ api = [
     path("qr/<str:code>/actions", qr_api.actions),
     path("files", files_api.listing),
     path("documents", files_documents.register),
+    path("material-report", material_report_api.report),
+    path("material-report/export", material_report_api.export),
     path("vendor-report", vendor_report_api.report),
     path("vendor-report/export", vendor_report_api.export),
     path("projects/<uuid:pk>/pending-transactions", pending_api.report),

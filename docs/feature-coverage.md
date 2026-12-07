@@ -24,7 +24,7 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 | PR-15 | Document Management | `/procurement/documents`; record documents cards (incl. PO `…/purchase-orders/:id` → Signed copies & documents) | `/documents`, `/files[?history=1]`, `/files/uploads` (docType, supersedesId), `/files/:id` PATCH classify / DELETE withdraw, `/files/:id/download` | Record owners upload/revise; viewers of the owning record read; auditor/management entity-wide read | `files/tests/test_documents.py` (3 acceptance/security/concurrency tests) | Done |
 | PR-16 | Pending Transactions | `/procurement/pending[?tab=snapshots]`, `/procurement/pending/snapshots/:id` | `/projects/:id/pending-transactions[/export]`, `/projects/:id/pending-snapshots`, `/pending-snapshots/:id[/export]` | PM (project), buyer/approver, store keeper/checker, AP, finance, management: view/export/snapshot; auditor: view/export; stages scoped by each source's view grant | `procurement/tests/test_pending.py` (3 acceptance/export/scope tests) | Done |
 | PR-17 | Vendor-wise Reporting | `/procurement/vendor-report[?vendor=&metric=]` | `/vendor-report`, `/vendor-report/export` | Buyer, approver, AP, finance, management, auditor (entity); PM (project): view/export. Each section is scoped by its own source view grant (award, PO, GRN, QC, bill, return/credit) | `procurement/tests/test_vendor_report.py` (3 drill/currency, filter/export, scope tests) | Done |
-| PR-18 | Material-wise Reports | | | | | Todo |
+| PR-18 | Material-wise Reports | `/procurement/material-report[?item=&tab=movements\|exceptions]` | `/material-report`, `/material-report/export` | Store keeper/checker, PM, PMO planner (project); buyer, management, auditor (entity): view/export; rows filtered by `stock_lot` view scope | `procurement/tests/test_material_report.py` (3 conversion-snapshot, transfer/draft/balance/export, scope tests) | Done |
 | PR-19 | Material Rate History | | | | | Todo |
 | PR-20 | Material Consumption & Costing | | | | | Todo |
 | PR-21 | MIS | | | | | Todo |
@@ -387,3 +387,10 @@ PR-08 final validation: **102 backend tests passed** (92 existing + 10 supplier-
 - Quantities are reported per item and UOM only (`qualityByItem`); never summed across units.
 - Vendor list and detail come from the same entity build, so list totals equal the vendor detail (asserted).
 - Balance before payments = posted net payable − reconciled supplier credit; payments arrive with Phase E AP.
+
+### PR-18 material-wise report implementation evidence
+- `procurement/material_report.py` reads only the append-only `StockEvent` ledger (drafts and reservations never reach it) for lots in the caller's `stock_lot` scope, grouped by material × project × site in the item base UOM.
+- Columns: opening, purchases (`grn:`), returned to supplier (`purchase_return:`), transfers in (`transfer_in:`, `transfer_back:`), transfers out (`transfer_out:`), issued (`issue:`), returned from site (`return:`), adjustments (`adjustment:`); QC re-classification is not a movement. Every row asserts opening + movements = closing (`balanced`).
+- `GoodsReceiptLine.base_factor` / `base_qty` freeze the conversion at posting (migration 0022 backfills existing lines from their GRN stock event). A later master edit keeps the report unchanged and raises a `conversion_changed` exception (tested).
+- In-transit quantity comes from `TransferTransitEvent` and stays with the source site, outside both sites' on-hand stock.
+- Totals are per base UOM; values (INR) sum across materials.

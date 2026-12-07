@@ -451,6 +451,9 @@ class GoodsReceiptLine(models.Model):
     heat = models.CharField(max_length=100, blank=True)
     spec_snapshot = models.TextField(blank=True)
     bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT)
+    # PR-18: conversion snapshot frozen at posting (1 purchase UOM = base_factor × item base UOM); later master edits never re-rate it.
+    base_factor = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)
+    base_qty = models.DecimalField(max_digits=18, decimal_places=3, null=True, blank=True)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(qty__gt=0), name='grn_qty_positive')]

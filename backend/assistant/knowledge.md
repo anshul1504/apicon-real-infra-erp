@@ -291,3 +291,12 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
 - Balance before payments = posted net payable − reconciled supplier credit (payments come with the accounts module).
 - Only records you may open are counted; sections outside your role are listed as "Not in your role scope". Access: buyer, procurement approver, AP clerk, finance checker, management, auditor (whole company); project managers (their projects). Export CSV uses the same filters.
 - Ask Span tool `vendor_report` answers "how much do we owe vendor X", "open PO value with Y", "which vendors had QC rejections".
+
+## PR-18 material-wise report
+- Page: Procurement & Stores → Reports → **Material-wise Report** (`/procurement/material-report`). Filters: item group, material, project, sites (multi-select), period (defaults to this month).
+- "Stock movement" tab: one row per material and site, all in the item's **base UOM**: opening, purchases (GRN), returned to supplier, transfers in, transfers out, issued to work, returned from site, adjustments, closing, available (after reservations) and in transit. Green = inward, red = outward. Hover closing for the accepted / quarantine / hold / rejected split. Totals are per UOM (never added across units). Click a row to open that material.
+- "Movement ledger" tab (when a material is chosen): every posted movement with date, type, document link, lot / batch, quantity, unit cost and value.
+- "Exceptions" tab: QC rejections and holds, transit losses, opening / count adjustments, and "UOM conversion changed after receipt".
+- Rules: only posted movements count (drafts and reservations never do). Internal transfers are shown separately, never as purchase or consumption. Material bought in another unit (e.g. KG for an MT item) uses the conversion frozen on the GRN when it was posted, so changing the UOM master later never changes history.
+- Access: store keeper / checker, project manager, PMO planner (their projects); buyer, management, auditor (whole company). Export CSV uses the same filters.
+- Ask Span tool `material_report` answers "how much TMT did SKY receive / issue / have left this month".

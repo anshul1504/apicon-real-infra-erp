@@ -10,6 +10,15 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 
 TOOLS = [
     {
+        'name':'material_report',
+        'description':'PR-18 material-wise stock movement report in base UOM: opening, purchases (GRN), returns to supplier, transfers in/out '
+                      '(kept separate), issues to work, returns from site, adjustments, closing, accepted/quarantine/hold/rejected split, available '
+                      'and in-transit quantities per material and site, plus exceptions (QC rejections, transit loss, adjustments, UOM conversion '
+                      'changed after receipt). Scoped to the user. Use for "how much cement did SKY buy / issue / have left".',
+        'input_schema':{'type':'object','properties':{'itemText':{'type':'string','description':'Material name or code fragment'},'projectCode':{'type':'string'},
+                        'dateFrom':{'type':'string','description':'YYYY-MM-DD'},'dateTo':{'type':'string','description':'YYYY-MM-DD'}},'additionalProperties':False},
+    },
+    {
         'name':'vendor_report',
         'description':'PR-17 vendor-wise procurement report for one legal entity: awarded value, PO value, open PO value, QC accepted/rejected '
                       'quantities per item, posted invoices / net payable, supplier returns and credit awaited/reconciled, and balance before payments. '
@@ -241,6 +250,32 @@ def run(user, name: str, args: dict):
                 row.update(vendor=obj.vendor.legal_name,invoiceNo=obj.invoice_no,netPayable=f'{obj.net_payable.normalize():f}',holds=sorted({f['code'] for f in obj.match_flags or []}))
             out.append(row)
         return out
+
+    if name == 'material_report':
+        from datetime import date as _date
+        from core.models import LegalEntity, Project
+        from core.services import business_date
+        from procurement import material_report
+        p = None
+        if args.get('projectCode'):
+            p = Project.objects.filter(org=user.org, code__iexact=str(args['projectCode'])[:20]).first()
+            if not p:return {'error': 'Project not found'}
+        entities = [p.entity] if p else list(LegalEntity.objects.filter(org=user.org))
+        entities = [e for e in entities if authz.check('material_report', 'view', entity_id=e.pk, project_id=p.pk if p else None).allowed]
+        if not entities:return {'error': 'Material report not permitted'}
+        try:
+            start = _date.fromisoformat(args['dateFrom']) if args.get('dateFrom') else None
+            end = min(_date.fromisoformat(args['dateTo']), business_date()) if args.get('dateTo') else business_date()
+        except ValueError:
+            return {'error': 'Dates must be YYYY-MM-DD'}
+        data = material_report.build(authz, entities[0], project=p, start=start, end=end)
+        text = str(args.get('itemText') or '').strip().lower()
+        rows = [r for r in data['rows'] if not text or text in r['item'].lower() or text in r['itemCode'].lower()]
+        keep = ['item', 'itemCode', 'uom', 'project', 'site', 'opening', 'purchase', 'supplier_return', 'transfer_in', 'transfer_out', 'issue',
+                'issue_return', 'adjustment', 'closing', 'available', 'inTransitOut', 'closingValue']
+        ex = [e for e in data['exceptions'] if not text or text in e['item'].lower()][:10]
+        return {'basis': 'Posted movements only, base UOM; transfers separate from purchases and consumption', 'rows': [{k: r[k] for k in keep} for r in rows[:25]],
+                'exceptions': [{k: e[k] for k in ('label', 'item', 'qty', 'uom', 'documentNo', 'note')} for e in ex], 'page': '/procurement/material-report'}
 
     if name == 'vendor_report':
         from datetime import date as _date

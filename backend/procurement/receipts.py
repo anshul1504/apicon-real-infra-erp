@@ -165,6 +165,8 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
                 base_qty = ln.qty * factor
                 if base_qty != base_qty.quantize(Decimal('.001')):
                     raise DomainError('Base-UOM conversion exceeds stock precision', code='UOM_PRECISION')
+                ln.base_factor, ln.base_qty = factor, base_qty
+                ln.save(update_fields=['base_factor', 'base_qty'])
                 lot = StockLot.objects.create(org_id=r.org_id, entity_id=r.entity_id, project_id=r.project_id, site_id=r.site_id,
                     receipt_line=ln, item=ln.item, uom=ln.item.base_uom, bin=ln.bin, batch=ln.batch, heat=ln.heat,
                     spec_snapshot=ln.spec_snapshot, status='quarantine', created_by=user, updated_by=user,

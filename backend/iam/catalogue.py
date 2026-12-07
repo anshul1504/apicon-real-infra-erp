@@ -189,3 +189,8 @@ for code in ['AP_AR_MAKER','FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR','PROC
         ROLES[code][4].setdefault(resource,('entity',VIEW))
 # SRS PR-17 actors include the buyer: read posted supplier invoices to follow up vendor balances (no AP actions).
 ROLES['PROCUREMENT_BUYER'][4].setdefault('material_bill',('entity',VIEW))
+# PR-18 material-wise report: store and project controls for their projects; buyers, management and auditors entity-wide.
+for code,scope in [('STORE_KEEPER','project'),('STORE_CHECKER','project'),('PROJECT_MANAGER','project'),('PMO_PLANNER','project'),
+                   ('PROCUREMENT_BUYER','entity'),('MANAGEMENT_VIEWER','entity'),('AUDITOR','entity')]:
+    ROLES[code][4]['material_report']=(scope,VIEW+['export'])
+    ROLES[code][4].setdefault('stock_lot',(scope,VIEW))

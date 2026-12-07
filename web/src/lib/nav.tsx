@@ -41,7 +41,7 @@ export const NAV: NavSection[] = [
       ...g("Purchasing", "/procurement", [["returns", "Purchase Returns", "PR-08"], ["billing", "Material Billing", "PR-10"]]),
       ...g("Stores", "/procurement", [["grn", "GRN / MIN / DC", "PR-06"], ["quality-check", "Raw Material QC", "PR-07"],
         ["issues", "Material Issue / Return", "PR-12"], ["transfers", "Material Transfers", "PR-09"], ["gate-pass", "Gate Pass", "PR-13"],
-        ["warehousing", "Warehousing", "PR-11"], ["stock-statement", "Stock Statement", "PR-14"]]),
+        ["warehousing", "Warehousing", "PR-11"], ["stock-statement", "Stock Statement", "PR-14"], ["free-issue", "Free-issue Material", "⭐"]]),
       ...g("Reports", "/procurement", [["pending", "Pending Transactions", "PR-16"], ["vendor-report", "Vendor-wise Report", "PR-17"],
         ["material-report", "Material-wise Report", "PR-18"], ["rate-history", "Material Rate History", "PR-19"],
         ["consumption", "Consumption & Costing", "PR-20"], ["mis", "Procurement MIS", "PR-21"], ["documents", "Documents", "PR-15"]]),
@@ -168,5 +168,5 @@ export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => 
 
 // Phase A administration screens currently available in the ERP.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+  if (["/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
 }

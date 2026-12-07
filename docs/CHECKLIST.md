@@ -79,7 +79,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-19 Material Rate History — append-only rate ledger: quoted (recorded only at bid opening / late-bid acceptance), ordered (one row per line per released PO revision) and invoiced (at AP posting, matched to its PO line rate with variance %); INR per base UOM with frozen conversion factor, currency, FX rate and FX-fixed timestamp, GST/freight and commercial basis; trend chart, vendor comparison, scoped by source document; CSV; Ask Span tool~~ ✅
 - ~~PR-20 Material Consumption & Costing — WBS × material estimate baseline (planner drafts, PM approves via workflow, frozen; new revision supersedes), actual = posted issues − returns at posted valuation (transfers / in-transit never consumption), consumption vs price variance, usage %, not-started / over / unplanned status, committed vs received vs consumed vs on-hand stock, CSV export, Ask Span tool~~ ✅
 - ~~PR-21 Procurement MIS — project dashboard: spend, PO released, open commitment, invoices in process, QC rejections, deliveries overdue, receipts awaiting GRN, shortages, invoice ageing, consumption variance; each with definition, period basis, drill-down to its source report (values reconcile), last refresh, CSV export with same basis, immutable published dated snapshots, Ask Span tool~~ ✅
-- ⬜ ⭐ Free-issue material from client department (govt supplied steel/cement) register
+- ~~⭐ Free-issue material from client department (govt supplied steel/cement) register — PM-approved agreement schedule (agreed qty, issue rate, wastage %, penal rate) with frozen revisions; department vouchers received into QC quarantine as client-owned zero-value stock (separate FIFO/valuation, project-bound, no supplier return/AP); short/beyond-agreed flags, duplicate-voucher block; returns to department; position with unaccounted qty; cumulative reconciliation statements (theoretical × (1+wastage), excess + unaccounted × penal rate, incremental recovery) frozen at submit, stale-checked on approval; CSV; Ask Span tool~~ ✅
 
 ## Phase C — Projects, Contracts, QC, Sales (sarkari contract ke saath)
 
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-07 — PR-21 Procurement MIS delivered. Next: client free-issue material register.*
+*Last updated: 2026-12-07 — Procurement & Stores complete (PR-01 → PR-21 + client free-issue register). Next: Phase C govt contract foundation.*

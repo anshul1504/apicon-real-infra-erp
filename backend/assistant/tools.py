@@ -10,6 +10,16 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 
 TOOLS = [
     {
+        'name':'free_issue_material',
+        'description':'Client free-issue material register for one project (govt-supplied steel / cement issued free by the client department '
+                      'against the agreement). Per agreement and material: agreed qty, issue rate, permissible wastage %, penal rate, department '
+                      'voucher qty vs received (short receipts), balance to receive, issued to WBS, returned from site, net consumed, returned to '
+                      'the department, on hand by QC condition, in transit and unaccounted quantity; plus the latest approved reconciliation '
+                      'statement (theoretical requirement, allowable, excess, penal recovery). Client stock carries zero book value. Scoped to the user.',
+        'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'itemText':{'type':'string','description':'Optional material name or code fragment'}},
+                        'required':['projectCode'],'additionalProperties':False},
+    },
+    {
         'name':'procurement_mis',
         'description':'PR-21 procurement MIS for one project: spend (posted invoices), PO value released, open commitment, invoices in process, '
                       'QC rejections, deliveries overdue, receipts awaiting GRN, shortages (approved demand past need-by not yet sourced), invoice ageing and '
@@ -294,6 +304,27 @@ def run(user, name: str, args: dict):
         d = mis.build(authz, p, start=start, end=end)
         return {'project': p.code, 'period': d['period'], 'page': '/procurement/mis',
                 'kpis': [{k: x[k] for k in ('label', 'value', 'count', 'unit', 'basis', 'definition', 'link', 'visible')} for x in d['kpis']]}
+
+    if name == 'free_issue_material':
+        from core.models import Project
+        from procurement import free_issue as fi
+        from procurement.models import FreeIssueSchedule, FreeIssueReconciliation
+        p = Project.objects.filter(org=user.org, code__iexact=str(args.get('projectCode') or '')[:20]).first()
+        if not p or not authz.check('free_issue', 'view', entity_id=p.entity_id, project_id=p.pk).allowed:
+            return {'error': 'Project not found or free-issue register not permitted'}
+        text = str(args.get('itemText') or '').strip().lower()
+        out, seen = [], set()
+        for sch in FreeIssueSchedule.objects.filter(project=p).exclude(status='cancelled').order_by('-revision'):
+            if sch.family in seen:continue
+            seen.add(sch.family)
+            cur, rows = fi.position(sch.family)
+            rows = [{k: v for k, v in r.items() if k != '_d'} for r in rows if not text or text in r['item'].lower() or text in r['itemCode'].lower()]
+            last = FreeIssueReconciliation.objects.filter(family=sch.family, status='approved').order_by('-as_of', '-approved_at').first()
+            out.append({'department': sch.department, 'agreementRef': sch.agreement_ref, 'schedule': f'{cur.document_no} rev {cur.revision} ({cur.status})',
+                        'materials': rows, 'lastApprovedStatement': {'documentNo': last.document_no, 'asOf': str(last.as_of), 'totalRecovery': f'{last.total_recovery:f}',
+                                                                     'lines': [{'item': l.item.name, **l.figures} for l in last.lines.select_related('item')]} if last else None})
+        return {'project': p.code, 'agreements': out, 'basis': 'Client-owned stock at zero book value; consumption = posted issues − site returns; '
+                'recovery = (excess over theoretical × (1 + wastage %) + unaccounted) × penal rate', 'page': '/procurement/free-issue'}
 
     if name == 'material_consumption':
         from django.db.models import Q as _Q

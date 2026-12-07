@@ -470,6 +470,9 @@ class StockLot(Envelope):
     batch = models.CharField(max_length=100)
     heat = models.CharField(max_length=100, blank=True)
     spec_snapshot = models.TextField(blank=True)
+    # Client free-issue material (govt-supplied steel / cement) is held for the client: zero book value, valued and averaged
+    # separately from purchased stock, project-bound, never returnable to a supplier or billable.
+    ownership = models.CharField(max_length=10, default='own', db_index=True)  # own / client
 
     @property
     def provenance_lot(self):
@@ -1075,3 +1078,102 @@ class MisSnapshot(Envelope):
             raise DomainError('Published MIS snapshots are immutable', code='IMMUTABLE_SNAPSHOT', status=409)
         super().save(*args, **kwargs)
 
+
+# ---- Client free-issue material register (govt-supplied steel / cement) ---------------------------------------------
+class FreeIssueSchedule(Envelope):
+    """Contract schedule of materials the client department issues free of cost: agreed quantity per material, issue rate,
+    permissible wastage and penal recovery rate. Planner drafts, PM approves; approved revisions are frozen and a new
+    approved revision of the same agreement (``family``) supersedes the previous one."""
+    DOC_TYPE = 'FIS'
+    RESOURCE = 'free_issue'
+    family = models.UUIDField(default=uuid.uuid4, db_index=True)
+    revision = models.PositiveIntegerField(default=0)
+    department = models.CharField(max_length=200)  # e.g. "PWD NH Division-II, Jaipur"
+    agreement_ref = models.CharField(max_length=120)  # agreement / LOA number
+    clause = models.CharField(max_length=300, blank=True)  # e.g. "GCC clause 42 — materials issued by the department"
+    depot = models.CharField(max_length=200, blank=True)  # department store issuing the material
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['family'], condition=models.Q(status='approved'), name='one_approved_free_issue_schedule')]
+
+
+class FreeIssueScheduleLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    schedule = models.ForeignKey(FreeIssueSchedule, on_delete=models.CASCADE, related_name='lines')
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name='+')
+    agreed_qty = models.DecimalField(max_digits=18, decimal_places=3)  # item base UOM
+    issue_rate = models.DecimalField(max_digits=18, decimal_places=4)  # INR per base UOM (department issue rate)
+    wastage_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)  # permissible wastage over theoretical
+    penal_rate = models.DecimalField(max_digits=18, decimal_places=4)  # INR per base UOM recovered on excess / unaccounted
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['schedule', 'item'], name='free_issue_line_unique'),
+                       models.CheckConstraint(condition=models.Q(agreed_qty__gt=0) & models.Q(issue_rate__gte=0) & models.Q(penal_rate__gte=0)
+                                              & models.Q(wastage_pct__gte=0) & models.Q(wastage_pct__lte=100), name='free_issue_line_valid')]
+
+
+class FreeIssueReceipt(Envelope):
+    """Material received from the client department against an issue voucher; posts a client-owned lot into quarantine."""
+    DOC_TYPE = 'FIR'
+    RESOURCE = 'free_issue'
+    family = models.UUIDField(db_index=True)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name='+')
+    voucher_no = models.CharField(max_length=80)
+    voucher_key = models.CharField(max_length=80)
+    voucher_date = models.DateField()
+    depot = models.CharField(max_length=200, blank=True)
+    vehicle = models.CharField(max_length=40, blank=True)
+    voucher_qty = models.DecimalField(max_digits=18, decimal_places=3)  # as issued by the department (base UOM)
+    received_qty = models.DecimalField(max_digits=18, decimal_places=3)  # counted at site (base UOM)
+    bin = models.ForeignKey('masters.Bin', on_delete=models.PROTECT, related_name='+')
+    batch = models.CharField(max_length=100)
+    heat = models.CharField(max_length=100, blank=True)
+    lot = models.OneToOneField(StockLot, on_delete=models.PROTECT, null=True, blank=True, related_name='free_issue_receipt')
+    remarks = models.CharField(max_length=500, blank=True)
+    flags = models.JSONField(default=list)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['family', 'item', 'voucher_key'], name='free_issue_voucher_unique'),
+                       models.CheckConstraint(condition=models.Q(received_qty__gt=0) & models.Q(voucher_qty__gt=0), name='free_issue_receipt_positive')]
+
+
+class FreeIssueReturn(Envelope):
+    """Unused / rejected free-issue material handed back to the department against its acknowledgement."""
+    DOC_TYPE = 'FIRT'
+    RESOURCE = 'free_issue'
+    family = models.UUIDField(db_index=True)
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name='+')
+    lot = models.ForeignKey(StockLot, on_delete=models.PROTECT, related_name='client_returns')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)
+    condition = models.CharField(max_length=12)  # accepted / rejected
+    acknowledgement_no = models.CharField(max_length=80)
+    return_date = models.DateField()
+    reason = models.CharField(max_length=500)
+
+
+class FreeIssueReconciliation(Envelope):
+    """Periodic statement of free-issue material: theoretical requirement from work done vs actual consumption, with
+    permissible wastage, excess / unaccounted quantity and penal recovery. Figures freeze at submission; PM approves."""
+    DOC_TYPE = 'FIRC'
+    RESOURCE = 'free_issue'
+    family = models.UUIDField(db_index=True)
+    schedule = models.ForeignKey(FreeIssueSchedule, on_delete=models.PROTECT, related_name='reconciliations')
+    as_of = models.DateField()
+    basis = models.CharField(max_length=500)  # e.g. "RA bill 05 — measured work up to 30 Nov"
+    total_recovery = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    fingerprint = models.CharField(max_length=64, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+
+class FreeIssueReconLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    reconciliation = models.ForeignKey(FreeIssueReconciliation, on_delete=models.CASCADE, related_name='lines')
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name='+')
+    theoretical_qty = models.DecimalField(max_digits=18, decimal_places=3)  # work done × norm, base UOM
+    norm = models.CharField(max_length=300, blank=True)
+    figures = models.JSONField(default=dict)  # frozen at submission
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['reconciliation', 'item'], name='free_issue_recon_line_unique'),
+                       models.CheckConstraint(condition=models.Q(theoretical_qty__gte=0), name='free_issue_recon_line_valid')]

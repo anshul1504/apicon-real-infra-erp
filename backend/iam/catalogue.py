@@ -217,3 +217,13 @@ for code,scope,extra in [('MANAGEMENT_VIEWER','entity',['generate']),('PROJECT_M
 # The MIS summarises these reports with the reader's own scope (each KPI is hidden when its source report is not readable).
 for code in ['MANAGEMENT_VIEWER','PROCUREMENT_APPROVER','FINANCE_CHECKER','AUDITOR']:
     ROLES[code][4].setdefault('pending_report',('entity',VIEW+['export']))
+# Client free-issue material register: planner drafts schedules and reconciliation statements, PM approves, stores receive
+# from the department (into QC) and return to it; billing engineers carry recoveries into RA bills; oversight reads/exports.
+ROLES['PMO_PLANNER'][4]['free_issue']=('project',DRAFT+['export'])
+ROLES['BILLING_ENGINEER'][4]['free_issue']=('project',DRAFT+['export'])
+ROLES['PROJECT_MANAGER'][4]['free_issue']=('project',VIEW+['approve','export'])
+ROLES['STORE_KEEPER'][4]['free_issue']=('project',VIEW+['receive','return_client'])
+ROLES['STORE_CHECKER'][4]['free_issue']=('project',VIEW)
+ROLES['QA_LEAD'][4].setdefault('free_issue',('project',VIEW))
+for code in ['MANAGEMENT_VIEWER','AUDITOR','FINANCE_CHECKER']:
+    ROLES[code][4]['free_issue']=('entity',VIEW+['export'])

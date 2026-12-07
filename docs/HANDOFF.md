@@ -108,7 +108,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 6. ✅ **PR-19 Material Rate History** delivered (`/procurement/rate-history`, immutable rate ledger).
 7. ✅ **PR-20 Material Consumption & Costing** delivered (`/procurement/consumption`, frozen estimate revisions, consumption vs price variance). Demo planner login: `planner.sky`.
 8. ✅ **PR-21 Procurement MIS** delivered (`/procurement/mis`, KPIs reconciled to source reports, published snapshots).
-9. Next: **client free-issue material register** and the client free-issue material register; remaining vendor VN-02/03/05/06 + debarment register.
+9. ✅ **Client free-issue material register** delivered (`/procurement/free-issue`: PM-approved schedules, voucher receipts into QC as client-owned zero-value stock, returns to department, position with unaccounted qty, frozen reconciliation statements with penal recovery). **Procurement & Stores is complete.** Remaining in Vendors: VN-02/03/05/06 + debarment register.
 10. **Phase C:** govt tender/LOA/EMD/BG, BOQ/SOR, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
 11. Phases D–F per the plan; Android remains deferred.
 

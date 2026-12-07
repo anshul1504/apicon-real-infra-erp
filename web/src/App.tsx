@@ -10,6 +10,7 @@ import MaterialReport from './pages/materialReport/MaterialReport';
 import RateHistory from './pages/rateHistory/RateHistory';
 import Consumption,{EstimateDetail} from './pages/consumption/Consumption';
 import ProcurementMis,{MisSnapshot} from './pages/mis/ProcurementMis';
+import FreeIssue,{FreeIssueAgreement,FreeIssueSchedule,FreeIssueStatement} from './pages/freeIssue/FreeIssue';
 import BillForm from './pages/billing/BillForm';
 import BillDetail from './pages/billing/BillDetail';
 import BillPolicy from './pages/billing/BillPolicy';
@@ -112,6 +113,10 @@ export default function App() {
                 <Route path="/procurement/rate-history" element={<RateHistory />} />
                 <Route path="/procurement/consumption" element={<Consumption />} />
                 <Route path="/procurement/mis" element={<ProcurementMis />} />
+                <Route path="/procurement/free-issue" element={<FreeIssue />} />
+                <Route path="/procurement/free-issue/schedules/:id" element={<FreeIssueSchedule />} />
+                <Route path="/procurement/free-issue/statements/:id" element={<FreeIssueStatement />} />
+                <Route path="/procurement/free-issue/:family" element={<FreeIssueAgreement />} />
                 <Route path="/procurement/mis/snapshots/:id" element={<MisSnapshot />} />
                 <Route path="/procurement/consumption/estimates/:id" element={<EstimateDetail />} />
                 <Route path="/procurement/pending" element={<Pending />} />

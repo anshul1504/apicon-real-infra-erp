@@ -78,6 +78,8 @@ def _validate(obj, rows, lots):
         seen.add(lot.pk)
         if lot.entity_id != obj.entity_id or lot.project_id != obj.project_id or lot.site_id != obj.site_id:
             raise DomainError('Source lots must share legal entity, project and receipt site', code='INVALID_SOURCE')
+        if lot.ownership == 'client' and obj.destination_project_id != lot.project_id:
+            raise DomainError('Client free-issue material is bound to its project and cannot move to another project', code='CLIENT_MATERIAL_PROJECT_BOUND')
         if lot.bin_id == obj.destination_bin_id:
             raise DomainError('Source and destination bin must differ', code='SAME_LOCATION')
         own = obj.lines.filter(lot=lot).aggregate(q=Sum('qty'))['q'] if obj.pk and not obj._state.adding else Decimal('0')
@@ -88,7 +90,7 @@ def _validate(obj, rows, lots):
 
 def _unit_cost(lot):
     qty = value = Decimal('0')
-    for e in StockEvent.objects.filter(lot__bin_id=lot.bin_id, lot__item_id=lot.item_id, condition='accepted'):
+    for e in StockEvent.objects.filter(lot__bin_id=lot.bin_id, lot__item_id=lot.item_id, lot__ownership=lot.ownership, condition='accepted'):
         qty += e.qty
         value += e.qty * e.unit_cost
     return (value / qty).quantize(Decimal('.000001')) if qty else Decimal('0')
@@ -285,7 +287,7 @@ def receipt_transition(user, receipt, action, expected_version, note='', authz=N
                 origin = row.transfer_line.lot
                 lot = StockLot.objects.create(org_id=obj.org_id, entity_id=obj.entity_id, project_id=obj.destination_project_id,
                     site_id=obj.destination_site_id, bin=obj.destination_bin, parent_lot=origin, item=origin.item, uom=origin.uom,
-                    batch=origin.batch, heat=origin.heat, spec_snapshot=origin.spec_snapshot, status=row.condition,
+                    batch=origin.batch, heat=origin.heat, spec_snapshot=origin.spec_snapshot, status=row.condition, ownership=origin.ownership,
                     document_no=next_document_no(obj.entity, 'LOT'), created_by=user, updated_by=user)
                 StockEvent.objects.create(lot=lot, condition=row.condition, qty=row.qty, unit_cost=row.transfer_line.dispatch_unit_cost,
                                           source_key=f'transfer_in:{row.pk}', actor=user)

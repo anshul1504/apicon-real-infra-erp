@@ -10,7 +10,7 @@ from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import mis_api, consumption_api, rate_history_api, material_report_api, vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
+from procurement import free_issue_api, mis_api, consumption_api, rate_history_api, material_report_api, vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
@@ -93,6 +93,18 @@ api = [
     path("procurement-mis/snapshots/<uuid:sid>/export", mis_api.snapshot_export),
     path("projects/<uuid:pk>/consumption", consumption_api.report),
     path("projects/<uuid:pk>/consumption/export", consumption_api.export),
+    path("projects/<uuid:pk>/free-issue", free_issue_api.register),
+    path("free-issue/schedules/<uuid:pk>", free_issue_api.schedule),
+    path("free-issue/schedules/<uuid:pk>/transitions", free_issue_api.schedule_transition),
+    path("free-issue/schedules/<uuid:pk>/revise", free_issue_api.schedule_revise),
+    path("free-issue/agreements/<uuid:family>", free_issue_api.agreement),
+    path("free-issue/agreements/<uuid:family>/export", free_issue_api.agreement_export),
+    path("free-issue/agreements/<uuid:family>/receipts", free_issue_api.receipts),
+    path("free-issue/agreements/<uuid:family>/returns", free_issue_api.returns),
+    path("free-issue/agreements/<uuid:family>/statements", free_issue_api.statements),
+    path("free-issue/statements/<uuid:pk>", free_issue_api.statement),
+    path("free-issue/statements/<uuid:pk>/transitions", free_issue_api.statement_transition),
+    path("free-issue/statements/<uuid:pk>/export", free_issue_api.statement_export),
     path("material-rates", rate_history_api.report),
     path("material-rates/export", rate_history_api.export),
     path("material-report", material_report_api.report),

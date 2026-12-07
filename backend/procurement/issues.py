@@ -34,7 +34,7 @@ def reserve(user, *, request_line, lot, qty, recipient, expected_version):
     from .models import StockRule
     rule=StockRule.objects.filter(bin=lot.bin,item=lot.item).first()
     if not rule or rule.lot_policy=='fifo':
-        oldest=next((l for l in StockLot.objects.filter(bin=lot.bin,item=lot.item).order_by('created_at','pk') if available(l)>0),None)
+        oldest=next((l for l in StockLot.objects.filter(bin=lot.bin,item=lot.item,ownership=lot.ownership).order_by('created_at','pk') if available(l)>0),None)
         if oldest and oldest.pk!=lot.pk:raise DomainError('Issue the oldest accepted lot first (FIFO)',code='LOT_POLICY',status=409)
 
     factor=base_factor(ln.item,ln.uom);request_qty=qty/factor
@@ -60,8 +60,9 @@ def confirm(user,issue,expected_version,authz):
     if obj.created_by_id==user.pk:raise Forbidden('Storekeeper cannot confirm own issue',code='SELF_APPROVAL')
     if obj.status!='reserved':raise DomainError('Issue is not reserved',code='INVALID_TRANSITION',status=409)
     if balance(lot,'accepted')<obj.qty:raise DomainError('Accepted stock balance changed',code='INSUFFICIENT_STOCK',status=409)
-    # Moving weighted average for this material in its bin. All writers lock the bin.
-    events=StockEvent.objects.filter(lot__bin=lot.bin,lot__item=lot.item,condition='accepted')
+    # Moving weighted average for this material in its bin and ownership (client free-issue stock is never averaged with
+    # purchased stock). All writers lock the bin.
+    events=StockEvent.objects.filter(lot__bin=lot.bin,lot__item=lot.item,lot__ownership=lot.ownership,condition='accepted')
     total=Decimal('0');value=Decimal('0')
     for e in events:total+=e.qty;value+=e.qty*e.unit_cost
     cost=(value/total).quantize(Decimal('.000001')) if total>0 else Decimal('0')

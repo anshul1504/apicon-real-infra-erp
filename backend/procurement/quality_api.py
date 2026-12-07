@@ -29,7 +29,7 @@ def row(obj,authz):
     if obj.status=='posted' and svc.hold_available(obj)>0 and authz.can(obj.RESOURCE,'create_draft',obj).allowed:acts=['review_hold']
     return {'id':str(obj.pk),'documentNo':obj.document_no,'status':obj.status,'version':obj.version,'entityId':str(obj.entity_id),
         'projectId':str(obj.project_id),'lotId':str(lot.pk),'lotNo':lot.document_no,'item':lot.item.name,'uom':lot.uom.code,
-        'batch':lot.batch,'heat':lot.heat,'sourceKind':obj.source_kind,'sourcePoolQty':q(obj.source_pool_qty),'specVersion': f'PO revision {root.schedule.line.po.revision}' if root and root.schedule_id else 'Opening / return specification','specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),
+        'batch':lot.batch,'heat':lot.heat,'sourceKind':obj.source_kind,'sourcePoolQty':q(obj.source_pool_qty),'specVersion': f'PO revision {root.schedule.line.po.revision}' if root and root.schedule_id else ('Client free-issue voucher' if obj.source_kind=='free_issue' else 'Opening / return specification'),'specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),
         'acceptedQty':q(obj.accepted_qty),'rejectedQty':q(obj.rejected_qty),'heldQty':q(obj.held_qty),'results':obj.results,
         'certificateNo':obj.certificate_no,'labReference':obj.lab_reference,'sourceReceiptId':str(root.receipt_id) if root and authz.can('goods_receipt','view',root.receipt).allowed else None,
         'balances':{c:q(balance(lot,c)) for c in ['quarantine','accepted','rejected','hold']},

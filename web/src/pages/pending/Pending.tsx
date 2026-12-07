@@ -39,7 +39,7 @@ function Matrix({summary,stage,band,pick}:{summary:any;stage:string;band:string;
 export default function Pending(){
  const {project}=useCtx();const {message}=App.useApp();const qc=useQueryClient();const [sp,setSp]=useSearchParams();const nav=useNavigate();
  const tab=sp.get('tab')==='snapshots'?'snapshots':'live';
- const [asOf,setAsOf]=useState(dayjs());const [stage,setStage]=useState('');const [band,setBand]=useState('');const [overdue,setOverdue]=useState(false);const [text,setText]=useState('');
+ const [asOf,setAsOf]=useState(()=>sp.get('asOf')?dayjs(sp.get('asOf')):dayjs());const [stage,setStage]=useState(sp.get('stage')||'');const [band,setBand]=useState(sp.get('band')||'');const [overdue,setOverdue]=useState(sp.get('overdue')==='true');const [text,setText]=useState('');
  const [snapOpen,setSnapOpen]=useState(false);const [note,setNote]=useState('');const [busy,setBusy]=useState(false);const key=useRef(newKey());
  const params=new URLSearchParams({asOf:asOf.format('YYYY-MM-DD'),...stage?{stage}:{},...band?{band}:{},...overdue?{overdue:'true'}:{}}).toString();
  const q=useQuery({queryKey:['pending',project?.id,params],enabled:!!project,queryFn:()=>api<any>(`/projects/${project!.id}/pending-transactions?${params}`)});

@@ -175,7 +175,7 @@ def inbox(user):
     return out
 
 
-RECORD_PATHS = {"material_bill": "/procurement/billing/{}","gate_pass": "/procurement/gate-pass/{}", "material_transfer": "/procurement/transfers/{}", "transfer_receipt": "/procurement/transfers/receipts/{}", "transfer_discrepancy": "/procurement/transfers/discrepancies/{}", "purchase_return": "/procurement/returns/{}", "purchase_return_credit": "/procurement/returns/credits/{}", "stock_adjustment": "/procurement/warehousing/adjustments/{}", "material_issue": "/procurement/issues/returns/{}", "goods_receipt": "/procurement/grn/{}", "raw_material_qc": "/procurement/quality-check/{}", "material_request": "/procurement/material-requests/{}", "vendor": "/vendors/list/{}",
+RECORD_PATHS = {"material_estimate": "/procurement/consumption/estimates/{}", "material_bill": "/procurement/billing/{}","gate_pass": "/procurement/gate-pass/{}", "material_transfer": "/procurement/transfers/{}", "transfer_receipt": "/procurement/transfers/receipts/{}", "transfer_discrepancy": "/procurement/transfers/discrepancies/{}", "purchase_return": "/procurement/returns/{}", "purchase_return_credit": "/procurement/returns/credits/{}", "stock_adjustment": "/procurement/warehousing/adjustments/{}", "material_issue": "/procurement/issues/returns/{}", "goods_receipt": "/procurement/grn/{}", "raw_material_qc": "/procurement/quality-check/{}", "material_request": "/procurement/material-requests/{}", "vendor": "/vendors/list/{}",
                 "indent": "/procurement/indents/{}", "rfq": "/procurement/rfqs/{}",
                 "award": "/procurement/comparison/{}",
                 "purchase_order": "/procurement/purchase-orders/{}"}

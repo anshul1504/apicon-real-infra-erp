@@ -152,6 +152,9 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
         if now < r.bid_deadline:
             raise Forbidden("Sealed bids can be opened only after the deadline", code="SEALED_UNTIL_DEADLINE")
         r.status, r.opened_at, r.opened_by = S.OPENED, now, user  # opening set locked here
+        from .rates import record_quote
+        for q in r.quotations.filter(is_current=True):
+            if counts_for_opening(q):record_quote(q)  # PR-19: rates enter history only once bids are opened
     elif action == "cancel":
         if r.status not in (S.DRAFT, S.PUBLISHED, S.OPENED):
             raise DomainError("This RFQ cannot be cancelled", code="INVALID_TRANSITION", status=409)
@@ -236,6 +239,9 @@ def decide_late(user, quote, accept, note):
     q.late_status = Quotation.Late.ACCEPTED if accept else Quotation.Late.REJECTED
     q.late_note = note.strip()[:300]
     q.save(update_fields=["late_status", "late_note"])
+    if accept and not sealed(q.rfq) and q.is_current:
+        from .rates import record_quote
+        record_quote(q)  # PR-19: an accepted late bid joins the opened rate history
     audit("rfq.late_" + ("accepted" if accept else "rejected"), q.rfq, actor=user, reason=note,
           data={"vendor": str(q.vendor_id), "revision": q.revision})
     return q

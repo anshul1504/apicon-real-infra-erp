@@ -194,3 +194,26 @@ for code,scope in [('STORE_KEEPER','project'),('STORE_CHECKER','project'),('PROJ
                    ('PROCUREMENT_BUYER','entity'),('MANAGEMENT_VIEWER','entity'),('AUDITOR','entity')]:
     ROLES[code][4]['material_report']=(scope,VIEW+['export'])
     ROLES[code][4].setdefault('stock_lot',(scope,VIEW))
+# PR-19 material rate history: buyers / approvers / finance / management / auditor entity-wide; estimators (PMO) and PMs per project.
+for code,scope in [('PROCUREMENT_BUYER','entity'),('PROCUREMENT_APPROVER','entity'),('AP_AR_MAKER','entity'),('FINANCE_CHECKER','entity'),
+                   ('MANAGEMENT_VIEWER','entity'),('AUDITOR','entity'),('PMO_PLANNER','project'),('PROJECT_MANAGER','project')]:
+    ROLES[code][4]['rate_history']=(scope,VIEW+['export'])
+# Estimators compare quoted and ordered rates of their projects (read-only).
+for resource in ['rfq','purchase_order']:
+    ROLES['PMO_PLANNER'][4].setdefault(resource,('project',VIEW))
+# PR-20 material estimate baseline (project controls prepare, project manager approves) and consumption & costing report.
+ROLES['PMO_PLANNER'][4]['material_estimate']=('project',DRAFT)
+ROLES['PROJECT_MANAGER'][4]['material_estimate']=('project',VIEW+['approve'])
+for code in ['MANAGEMENT_VIEWER','AUDITOR','PROCUREMENT_BUYER','FINANCE_CHECKER']:
+    ROLES[code][4].setdefault('material_estimate',('entity',VIEW))
+for code,scope in [('PMO_PLANNER','project'),('PROJECT_MANAGER','project'),('STORE_CHECKER','project'),('MANAGEMENT_VIEWER','entity'),
+                   ('AUDITOR','entity'),('FINANCE_CHECKER','entity')]:
+    ROLES[code][4]['consumption_report']=(scope,VIEW+['export'])
+    ROLES[code][4].setdefault('material_issue',(scope,VIEW))
+# PR-21 procurement MIS: management publishes dated snapshots; PMs for their projects; approver, finance and auditor read/export.
+for code,scope,extra in [('MANAGEMENT_VIEWER','entity',['generate']),('PROJECT_MANAGER','project',['generate']),('PROCUREMENT_APPROVER','entity',['generate']),
+                         ('FINANCE_CHECKER','entity',[]),('AUDITOR','entity',[])]:
+    ROLES[code][4]['procurement_mis']=(scope,VIEW+['export']+extra)
+# The MIS summarises these reports with the reader's own scope (each KPI is hidden when its source report is not readable).
+for code in ['MANAGEMENT_VIEWER','PROCUREMENT_APPROVER','FINANCE_CHECKER','AUDITOR']:
+    ROLES[code][4].setdefault('pending_report',('entity',VIEW+['export']))

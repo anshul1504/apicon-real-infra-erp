@@ -300,3 +300,29 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
 - Rules: only posted movements count (drafts and reservations never do). Internal transfers are shown separately, never as purchase or consumption. Material bought in another unit (e.g. KG for an MT item) uses the conversion frozen on the GRN when it was posted, so changing the UOM master later never changes history.
 - Access: store keeper / checker, project manager, PMO planner (their projects); buyer, management, auditor (whole company). Export CSV uses the same filters.
 - Ask Span tool `material_report` answers "how much TMT did SKY receive / issue / have left this month".
+
+## PR-21 procurement MIS
+- Page: Procurement & Stores → Reports → **Procurement MIS** (`/procurement/mis`) for the project in the header. Tabs: *Live dashboard* and *Published snapshots*.
+- KPIs: Spend (posted supplier invoices, by invoice date), PO value released, QC rejections, Invoices in process, Open commitment (undelivered PO value, as at now), Deliveries overdue, Receipts awaiting GRN, Shortages (approved demand past need-by and not yet indented/sourced), Invoice ageing (accepted receipts not invoiced + unposted invoices), Consumption variance (vs approved material estimate). Each card shows its definition, basis (Period / As at now / Cutoff date), ageing bar where relevant and a *Drill down* link.
+- Values reconcile: each KPI is calculated by the report it links to (vendor-wise report, pending transactions, consumption & costing) with the same project, period and your own access. If you cannot open the source report the KPI shows as outside your scope.
+- Period defaults to the current financial year (1 April → today); pick any range. The header shows metric period, last refresh and the drill-down filter.
+- Export CSV keeps the same basis (value, basis, definition, source, drill link). *Publish snapshot* (management, procurement approver, PM) freezes the values with a note — snapshots cannot be edited; auditors and finance can read and export them.
+- Ask Span tool `procurement_mis` answers "SKY procurement MIS", "open commitment on SKY", "how many receipts are awaiting GRN".
+
+## PR-20 material consumption & costing
+- Page: Procurement & Stores → Reports → **Consumption & Costing** (`/procurement/consumption`), for the project selected in the header. Two tabs: *Consumption vs estimate* and *Estimate revisions*.
+- Estimate (baseline): PMO planner / estimator creates a revision with a basis (GFC drawings, BBS, design change) and WBS × material lines (qty in base UOM, rate ₹ per base UOM, norm/reference), then submits; the project manager approves (within the PM's amount ceiling). Approved = frozen. Changes need a new revision (lines copied from the one in force); when that is approved the old one becomes *superseded* and stays unchanged for audit. Only one open revision at a time.
+- Consumption: net consumed = posted issues to the WBS − posted returns, at the value posted with them. Stock transfers between stores and stock in transit are never consumption.
+- Variance (per WBS × material): consumption variance = (actual qty − estimate qty) × estimate rate; price variance = (actual average rate − estimate rate) × actual qty; total = actual cost − estimate. Status: within, over, not started (nothing issued yet — shown as balance to consume, no variance), unplanned (issued but not in the estimate). Usage bar shows % of estimate.
+- Filters: estimate revision (in force or a superseded one), WBS (includes children), material, period. Selecting a WBS or material also shows the issue/return trail with links.
+- Stock position per material: committed (released PO revisions), received, pending delivery, transfers in/out, in transit, consumed, on hand.
+- Access: planner (draft/submit), PM (approve), store checker, management, auditor, finance checker (view/export). Export CSV carries the estimate revision, period and basis.
+- Ask Span tool `material_consumption` answers "is SKY over on steel", "consumption variance on pier WBS".
+
+## PR-19 material rate history
+- Page: Procurement & Stores → Reports → **Material Rate History** (`/procurement/rate-history`). Filters: material, vendor, project, period, rate type (All / Quoted / Ordered / Invoiced).
+- List: every material with its latest quoted, ordered and invoiced rate (INR per base UOM, before tax) and invoice-vs-PO %. Click a material for the detail.
+- Detail: tiles (latest quoted / ordered / invoiced, ordered min–max), a rate trend chart (yellow quoted, blue ordered, green invoiced), vendor comparison, and every entry with its source document (RFQ bid revision, PO revision, posted bill), currency and FX rate with the time it was fixed, conversion to base UOM, GST, freight and commercial basis. Invoice rows show the variance against the PO line rate.
+- Rules: quoted rates appear only after bids are opened (sealed bids never leak). Each rate is frozen when recorded — a PO amendment adds a new revision row, a new quote adds a new row, a UOM master change does not touch old rows.
+- Access: buyer, procurement approver, AP, finance, management, auditor (whole company); PMO planner / estimator and project manager (their projects). You only see rate types whose source documents you can open (e.g. AP does not see bids).
+- Ask Span tool `material_rate_history` answers "last TMT rate", "what did vendor X quote vs invoice".

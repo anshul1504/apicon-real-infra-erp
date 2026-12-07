@@ -983,3 +983,95 @@ class PendingSnapshot(Envelope):
             from core.services import DomainError
             raise DomainError('Pending-transaction snapshots are immutable', code='IMMUTABLE_SNAPSHOT', status=409)
         super().save(*args, **kwargs)
+
+
+class MaterialRate(models.Model):
+    """PR-19 append-only rate history. One row per quoted (at bid opening), ordered (per PO revision released) and
+    invoiced (at AP posting) line, with the conversion and FX basis frozen when it was recorded. Never updated."""
+    KINDS = [('quoted', 'Quoted'), ('ordered', 'Ordered'), ('invoiced', 'Invoiced')]
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    org = models.ForeignKey('core.Organisation', on_delete=models.PROTECT, related_name='+')
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    project = models.ForeignKey('core.Project', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name='rate_history')
+    vendor = models.ForeignKey('vendors.Vendor', on_delete=models.PROTECT, related_name='rate_history')
+    kind = models.CharField(max_length=10, choices=KINDS)
+    resource = models.CharField(max_length=40)  # RBAC resource of the source document
+    source_id = models.UUIDField()
+    source_line_id = models.UUIDField()
+    document_no = models.CharField(max_length=60)
+    revision = models.PositiveIntegerField(default=0)
+    effective_date = models.DateField()
+    currency = models.CharField(max_length=3, default='INR')
+    fx_rate = models.DecimalField(max_digits=12, decimal_places=4, default=Decimal('1'))  # INR per 1 unit of currency
+    fx_at = models.DateTimeField()  # when that FX rate was fixed (quote submission / AP posting)
+    source_rate = models.DecimalField(max_digits=18, decimal_places=4)  # in `currency` per `source_uom`, before tax
+    source_uom = models.ForeignKey(Uom, on_delete=models.PROTECT, related_name='+')
+    base_uom = models.ForeignKey(Uom, on_delete=models.PROTECT, related_name='+')
+    base_factor = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)  # 1 source UOM = factor × base
+    rate_base_inr = models.DecimalField(max_digits=18, decimal_places=6, null=True, blank=True)  # INR per base UOM
+    qty_base = models.DecimalField(max_digits=18, decimal_places=3, null=True, blank=True)
+    tax_pct = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal('0'))
+    freight_inr = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal('0'))
+    basis = models.CharField(max_length=500, blank=True)  # commercial basis: delivery / payment terms
+    source_key = models.CharField(max_length=150, unique=True)
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-effective_date', '-recorded_at']
+        indexes = [models.Index(fields=['entity', 'item', 'effective_date'], name='procurement_entity__rate_idx')]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            from core.services import DomainError
+            raise DomainError('Rate history is append-only', code='IMMUTABLE_RATE', status=409)
+        super().save(*args, **kwargs)
+
+
+class MaterialEstimate(Envelope):
+    """PR-20 frozen material estimate baseline (theoretical consumption) per project. One revision is in force at a time;
+    an approved revision is immutable and is superseded — never edited — by the next approved revision."""
+    DOC_TYPE = 'MEST'
+    RESOURCE = 'material_estimate'
+    revision = models.PositiveIntegerField(default=0)
+    basis = models.CharField(max_length=1000, blank=True)  # e.g. "IRC:112 / drawing GFC-R2 steel schedule, 2.5% wastage"
+    approved_at = models.DateTimeField(null=True, blank=True)
+    total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal('0'))
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['project'], condition=models.Q(status='approved'), name='one_approved_estimate_per_project')]
+
+
+class MaterialEstimateLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    estimate = models.ForeignKey(MaterialEstimate, on_delete=models.CASCADE, related_name='lines')
+    wbs = models.ForeignKey(WbsNode, on_delete=models.PROTECT, related_name='+')
+    item = models.ForeignKey(Item, on_delete=models.PROTECT, related_name='+')
+    qty = models.DecimalField(max_digits=18, decimal_places=3)  # item base UOM
+    rate = models.DecimalField(max_digits=18, decimal_places=4)  # INR per base UOM
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    norm = models.CharField(max_length=300, blank=True)  # e.g. "120 kg/cum of pier concrete"
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['estimate', 'wbs', 'item'], name='estimate_line_unique'),
+                       models.CheckConstraint(condition=models.Q(qty__gt=0) & models.Q(rate__gte=0), name='estimate_line_positive')]
+
+
+class MisSnapshot(Envelope):
+    """PR-21 dated, immutable procurement MIS publication: KPI values with their definitions, period and filters as published."""
+    DOC_TYPE = 'MIS'
+    RESOURCE = 'procurement_mis'
+    period_from = models.DateField(null=True, blank=True)
+    period_to = models.DateField()
+    generated_at = models.DateTimeField(auto_now_add=True)
+    filters = models.JSONField(default=dict)
+    kpis = models.JSONField(default=list)
+    fingerprint = models.CharField(max_length=64)
+    note = models.CharField(max_length=300, blank=True)
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            from core.services import DomainError
+            raise DomainError('Published MIS snapshots are immutable', code='IMMUTABLE_SNAPSHOT', status=409)
+        super().save(*args, **kwargs)
+

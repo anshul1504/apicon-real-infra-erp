@@ -47,8 +47,8 @@ const COLUMNS:Record<string,any[]>={
 export default function VendorReport(){
  const {entity}=useCtx();const {message}=App.useApp();const [sp,setSp]=useSearchParams();
  const vendor=sp.get('vendor')||'';const metric=sp.get('metric')||'';
- const [project,setProject]=useState('');const [range,setRange]=useState<[Dayjs|null,Dayjs|null]|null>(null);const [status,setStatus]=useState('all');
- const [section,setSection]=useState('orders');const [text,setText]=useState('');
+ const [project,setProject]=useState(sp.get('project')||'');const [range,setRange]=useState<[Dayjs|null,Dayjs|null]|null>(()=>sp.get('dateFrom')||sp.get('dateTo')?[sp.get('dateFrom')?dayjs(sp.get('dateFrom')):null,sp.get('dateTo')?dayjs(sp.get('dateTo')):null]:null);const [status,setStatus]=useState(sp.get('status')||'all');
+ const [section,setSection]=useState(()=>({invoiced:'invoices',netPayable:'invoices',invoicePending:'invoices',rejectedLots:'quality',awarded:'awards',returnValue:'returns',creditPending:'returns',credited:'returns'} as Record<string,string>)[sp.get('metric')||'']||'orders');const [text,setText]=useState('');
  const params=new URLSearchParams({...entity?{entity:entity.id}:{},...vendor?{vendor}:{},...project?{project}:{},...metric?{metric}:{},status,
   ...range?.[0]?{dateFrom:range[0].format('YYYY-MM-DD')}:{},...range?.[1]?{dateTo:range[1].format('YYYY-MM-DD')}:{}}).toString();
  const q=useQuery({queryKey:['vendor-report',params],enabled:!!entity,queryFn:()=>api<any>(`/vendor-report?${params}`)});

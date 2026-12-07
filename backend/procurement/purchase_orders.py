@@ -236,6 +236,8 @@ def _release(user, p):
     p.status, p.released_at, p.released_by, p.in_amendment, p.amendment_reason = S.RELEASED, timezone.now(), user, False, ""
     p.acknowledged_at = p.acknowledged_by = None  # vendor must acknowledge each revision
     emit("purchase_order.released", f"po:{p.pk}:rev:{p.revision}", {"id": str(p.pk), "revision": p.revision})
+    from .rates import record_po
+    record_po(p)  # PR-19: one immutable rate row per line per released revision
 
 
 @transaction.atomic

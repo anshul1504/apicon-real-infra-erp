@@ -25,9 +25,9 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 | PR-16 | Pending Transactions | `/procurement/pending[?tab=snapshots]`, `/procurement/pending/snapshots/:id` | `/projects/:id/pending-transactions[/export]`, `/projects/:id/pending-snapshots`, `/pending-snapshots/:id[/export]` | PM (project), buyer/approver, store keeper/checker, AP, finance, management: view/export/snapshot; auditor: view/export; stages scoped by each source's view grant | `procurement/tests/test_pending.py` (3 acceptance/export/scope tests) | Done |
 | PR-17 | Vendor-wise Reporting | `/procurement/vendor-report[?vendor=&metric=]` | `/vendor-report`, `/vendor-report/export` | Buyer, approver, AP, finance, management, auditor (entity); PM (project): view/export. Each section is scoped by its own source view grant (award, PO, GRN, QC, bill, return/credit) | `procurement/tests/test_vendor_report.py` (3 drill/currency, filter/export, scope tests) | Done |
 | PR-18 | Material-wise Reports | `/procurement/material-report[?item=&tab=movements\|exceptions]` | `/material-report`, `/material-report/export` | Store keeper/checker, PM, PMO planner (project); buyer, management, auditor (entity): view/export; rows filtered by `stock_lot` view scope | `procurement/tests/test_material_report.py` (3 conversion-snapshot, transfer/draft/balance/export, scope tests) | Done |
-| PR-19 | Material Rate History | | | | | Todo |
-| PR-20 | Material Consumption & Costing | | | | | Todo |
-| PR-21 | MIS | | | | | Todo |
+| PR-19 | Material Rate History | `/procurement/rate-history[?item=]` | `/material-rates`, `/material-rates/export` | Buyer, approver, AP, finance, management, auditor (entity); PMO planner, PM (project): view/export. Quoted rows need RFQ view, ordered rows PO view, invoiced rows bill view | `procurement/tests/test_rate_history.py` (4 sealed-until-opening/separate kinds, invoice-vs-PO, immutability across amendment + master change, scope/export tests) | Done |
+| PR-20 | Material Consumption & Costing | `/procurement/consumption[?tab=estimates]`, `/procurement/consumption/estimates/:id` | `/projects/<id>/material-estimates`, `/material-estimates/<id>[/transitions]`, `/projects/<id>/consumption[/export]` | PMO planner: estimate draft/submit (project); PM: approve within ceiling; consumption report view/export for planner, PM, store checker (project) and management, auditor, finance checker (entity) | `procurement/tests/test_consumption.py` (4 transfers/transit ≠ consumption, consumption vs price variance split incl. returns, frozen estimate superseded + not-started lines, scope/export tests) | Done |
+| PR-21 | MIS | `/procurement/mis[?tab=snapshots]`, `/procurement/mis/snapshots/:id` | `/projects/<id>/procurement-mis[/export]`, `/projects/<id>/procurement-mis/snapshots`, `/procurement-mis/snapshots/<id>[/export]` | Management, procurement approver (entity) and PM (project): view/export/publish; finance checker, auditor: view/export. Each KPI also needs its source report grant | `procurement/tests/test_mis.py` (3 reconcile-with-filtered-reports, export same basis + immutable idempotent snapshot, scope tests) | Done |
 
 ## Vendor Management — Phase B
 
@@ -394,3 +394,25 @@ PR-08 final validation: **102 backend tests passed** (92 existing + 10 supplier-
 - `GoodsReceiptLine.base_factor` / `base_qty` freeze the conversion at posting (migration 0022 backfills existing lines from their GRN stock event). A later master edit keeps the report unchanged and raises a `conversion_changed` exception (tested).
 - In-transit quantity comes from `TransferTransitEvent` and stays with the source site, outside both sites' on-hand stock.
 - Totals are per base UOM; values (INR) sum across materials.
+
+### PR-21 procurement MIS implementation evidence
+- `procurement/mis.py` computes every KPI by calling its source report with the same filters and the reader's scope: spend / PO released / QC rejections / invoices in process from the PR-17 vendor report (project + period); open commitment from the vendor report (open POs, "as at now"); deliveries overdue, receipts awaiting GRN, shortages and invoice ageing from PR-16 pending transactions (cutoff = period end); consumption variance from PR-20.
+- Each KPI carries label, definition, basis (Period / As at now / Cutoff), unit, value, ageing bands where relevant, source report and a drill link with the exact filter; KPIs whose source the reader cannot open are returned as not visible (never partial).
+- Default period = current financial year (org FY start month). Dashboard shows metric period, last refresh and drill-down filter.
+- `MisSnapshot` (migration 0025, doc type MIS) freezes KPIs, period and fingerprint; `save()` refuses updates; publishing is idempotent. CSV export (live or snapshot) lists value, basis, definition, source and drill link.
+- Drill targets (vendor report, pending transactions, consumption) now accept their filters from the URL.
+
+### PR-20 material consumption & costing implementation evidence
+- `MaterialEstimate` / `MaterialEstimateLine` (migration 0024): WBS × material × base-UOM qty × INR rate, revisioned; one approved estimate per project (DB constraint). Workflow `MEST` (PM stage, amount ceiling applies).
+- Approved estimates are frozen (`NOT_EDITABLE`); a new revision copies lines, and on approval the previous one becomes `superseded` — never edited. Only one open revision at a time (`OPEN_REVISION`).
+- Actual = `ConsumptionEvent` (posted issues − posted returns at posted valuation), scoped through the material-issue grant. Transfers and in-transit stock never write consumption events.
+- Variance per line: consumption `(net − est qty) × est rate`, price `(avg − est rate) × net`, total = cost − estimate. Lines with no posting are `not_started` (balance to consume, no variance) so an untouched estimate is not shown as a saving.
+- Stock position per material: committed (latest released PO revision from the PR-19 rate ledger), received, transfers in/out, in transit, consumed, on hand (PR-18 ledger).
+- CSV export carries the estimate revision, period and basis lines; formula-injection safe.
+
+### PR-19 material rate history implementation evidence
+- `MaterialRate` (migration 0023) is append-only: `save()` refuses updates; each row has a unique `source_key` so replays are no-ops.
+- Writers in `procurement/rates.py`: `record_quote` at RFQ `open` and accepted late bids (never while sealed), `record_po` at every release including amendments (`po:<line>:rev:<n>`), `record_bill` at AP posting (normalised with the GRN conversion snapshot).
+- Each row freezes source rate + UOM, base factor, INR-per-base rate, currency, FX rate and the time that FX was fixed (quote submission), GST %, freight and commercial basis.
+- Invoice rows are matched to the PO line (via GRN schedule) and the PO revision in force on the invoice date to show variance.
+- Migration backfills existing opened quotes, released POs and posted bills using today's masters (documents created before the ledger).

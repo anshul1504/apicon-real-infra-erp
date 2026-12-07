@@ -10,6 +10,33 @@ MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancel
 
 TOOLS = [
     {
+        'name':'procurement_mis',
+        'description':'PR-21 procurement MIS for one project: spend (posted invoices), PO value released, open commitment, invoices in process, '
+                      'QC rejections, deliveries overdue, receipts awaiting GRN, shortages (approved demand past need-by not yet sourced), invoice ageing and '
+                      'consumption over estimate. Each KPI has its definition, period basis and the report link that reconciles it. Default period is '
+                      'the current financial year. Scoped to the user.',
+        'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'dateFrom':{'type':'string','description':'YYYY-MM-DD'},
+                        'dateTo':{'type':'string','description':'YYYY-MM-DD'}},'required':['projectCode'],'additionalProperties':False},
+    },
+    {
+        'name':'material_consumption',
+        'description':'PR-20 material consumption & costing for one project: the approved (frozen) WBS × material estimate vs net consumption '
+                      '(posted issues − posted returns, at posted valuation; transfers and in-transit stock are never consumption). Per line: '
+                      'estimate qty/rate/amount, issued, returned, net, actual cost and average rate, consumption variance ((actual−estimate qty)×estimate rate), '
+                      'price variance ((actual rate−estimate rate)×actual qty), usage % and status (within / over / not started / unplanned), plus '
+                      'committed vs received vs consumed vs on-hand stock per material. Scoped to the user.',
+        'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'itemText':{'type':'string','description':'Optional material name or code fragment'},
+                        'onlyOver':{'type':'boolean','description':'Only lines over estimate or unplanned'}},'required':['projectCode'],'additionalProperties':False},
+    },
+    {
+        'name':'material_rate_history',
+        'description':'PR-19 material rate history in INR per base UOM, kept separate as quoted (after bid opening), ordered (each PO revision) '
+                      'and invoiced (posted bills, with variance vs the PO line rate). Gives latest / min / max / weighted average per kind, '
+                      'vendor-wise latest rates and recent entries with source documents, currency and FX fixed time. Scoped to the user.',
+        'input_schema':{'type':'object','properties':{'itemText':{'type':'string','description':'Material name or code fragment'},'vendorName':{'type':'string'},
+                        'dateFrom':{'type':'string','description':'YYYY-MM-DD'}},'required':['itemText'],'additionalProperties':False},
+    },
+    {
         'name':'material_report',
         'description':'PR-18 material-wise stock movement report in base UOM: opening, purchases (GRN), returns to supplier, transfers in/out '
                       '(kept separate), issues to work, returns from site, adjustments, closing, accepted/quarantine/hold/rejected split, available '
@@ -250,6 +277,68 @@ def run(user, name: str, args: dict):
                 row.update(vendor=obj.vendor.legal_name,invoiceNo=obj.invoice_no,netPayable=f'{obj.net_payable.normalize():f}',holds=sorted({f['code'] for f in obj.match_flags or []}))
             out.append(row)
         return out
+
+    if name == 'procurement_mis':
+        from datetime import date as _date
+        from core.models import Project
+        from core.services import business_date
+        from procurement import mis
+        p = Project.objects.filter(org=user.org, code__iexact=str(args.get('projectCode') or '')[:20]).select_related('entity__org').first()
+        if not p or not authz.check('procurement_mis', 'view', entity_id=p.entity_id, project_id=p.pk).allowed:
+            return {'error': 'Project not found or MIS not permitted'}
+        try:
+            end = min(_date.fromisoformat(args['dateTo']), business_date()) if args.get('dateTo') else business_date()
+            start = _date.fromisoformat(args['dateFrom']) if args.get('dateFrom') else mis.fy_start(end, p.entity.org.financial_year_start_month or 4)
+        except ValueError:
+            return {'error': 'Dates must be YYYY-MM-DD'}
+        d = mis.build(authz, p, start=start, end=end)
+        return {'project': p.code, 'period': d['period'], 'page': '/procurement/mis',
+                'kpis': [{k: x[k] for k in ('label', 'value', 'count', 'unit', 'basis', 'definition', 'link', 'visible')} for x in d['kpis']]}
+
+    if name == 'material_consumption':
+        from django.db.models import Q as _Q
+        from core.models import Project
+        from masters.models import Item
+        from procurement import consumption
+        p = Project.objects.filter(org=user.org, code__iexact=str(args.get('projectCode') or '')[:20]).first()
+        if not p or not authz.check('consumption_report', 'view', entity_id=p.entity_id, project_id=p.pk).allowed:
+            return {'error': 'Project not found or consumption report not permitted'}
+        item = None
+        if args.get('itemText'):
+            t = str(args['itemText']).strip()
+            item = Item.objects.filter(org=user.org).filter(_Q(name__icontains=t) | _Q(code__icontains=t)).first()
+            if not item:return {'error': 'Material not found'}
+        d = consumption.report(authz, p, item=item)
+        rows = [r for r in d['rows'] if not args.get('onlyOver') or r['status'] in ('over', 'unplanned')]
+        keep = ('wbsCode', 'wbs', 'item', 'uom', 'estQty', 'estRate', 'estAmount', 'issuedQty', 'returnedQty', 'netQty', 'balanceQty', 'actualCost', 'actualRate',
+                'consumptionVariance', 'priceVariance', 'totalVariance', 'usagePct', 'status')
+        return {'project': p.code, 'estimate': d['estimate'], 'totals': d['totals'], 'rows': [{k: r[k] for k in keep} for r in rows[:40]],
+                'stock': d['items'][:20], 'basis': 'Net issues less returns at posted valuation; variance only on started lines',
+                'page': '/procurement/consumption'}
+
+    if name == 'material_rate_history':
+        from datetime import date as _date
+        from django.db.models import Q as _Q
+        from core.models import LegalEntity
+        from procurement.models import MaterialRate
+        from procurement import rate_history_api as rh
+        text = str(args.get('itemText') or '').strip()
+        entities = [e for e in LegalEntity.objects.filter(org=user.org) if authz.check('rate_history', 'view', entity_id=e.pk).allowed]
+        if not entities:return {'error': 'Rate history not permitted'}
+        qs = rh.scoped(authz, MaterialRate.objects.filter(entity__in=entities)).filter(_Q(item__name__icontains=text) | _Q(item__code__icontains=text))
+        if args.get('vendorName'):qs = qs.filter(vendor__legal_name__icontains=str(args['vendorName']))
+        if args.get('dateFrom'):
+            try:qs = qs.filter(effective_date__gte=_date.fromisoformat(args['dateFrom']))
+            except ValueError:return {'error': 'dateFrom must be YYYY-MM-DD'}
+        rows = list(qs.select_related('item__base_uom', 'vendor', 'project', 'source_uom', 'base_uom')[:300])
+        if not rows:return {'items': [], 'note': 'No rates in your scope for that material'}
+        ordered = rh.ordered_for_invoices(rows)
+        items = {}
+        for r in rows:items.setdefault(r.item_id, []).append(r)
+        return {'basis': 'INR per base UOM before tax; quoted only after bid opening', 'items': [
+            {'item': rs[0].item.name, 'baseUom': rs[0].item.base_uom.code, 'stats': rh.stats(rs),
+             'recent': [{k: v for k, v in rh.row(r, ordered.get(r.pk)).items() if k in ('kindLabel', 'vendor', 'documentNo', 'revision', 'date', 'currency', 'fxRate', 'rateBase', 'varianceVsOrderPct', 'link')} for r in rs[:12]]}
+            for rs in items.values()][:5], 'page': '/procurement/rate-history'}
 
     if name == 'material_report':
         from datetime import date as _date

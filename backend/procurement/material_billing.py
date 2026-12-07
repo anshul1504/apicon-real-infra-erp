@@ -199,7 +199,9 @@ def transition(user,bill,action,expected_version,note='',authz=None):
                 engine.cancel(obj);obj.status='on_hold';changed(obj,user,'match_hold');return obj
             if commercial and not note.strip():raise DomainError('Finance checker must explain deductions and commercial differences',code='FINANCE_REVIEW_NOTE_REQUIRED')
         outcome=engine.decide(obj,user,action,note,authz=authz)
-        if outcome=='approved':obj.status='posted';obj.posted_at=timezone.now();post_event(obj,user)
+        if outcome=='approved':
+            obj.status='posted';obj.posted_at=timezone.now();post_event(obj,user)
+            from .rates import record_bill;record_bill(obj)
         elif outcome in ['returned','rejected']:obj.status=outcome
     elif action=='cancel' and obj.status in EDITABLE:
         require(authz,obj,'edit_draft')

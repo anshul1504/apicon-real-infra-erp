@@ -150,7 +150,7 @@ class Command(BaseCommand):
             ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=24)
 
-        for dtype, name, role in [('TND','Tender bid authority','PROJECT_MANAGER'), ('LOA','Client agreement approval','PROJECT_MANAGER'), ('MBIL','Supplier invoice approval','FINANCE_CHECKER'), ('MBREV','Supplier invoice reversal','FINANCE_CHECKER'), ('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER'), ('MEST','Material estimate baseline approval','PROJECT_MANAGER'), ('FIS','Free-issue material schedule approval','PROJECT_MANAGER'), ('FIRC','Free-issue reconciliation approval','PROJECT_MANAGER')]:
+        for dtype, name, role in [('SEC','Security instrument verification','FINANCE_CHECKER'), ('SECCH','Security change confirmation','FINANCE_CHECKER'), ('TND','Tender bid authority','PROJECT_MANAGER'), ('LOA','Client agreement approval','PROJECT_MANAGER'), ('MBIL','Supplier invoice approval','FINANCE_CHECKER'), ('MBREV','Supplier invoice reversal','FINANCE_CHECKER'), ('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER'), ('MEST','Material estimate baseline approval','PROJECT_MANAGER'), ('FIS','Free-issue material schedule approval','PROJECT_MANAGER'), ('FIRC','Free-issue reconciliation approval','PROJECT_MANAGER')]:
             tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
             if made:
                 ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
@@ -208,6 +208,7 @@ class Command(BaseCommand):
         assign(user("pm.met", "Neha", "Verma"), "PROJECT_MANAGER", e1, [pb])
         assign(user("eng.sky", "Amit", "Patil"), "SITE_ENGINEER", e1, [pa])
         assign(user("planner.sky", "Deepa", "Joshi"), "PMO_PLANNER", e1, [pa])
+        assign(user("contracts.sky", "Contracts", "Skyway"), "CONTRACTS_MAKER", e1, [pa])
         assign(user("eng.met", "Sunil", "Yadav"), "SITE_ENGINEER", e1, [pb])
         for username, role in [('gate.sky','GATE_OPERATOR'),('checker.sky','STORE_CHECKER'),('qa.sky','QA_INSPECTOR'),('qa.lead','QA_LEAD')]:
             assign(user(username, username.split('.')[0].title(), 'Skyway'),role,e1,[pa])

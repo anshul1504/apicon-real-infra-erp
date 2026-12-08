@@ -19,9 +19,9 @@ def overview(request):
     from procurement.models import (MaterialRequest, Indent, Rfq, Award, PurchaseOrder, GateEntry, GoodsReceipt,
         QualityInspection, StockLot, StockEvent, MaterialIssue, PurchaseReturn, PurchaseReturnCredit,
         MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass, StockStatement)
-    from projects.models import Tender,ClientAgreement
+    from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction
     from vendors.models import Vendor
-    specs=[('tender','Tender register',Tender,'/projects/tenders'),('client_agreement','Client agreements',ClientAgreement,'/projects/agreements'),('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
+    specs=[('contract_security','EMD / BG / deposits',ContractSecurity,'/projects/securities'),('contract_security_action','Security confirmations',SecurityAction,'/projects/securities/actions'),('tender','Tender register',Tender,'/projects/tenders'),('client_agreement','Client agreements',ClientAgreement,'/projects/agreements'),('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
         ('indent','Indents',Indent,'/procurement/indents'),('rfq','Requests for quotation',Rfq,'/procurement/rfqs'),
         ('award','Comparison & awards',Award,'/procurement/comparison'),('purchase_order','Purchase orders',PurchaseOrder,'/procurement/purchase-orders'),
         ('gate_entry','Gate arrivals',GateEntry,'/procurement/grn/gate'),('goods_receipt','Goods receipts',GoodsReceipt,'/procurement/grn'),

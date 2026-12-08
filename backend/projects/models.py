@@ -90,3 +90,74 @@ class ClientAgreement(Envelope):
 
     class Meta(Envelope.Meta):
         constraints = [models.UniqueConstraint(fields=['entity','agreement_key'], name='unique_entity_client_agreement')]
+
+
+class ContractSecurity(Envelope):
+    DOC_TYPE = 'SEC'
+    RESOURCE = 'contract_security'
+    tender = models.ForeignKey(Tender, on_delete=models.PROTECT, related_name='securities')
+    agreement = models.ForeignKey(ClientAgreement, on_delete=models.PROTECT, null=True, blank=True, related_name='securities')
+    kind = models.CharField(max_length=20)  # emd / performance_bg / security_deposit
+    form = models.CharField(max_length=20)  # bank_guarantee / cash / fdr
+    instrument_no = models.CharField(max_length=100)
+    instrument_key = models.CharField(max_length=100)
+    bank = models.CharField(max_length=200)  # issuer / remitting bank; no account secrets
+    bank_key = models.CharField(max_length=200)
+    beneficiary = models.CharField(max_length=200)
+    issue_date = models.DateField()
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    expiry_date = models.DateField(null=True, blank=True)
+    claim_deadline = models.DateField(null=True, blank=True)
+    return_due_date = models.DateField(null=True, blank=True)
+    custodian = models.CharField(max_length=200)
+    notes = models.TextField(blank=True)
+    released_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    invoked_amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['entity','bank_key','instrument_key'], name='unique_entity_security_instrument'),
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name='security_amount_positive'),
+            models.CheckConstraint(condition=models.Q(released_amount__gte=0,invoked_amount__gte=0,amount__gte=models.F('released_amount')+models.F('invoked_amount')),name='security_exposure_nonnegative')]
+
+
+class SecurityAction(Envelope):
+    DOC_TYPE = 'SECCH'
+    RESOURCE = 'contract_security_action'
+    instrument = models.ForeignKey(ContractSecurity, on_delete=models.PROTECT, related_name='changes')
+    kind = models.CharField(max_length=10)  # renew / release / invoke
+    reference = models.CharField(max_length=100)
+    reference_key = models.CharField(max_length=100)
+    action_date = models.DateField()
+    amount = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    expiry_date = models.DateField(null=True, blank=True)
+    claim_deadline = models.DateField(null=True, blank=True)
+    return_due_date = models.DateField(null=True, blank=True)
+    reason = models.CharField(max_length=1000)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['instrument','reference_key'], name='unique_security_change_reference'),
+            models.UniqueConstraint(fields=['instrument'],condition=models.Q(status__in=['draft','returned','in_review']),name='one_pending_security_action')]
+
+
+class SecurityEvent(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    instrument = models.ForeignKey(ContractSecurity, on_delete=models.PROTECT, related_name='events')
+    action = models.OneToOneField(SecurityAction, on_delete=models.PROTECT, null=True, blank=True)
+    source_key = models.CharField(max_length=150, unique=True)
+    kind = models.CharField(max_length=10)
+    delta = models.DecimalField(max_digits=18, decimal_places=2)
+    snapshot = models.JSONField()  # exact before / after terms and remaining exposure
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+
+class SecurityAlert(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    instrument = models.ForeignKey(ContractSecurity, on_delete=models.PROTECT, related_name='alerts')
+    source_key = models.CharField(max_length=200, unique=True)
+    kind = models.CharField(max_length=12)  # validity / claim / return
+    deadline = models.DateField()
+    as_of = models.DateField()
+    level = models.CharField(max_length=12)
+    exposure = models.DecimalField(max_digits=18, decimal_places=2)
+    at = models.DateTimeField(auto_now_add=True)

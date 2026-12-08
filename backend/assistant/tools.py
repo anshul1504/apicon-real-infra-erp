@@ -9,6 +9,8 @@ from workflow import engine
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'search_contract_securities','description':'Scoped EMD, performance BG and security deposit custody register: INR outstanding exposure, confirmed released/invoked amounts and validity/claim/expected-return dates. Includes pending finance status; no GL or cash balance is inferred.',
+     'input_schema':{'type':'object','properties':{'text':{'type':'string'},'projectCode':{'type':'string'}},'additionalProperties':False}},
     {'name':'search_client_contracts','description':'Scoped government tender register and signed client agreements; NIT, authority, bid authority/submission/result, LOA, original completion date and INR contract value. No EMD/BG balances or BOQ yet.',
      'input_schema':{'type':'object','properties':{'text':{'type':'string'},'projectCode':{'type':'string'}},'additionalProperties':False}},
     {
@@ -163,6 +165,16 @@ def _mr_row(m):
 
 
 def run(user, name: str, args: dict):
+    if name == 'search_contract_securities':
+        from projects.models import ContractSecurity
+        from projects.securities import held,deadlines,q
+        qs=ContractSecurity.objects.filter(Authz(user).scope_q('contract_security','view')).select_related('project')
+        if args.get('projectCode'):qs=qs.filter(project__code=args['projectCode'])
+        text=str(args.get('text','')).strip()[:200]
+        if text:qs=qs.filter(Q(instrument_no__icontains=text)|Q(document_no__icontains=text)|Q(bank__icontains=text)|Q(beneficiary__icontains=text))
+        return [{'id':str(o.pk),'documentNo':o.document_no,'status':o.status,'kind':o.kind,'reference':o.instrument_no,'bank':o.bank,
+                 'project':o.project.code,'heldAmount':q(held(o)),'releasedAmount':q(o.released_amount),'invokedAmount':q(o.invoked_amount),
+                 'deadlines':deadlines(o),'currency':'INR','link':f'/projects/securities/{o.pk}'} for o in qs.order_by('-created_at')[:50]]
     if name == 'search_client_contracts':
         from projects.models import Tender,ClientAgreement
         authz=Authz(user);out=[];text=str(args.get('text','')).strip()[:200]

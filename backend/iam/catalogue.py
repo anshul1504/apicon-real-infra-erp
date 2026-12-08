@@ -235,3 +235,15 @@ for resource in ['tender','client_agreement']:
     ROLES['PROJECT_MANAGER'][4][resource]=('project',VIEW+['approve'])
     for code in ['MANAGEMENT_VIEWER','AUDITOR','FINANCE_CHECKER']:
         ROLES[code][4][resource]=('entity',VIEW)
+
+# EMD / BG / deposits: records and bank confirmations are independently finance checked.
+for resource in ['contract_security','contract_security_action']:
+    for code in ['PMO_PLANNER','CONTRACTS_MAKER']:
+        ROLES[code][4][resource]=('project',DRAFT)
+    ROLES['AP_AR_MAKER'][4][resource]=('entity',DRAFT)
+    ROLES['FINANCE_CHECKER'][4][resource]=('entity',VIEW+['approve'])
+    ROLES['PROJECT_MANAGER'][4][resource]=('project',VIEW)
+    for code in ['MANAGEMENT_VIEWER','AUDITOR']:
+        ROLES[code][4][resource]=('entity',VIEW)
+for resource in ['tender','client_agreement']:
+    ROLES['AP_AR_MAKER'][4][resource]=('entity',VIEW)

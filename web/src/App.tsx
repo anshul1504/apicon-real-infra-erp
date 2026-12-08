@@ -1,3 +1,4 @@
+import {SecurityList,SecurityForm,SecurityDetail} from './pages/securities/Securities';
 import {TenderList,TenderForm,TenderDetail} from './pages/tenders/Tenders';
 import {StockStatementList,StockStatementForm,StockStatementDetail} from './pages/stockStatements/StockStatements';
 import {GatePassList,GatePassForm,GatePassDetail,GatePassPrint} from './pages/gatePasses/GatePasses';
@@ -86,6 +87,13 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/projects/securities" element={<SecurityList/>}/>
+                <Route path="/projects/securities/new" element={<SecurityForm/>}/>
+                <Route path="/projects/securities/:instrumentId/change/new" element={<SecurityForm change/>}/>
+                <Route path="/projects/securities/actions/:id/edit" element={<SecurityForm change/>}/>
+                <Route path="/projects/securities/actions/:id/*" element={<SecurityDetail change/>}/>
+                <Route path="/projects/securities/:id/edit" element={<SecurityForm/>}/>
+                <Route path="/projects/securities/:id/*" element={<SecurityDetail/>}/>
                 <Route path="/projects/tenders" element={<TenderList/>}/>
                 <Route path="/projects/tenders/new" element={<TenderForm/>}/>
                 <Route path="/projects/tenders/:tenderId/agreement/new" element={<TenderForm agreement/>}/>

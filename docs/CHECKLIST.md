@@ -85,7 +85,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 
 ### ⭐ Govt contract foundation
 - ~~Tender register (NIT, bid submission, result) & LOA / agreement — independent PM bid authority, actual evidenced portal submission / result, signed contract approval, frozen terms, scoped documents and dynamic detail titles~~ ✅
-- ⬜ EMD, performance BG, security deposit — expiry alerts
+- ~~EMD, performance BG, security deposit — independent finance confirmation, evidence-backed renewals / capped partial releases / invocations, immutable exposure history and expiry / claim / expected-return alerts~~ ✅
 - ⬜ BOQ / SOR items with agreement rates
 - ⬜ Mobilisation & machinery advance + recovery
 - ⬜ Price variation / escalation clause (index-based)
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-08 — Procurement & Stores complete; Phase C Tender / LOA register delivered. Next: EMD, performance BG and security-deposit expiry tracking.*
+*Last updated: 2026-12-08 — Procurement & Stores complete; Phase C Tender / LOA register delivered. EMD / BG / security tracking delivered. Next: BOQ / SOR and reusable work catalogue.*

@@ -9,6 +9,7 @@ export const DOC_TYPES: { value: string; label: string }[] = [
 export const docTypeLabel = (v?: string) => DOC_TYPES.find((d) => d.value === v)?.label ?? "Other";
 /** Sensible default classification for the record an upload belongs to. */
 export const DEFAULT_DOC_TYPE: Record<string, string> = {
+  "projects.contractsecurity":"contract", "projects.securityaction":"contract",
   "projects.tender":"contract", "projects.clientagreement":"contract",
   "procurement.purchaseorder": "signed_copy", "procurement.materialbill": "invoice", "procurement.qualityinspection": "test_certificate",
   "procurement.gateentry": "challan", "procurement.goodsreceipt": "challan", "procurement.purchasereturncredit": "credit_note",

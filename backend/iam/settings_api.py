@@ -315,6 +315,9 @@ class SettingsViewSet(viewsets.ViewSet):
             entity = LegalEntity.objects.select_for_update().filter(pk=eid, org=request.user.org, is_active=True).first()
             if not entity or entity.pk not in self.entities: raise Http404
             if obj and entity.pk != obj.entity_id: raise DomainError("A project cannot be moved to another entity.")
+            # PL-01: lifecycle (activate after setup review, close after open-item review) is owned by Project Master.
+            if "status" in data and data["status"] != (obj.status if obj else "draft"):
+                raise DomainError("Use Project Master to activate or close a project.", code="USE_PROJECT_LIFECYCLE", status=409)
             data["entity"] = entity
             start, end = value("start_date"), value("end_date")
             if start and end and end < start: raise DomainError("End date cannot precede start date.")

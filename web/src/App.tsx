@@ -1,3 +1,4 @@
+import {ProjectMasterList,ProjectMasterForm,ProjectMasterDetail,CorrectionDetail} from './pages/projectMaster/ProjectMaster';
 import {WorkList,WorkForm,WorkDetail} from './pages/workCatalogue/WorkCatalogue';
 import {RateList,RateForm,RateDetail} from './pages/rateSchedules/RateSchedules';
 import {SecurityList,SecurityForm,SecurityDetail} from './pages/securities/Securities';
@@ -89,6 +90,11 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/projects/master" element={<ProjectMasterList/>}/>
+                <Route path="/projects/master/new" element={<ProjectMasterForm/>}/>
+                <Route path="/projects/master/corrections/:id" element={<CorrectionDetail/>}/>
+                <Route path="/projects/master/:id/edit" element={<ProjectMasterForm/>}/>
+                <Route path="/projects/master/:id" element={<ProjectMasterDetail/>}/>
                 <Route path="/projects/works" element={<WorkList/>}/>
                 <Route path="/projects/works/new" element={<WorkForm/>}/>
                 <Route path="/projects/works/:id/edit" element={<WorkForm/>}/>

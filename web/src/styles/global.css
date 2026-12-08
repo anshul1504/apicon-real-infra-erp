@@ -1401,3 +1401,7 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 /* Tables flush with the card bottom: no phantom gap from scroll wrappers or empty pagination. */
 .content .card.ant-card>.ant-card-body>.ant-table-wrapper:last-child .ant-table{margin-bottom:0;}
 .content .card.ant-card>.ant-card-body>:last-child{margin-bottom:0!important;}
+
+/* Consistent vertical rhythm: stacked sections never touch (tabs, forms, fragments, modals). */
+:where(.ant-tabs-tabpane, form, .ant-modal-body, .receiving-workspace, .ant-space-item, .ant-card-body) > :is(.ant-card, .ant-alert, .ant-table-wrapper, .register-overview) + :is(.ant-card, .ant-alert, .ant-table-wrapper, .register-overview, form) { margin-top: 16px; }
+.ant-tabs-tabpane > .ant-space { width: 100%; }

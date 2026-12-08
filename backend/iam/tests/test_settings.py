@@ -34,6 +34,8 @@ def test_company_project_site_create_version_audit_and_idempotency(client_for):
     assert a.status_code == b.status_code == 201 and a.data["id"] == b.data["id"]
     entity = a.data
     p = c.post(f"{BASE}/projects", {"entity": entity["id"], "code": "P1", "name": "Bridge One", "status": "active"}, format="json")
+    assert p.status_code == 409 and p.data["code"] == "USE_PROJECT_LIFECYCLE"
+    p = c.post(f"{BASE}/projects", {"entity": entity["id"], "code": "P1", "name": "Bridge One"}, format="json")
     assert p.status_code == 201, p.data
     site = c.post(f"{BASE}/sites", {"project": p.data["id"], "code": "S1", "name": "North site"}, format="json")
     assert site.status_code == 201, site.data

@@ -265,3 +265,17 @@ for code in ['PMO_PLANNER','CONTRACTS_MAKER']:
 ROLES['PROJECT_MANAGER'][4]['client_boq']=('project',VIEW+['approve'])
 for code in ['FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
     ROLES[code][4]['client_boq']=('entity',VIEW)
+
+# PL-01 Project Master: PMO / org admin run the lifecycle; PM sees own projects and requests closed-project corrections.
+PM_ADMIN = ["list", "view", "create_draft", "edit_draft", "manage_team", "activate", "close", "export"]
+ROLES['ORG_ADMIN'][4]['project_master'] = ('entity', PM_ADMIN)
+ROLES['ORG_ADMIN'][4]['project_correction'] = ('entity', VIEW + ['approve'])
+ROLES['PMO_PLANNER'][4]['project_master'] = ('entity', PM_ADMIN)
+ROLES['PMO_PLANNER'][4]['project_correction'] = ('project', VIEW)
+ROLES['PROJECT_MANAGER'][4]['project_master'] = ('project', VIEW + ['export'])
+ROLES['PROJECT_MANAGER'][4]['project_correction'] = ('project', DRAFT)
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
+    ROLES[code][4]['project_master'] = ('entity', VIEW + ['export'])
+    ROLES[code][4]['project_correction'] = ('entity', VIEW)
+for code in ['SITE_ENGINEER', 'CONTRACTS_MAKER', 'BILLING_ENGINEER', 'STORE_KEEPER']:
+    ROLES[code][4]['project_master'] = ('project', VIEW)

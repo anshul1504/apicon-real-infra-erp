@@ -93,7 +93,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ Independent Engineer / Authority Engineer inspection log
 
 ### Projects & Planning
-- ⬜ PL-01 Project Master
+- ~~PL-01 Project Master~~ ✅ (govt contract particulars, setup-gated activation, open-item closure, closed-project freeze + approved correction windows, team, sites/stores, calendar versions)
 - ~~PL-02 Work / Subwork Master — company work categories and versioned work / subwork library (PM review, frozen revisions, archive), copied into project WBS as immutable snapshots under project WBS authority~~ ✅
 - ⬜ PL-03 Material, Labour & Manpower Estimate
 - ⬜ PL-04 Resource Requirement & Rate Analysis
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR and PL-02 work catalogue delivered. Next: PL-01 Project Master, then remaining Phase C govt items and PL-03 → PL-12.*
+*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue and PL-01 Project Master delivered. Next: remaining Phase C govt items (mobilisation advance, escalation, EOT/LD, IE/AE log) and PL-03 → PL-12.*

@@ -278,3 +278,73 @@ class BoqLine(models.Model):
         constraints = [models.UniqueConstraint(fields=['boq','code_key'],name='unique_boq_line_code'),
             models.CheckConstraint(condition=models.Q(qty__gt=0,rate__gte=0),name='boq_qty_rate_valid')]
 
+
+# ---- PL-01 Project Master ------------------------------------------------------------------------------------------
+CLIENT_AUTHORITIES = ['NHAI', 'MORTH', 'NHIDCL', 'STATE_PWD', 'STATE_RDC', 'RAILWAYS', 'RVNL', 'METRO', 'MUNICIPAL', 'PRIVATE', 'OTHER']
+WORK_TYPES = ['MAJOR_BRIDGE', 'MINOR_BRIDGE', 'ROB', 'RUB', 'FLYOVER', 'VIADUCT', 'ELEVATED_CORRIDOR', 'CABLE_STAYED', 'CULVERT', 'OTHER']
+CONTRACT_MODES = ['ITEM_RATE', 'EPC', 'HAM', 'BOT', 'PERCENTAGE', 'LUMP_SUM']
+
+
+class ProjectProfile(models.Model):
+    """Govt bridge contract particulars of a project (client authority, package, location, contract)."""
+    project = models.OneToOneField(Project, on_delete=models.PROTECT, primary_key=True, related_name='profile')
+    client_authority = models.CharField(max_length=20, default='OTHER')
+    client_division = models.CharField(max_length=200, blank=True)
+    agreement = models.ForeignKey(ClientAgreement, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    contract_mode = models.CharField(max_length=20, default='ITEM_RATE')
+    work_type = models.CharField(max_length=20, default='MAJOR_BRIDGE')
+    contract_value = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    state = models.CharField(max_length=100, blank=True)
+    district = models.CharField(max_length=100, blank=True)
+    location = models.CharField(max_length=300, blank=True)
+    chainage_from = models.CharField(max_length=30, blank=True)
+    chainage_to = models.CharField(max_length=30, blank=True)
+    engineer = models.CharField(max_length=200, blank=True)  # Independent / Authority Engineer
+    description = models.TextField(blank=True)
+
+
+class ProjectCalendar(models.Model):
+    """Append-only calendar versions; schedules (PL-09) store the version they were computed with."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name='calendars')
+    version_no = models.PositiveIntegerField()
+    weekly_off = models.JSONField(default=list)  # ISO weekday numbers 1=Mon … 7=Sun
+    holidays = models.JSONField(default=list)  # [{"date": "2026-01-26", "name": "Republic Day"}]
+    hours_per_day = models.DecimalField(max_digits=4, decimal_places=2, default=8)
+    effective_from = models.DateField()
+    note = models.CharField(max_length=1000, blank=True)
+    created_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-version_no']
+        constraints = [models.UniqueConstraint(fields=['project', 'version_no'], name='unique_project_calendar_version')]
+
+
+class ProjectLifecycleEvent(models.Model):
+    """Append-only project lifecycle trail with the exact readiness / closure review that justified it."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name='lifecycle')
+    kind = models.CharField(max_length=30)  # created / updated / activated / closed / calendar / team_added / team_revoked / site_added / store_added
+    reason = models.CharField(max_length=2000, blank=True)
+    snapshot = models.JSONField(default=dict)
+    actor = models.ForeignKey('iam.User', on_delete=models.PROTECT, related_name='+')
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-at']
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding:
+            raise RuntimeError('Project lifecycle events are append-only')
+        super().save(*args, **kwargs)
+
+
+class ProjectCorrection(Envelope):
+    """Approved, time-bound correction window that reopens entry on a closed project (PL-01)."""
+    DOC_TYPE = 'PCW'
+    RESOURCE = 'project_correction'
+    reason = models.CharField(max_length=2000)
+    valid_from = models.DateField()
+    valid_until = models.DateField()
+    approved_at = models.DateTimeField(null=True, blank=True)

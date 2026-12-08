@@ -9,6 +9,8 @@ from workflow import engine
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
+     'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['work','sor','boq','project_work']},'text':{'type':'string'},'projectCode':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_contract_securities','description':'Scoped EMD, performance BG and security deposit custody register: INR outstanding exposure, confirmed released/invoked amounts and validity/claim/expected-return dates. Includes pending finance status; no GL or cash balance is inferred.',
@@ -167,6 +169,26 @@ def _mr_row(m):
 
 
 def run(user, name: str, args: dict):
+    if name == 'project_master':
+        from core.models import Project
+        from projects import project_master as pmx
+        authz=Authz(user)
+        qs=Project.objects.filter(org=user.org).filter(authz.scope_q('project_master','view',entity_field='entity_id',project_field='id',site_field=None,owner_field=None)).select_related('entity')
+        if args.get('status'):qs=qs.filter(status=args['status'])
+        if args.get('projectCode'):qs=qs.filter(code__iexact=str(args['projectCode'])[:30])
+        out=[]
+        for p in qs.order_by('code')[:30]:
+            pr=pmx.profile_of(p);cal=pmx.current_calendar(p);r=pmx.readiness(p)
+            row={'code':p.code,'name':p.name,'status':p.status,'entity':p.entity.code,'clientAuthority':pr.client_authority,'client':p.client_name,
+                 'workType':pr.work_type,'contractMode':pr.contract_mode,'contractValueINR':None if pr.contract_value is None else f'{pr.contract_value.normalize():f}',
+                 'start':str(p.start_date or ''),'completion':str(p.end_date or ''),'chainage':f'{pr.chainage_from}–{pr.chainage_to}'.strip('–'),
+                 'calendarVersion':cal.version_no if cal else None,'workingDays':pmx.working_days(cal,p.start_date,p.end_date) if p.start_date and p.end_date else None,
+                 'readiness':{'ready':r['ready'],'score':r['score'],'missing':[i['label'] for i in r['items'] if not i['ok']]},
+                 'openCorrection':bool(pmx.active_correction(p.pk)),'link':f'/projects/master/{p.pk}'}
+            if args.get('closureReview') and qs.count()==1 and (authz.check('project_master','close',entity_id=p.entity_id,project_id=p.pk).allowed or authz.check('project_master','export',entity_id=p.entity_id,project_id=p.pk).allowed):
+                cr=pmx.closure_review(p);row['closureReview']={'blocking':cr['blocking'],'warnings':cr['warnings'],'groups':{g['key']:g['count'] for g in cr['groups']}}
+            out.append(row)
+        return out
     if name == 'search_work_and_boq':
         from projects.models import WorkItem,ScheduleOfRates,BillOfQuantities
         from projects.work_catalogue import work_snapshot

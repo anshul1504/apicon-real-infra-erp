@@ -363,3 +363,36 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
 - SOR: a published government rate edition (edition code, publisher, region) with lines per work family, each with a non-negative rate and an explicit rate basis. Attach the published schedule / corrigendum; PM approves (workflow SOR). A revision keeps the edition code and must explain the revised publication. SOR is a reference rate only — it never overwrites an agreed client rate.
 - Client BOQ: per project, linked to the approved signed agreement. Each item has a distinct client item code, positive quantity, non-negative agreed rate and basis; document the value basis and a rate-effective date on or after the agreement. Attach the signed BOQ / approved variation; PM approves (workflow BOQ) and must confirm reconciliation to the signed contract amount. Approved BOQs are frozen; a new revision needs a reason and keeps the original baseline — e.g. a later SOR change from ₹49,000 to ₹50,000 leaves an approved BOQ at ₹49,000.
 - Access: planner / contracts maker draft (company library, project BOQ); PM approves; finance checker, management and auditor read. Ask Span tool `search_work_and_boq` finds work definitions, SOR editions, BOQ revisions and project work copies within the user's scope.
+
+## PL-01 Project Master (Projects › Setup › Projects, /projects/master)
+- Every project carries govt contract particulars: client authority (NHAI, MoRTH, NHIDCL, State PWD, RDC, Railways, RVNL, Metro, Municipal, Private), client office/PIU, department, Independent/Authority Engineer, structure type (major/minor bridge, ROB, RUB, flyover, viaduct, elevated corridor, cable-stayed, culvert), contract mode (item rate, EPC, HAM, BOT, percentage, lump sum), contract value in INR, start/completion dates, state/district/location and chainage. An approved client agreement of the same project can be linked.
+- The project code is unique inside its legal entity, ignoring case and punctuation (NH48-BR = nh48br). A duplicate is rejected with DUPLICATE_PROJECT_CODE; another legal entity may reuse the code.
+- Lifecycle: **draft → active → closed**. Settings › Projects can no longer change the status (USE_PROJECT_LIFECYCLE).
+- **Activation** (PMO planner / org admin) needs every mandatory setup check:
+  - legal entity active;
+  - client name;
+  - start and completion dates;
+  - at least one active site;
+  - at least one project store;
+  - a project manager assigned to this project;
+  - a working calendar.
+  Advisory checks (agreement linked, contract value, WBS) do not block. The readiness snapshot is kept in the history. After activation the code and start date are fixed.
+- **Closure** shows an open-item review.
+  - Blocking groups:
+    - unfinished documents (draft / returned / in approval);
+    - the open procurement pipeline (the same rules as the PR-16 pending report);
+    - stock on hand in project stores (own and client-owned).
+  - Warnings, such as live EMD/BG/security deposits (e.g. a performance BG through the defect liability period), must be acknowledged.
+  - Closing needs a closure note (completion certificate / handover reference) and closes the project stores.
+- **After closure, every project-bound transaction save and WBS change is frozen** (PROJECT_CLOSED). The only exception is an approved **correction window** (PCW):
+  - the project manager requests it with a reason and dates (max 30 days, starting today or later);
+  - an independent organisation admin approves it;
+  - entries are accepted only between those dates, or until someone ends the window early.
+- **Calendar:** append-only versions with weekly off days (max 3), named holidays and hours/day. Working days for the contract period are computed from the current version; schedules will store the version they used.
+- **Team:** the PMO adds project-scoped role assignments, optionally limited to sites.
+  - Privileged and external roles still go through Settings with MFA.
+  - Removing a member needs a reason and works only for assignments that cover just this project.
+  - Nobody can change their own authority.
+- **Who sees what:** the PMO planner, org admin, management and auditor see the register across the entity. The project manager, site engineer, contracts, billing and store users see only their own projects.
+- CSV export: Projects › Export CSV.
+- Assistant tool: `project_master`. It gives readiness and, with closureReview, the open-item counts.

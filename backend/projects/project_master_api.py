@@ -387,20 +387,20 @@ class CorrectionViewSet(viewsets.ViewSet):
     def authz(self):
         return Authz(self.request.user)
 
-    def get(self, pk):
+    def fetch(self, pk):
         c = ProjectCorrection.objects.filter(pk=pk, org=self.request.user.org).filter(self.authz.scope_q('project_correction', 'view')).select_related('project').first()
         if not c:
             raise Http404
         return c
 
     def retrieve(self, request, pk=None):
-        return Response(correction_out(self.get(pk), self.authz, request.user))
+        return Response(correction_out(self.fetch(pk), self.authz, request.user))
 
     @action(detail=True, methods=['post'])
     def transitions(self, request, pk=None):
         s = CorrectionDecision(data=request.data)
         s.is_valid(raise_exception=True)
         d = s.validated_data
-        c = svc.correction_transition(request.user, self.authz, self.get(pk), d['action'], d['expectedVersion'], d['note'])
+        c = svc.correction_transition(request.user, self.authz, self.fetch(pk), d['action'], d['expectedVersion'], d['note'])
         c = ProjectCorrection.objects.select_related('project', 'created_by').get(pk=c.pk)
         return Response(correction_out(c, self.authz, request.user))

@@ -279,3 +279,78 @@ for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
     ROLES[code][4]['project_correction'] = ('entity', VIEW)
 for code in ['SITE_ENGINEER', 'CONTRACTS_MAKER', 'BILLING_ENGINEER', 'STORE_KEEPER']:
     ROLES[code][4]['project_master'] = ('project', VIEW)
+
+# PL-08 WBS revisions: planner raises, PM approves structural changes of published / referenced nodes.
+ROLES['PMO_PLANNER'][4]['wbs_change'] = ('project', DRAFT)
+ROLES['PROJECT_MANAGER'][4]['wbs_change'] = ('project', VIEW + ['approve'])
+ROLES['PROJECT_MANAGER'][4]['wbs'] = ('entity', VIEW)
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
+    ROLES[code][4]['wbs_change'] = ('entity', VIEW)
+
+# PL-09/10/11 planning & scheduling: planner prepares revisions, PM approves baseline / revised plans and records progress.
+ROLES['PMO_PLANNER'][4]['schedule'] = ('project', DRAFT + ['progress'])
+ROLES['PROJECT_MANAGER'][4]['schedule'] = ('project', VIEW + ['approve', 'progress'])
+for code in ['SITE_ENGINEER', 'CONTRACTS_MAKER', 'BILLING_ENGINEER', 'QA_LEAD', 'STORE_KEEPER']:
+    ROLES[code][4]['schedule'] = ('project', VIEW)
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
+    ROLES[code][4]['schedule'] = ('entity', VIEW)
+
+# PL-06 DPR: site engineer reports, PM reviews; planners / QA / contracts / billing read.
+ROLES['SITE_ENGINEER'][4]['dpr'] = ('project', DRAFT)
+ROLES['PROJECT_MANAGER'][4]['dpr'] = ('project', VIEW + ['approve'])
+for code in ['PMO_PLANNER', 'CONTRACTS_MAKER', 'BILLING_ENGINEER', 'QA_LEAD', 'QA_INSPECTOR']:
+    ROLES[code][4]['dpr'] = ('project', VIEW)
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
+    ROLES[code][4]['dpr'] = ('entity', VIEW)
+
+# PL-05 drawings: PMO / document controller registers, uploads and issues; PM technically reviews; site teams view + acknowledge.
+ROLES['PMO_PLANNER'][4]['drawing'] = ('project', DRAFT + ['issue'])
+ROLES['PROJECT_MANAGER'][4]['drawing'] = ('project', VIEW + ['approve'])
+for code in ['SITE_ENGINEER', 'QA_INSPECTOR', 'QA_LEAD', 'CONTRACTS_MAKER', 'BILLING_ENGINEER', 'STORE_KEEPER', 'MEASUREMENT_CHECKER']:
+    ROLES[code][4]['drawing'] = ('project', VIEW)
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
+    ROLES[code][4]['drawing'] = ('entity', VIEW)
+
+# PL-03/04 estimates & rate analysis: planner estimates, PM reviews the budget baseline; rate master by planner / buyer.
+ROLES['PMO_PLANNER'][4]['estimate'] = ('project', DRAFT + ['export'])
+ROLES['PROJECT_MANAGER'][4]['estimate'] = ('project', VIEW + ['approve', 'export'])
+ROLES['PMO_PLANNER'][4]['resource_rate'] = ('entity', ['list', 'view', 'create_draft'])
+ROLES['PROCUREMENT_BUYER'][4]['resource_rate'] = ('entity', ['list', 'view', 'create_draft'])
+for code in ['PROJECT_MANAGER', 'CONTRACTS_MAKER', 'BILLING_ENGINEER', 'FINANCE_CHECKER']:
+    ROLES[code][4]['resource_rate'] = ('entity', VIEW)
+for code in ['CONTRACTS_MAKER', 'BILLING_ENGINEER', 'SITE_ENGINEER']:
+    ROLES[code][4]['estimate'] = ('project', VIEW)
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN', 'FINANCE_CHECKER']:
+    ROLES[code][4]['estimate'] = ('entity', VIEW + ['export'])
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
+    ROLES[code][4]['resource_rate'] = ('entity', VIEW)
+
+# PL-07 budgets & forecasts: project controls (PMO) prepares, finance checker approves; PM / PMO publish forecasts.
+ROLES['PMO_PLANNER'][4]['budget'] = ('project', DRAFT + ['forecast'])
+ROLES['PROJECT_MANAGER'][4]['budget'] = ('project', VIEW + ['forecast'])
+ROLES['FINANCE_CHECKER'][4]['budget'] = ('entity', VIEW + ['approve'])
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN', 'ACCOUNTANT']:
+    ROLES[code][4]['budget'] = ('entity', VIEW)
+for code in ['CONTRACTS_MAKER', 'BILLING_ENGINEER']:
+    ROLES[code][4]['budget'] = ('project', VIEW)
+
+# Govt contract administration: contracts / PMO draft terms, EOT and claims; PM approves; billing + finance handle advances & PV.
+for code in ['CONTRACTS_MAKER', 'PMO_PLANNER']:
+    ROLES[code][4]['contract_terms'] = ('project', DRAFT)
+    ROLES[code][4]['eot'] = ('project', DRAFT)
+for code in ['CONTRACTS_MAKER', 'BILLING_ENGINEER']:
+    ROLES[code][4]['contract_advance'] = ('project', DRAFT + ['recover'])
+    ROLES[code][4]['price_variation'] = ('project', DRAFT)
+ROLES['PROJECT_MANAGER'][4].update({'contract_terms': ('project', VIEW + ['approve']), 'eot': ('project', VIEW + ['approve']),
+                                    'contract_advance': ('project', VIEW), 'price_variation': ('project', VIEW + ['approve']),
+                                    'ie_inspection': ('project', VIEW + ['create_draft', 'respond', 'close'])})
+ROLES['FINANCE_CHECKER'][4].update({'contract_advance': ('entity', VIEW + ['approve']), 'contract_terms': ('entity', VIEW), 'price_variation': ('entity', VIEW), 'eot': ('entity', VIEW)})
+for code in ['QA_INSPECTOR', 'SITE_ENGINEER']:
+    ROLES[code][4]['ie_inspection'] = ('project', VIEW + ['create_draft', 'respond'])
+ROLES['QA_LEAD'][4]['ie_inspection'] = ('project', VIEW + ['create_draft', 'respond', 'close'])
+for code in ['PMO_PLANNER', 'CONTRACTS_MAKER', 'BILLING_ENGINEER']:
+    ROLES[code][4].setdefault('ie_inspection', ('project', VIEW))
+ROLES['BILLING_ENGINEER'][4].update({'contract_terms': ('project', VIEW), 'eot': ('project', VIEW)})
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
+    for res in ['contract_terms', 'eot', 'ie_inspection', 'contract_advance', 'price_variation']:
+        ROLES[code][4][res] = ('entity', VIEW)

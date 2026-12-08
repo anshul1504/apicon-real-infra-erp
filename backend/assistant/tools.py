@@ -9,6 +9,8 @@ from workflow import engine
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'project_schedule','description':'Scoped planning status for one project: original baseline vs current plan finish, critical path, late (vs baseline) activities and milestones, latest actual progress, open schedule revision and the last 30 days of approved DPRs (quantities, man-days, hours lost by delay category).',
+     'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'}},'required':['projectCode'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -169,6 +171,26 @@ def _mr_row(m):
 
 
 def run(user, name: str, args: dict):
+    if name == 'project_schedule':
+        from datetime import timedelta
+        from core.models import Project
+        from core.services import business_date
+        from projects import schedule as sch, dpr as dprs
+        from projects.models import Schedule
+        authz=Authz(user)
+        p=Project.objects.filter(org=user.org,code__iexact=str(args.get('projectCode',''))[:30]).first()
+        if not p or not authz.check('schedule','view',entity_id=p.entity_id,project_id=p.pk).allowed:return {'error':'No such project in your scope'}
+        cur,base=sch.current(p),sch.baseline(p)
+        out={'project':p.code,'baselineFinish':str(base.finish_date) if base else None,'currentFinish':str(cur.finish_date) if cur else None,
+             'openRevision':(lambda o:o.document_no if o else None)(Schedule.objects.filter(project=p,status__in=sch.OPEN).first()),'link':'/projects/gantt'}
+        if cur:
+            g=sch.gantt(cur)
+            out['criticalPath']=[r['key'] for r in g['rows'] if r['critical']]
+            out['late']=[{'key':r['key'],'name':r['name'],'baselineFinish':r['baselineFinish'],'forecastFinish':str(r['finish'])} for r in g['rows'] if r['late']][:20]
+            out['progress']=[{'key':r['key'],'percent':r['percent'],'actualStart':str(r['actualStart']) if r['actualStart'] else None,'actualFinish':str(r['actualFinish']) if r['actualFinish'] else None} for r in g['rows'] if r['actualStart']][:30]
+        if authz.check('dpr','view',entity_id=p.entity_id,project_id=p.pk).allowed:
+            to=business_date();out['dprLast30Days']=dprs.summary(p,to-timedelta(days=30),to)
+        return out
     if name == 'project_master':
         from core.models import Project
         from projects import project_master as pmx

@@ -1,3 +1,11 @@
+import ContractAdmin from './pages/contractAdmin/ContractAdmin';
+import ProjectsMis from './pages/projectsMis/ProjectsMis';
+import {BudgetPage,BudgetDetail,ForecastDetail} from './pages/budget/Budget';
+import {EstimateList,EstimateDetail as ProjectEstimateDetail,RateMaster} from './pages/estimates/Estimates';
+import {DrawingRegister,DrawingRevisionDetail} from './pages/drawings/Drawings';
+import {DprList,DprForm,DprDetail} from './pages/dpr/Dpr';
+import {SchedulePage,ScheduleDetail,GanttPage} from './pages/schedule/Schedule';
+import {WbsPage,WbsChangeDetail} from './pages/wbs/Wbs';
 import {ProjectMasterList,ProjectMasterForm,ProjectMasterDetail,CorrectionDetail} from './pages/projectMaster/ProjectMaster';
 import {WorkList,WorkForm,WorkDetail} from './pages/workCatalogue/WorkCatalogue';
 import {RateList,RateForm,RateDetail} from './pages/rateSchedules/RateSchedules';
@@ -90,6 +98,26 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/projects/contract-admin" element={<ContractAdmin/>}/>
+                <Route path="/projects/mis" element={<ProjectsMis/>}/>
+                <Route path="/projects/budget" element={<BudgetPage/>}/>
+                <Route path="/projects/budget/forecasts/:id" element={<ForecastDetail/>}/>
+                <Route path="/projects/budget/:id" element={<BudgetDetail/>}/>
+                <Route path="/projects/estimates" element={<EstimateList/>}/>
+                <Route path="/projects/estimates/:id" element={<ProjectEstimateDetail/>}/>
+                <Route path="/projects/rate-analysis" element={<RateMaster/>}/>
+                <Route path="/projects/drawings" element={<DrawingRegister/>}/>
+                <Route path="/projects/drawings/revisions/:id/*" element={<DrawingRevisionDetail/>}/>
+                <Route path="/projects/dpr" element={<DprList/>}/>
+                <Route path="/projects/dpr/new" element={<DprForm/>}/>
+                <Route path="/projects/dpr/:id/edit" element={<DprForm/>}/>
+                <Route path="/projects/dpr/:id/*" element={<DprDetail/>}/>
+                <Route path="/projects/schedule" element={<SchedulePage/>}/>
+                <Route path="/projects/schedule/:id" element={<ScheduleDetail/>}/>
+                <Route path="/projects/reschedule" element={<SchedulePage mode="reschedule"/>}/>
+                <Route path="/projects/gantt" element={<GanttPage/>}/>
+                <Route path="/projects/wbs" element={<WbsPage/>}/>
+                <Route path="/projects/wbs/changes/:id" element={<WbsChangeDetail/>}/>
                 <Route path="/projects/master" element={<ProjectMasterList/>}/>
                 <Route path="/projects/master/new" element={<ProjectMasterForm/>}/>
                 <Route path="/projects/master/corrections/:id" element={<CorrectionDetail/>}/>

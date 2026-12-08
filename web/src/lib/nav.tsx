@@ -60,6 +60,7 @@ export const NAV: NavSection[] = [
       {key:"/projects/securities",label:"EMD, BG & Security Deposits",ready:true,group:"Government contracts"},
       {key:"/projects/tenders",label:"Tender Register",ready:true,group:"Government contracts"},
       {key:"/projects/agreements",label:"LOA / Client Agreements",ready:true,group:"Government contracts"},
+      {key:"/projects/contract-admin",label:"EOT, LD, Advances, PV & IE Log",ready:true,group:"Government contracts"},
       ...g("Setup", "/projects", [["master", "Projects", "PL-01"], ["works", "Work / Subwork", "PL-02"], ["wbs", "Work Breakdown (WBS)", "PL-08"],
         ["drawings", "Drawings", "PL-05"]]),
       // bridge-specific (client: Apicon is primarily a bridge builder)
@@ -173,5 +174,5 @@ export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => 
 
 // Phase A administration screens currently available in the ERP.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+  if (["/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
 }

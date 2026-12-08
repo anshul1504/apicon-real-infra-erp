@@ -1405,3 +1405,44 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 /* Consistent vertical rhythm: stacked sections never touch (tabs, forms, fragments, modals). */
 :where(.ant-tabs-tabpane, form, .ant-modal-body, .receiving-workspace, .ant-space-item, .ant-card-body) > :is(.ant-card, .ant-alert, .ant-table-wrapper, .register-overview) + :is(.ant-card, .ant-alert, .ant-table-wrapper, .register-overview, form) { margin-top: 16px; }
 .ant-tabs-tabpane > .ant-space { width: 100%; }
+
+/* PL-11 Gantt: accessible rows with baseline / plan / actual bars. */
+.gantt{border:1px solid #E9EDF5;border-radius:10px;overflow-x:auto;font-size:12px;}
+.gantt-row{display:grid;grid-template-columns:minmax(260px,32%) 1fr;min-width:900px;border-top:1px solid #F0F2F7;}
+.gantt-row:first-child{border-top:0;}
+.gantt-head{background:#F7F8FC;font-weight:600;color:#4D5765;font-size:11px;text-transform:uppercase;letter-spacing:.4px;}
+.gantt-label{padding:10px 14px;border-right:1px solid #E9EDF5;min-width:0;}
+.gantt-label small{display:block;color:#8993A4;margin-top:2px;font-size:11px;}
+.gantt-track{position:relative;min-height:46px;}
+.gantt-head .gantt-track{min-height:34px;}
+.gantt-month{position:absolute;top:10px;padding-left:4px;border-left:1px solid #E1E6F0;white-space:nowrap;}
+.gantt-bar{position:absolute;border-radius:4px;}
+.gantt-bar.baseline{top:30px;height:6px;background:#C9CFDB;}
+.gantt-bar.plan{top:12px;height:14px;background:#465AA3;}
+.gantt-bar.plan.critical{background:#DC3545;}
+.gantt-bar.plan.late{box-shadow:0 0 0 2px #FFB539;}
+.gantt-bar.actual{top:8px;height:4px;background:#367A3F;}
+.gantt-diamond{position:absolute;top:12px;width:14px;height:14px;background:#0E121D;transform:translateX(-7px) rotate(45deg);}
+.gantt-diamond.late{background:#FFB539;}
+.gantt-today{position:absolute;top:0;bottom:0;width:0;border-left:2px dashed #FFB539;}
+.gantt-legend{display:flex;flex-wrap:wrap;gap:16px;padding:10px 14px;border-top:1px solid #E9EDF5;color:#4D5765;}
+.gantt-legend i{display:inline-block;width:18px;height:8px;border-radius:3px;margin-right:6px;vertical-align:middle;background:#465AA3;}
+.gantt-legend i.critical{background:#DC3545;}.gantt-legend i.baseline{background:#C9CFDB;}.gantt-legend i.actual{background:#367A3F;height:4px;}
+.gantt-legend i.diamond{width:9px;height:9px;background:#0E121D;transform:rotate(45deg);border-radius:0;}
+@media print{.gantt-no-print{display:none!important;}.gantt{overflow:visible;border:0;}.gantt-row{min-width:0;break-inside:avoid;}.gantt-bar,.gantt-diamond,.gantt-legend i{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
+/* PL-06 DPR resource / delay rows */
+.dpr-res-row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-start;}
+.dpr-res-row .ant-form-item{margin-bottom:10px;flex:0 0 auto;}
+.dpr-res-row .ant-form-item:nth-child(2),.dpr-res-row .ant-form-item:nth-child(4):last-of-type{flex:1 1 200px;}
+.dpr-res-row>.anticon{margin-top:9px;color:#DC3545;}
+.field-label{display:block;font-size:13px;margin-bottom:6px;color:#0E121D;}
+/* PL-07 cumulative budget curve */
+.budget-curve{display:flex;align-items:flex-end;gap:14px;overflow-x:auto;padding:8px 4px 4px;border-bottom:1px solid #E9EDF5;}
+.budget-curve-col{flex:0 0 56px;display:flex;flex-direction:column;align-items:center;gap:4px;}
+.budget-curve-bars{display:flex;align-items:flex-end;gap:4px;height:180px;}
+.budget-curve-bars span{width:16px;min-height:2px;border-radius:4px 4px 0 0;}
+.budget-curve-bars .p{background:#465AA3;}.budget-curve-bars .a{background:#367A3F;}
+.budget-curve-col small{font-size:11px;color:#4D5765;white-space:nowrap;}.budget-curve-col small.v{font-size:10px;color:#8993A4;}
+.budget-curve-legend{display:flex;flex-wrap:wrap;gap:18px;margin-top:12px;font-size:12px;color:#4D5765;}
+.budget-curve-legend i{display:inline-block;width:14px;height:8px;border-radius:3px;margin-right:6px;vertical-align:middle;}
+.budget-curve-legend i.p{background:#465AA3;}.budget-curve-legend i.a{background:#367A3F;}

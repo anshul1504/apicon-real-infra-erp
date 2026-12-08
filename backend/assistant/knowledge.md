@@ -396,3 +396,103 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
 - **Who sees what:** the PMO planner, org admin, management and auditor see the register across the entity. The project manager, site engineer, contracts, billing and store users see only their own projects.
 - CSV export: Projects › Export CSV.
 - Assistant tool: `project_master`. It gives readiness and, with closureReview, the open-item counts.
+
+## PL-08 Work Breakdown Structure (Projects › Setup › Work Breakdown, /projects/wbs)
+- WBS nodes carry: code, name, parent, quantity + UOM, owner, cost code, deliverable and sort order. The tree is per project. Cycles and cross-project parents are rejected (WBS_CYCLE / WBS_CROSS_PROJECT), and a code is unique within the project.
+- **Draft nodes** are edited, moved and deleted freely by the WBS maker (PMO planner).
+- **Publish structure** validates the whole tree and freezes an append-only structure version (v1, v2 …).
+- A node is **locked** once it is published or **referenced**. References are material requests, material estimates, consumption, work-library copies, and later schedules / DPR / budgets.
+  - On a locked node, only the name, owner, cost code and deliverable can be edited directly.
+  - Code, parent, quantity / UOM and active status change only through a **WBS revision** (WBSC): the planner lists the changes (move under another parent, change code, change quantity / UOM, deactivate, reactivate) with a reason, and the **project manager approves**.
+  - On approval the changes are re-validated against the current tree. A stale or now-cyclic revision fails (STALE_REVISION) and stays in review.
+  - Node ids never change. Each node keeps its before/after path, so older reports still show the path that was valid at the time. A new structure version is frozen.
+  - Locked nodes are never deleted, only deactivated. A parent cannot be deactivated while its children stay active.
+- Any direct save that tries to change a locked node's structure (including from Settings › WBS) is refused (WBS_REVISION_REQUIRED). Closed projects freeze the WBS completely (PL-01).
+
+## PL-09 Planning & Scheduling, PL-10 Rescheduling, PL-11 Gantt (/projects/schedule, /projects/reschedule, /projects/gantt)
+- A schedule revision (SCH) holds activities and dependencies.
+  - Activity fields: ID (e.g. A010, kept stable across revisions), name, WBS node, duration in working days (0 = milestone), "start no earlier than" constraint, crew + crew size, planned quantity + UOM.
+  - Dependency types: FS / SS / FF / SF, with a lag in working days.
+- **Calendar:** dates are computed on the project calendar version frozen in the revision (weekly offs and holidays).
+  - A date that lands on a non-working day rolls forward, and the activity shows the adjustment and its driving link.
+- **Validation:** cycles are rejected (SCHEDULE_CYCLE), and the offending link is not saved.
+- **Calculation:** a forward pass gives the dates; a backward pass gives total float and the critical path. Moving a predecessor rolls its successors by link type, lag and calendar.
+- **Approval:** the planner submits and the project manager approves.
+  - The **first approved revision is the original baseline**, kept forever.
+  - A later approval becomes the **current plan**; the previous plan is "superseded".
+  - Only one revision can be open at a time.
+- **Rescheduling** clones the current plan with a reason and a data date; unstarted work cannot be scheduled before the data date. Before approval, the **Impact** tab shows:
+  - milestone dates in the original baseline, the current plan and the revision;
+  - the working-day shift and late-vs-baseline flags;
+  - moved, new and removed activities;
+  - the weekly crew peaks before and after.
+- **Actual dates never come from a revision.** They come only from append-only progress events:
+  - entered manually by the PM / planner ("Record progress" on the current plan), or
+  - from approved DPRs.
+  - Progress cannot go backwards, and actual dates cannot be in the future.
+- **Gantt** shows the current plan bars (red when critical, amber outline when late vs baseline), the grey original-baseline bar, the green actual bar, milestones, today's line and the predecessors of each row.
+  - Filtering by a WBS node includes its subtree and flags links that leave the filter, so no dependency is hidden.
+  - There is a list (accessible table) view and a Print button.
+
+## PL-06 Activities & DPR (/projects/dpr)
+- The site engineer opens New DPR, then picks a site, date and shift.
+  - Prefilled: the activities of the current approved plan that are planned for that date or already in progress, each with its planned quantity and the quantity already reported; plus the manpower / equipment of the last approved DPR for that site.
+- The engineer records:
+  - per activity: today's quantity, a "completed" flag, the drawing / revision used and the constraint / hindrance;
+  - manpower and equipment (category, contractor, count, hours, idle hours and reason);
+  - delays by category (weather, drawing, client decision, material, labour, equipment, utility shifting, ROW / land, traffic block, other) with hours lost;
+  - site photos (attachments) and weather / remarks.
+- **Rules:**
+  - One DPR per site + date + shift (DUPLICATE_DPR), and no future dates.
+  - Cumulative quantity across approved and pending DPRs can never exceed the activity's planned quantity (DPR_EXCEEDS_LIMIT).
+  - **Offline-safe:** retrying with the same operation id returns the same DPR (no second record).
+- **Review:** the project manager approves. Approval re-checks the work limits and writes exactly one progress event per activity line (`dpr:<id>:<activity>`). That sets the actual start, the % complete (cumulative ÷ planned) and the actual finish when 100%, which updates the schedule and the Gantt.
+- **Delays** are recorded for analysis and EOT claims. They never move the baseline or the current plan.
+- The register shows the last 30 days: approved DPRs, reports awaiting review, man-days and hours lost by top delay category.
+
+## PL-05 Drawings (/projects/drawings)
+- **Drawing register per project:**
+  - drawing number, unique per project (case/punctuation-insensitive);
+  - title, discipline (structural, geotechnical, highway, drainage, utility, architectural, electrical, temporary works);
+  - type (GAD, general arrangement, structural, reinforcement, cable profile, bearing layout, launching scheme, shop drawing);
+  - linked WBS nodes.
+- **Revisions** (R0, R1 …) have a purpose (information / approval / construction = GFC), a change note (required after the first issue) and the IE / client approval reference.
+- **Flow:** the document controller (PMO planner) uploads the file → submits → the PM approves the technical review → the document controller issues to a distribution list.
+  - Issuing supersedes the previous issued revision. There is exactly one current issued revision per drawing, and it freezes the exact file revision and checksum.
+  - A GFC issue needs the IE / client approval reference (GFC_APPROVAL_REQUIRED).
+- **Acknowledgement:** recipients acknowledge receipt. Only the current issue can be acknowledged; a superseded revision shows a "do not use" banner.
+- **DPR link:** a DPR line can pick the current issued revision for the activity's WBS. The DPR keeps that exact revision even after it is superseded, so the drawing used at execution time is always traceable.
+
+## PL-03 / PL-04 Estimate and Resources & Rate Analysis (/projects/estimates, /projects/rate-analysis)
+- **Rate master:** an append-only, dated rate per resource code (material / labour / equipment / subcontract) with UOM and rate basis.
+  - A new rate adds a row with a later effective date.
+  - Changing the UOM or type of a code is refused.
+- **Estimate revision (EST):** items come from client BOQ lines, a WBS or a manual take-off, each with a quantity source. Each item has a resource build-up:
+  - norm per unit of work, or productivity (norm = 1 ÷ productivity);
+  - wastage %;
+  - a rate snapshot (rate, rate date, basis) taken from the master as of the estimate's rate date, or a manual rate with a stated basis.
+- **Maths and rounding:**
+  - quantity before wastage = item quantity × norm (e.g. 10 units × 2 = 20);
+  - quantity = that × (1 + wastage%);
+  - cost = quantity × rate;
+  - overhead % on the direct cost;
+  - unit rate = amount ÷ quantity;
+  - rounded at fixed stages (quantities 3 dp, money 2 dp).
+- **Submission:** a missing rate blocks submission (MISSING_RATE). The CSV import is validated row by row and is all-or-nothing.
+- **Approval:** the PM approves, and that freezes the baseline. Later master rates never recost an approved estimate.
+- **New revisions:** they clone the approved one. "Refresh master rates" re-snapshots them as of a new rate date. A variance explanation is required before submission, and the Variance tab shows changes by item and by resource type.
+- **Resource requirement** (by resource / WBS / site) shows the quantity before and after wastage, the rate basis and the cost. Export build-up gives a CSV with every basis.
+
+## PL-07 Budget & Forecast (/projects/budget)
+- **Budget revisions (BUD):** WBS × cost category (material, labour, equipment, subcontract, overhead, other) × month.
+  - Prepared by project controls (PMO), optionally from the approved estimate spread evenly over the contract months.
+  - Approved by the finance checker.
+- **Revisions:** the first approved budget is the original baseline and is never rewritten. Later approvals become the current budget.
+- **Cost controls** show per WBS: original baseline, budget, actual, committed, open commitment, forecast to complete, EAC, variance, and an overrun flag ("Unbudgeted" where there is no budget).
+  - Actual = posted material issues net of returns.
+  - Committed = PO commitment ledger mapped by the indent budget code to the WBS code / cost code; unmatched commitments are shown as "Unallocated".
+  - Open commitment = max(committed − actual, 0).
+  - Forecast to complete = manual, else the remaining budget.
+  - EAC = actual + open commitment + forecast to complete.
+  - A cumulative budget-vs-actual chart is included.
+- **Forecast versions:** "Publish forecast" freezes a named version with its assumptions, cut-off and a fingerprint. Names are unique and the cut-off cannot be in the future.

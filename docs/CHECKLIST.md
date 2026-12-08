@@ -95,15 +95,15 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ### Projects & Planning
 - ~~PL-01 Project Master~~ ✅ (govt contract particulars, setup-gated activation, open-item closure, closed-project freeze + approved correction windows, team, sites/stores, calendar versions)
 - ~~PL-02 Work / Subwork Master — company work categories and versioned work / subwork library (PM review, frozen revisions, archive), copied into project WBS as immutable snapshots under project WBS authority~~ ✅
-- ⬜ PL-03 Material, Labour & Manpower Estimate
-- ⬜ PL-04 Resource Requirement & Rate Analysis
-- ⬜ PL-05 Drawing Management (revisions, GFC)
-- ⬜ PL-06 Activity Breakdown & DPR
-- ⬜ PL-07 Budgeting & Forecasting
-- ⬜ PL-08 Work Breakdown Structure
-- ⬜ PL-09 Planning & Scheduling
-- ⬜ PL-10 Rescheduling (baseline versions)
-- ⬜ PL-11 Gantt Chart
+- ~~PL-03 Material, Labour & Manpower Estimate — BOQ/WBS/manual items with resource build-up (norm/productivity, wastage, snapshotted dated rates), staged rounding, overhead, validated all-or-nothing CSV import, missing-rate block, variance explanation, PM-approved frozen baseline~~ ✅
+- ~~PL-04 Resource Requirement & Rate Analysis — dated append-only rate master, explicit bases (qty source, rate date, wastage/overhead base), requirement by resource / WBS / site, build-up CSV export~~ ✅
+- ~~PL-05 Drawing Management — register, revisions with file, PM technical review, GFC issue with IE/client approval, single current issue with superseding, frozen file checksum, distribution & acknowledgement, DPR keeps the revision used~~ ✅
+- ~~PL-06 Activity Breakdown & DPR — plan-prefilled DPR (site/date/shift), quantities vs work limits, manpower/equipment/idle, delay categories, drawing revision used, photos; PM review feeds append-only progress once; offline retry = one record~~ ✅
+- ~~PL-07 Budgeting & Forecasting — WBS × category × month budget revisions (finance approval, original baseline never rewritten), actual / committed / open commitment / ETC / EAC with explicit rules and overrun flags, cumulative curve, frozen named forecast versions~~ ✅
+- ~~PL-08 Work Breakdown Structure — owner / cost code / deliverable, acyclic same-project tree, publish → frozen structure versions, locked published/referenced nodes, PM-approved revisions (reparent / recode / quantity / deactivate) with before/after paths kept for old reports~~ ✅
+- ~~PL-09 Planning & Scheduling — activities on WBS, FS/SS/FF/SF + lag, calendar-aware CPM with non-working adjustments, cycle rejection, float / critical path, PM-approved original baseline~~ ✅
+- ~~PL-10 Rescheduling — cloned revisions with reason and data date, milestone/crew impact preview, late flags, original baseline and actuals never altered~~ ✅
+- ~~PL-11 Gantt Chart — baseline / current / actual bars, critical & late flags, milestones, dependencies, WBS subtree filter with outside-link indicators, list view and print~~ ✅
 - ⬜ PL-12 Projects MIS
 - ⬜ ⭐ Bridge structure register: spans, piers, abutments, foundations
 - ⬜ ⭐ Piling register (bore log, depth, concreting)
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue and PL-01 Project Master delivered. Next: remaining Phase C govt items (mobilisation advance, escalation, EOT/LD, IE/AE log) and PL-03 → PL-12.*
+*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast delivered. Next: remaining Phase C govt items (mobilisation advance, escalation, EOT/LD, IE/AE log) and PL-03 → PL-12.*

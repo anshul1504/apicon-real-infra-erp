@@ -14,7 +14,7 @@ from procurement import free_issue_api, mis_api, consumption_api, rate_history_a
 from qr import api as qr_api
 from vendors import api as vendor_api
 
-from projects import tender_api,security_api,catalogue_api,rate_schedule_api,project_master_api
+from projects import tender_api,security_api,catalogue_api,rate_schedule_api,project_master_api,wbs_api,schedule_api,dpr_api,drawing_api,estimate_api,budget_api,mis_api as projects_mis_api,contract_admin_api
 
 router = DefaultRouter(trailing_slash=False)
 router.register("work-categories", catalogue_api.CategoryViewSet, basename="work-category")
@@ -23,6 +23,25 @@ router.register("rate-schedules", rate_schedule_api.SorViewSet, basename="rate-s
 router.register("client-boqs", rate_schedule_api.BoqViewSet, basename="client-boq")
 router.register("contract-securities", security_api.SecurityViewSet, basename="contract-security")
 router.register("security-actions", security_api.SecurityActionViewSet, basename="security-action")
+router.register("project-contracts", contract_admin_api.ProjectContractViewSet, basename="project-contract")
+router.register("inspection-observations", contract_admin_api.ObservationViewSet, basename="inspection-observation")
+router.register("price-indices", contract_admin_api.PriceIndexViewSet, basename="price-index")
+router.register("project-budgets", budget_api.ProjectBudgetViewSet, basename="project-budget")
+router.register("budgets", budget_api.BudgetViewSet, basename="budget")
+router.register("forecasts", budget_api.ForecastViewSet, basename="forecast")
+router.register("resource-rates", estimate_api.RateViewSet, basename="resource-rate")
+router.register("project-estimates", estimate_api.ProjectEstimateViewSet, basename="project-estimate")
+router.register("estimates", estimate_api.EstimateViewSet, basename="estimate")
+router.register("project-drawings", drawing_api.ProjectDrawingViewSet, basename="project-drawing")
+router.register("drawings", drawing_api.DrawingViewSet, basename="drawing")
+router.register("drawing-revisions", drawing_api.DrawingRevisionViewSet, basename="drawing-revision")
+router.register("project-dprs", dpr_api.ProjectDprViewSet, basename="project-dpr")
+router.register("dprs", dpr_api.DprViewSet, basename="dpr")
+router.register("project-schedules", schedule_api.ProjectScheduleViewSet, basename="project-schedule")
+router.register("schedules", schedule_api.ScheduleViewSet, basename="schedule")
+router.register("project-wbs", wbs_api.ProjectWbsViewSet, basename="project-wbs")
+router.register("wbs-nodes", wbs_api.WbsNodeViewSet, basename="wbs-node")
+router.register("wbs-changes", wbs_api.WbsChangeViewSet, basename="wbs-change")
 router.register("project-master", project_master_api.ProjectMasterViewSet, basename="project-master")
 router.register("project-corrections", project_master_api.CorrectionViewSet, basename="project-correction")
 router.register("tenders", tender_api.TenderViewSet, basename="tender")
@@ -105,6 +124,11 @@ api = [
     path("procurement-mis/snapshots/<uuid:sid>/export", mis_api.snapshot_export),
     path("projects/<uuid:pk>/consumption", consumption_api.report),
     path("projects/<uuid:pk>/consumption/export", consumption_api.export),
+    path("contract-docs/<str:kind>/<uuid:pk>", contract_admin_api.ContractDocViewSet.as_view({"get": "retrieve", "patch": "partial_update"})),
+    path("contract-docs/<str:kind>/<uuid:pk>/transitions", contract_admin_api.ContractDocViewSet.as_view({"post": "transitions"})),
+    path("contract-docs/<str:kind>/<uuid:pk>/recover", contract_admin_api.ContractDocViewSet.as_view({"post": "recover"})),
+    path("projects-mis", projects_mis_api.portfolio),
+    path("projects-mis/export", projects_mis_api.export),
     path("projects/<uuid:pk>/free-issue", free_issue_api.register),
     path("free-issue/schedules/<uuid:pk>", free_issue_api.schedule),
     path("free-issue/schedules/<uuid:pk>/transitions", free_issue_api.schedule_transition),

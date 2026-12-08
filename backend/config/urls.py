@@ -14,7 +14,7 @@ from procurement import free_issue_api, mis_api, consumption_api, rate_history_a
 from qr import api as qr_api
 from vendors import api as vendor_api
 
-from projects import tender_api,security_api,catalogue_api,rate_schedule_api,project_master_api,wbs_api,schedule_api,dpr_api,drawing_api,estimate_api,budget_api,mis_api as projects_mis_api,contract_admin_api
+from projects import tender_api,security_api,catalogue_api,rate_schedule_api,project_master_api,wbs_api,schedule_api,dpr_api,drawing_api,estimate_api,budget_api,mis_api as projects_mis_api,contract_admin_api,bridge_api
 
 router = DefaultRouter(trailing_slash=False)
 router.register("work-categories", catalogue_api.CategoryViewSet, basename="work-category")
@@ -23,6 +23,9 @@ router.register("rate-schedules", rate_schedule_api.SorViewSet, basename="rate-s
 router.register("client-boqs", rate_schedule_api.BoqViewSet, basename="client-boq")
 router.register("contract-securities", security_api.SecurityViewSet, basename="contract-security")
 router.register("security-actions", security_api.SecurityActionViewSet, basename="security-action")
+router.register("project-bridge", bridge_api.ProjectBridgeViewSet, basename="project-bridge")
+router.register("structure-elements", bridge_api.ElementViewSet, basename="structure-element")
+router.register("bbs", bridge_api.BbsViewSet, basename="bbs")
 router.register("project-contracts", contract_admin_api.ProjectContractViewSet, basename="project-contract")
 router.register("inspection-observations", contract_admin_api.ObservationViewSet, basename="inspection-observation")
 router.register("price-indices", contract_admin_api.PriceIndexViewSet, basename="price-index")

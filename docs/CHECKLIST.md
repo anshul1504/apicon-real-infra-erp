@@ -87,10 +87,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Tender register (NIT, bid submission, result) & LOA / agreement — independent PM bid authority, actual evidenced portal submission / result, signed contract approval, frozen terms, scoped documents and dynamic detail titles~~ ✅
 - ~~EMD, performance BG, security deposit — independent finance confirmation, evidence-backed renewals / capped partial releases / invocations, immutable exposure history and expiry / claim / expected-return alerts~~ ✅
 - ~~BOQ / SOR items with agreement rates — PM-approved published SOR editions (reference only) and signed client BOQ revisions with agreement rates, evidence, contract-amount reconciliation and frozen baselines that later SOR revisions never rewrite~~ ✅
-- ⬜ Mobilisation & machinery advance + recovery
-- ⬜ Price variation / escalation clause (index-based)
-- ⬜ Extension of time (EOT) & LD tracking
-- ⬜ Independent Engineer / Authority Engineer inspection log
+- ~~Mobilisation & machinery advance + recovery — contract-term limits, finance-confirmed advances, RA-bill recoveries against the 10–80 % work window, expected vs actual shortfall, no over-recovery~~ ✅
+- ~~Price variation / escalation clause (index-based) — clause components with weights / base indices, published index values, per-month claim Σ R × w × (Ic − Io)/Io with frozen indices, missing-index block, PM approval~~ ✅
+- ~~Extension of time (EOT) & LD tracking — EOT claims with frozen DPR hindrance register, PM approval, client submission / decision (with / without LD), revised completion, projected LD with cap, LD levied / withheld / released~~ ✅
+- ~~Independent Engineer / Authority Engineer inspection log — visits (stage, hold point, test witness, joint measurement), severity-graded observations with due dates, response and independent closure with IE reference~~ ✅
 
 ### Projects & Planning
 - ~~PL-01 Project Master~~ ✅ (govt contract particulars, setup-gated activation, open-item closure, closed-project freeze + approved correction windows, team, sites/stores, calendar versions)
@@ -104,12 +104,12 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PL-09 Planning & Scheduling — activities on WBS, FS/SS/FF/SF + lag, calendar-aware CPM with non-working adjustments, cycle rejection, float / critical path, PM-approved original baseline~~ ✅
 - ~~PL-10 Rescheduling — cloned revisions with reason and data date, milestone/crew impact preview, late flags, original baseline and actuals never altered~~ ✅
 - ~~PL-11 Gantt Chart — baseline / current / actual bars, critical & late flags, milestones, dependencies, WBS subtree filter with outside-link indicators, list view and print~~ ✅
-- ⬜ PL-12 Projects MIS
-- ⬜ ⭐ Bridge structure register: spans, piers, abutments, foundations
-- ⬜ ⭐ Piling register (bore log, depth, concreting)
-- ⬜ ⭐ Bar Bending Schedule (BBS)
-- ⬜ ⭐ Prestressing & grouting records
-- ⬜ ⭐ Girder casting & launching tracker
+- ~~PL-12 Projects MIS — role-scoped portfolio: slip, % complete, milestones, budget exposure, DPR freshness, approvals, risk flags; closed projects excluded from totals; drill-down and CSV~~ ✅
+- ~~⭐ Bridge structure register — element hierarchy with chainage / span / WBS / drawing, ordered stages, QA verification~~ ✅
+- ~~⭐ Piling register — bore log, founding level vs design (IE approval), cage, concreting theoretical vs actual, integrity test~~ ✅
+- ~~⭐ Bar Bending Schedule — IS 2502 shapes, d²/162 weights, PM-approved revisions, steel by diameter~~ ✅
+- ~~⭐ Prestressing & grouting records — jack calibration, cable elongation ±5 % with IE approval, grouting tests~~ ✅
+- ~~⭐ Girder casting & launching tracker — cast → stressed → grouted → launched with the 28-day strength gate~~ ✅
 
 ### Work & Contractors
 - ⬜ WK-01 Work Order
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast delivered. Next: remaining Phase C govt items (mobilisation advance, escalation, EOT/LD, IE/AE log) and PL-03 → PL-12.*
+*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast, PL-12 MIS, govt contract administration (EOT/LD, IE/AE log, advances, price variation) and all ⭐ bridge registers delivered — Projects & Planning is complete. Next: Work & Contractors (WK-01 → WK-10). Next: remaining Phase C govt items (mobilisation advance, escalation, EOT/LD, IE/AE log) and PL-03 → PL-12.*

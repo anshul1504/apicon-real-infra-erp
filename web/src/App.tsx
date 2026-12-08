@@ -1,3 +1,4 @@
+import {BridgeRegister,ElementDetail,BbsDetail} from './pages/bridge/Bridge';
 import ContractAdmin from './pages/contractAdmin/ContractAdmin';
 import ProjectsMis from './pages/projectsMis/ProjectsMis';
 import {BudgetPage,BudgetDetail,ForecastDetail} from './pages/budget/Budget';
@@ -98,6 +99,13 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/projects/structures" element={<BridgeRegister mode="structures"/>}/>
+                <Route path="/projects/structures/:id" element={<ElementDetail/>}/>
+                <Route path="/projects/piling" element={<BridgeRegister mode="piling"/>}/>
+                <Route path="/projects/bbs" element={<BridgeRegister mode="bbs"/>}/>
+                <Route path="/projects/bbs/:id" element={<BbsDetail/>}/>
+                <Route path="/projects/prestressing" element={<BridgeRegister mode="prestressing"/>}/>
+                <Route path="/projects/launching" element={<BridgeRegister mode="launching"/>}/>
                 <Route path="/projects/contract-admin" element={<ContractAdmin/>}/>
                 <Route path="/projects/mis" element={<ProjectsMis/>}/>
                 <Route path="/projects/budget" element={<BudgetPage/>}/>

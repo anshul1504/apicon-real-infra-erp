@@ -354,3 +354,19 @@ ROLES['BILLING_ENGINEER'][4].update({'contract_terms': ('project', VIEW), 'eot':
 for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
     for res in ['contract_terms', 'eot', 'ie_inspection', 'contract_advance', 'price_variation']:
         ROLES[code][4][res] = ('entity', VIEW)
+
+# ⭐ Bridge registers: planner sets up elements; site engineers / QA record stages; QA lead / PM verify; BBS approved by PM.
+ROLES['PMO_PLANNER'][4]['bridge_register'] = ('project', VIEW + ['create_draft', 'edit_draft'])
+for code in ['SITE_ENGINEER', 'QA_INSPECTOR']:
+    ROLES[code][4]['bridge_register'] = ('project', VIEW + ['create_draft'])
+for code in ['QA_LEAD', 'PROJECT_MANAGER']:
+    ROLES[code][4]['bridge_register'] = ('project', VIEW + ['create_draft', 'verify'])
+for code in ['SITE_ENGINEER', 'PMO_PLANNER']:
+    ROLES[code][4]['bbs'] = ('project', DRAFT)
+ROLES['PROJECT_MANAGER'][4]['bbs'] = ('project', VIEW + ['approve'])
+for code in ['STORE_KEEPER', 'BILLING_ENGINEER', 'CONTRACTS_MAKER', 'QA_LEAD', 'QA_INSPECTOR']:
+    ROLES[code][4]['bbs'] = ('project', VIEW)
+    ROLES[code][4].setdefault('bridge_register', ('project', VIEW))
+for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
+    ROLES[code][4]['bridge_register'] = ('entity', VIEW)
+    ROLES[code][4]['bbs'] = ('entity', VIEW)

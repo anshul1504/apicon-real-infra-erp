@@ -496,3 +496,73 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
   - EAC = actual + open commitment + forecast to complete.
   - A cumulative budget-vs-actual chart is included.
 - **Forecast versions:** "Publish forecast" freezes a named version with its assumptions, cut-off and a fingerprint. Names are unique and the cut-off cannot be in the future.
+
+## PL-12 Projects MIS (/projects/mis)
+- A portfolio roll-up of the projects your role assignment covers in Project Master. A project-scope user sees only their own projects, both in the rows and in the totals.
+- **Default view:** draft and active projects. Closed projects show only with "Include closed projects" and are never counted in totals.
+- **Per project:**
+  - contract value;
+  - baseline finish vs current finish and the slip in days;
+  - duration-weighted % complete;
+  - late milestones and the next milestone;
+  - budget, EAC and exposure (EAC − budget);
+  - last approved DPR and hours lost;
+  - pending / overdue approvals, unacknowledged drawings, open WBS revisions.
+- **Risk flags:** finish beyond baseline, late milestones, WBS over budget, no DPR in 7 days, approvals past SLA, plan finishing after contract completion.
+- Links drill into the project, Gantt, budget and DPR. CSV export is available.
+
+## Govt contract administration (/projects/contract-admin)
+- **Contract terms (CTR):** drafted by contracts / PMO and approved by the PM. A new revision supersedes the old one. The terms record:
+  - LD: % of contract value per day or per week, with a cap %;
+  - mobilisation and machinery advance limits % and advance interest;
+  - the recovery window (e.g. from 10% to 80% of work done);
+  - retention %, defect liability months;
+  - the price-variation clause: fixed %, base date, and components (code, index series, weight %, base index). The fixed % plus the weights must equal 100.
+- **EOT claims (EOT):**
+  - Fields: cause (client delay, drawing, ROW / land, utility shifting, force majeure, variation …), hindrance period and days claimed. Days claimed cannot exceed the period.
+  - The DPR delay register for that window (hours by category) is frozen at submission.
+  - Flow: PM approves → submitted to the client (letter ref / date) → client decision: days granted, with or without LD, with or without price variation → status granted / partly granted / rejected by client.
+- **Revised completion** = original completion + EOT days granted without LD.
+- **Projected LD:**
+  - delay = forecast finish (current schedule) − revised completion;
+  - LD = contract value × rate × delay units (started weeks or days), capped.
+  - LD levied / withheld / released by the client is recorded per RA bill; a release cannot exceed what is withheld.
+- **IE / AE inspection log:**
+  - A visit records the inspector, IE / AE / client, type (routine, stage, hold point with released yes/no, test witness, joint measurement), WBS / location and letter ref.
+  - Observations have a severity; major and critical ones need a compliance due date.
+  - The site / QA team responds. QA lead / PM close with the IE acceptance reference, and the responder cannot close their own observation.
+- **Advances (ADV):**
+  - Mobilisation / machinery advances, within the contract-term limits, are confirmed by the finance checker.
+  - Recoveries are recorded per RA bill with cumulative work value, principal and interest.
+  - Expected recovery = amount × (work% − start%) ÷ (end% − start%), clamped 0–100%. A shortfall is flagged.
+  - No over-recovery, no duplicate bills, and the cumulative work value never goes down.
+- **Price variation (PVC):**
+  - Index values (series + month + source) are published once and never overwritten.
+  - A claim per work month = Σ R × weight% × (Ic − Io) ÷ Io over the components, with the fixed portion not adjusted.
+  - A missing index blocks submission. Indices and the computation are frozen. One claim per period; the PM approves.
+
+## ⭐ Bridge registers (/projects/structures, /piling, /bbs, /prestressing, /launching)
+- **Structure register:** elements (foundation, pile, well, pile cap, pier, pier cap, abutment, bearing, span, girder, deck slab, expansion joint, crash barrier, approach slab) with code, parent, chainage, span length, WBS, drawing, design parameters and planned stages. Default stages:
+  - pile: boring → reinforcement cage → concreting → integrity test;
+  - girder: casting → stressing → grouting → launching;
+  - well: sinking → bottom plug → sand filling → top plug → well cap;
+  - cast-in-situ elements: reinforcement → shuttering → concreting → deshuttering / curing.
+- **Recording rules:**
+  - Stages are recorded in order, cannot be future-dated and cannot be earlier than the previous stage.
+  - Each stage is recorded once, with the pour card / DPR / report ref.
+  - QA lead / PM verify, but never their own record.
+  - Later results (e.g. 28-day cubes) can be added until the record is verified.
+- **Piling:**
+  - A continuous bore log from 0 m is required.
+  - Founding shallower than design needs an IE approval ref.
+  - Concreting records theoretical vs actual m³: under-consumption needs IE approval; over-consumption above 10% is flagged.
+  - A defective integrity test needs IE approval.
+- **Prestressing:**
+  - The jack calibration certificate is required.
+  - Per cable: theoretical vs measured elongation. A difference beyond ±5% needs IE approval.
+  - Grouting needs flow-cone and grout cube results.
+- **Launching:** only after casting, stressing and grouting, and only when the 28-day cube meets the design required strength (STRENGTH_NOT_MET otherwise).
+- **BBS:**
+  - Per element: bar mark, diameter (standard sizes), IS 2502 shape code, members, bars per member and cut length.
+  - Total length and weight use d²/162 kg/m.
+  - PM-approved revisions supersede the older ones. The approved steel summary is given by diameter.

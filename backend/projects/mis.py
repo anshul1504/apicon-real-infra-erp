@@ -7,10 +7,11 @@ Rules (shown with the report):
   * Slip = current-plan finish − original-baseline finish in calendar days; % complete = duration-weighted latest progress.
   * Budget exposure = EAC − current budget from PL-07 controls; overrun when EAC > budget for any WBS.
 """
-from datetime import timedelta
+from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.db.models import Sum
+from django.utils import timezone
 
 from core.models import Project
 from core.services import business_date
@@ -55,7 +56,8 @@ def project_row(p, as_of):
     last_dpr = Dpr.objects.filter(project=p, status='approved').order_by('-report_date').first()
     hours_lost = DprDelay.objects.filter(dpr__project=p, dpr__status='approved', dpr__report_date__gte=as_of - timedelta(days=30)).aggregate(h=Sum('hours_lost'))['h'] or Z
     tasks = WorkflowTask.objects.filter(status='pending', instance__status='in_review', instance__project_id=p.pk)
-    overdue = tasks.filter(due_at__lt=as_of).count() if hasattr(WorkflowTask, 'due_at') else 0
+    cutoff = timezone.make_aware(datetime.combine(as_of, time.min))
+    overdue = tasks.filter(due_at__lt=cutoff).count()
     oldest = tasks.order_by('instance__submitted_at').first()
     acks = DrawingDistribution.objects.filter(revision__project=p, revision__status='issued', acknowledged_at__isnull=True).count()
     open_wbs = WbsChange.objects.filter(project=p, status__in=['draft', 'returned', 'in_review']).count()

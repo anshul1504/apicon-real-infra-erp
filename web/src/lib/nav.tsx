@@ -53,8 +53,8 @@ export const NAV: NavSection[] = [
         ["assessment", "Vendor Assessment", "VN-03"], ["rfq", "RFQ Invitations", "VN-04"], ["documents", "Documents", "VN-05"],
         ["analysis", "Vendor Analysis", "VN-06"]]),
     ] },
-    { key: "/projects", module: "projects", label: "Projects & Planning", icon: <ProjectOutlined />, phase: "Phase C", color: "#7A4FD1",
-      desc: "Bridge structures, WBS, estimates, schedules and DPR", children: [
+    { key: "/projects", module: "projects", label: "Projects & Planning", icon: <ProjectOutlined />, phase: "Live", color: "#7A4FD1",
+      desc: "Govt contracts, bridge registers, WBS, estimates, schedules, DPR and MIS", children: [
       {key:"/projects/rate-schedules",label:"Schedule of Rates (SOR)",ready:true,group:"Government contracts"},
       {key:"/projects/boq",label:"Client BOQ & Agreement Rates",ready:true,group:"Government contracts"},
       {key:"/projects/securities",label:"EMD, BG & Security Deposits",ready:true,group:"Government contracts"},
@@ -141,7 +141,7 @@ export const NAV: NavSection[] = [
       desc: "Cross-module MIS, exports and audit trail", children: [
       ...g("Reports", "/reports", [["center", "Report Center"], ["exports", "Exports"], ["audit", "Audit Trail"]]),
     ] },
-    { key: "/settings", module: "settings", label: "Settings", icon: <ToolOutlined />, phase: "Phase A", color: "#343A40",
+    { key: "/settings", module: "settings", label: "Settings", icon: <ToolOutlined />, phase: "Live", color: "#343A40",
       desc: "Users, roles, approvals, masters and QR", children: [
       ...g("Access", "/settings", [["users", "Users"], ["roles", "Roles"], ["assignments", "Role Assignments"], ["permissions", "Permission Matrix"], ["delegations", "Delegations"]]),
       ...g("Organisation", "/settings", [["company", "Companies & Entities"], ["projects", "Projects & Sites"], ["approvals", "Approval Workflows"],
@@ -174,5 +174,5 @@ export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => 
 
 // Phase A administration screens currently available in the ERP.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+  if (["/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
 }

@@ -31,6 +31,7 @@ INSTALLED_APPS = [
     "procurement",
     "assistant",
     "vendors",
+    "contracts",
 ]
 
 MIDDLEWARE = [

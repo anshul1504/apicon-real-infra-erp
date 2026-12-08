@@ -64,7 +64,7 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| WK-01 | Work Order | | | | | Todo |
+| WK-01 | Work Order | `/contracts/work-orders[/new,/:id/edit,/:id/*]`, `/contracts/variations/new`, `/contracts/variations/:id/*`, `/print/work-order/:id` | `work-orders` list/create/detail/patch/transitions/choices/export; `wo-variations` create/detail/patch/transitions | Contracts maker → PM → finance checker; signed release by contracts; engineer/checker/planner/billing read; auditor/management export | Draft → in review → approved → released; WOV writes dated line revision + commitment delta; original scope retained. `SIGNED_COPY_REQUIRED`, `USE_VARIATION`, `VARIATION_REQUIRED`, `BELOW_MEASURED`, `MEASURED_PERIOD`, `STALE_VERSION`. Tests: `contracts/tests/test_work_orders.py` (7 acceptance cases incl. effective-date scope gate, SoD/ceilings, replay revocation and scoped formula-safe CSV) | Done |
 | WK-02 | Daily Labour Report | | | | | Todo |
 | WK-03 | Daily Progress / Measurement Book | | | | | Todo |
 | WK-04 | Work Completion Certificate | | | | | Todo |

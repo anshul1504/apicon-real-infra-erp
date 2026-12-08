@@ -1446,3 +1446,26 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 .budget-curve-legend{display:flex;flex-wrap:wrap;gap:18px;margin-top:12px;font-size:12px;color:#4D5765;}
 .budget-curve-legend i{display:inline-block;width:14px;height:8px;border-radius:3px;margin-right:6px;vertical-align:middle;}
 .budget-curve-legend i.p{background:#465AA3;}.budget-curve-legend i.a{background:#367A3F;}
+
+/* Work & Contractors: compact scope editing and shared A4 document. */
+.wo-form-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 16px;align-items:end}
+.wo-scope-row{display:grid;grid-template-columns:2fr 1.5fr 2fr .6fr 1fr 1fr auto;gap:10px;align-items:center;border-bottom:1px solid var(--border,#e9edf5);margin-bottom:12px}
+.wo-scope-row .ant-input-number{width:100%}.wo-terms{margin:16px 0}.wo-page-buttons{margin-top:12px}
+.wo-document{background:#fff;color:#0e121d;padding:28px;max-width:1000px;margin:auto;border:1px solid #e9edf5;font-size:12px;line-height:1.6}
+.wo-document header{display:flex;justify-content:space-between;gap:20px;border-bottom:2px solid #465aa3;padding-bottom:14px}.wo-document header>div:last-child{text-align:right}.wo-document h2{font-size:20px;color:#465aa3;margin:0}.wo-document h3{font-size:16px}.wo-document table{width:100%;border-collapse:collapse}.wo-document th,.wo-document td{padding:8px;text-align:left;border-bottom:1px solid #e9edf5}.wo-document th{background:#f3f4f6}.wo-total{text-align:right}.wo-document footer{display:flex;justify-content:space-between;gap:24px;margin-top:36px;border-top:1px solid #465aa3;padding-top:12px}.wo-draft{color:#dc3545;font-weight:600;text-align:center}.wo-print{background:#f3f4f6;min-height:100vh;padding:24px}.wo-print-toolbar{display:flex;justify-content:space-between;max-width:1000px;margin:0 auto 16px}
+@media(max-width:1100px){.wo-scope-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.wo-form-grid,.wo-scope-row{grid-template-columns:1fr}.wo-document{padding:14px;overflow:auto}.wo-document header,.wo-document footer{flex-direction:column}.wo-document header>div:last-child{text-align:left}}
+@media print{.wo-print{background:#fff;padding:0;min-height:0}.wo-print-toolbar{display:none}.wo-print .wo-document{border:0;padding:12mm;font-size:10pt;max-width:none;overflow:visible}.wo-print .wo-document header,.wo-print .wo-document footer{flex-direction:row}.wo-print table{table-layout:auto}.wo-print tr,.wo-print footer{break-inside:avoid}.wo-print thead{display:table-header-group}}
+
+/* Shared fluid document workspaces: vertical Space must fill the content area. */
+.full-width{width:100%;min-width:0}
+.ant-space-vertical.full-width>.ant-space-item{width:100%;min-width:0}
+
+.wo-scope-intro{margin:14px 0}.wo-scope-intro h4{font-size:11px;letter-spacing:1px;text-transform:uppercase;margin:0 0 6px}.wo-scope-intro p{margin:4px 0;white-space:pre-wrap}.wo-formal-document .po-words small{display:block;margin-top:8px;color:#647084}.wo-formal-document .po-terms li{white-space:pre-wrap}.wo-formal-document .po-sign{break-inside:avoid}.wo-print .po-print-bar{margin:0;max-width:none}.wo-formal-document td small{display:block}
+@media print{.wo-print .po-print{border:0}.wo-formal-document .po-sum,.wo-formal-document .po-sign{break-inside:avoid}.wo-scope-intro{break-after:avoid}.wo-formal-document .po-terms{break-inside:auto}.wo-formal-document .po-terms li{break-inside:avoid}}
+/* Lifecycle labels scroll within their own row on narrow screens. */
+@media screen and (max-width:760px){
+ .dsteps{max-width:100%;overflow-x:auto;padding-bottom:4px}
+ .dsteps .ds{flex:0 0 auto;gap:6px}
+ .dsteps .bar{width:14px;min-width:14px;margin-inline:5px}
+}

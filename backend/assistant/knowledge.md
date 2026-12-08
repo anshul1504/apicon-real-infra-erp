@@ -566,3 +566,14 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
   - Per element: bar mark, diameter (standard sizes), IS 2502 shape code, members, bars per member and cut length.
   - Total length and weight use d²/162 kg/m.
   - PM-approved revisions supersede the older ones. The approved steel summary is given by diameter.
+
+
+### Work & Contractors — WK-01 work orders
+- Work orders are at `/contracts/work-orders`; Ask Span `search_work_orders` returns only permitted work and remaining verified quantities.
+- Contracts maker selects an approved contractor and published project WBS (optionally approved client BOQ), quantities, agreed rates, milestones, work period, retention, tax/recovery terms. GST/TDS default to zero and must match the actual agreed basis; they are not statutory advice.
+- WO approval: PM technical review then independent finance approval, with workflow ceilings and separation of duties. A completed `Signed copy` attachment plus signed acceptance reference is required for release. Release records scope-value commitments, before tax.
+- Submitted/released scope cannot be patched. A WOV proposal changes total authorised quantity, rate or adds a new item; rate changes/new items need a rate basis. PM → finance approval writes an effective-dated line revision and commitment delta. Original WO value and old rates remain.
+- Measurement authority uses the revision effective on the work date, caps against verified cumulative quantity, and refuses excess without an approved variation (`VARIATION_REQUIRED`). A variation cannot rewrite a period containing signed measurements or reduce below verified quantity.
+- Details include scope/remaining quantities, milestones, variation history, approval evidence and the same formal document used by `/print/work-order/:id`. PO-standard A4 has company/contractor GST/PAN/address, logo, scope, amount in Indian words, commercial terms, milestone/variation authority and acceptance/signatory blocks. Unreleased documents are watermarked draft. Browser margin URL/date/title are suppressed by the shared print stylesheet.
+- Register CSV uses the same project/status/search filters and requires export authority; per-order CSV includes authorised/verified/remaining work and rates, with spreadsheet-formula-safe text. No payment balance is inferred from a work order.
+- Closure requires a final approved completion certificate, no open bills or variations, and reverses unbilled scope commitment. WK-02–WK-10 are still being implemented; do not describe contractor labour, MB UI, certificates, bills or reports as delivered yet.

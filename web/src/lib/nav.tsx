@@ -73,7 +73,8 @@ export const NAV: NavSection[] = [
     ] },
     { key: "/contracts", module: "contracts", label: "Work & Contractors", icon: <BuildOutlined />, phase: "Phase C", color: "#C27C0E",
       desc: "Work orders, measurements, variations and contractor bills", children: [
-      ...g("Execution", "/contracts", [["work-orders", "Work Orders", "WK-01"], ["labour-report", "Daily Labour Report", "WK-02"],
+      {key:"/contracts/work-orders",label:"Work Orders",ready:true,group:"Execution"},
+      ...g("Execution", "/contracts", [["labour-report", "Daily Labour Report", "WK-02"],
         ["measurements", "Progress & Measurement Book", "WK-03"], ["completion", "Completion Certificates", "WK-04"],
         ["invoices", "Contractor Invoices", "WK-06"], ["documents", "Documents", "WK-05"]]),
       ...g("Analysis", "/contracts", [["cash-flow", "Project Cash Flow", "WK-07"], ["cost-to-complete", "Cost to Complete", "WK-08"],

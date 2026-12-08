@@ -156,6 +156,11 @@ class Command(BaseCommand):
             tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
             if made:
                 ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
+        for dtype in ['WO', 'WOV']:
+            tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name': 'Work order approval' if dtype == 'WO' else 'Scope / rate variation approval'})
+            if made:
+                for seq, role in [(1, 'PROJECT_MANAGER'), (2, 'FINANCE_CHECKER')]:
+                    ApprovalStage.objects.create(template=tpl, sequence=seq, name='Technical review' if seq == 1 else 'Financial approval', roles=[role], sla_hours=24)
         tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type='TDC', version=1, defaults={'name':'Two-party transit reconciliation'})
         if made:
             for sequence, action, name in [(1,'approve_origin','Origin investigation'),(2,'approve_destination','Destination reconciliation')]:

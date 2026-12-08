@@ -370,3 +370,17 @@ for code in ['STORE_KEEPER', 'BILLING_ENGINEER', 'CONTRACTS_MAKER', 'QA_LEAD', '
 for code in ['MANAGEMENT_VIEWER', 'AUDITOR', 'ORG_ADMIN']:
     ROLES[code][4]['bridge_register'] = ('entity', VIEW)
     ROLES[code][4]['bbs'] = ('entity', VIEW)
+
+# WK-01: contracts maker → PM technical review → finance approval; maker records signed release.
+for resource in ['work_order', 'wo_variation']:
+    ROLES['CONTRACTS_MAKER'][4][resource] = ('project', DRAFT + ['export'] + (['release', 'close'] if resource == 'work_order' else []))
+    ROLES['PROJECT_MANAGER'][4][resource] = ('project', VIEW + ['approve'])
+    ROLES['FINANCE_CHECKER'][4][resource] = ('entity', VIEW + ['approve'])
+    for code in ['SITE_ENGINEER', 'MEASUREMENT_CHECKER', 'BILLING_ENGINEER', 'PMO_PLANNER']:
+        ROLES[code][4][resource] = ('project', VIEW)
+    for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
+        ROLES[code][4][resource] = ('entity', VIEW)
+
+for code in ['PROJECT_MANAGER', 'FINANCE_CHECKER', 'MANAGEMENT_VIEWER', 'AUDITOR', 'BILLING_ENGINEER', 'PMO_PLANNER']:
+    scope, actions = ROLES[code][4]['work_order']
+    ROLES[code][4]['work_order'] = (scope, actions + ['export'])

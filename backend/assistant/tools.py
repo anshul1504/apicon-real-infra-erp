@@ -9,6 +9,8 @@ from workflow import engine
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'search_work_orders','description':'Scoped signed work orders and current authorised contractor scope: original/current INR value, dated rate revisions and verified/remaining quantities. Released scope changes require approved variations.',
+     'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'text':{'type':'string'}},'additionalProperties':False}},
     {'name':'project_schedule','description':'Scoped planning status for one project: original baseline vs current plan finish, critical path, late (vs baseline) activities and milestones, latest actual progress, open schedule revision and the last 30 days of approved DPRs (quantities, man-days, hours lost by delay category).',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'}},'required':['projectCode'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
@@ -211,6 +213,18 @@ def run(user, name: str, args: dict):
                 cr=pmx.closure_review(p);row['closureReview']={'blocking':cr['blocking'],'warnings':cr['warnings'],'groups':{g['key']:g['count'] for g in cr['groups']}}
             out.append(row)
         return out
+    if name == 'search_work_orders':
+        from contracts.models import WorkOrder
+        from contracts.common import verified_qty
+        authz=Authz(user)
+        qs=WorkOrder.objects.filter(org=user.org).filter(authz.scope_q('work_order','view')).select_related('vendor','project')
+        if args.get('projectCode'):qs=qs.filter(project__code=args['projectCode'])
+        if args.get('text'):
+            term=str(args['text'])[:200];qs=qs.filter(Q(document_no__icontains=term)|Q(title__icontains=term)|Q(vendor__legal_name__icontains=term))
+        return [{'documentNo':o.document_no,'contractor':o.vendor.legal_name,'project':o.project.code,'status':o.status,'revision':o.revision,
+                 'totalINR':f'{o.total.normalize():f}','originalTotalINR':f'{o.original_total.normalize():f}','link':f'/contracts/work-orders/{o.pk}',
+                 'scope':[{'description':l.description,'uom':l.uom,'authorisedQty':f'{l.qty.normalize():f}','verifiedQty':f'{verified_qty(l).normalize():f}',
+                           'remainingQty':f'{max(l.qty-verified_qty(l),0):f}','rate':f'{l.rate.normalize():f}'} for l in o.lines.all()]} for o in qs.order_by('-created_at')[:50]]
     if name == 'search_work_and_boq':
         from projects.models import WorkItem,ScheduleOfRates,BillOfQuantities
         from projects.work_catalogue import work_snapshot

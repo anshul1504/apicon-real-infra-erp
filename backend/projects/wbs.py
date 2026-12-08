@@ -49,7 +49,7 @@ def reference_counts(project):
     from django.db.models import Count
     out = {}
     for model in apps.get_models():
-        if model in (WbsNode, WbsNodeEvent) or model._meta.app_label not in ('procurement', 'projects', 'planning'):
+        if model in (WbsNode, WbsNodeEvent) or model._meta.app_label not in ('procurement', 'projects', 'planning', 'contracts'):
             continue
         for f in model._meta.get_fields():
             if getattr(f, 'many_to_one', False) or getattr(f, 'one_to_one', False):

@@ -112,7 +112,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~⭐ Girder casting & launching tracker — cast → stressed → grouted → launched with the 28-day strength gate~~ ✅
 
 ### Work & Contractors
-- ⬜ WK-01 Work Order
+- ~~WK-01 Work Order — published WBS / approved BOQ scope, milestones and commercial terms; PM → finance approval, signed-copy release, append-only commitments; effective-dated quantity/rate/new-item variations, immutable line revisions, verified/remaining work, scoped CSV and PO-standard A4 preview/PDF~~ ✅
 - ⬜ WK-02 Daily Labour Report
 - ⬜ WK-03 Daily Progress / Measurement Book (MB)
 - ⬜ WK-04 Work Completion Certificate

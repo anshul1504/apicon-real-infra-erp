@@ -1,3 +1,5 @@
+import {WorkOrders,WorkOrderForm,WorkOrderDetail,WorkOrderPrint} from './pages/contracts/WorkOrders';
+import Variation from './pages/contracts/Variations';
 import {BridgeRegister,ElementDetail,BbsDetail} from './pages/bridge/Bridge';
 import ContractAdmin from './pages/contractAdmin/ContractAdmin';
 import ProjectsMis from './pages/projectsMis/ProjectsMis';
@@ -92,6 +94,7 @@ export default function App() {
       <Route path="/print/gate-pass/:id" element={<Private><GatePassPrint /></Private>} />
       <Route path="/print/transfer/:id" element={<Private><TransferPrint /></Private>} />
       <Route path="/print/return-pass/:id" element={<Private><ReturnPassPrint /></Private>} />
+      <Route path="/print/work-order/:id" element={<Private><WorkOrderPrint/></Private>}/>
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
       <Route path="/*" element={
         <Private>
@@ -99,6 +102,12 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/contracts/work-orders" element={<WorkOrders/>}/>
+                <Route path="/contracts/work-orders/new" element={<WorkOrderForm/>}/>
+                <Route path="/contracts/work-orders/:id/edit" element={<WorkOrderForm/>}/>
+                <Route path="/contracts/work-orders/:id/*" element={<WorkOrderDetail/>}/>
+                <Route path="/contracts/variations/new" element={<Variation/>}/>
+                <Route path="/contracts/variations/:id/*" element={<Variation/>}/>
                 <Route path="/projects/structures" element={<BridgeRegister mode="structures"/>}/>
                 <Route path="/projects/structures/:id" element={<ElementDetail/>}/>
                 <Route path="/projects/piling" element={<BridgeRegister mode="piling"/>}/>

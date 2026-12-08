@@ -19,9 +19,9 @@ def overview(request):
     from procurement.models import (MaterialRequest, Indent, Rfq, Award, PurchaseOrder, GateEntry, GoodsReceipt,
         QualityInspection, StockLot, StockEvent, MaterialIssue, PurchaseReturn, PurchaseReturnCredit,
         MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass, StockStatement)
-    from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction
+    from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction,WorkItem,ScheduleOfRates,BillOfQuantities
     from vendors.models import Vendor
-    specs=[('contract_security','EMD / BG / deposits',ContractSecurity,'/projects/securities'),('contract_security_action','Security confirmations',SecurityAction,'/projects/securities/actions'),('tender','Tender register',Tender,'/projects/tenders'),('client_agreement','Client agreements',ClientAgreement,'/projects/agreements'),('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
+    specs=[('work_catalogue','Work / subwork library',WorkItem,'/projects/works'),('schedule_of_rates','Published SOR editions',ScheduleOfRates,'/projects/rate-schedules'),('client_boq','Client BOQs',BillOfQuantities,'/projects/boq'),('contract_security','EMD / BG / deposits',ContractSecurity,'/projects/securities'),('contract_security_action','Security confirmations',SecurityAction,'/projects/securities/actions'),('tender','Tender register',Tender,'/projects/tenders'),('client_agreement','Client agreements',ClientAgreement,'/projects/agreements'),('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
         ('indent','Indents',Indent,'/procurement/indents'),('rfq','Requests for quotation',Rfq,'/procurement/rfqs'),
         ('award','Comparison & awards',Award,'/procurement/comparison'),('purchase_order','Purchase orders',PurchaseOrder,'/procurement/purchase-orders'),
         ('gate_entry','Gate arrivals',GateEntry,'/procurement/grn/gate'),('goods_receipt','Goods receipts',GoodsReceipt,'/procurement/grn'),
@@ -38,12 +38,12 @@ def overview(request):
             from procurement.stock_statements import can_read
             qs=qs.filter(pk__in=[o.pk for o in qs.filter(status='posted') if can_read(authz,o)])
         if ctx.get('entity'):qs=qs.filter(entity_id=ctx['entity'])
-        if ctx.get('project') and resource!='vendor':
+        if ctx.get('project') and resource not in ('vendor','work_catalogue','schedule_of_rates'):
             match=Q(project_id=ctx['project'])
             if resource in ('material_transfer','transfer_discrepancy'):match|=Q(destination_project_id=ctx['project'])
             if resource=='transfer_receipt':match|=Q(origin_project_id=ctx['project'])
             qs=qs.filter(match)
-        if ctx.get('site') and resource!='vendor':
+        if ctx.get('site') and resource not in ('vendor','work_catalogue','schedule_of_rates'):
             match=Q(site_id=ctx['site'])
             if resource in ('material_transfer','transfer_discrepancy'):match|=Q(destination_site_id=ctx['site'])
             if resource=='transfer_receipt':match|=Q(origin_site_id=ctx['site'])

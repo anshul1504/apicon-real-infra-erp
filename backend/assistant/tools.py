@@ -9,6 +9,8 @@ from workflow import engine
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['work','sor','boq','project_work']},'text':{'type':'string'},'projectCode':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_contract_securities','description':'Scoped EMD, performance BG and security deposit custody register: INR outstanding exposure, confirmed released/invoked amounts and validity/claim/expected-return dates. Includes pending finance status; no GL or cash balance is inferred.',
      'input_schema':{'type':'object','properties':{'text':{'type':'string'},'projectCode':{'type':'string'}},'additionalProperties':False}},
     {'name':'search_client_contracts','description':'Scoped government tender register and signed client agreements; NIT, authority, bid authority/submission/result, LOA, original completion date and INR contract value. No EMD/BG balances or BOQ yet.',
@@ -165,6 +167,31 @@ def _mr_row(m):
 
 
 def run(user, name: str, args: dict):
+    if name == 'search_work_and_boq':
+        from projects.models import WorkItem,ScheduleOfRates,BillOfQuantities
+        from projects.work_catalogue import work_snapshot
+        authz=Authz(user);text=str(args.get('text','')).strip()[:200]
+        if args.get('kind')=='project_work':
+            from projects.catalogue_api import bindings,binding_out
+            qs=bindings(authz)
+            if args.get('projectCode'):qs=qs.filter(wbs__project__code=args['projectCode'])
+            if text:qs=qs.filter(Q(wbs__code__icontains=text)|Q(work__code__icontains=text))
+            return [binding_out(b) for b in qs.order_by('-at')[:50]]
+        opt={'work':(WorkItem,'work_catalogue','works'),'sor':(ScheduleOfRates,'schedule_of_rates','rate-schedules'),'boq':(BillOfQuantities,'client_boq','boq')}.get(args.get('kind'))
+        if not opt:return []
+        model,resource,path=opt;qs=model.objects.filter(authz.scope_q(resource,'view'))
+        if args.get('kind')=='boq' and args.get('projectCode'):qs=qs.filter(project__code=args['projectCode'])
+        if text:
+            field='code' if model is WorkItem else 'edition_code' if model is ScheduleOfRates else 'agreement__agreement_no'
+            qs=qs.filter(Q(document_no__icontains=text)|Q(**{field+'__icontains':text}))
+        out=[]
+        for o in qs.order_by('-created_at')[:50]:
+            data={'id':str(o.pk),'documentNo':o.document_no,'revision':o.revision,'status':o.status,'link':f'/projects/{path}/{o.pk}'}
+            if model is WorkItem:data['definition']=work_snapshot(o)
+            elif model is ScheduleOfRates:data.update({'edition':o.edition_code,'publisher':o.publisher,'effectiveFrom':str(o.effective_from),'rates':[{'work':r.work_snapshot,'rate':f'{r.rate.normalize():f}','basis':r.rate_basis} for r in o.lines.all()[:100]]})
+            else:data.update({'project':o.project.code,'agreementNo':o.agreement.agreement_no,'total':f'{o.total.normalize():f}','valueBasis':o.value_basis,'reconciliation':o.reconciliation_note})
+            out.append(data)
+        return out
     if name == 'search_contract_securities':
         from projects.models import ContractSecurity
         from projects.securities import held,deadlines,q

@@ -86,7 +86,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ### ⭐ Govt contract foundation
 - ~~Tender register (NIT, bid submission, result) & LOA / agreement — independent PM bid authority, actual evidenced portal submission / result, signed contract approval, frozen terms, scoped documents and dynamic detail titles~~ ✅
 - ~~EMD, performance BG, security deposit — independent finance confirmation, evidence-backed renewals / capped partial releases / invocations, immutable exposure history and expiry / claim / expected-return alerts~~ ✅
-- ⬜ BOQ / SOR items with agreement rates
+- ~~BOQ / SOR items with agreement rates — PM-approved published SOR editions (reference only) and signed client BOQ revisions with agreement rates, evidence, contract-amount reconciliation and frozen baselines that later SOR revisions never rewrite~~ ✅
 - ⬜ Mobilisation & machinery advance + recovery
 - ⬜ Price variation / escalation clause (index-based)
 - ⬜ Extension of time (EOT) & LD tracking
@@ -94,7 +94,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 
 ### Projects & Planning
 - ⬜ PL-01 Project Master
-- ⬜ PL-02 Work / Subwork Master
+- ~~PL-02 Work / Subwork Master — company work categories and versioned work / subwork library (PM review, frozen revisions, archive), copied into project WBS as immutable snapshots under project WBS authority~~ ✅
 - ⬜ PL-03 Material, Labour & Manpower Estimate
 - ⬜ PL-04 Resource Requirement & Rate Analysis
 - ⬜ PL-05 Drawing Management (revisions, GFC)
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-08 — Procurement & Stores complete; Phase C Tender / LOA register delivered. EMD / BG / security tracking delivered. Next: BOQ / SOR and reusable work catalogue.*
+*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR and PL-02 work catalogue delivered. Next: PL-01 Project Master, then remaining Phase C govt items and PL-03 → PL-12.*

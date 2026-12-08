@@ -161,3 +161,120 @@ class SecurityAlert(models.Model):
     level = models.CharField(max_length=12)
     exposure = models.DecimalField(max_digits=18, decimal_places=2)
     at = models.DateTimeField(auto_now_add=True)
+
+
+class WorkCategory(Envelope):
+    DOC_TYPE = 'WCAT'
+    RESOURCE = 'work_category'
+    code = models.CharField(max_length=40)
+    code_key = models.CharField(max_length=40)
+    name = models.CharField(max_length=200)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['entity','code_key'],name='unique_entity_work_category')]
+
+
+class WorkItem(Envelope):
+    DOC_TYPE = 'WORK'
+    RESOURCE = 'work_catalogue'
+    family = models.UUIDField(default=uuid.uuid4,db_index=True)
+    revision = models.PositiveIntegerField(default=0)
+    code = models.CharField(max_length=40)
+    code_key = models.CharField(max_length=40)
+    description = models.TextField()
+    uom = models.ForeignKey(Uom,on_delete=models.PROTECT)
+    category = models.ForeignKey(WorkCategory,on_delete=models.PROTECT,related_name='works')
+    parent = models.ForeignKey('self',on_delete=models.PROTECT,null=True,blank=True,related_name='subworks')
+    revision_reason = models.CharField(max_length=1000,blank=True)
+    category_snapshot = models.JSONField(default=dict)
+    uom_snapshot = models.JSONField(default=dict)
+    approved_at = models.DateTimeField(null=True,blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['entity','code_key','revision'],name='unique_entity_work_revision'),
+            models.UniqueConstraint(fields=['family','revision'],name='unique_work_family_revision'),
+            models.UniqueConstraint(fields=['family'],condition=models.Q(status='approved'),name='one_approved_work_revision'),
+            models.UniqueConstraint(fields=['family'],condition=models.Q(status__in=['draft','returned','in_review']),name='one_open_work_revision')]
+
+
+class WbsWorkBinding(models.Model):
+    """Exact approved library revision copied into an existing project WBS node."""
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    wbs = models.OneToOneField(WbsNode,on_delete=models.PROTECT,related_name='work_binding')
+    work = models.ForeignKey(WorkItem,on_delete=models.PROTECT,related_name='project_bindings')
+    snapshot = models.JSONField()
+    created_by = models.ForeignKey('iam.User',on_delete=models.PROTECT)
+    at = models.DateTimeField(auto_now_add=True)
+
+
+class ScheduleOfRates(Envelope):
+    DOC_TYPE = 'SOR'
+    RESOURCE = 'schedule_of_rates'
+    family = models.UUIDField(default=uuid.uuid4,db_index=True)
+    revision = models.PositiveIntegerField(default=0)
+    edition_code = models.CharField(max_length=80)
+    edition_key = models.CharField(max_length=80)
+    publisher = models.CharField(max_length=200)
+    region = models.CharField(max_length=200)
+    effective_from = models.DateField()
+    publication_ref = models.CharField(max_length=200)
+    revision_reason = models.CharField(max_length=1000,blank=True)
+    notes = models.TextField(blank=True)
+    approved_at = models.DateTimeField(null=True,blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['entity','edition_key','revision'],name='unique_entity_sor_revision'),
+            models.UniqueConstraint(fields=['family','revision'],name='unique_sor_family_revision'),
+            models.UniqueConstraint(fields=['family'],condition=models.Q(status='approved'),name='one_approved_sor_revision'),
+            models.UniqueConstraint(fields=['family'],condition=models.Q(status__in=['draft','returned','in_review']),name='one_open_sor_revision')]
+
+
+class SorLine(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    sor = models.ForeignKey(ScheduleOfRates,on_delete=models.PROTECT,related_name='lines')
+    work = models.ForeignKey(WorkItem,on_delete=models.PROTECT)
+    rate = models.DecimalField(max_digits=18,decimal_places=4)
+    rate_basis = models.CharField(max_length=1000)
+    work_snapshot = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['sor','work'],name='unique_sor_work_line'),
+            models.CheckConstraint(condition=models.Q(rate__gte=0),name='sor_rate_nonnegative')]
+
+
+class BillOfQuantities(Envelope):
+    DOC_TYPE = 'BOQ'
+    RESOURCE = 'client_boq'
+    agreement = models.ForeignKey(ClientAgreement,on_delete=models.PROTECT,related_name='boqs')
+    revision = models.PositiveIntegerField(default=0)
+    effective_date = models.DateField()
+    revision_reason = models.CharField(max_length=1000,blank=True)
+    value_basis = models.CharField(max_length=1000)
+    reconciliation_note = models.CharField(max_length=1000,blank=True)
+    total = models.DecimalField(max_digits=18,decimal_places=2,default=0)
+    approved_at = models.DateTimeField(null=True,blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['agreement','revision'],name='unique_client_boq_revision'),
+            models.UniqueConstraint(fields=['agreement'],condition=models.Q(status='approved'),name='one_approved_client_boq'),
+            models.UniqueConstraint(fields=['agreement'],condition=models.Q(status__in=['draft','returned','in_review']),name='one_open_client_boq')]
+
+
+class BoqLine(models.Model):
+    id = models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    boq = models.ForeignKey(BillOfQuantities,on_delete=models.PROTECT,related_name='lines')
+    code = models.CharField(max_length=40)
+    code_key = models.CharField(max_length=40)
+    description = models.TextField()
+    work = models.ForeignKey(WorkItem,on_delete=models.PROTECT)
+    sor_line = models.ForeignKey(SorLine,on_delete=models.PROTECT,null=True,blank=True)
+    qty = models.DecimalField(max_digits=18,decimal_places=3)
+    rate = models.DecimalField(max_digits=18,decimal_places=4)
+    amount = models.DecimalField(max_digits=18,decimal_places=2)
+    rate_basis = models.CharField(max_length=1000)
+    snapshot = models.JSONField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['boq','code_key'],name='unique_boq_line_code'),
+            models.CheckConstraint(condition=models.Q(qty__gt=0,rate__gte=0),name='boq_qty_rate_valid')]
+

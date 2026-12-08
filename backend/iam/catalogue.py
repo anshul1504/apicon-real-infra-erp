@@ -247,3 +247,21 @@ for resource in ['contract_security','contract_security_action']:
         ROLES[code][4][resource]=('entity',VIEW)
 for resource in ['tender','client_agreement']:
     ROLES['AP_AR_MAKER'][4][resource]=('entity',VIEW)
+
+# PL-02 shared entity masters; project copies and client BOQs retain project-specific authority.
+for resource in ['work_category','work_catalogue','schedule_of_rates']:
+    for code in ['PMO_PLANNER','CONTRACTS_MAKER']:
+        ROLES[code][4][resource]=('entity',DRAFT+['archive'])
+    ROLES['PROJECT_MANAGER'][4][resource]=('entity',VIEW+['approve'])
+    for code in ['FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
+        ROLES[code][4][resource]=('entity',VIEW)
+ROLES['PMO_PLANNER'][4]['wbs']=('project',DRAFT)
+for code in ['PMO_PLANNER','CONTRACTS_MAKER','PROJECT_MANAGER','SITE_ENGINEER']:
+    ROLES[code][4]['project_work_binding']=('project',VIEW)
+for code in ['FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['project_work_binding']=('entity',VIEW)
+for code in ['PMO_PLANNER','CONTRACTS_MAKER']:
+    ROLES[code][4]['client_boq']=('project',DRAFT)
+ROLES['PROJECT_MANAGER'][4]['client_boq']=('project',VIEW+['approve'])
+for code in ['FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['client_boq']=('entity',VIEW)

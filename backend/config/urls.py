@@ -14,9 +14,13 @@ from procurement import free_issue_api, mis_api, consumption_api, rate_history_a
 from qr import api as qr_api
 from vendors import api as vendor_api
 
-from projects import tender_api,security_api
+from projects import tender_api,security_api,catalogue_api,rate_schedule_api
 
 router = DefaultRouter(trailing_slash=False)
+router.register("work-categories", catalogue_api.CategoryViewSet, basename="work-category")
+router.register("work-catalogue", catalogue_api.WorkViewSet, basename="work-catalogue")
+router.register("rate-schedules", rate_schedule_api.SorViewSet, basename="rate-schedule")
+router.register("client-boqs", rate_schedule_api.BoqViewSet, basename="client-boq")
 router.register("contract-securities", security_api.SecurityViewSet, basename="contract-security")
 router.register("security-actions", security_api.SecurityActionViewSet, basename="security-action")
 router.register("tenders", tender_api.TenderViewSet, basename="tender")

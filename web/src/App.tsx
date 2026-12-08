@@ -1,3 +1,5 @@
+import {WorkList,WorkForm,WorkDetail} from './pages/workCatalogue/WorkCatalogue';
+import {RateList,RateForm,RateDetail} from './pages/rateSchedules/RateSchedules';
 import {SecurityList,SecurityForm,SecurityDetail} from './pages/securities/Securities';
 import {TenderList,TenderForm,TenderDetail} from './pages/tenders/Tenders';
 import {StockStatementList,StockStatementForm,StockStatementDetail} from './pages/stockStatements/StockStatements';
@@ -87,6 +89,18 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/projects/works" element={<WorkList/>}/>
+                <Route path="/projects/works/new" element={<WorkForm/>}/>
+                <Route path="/projects/works/:id/edit" element={<WorkForm/>}/>
+                <Route path="/projects/works/:id/*" element={<WorkDetail/>}/>
+                <Route path="/projects/rate-schedules" element={<RateList sor/>}/>
+                <Route path="/projects/rate-schedules/new" element={<RateForm sor/>}/>
+                <Route path="/projects/rate-schedules/:id/edit" element={<RateForm sor/>}/>
+                <Route path="/projects/rate-schedules/:id/*" element={<RateDetail sor/>}/>
+                <Route path="/projects/boq" element={<RateList/>}/>
+                <Route path="/projects/boq/new" element={<RateForm/>}/>
+                <Route path="/projects/boq/:id/edit" element={<RateForm/>}/>
+                <Route path="/projects/boq/:id/*" element={<RateDetail/>}/>
                 <Route path="/projects/securities" element={<SecurityList/>}/>
                 <Route path="/projects/securities/new" element={<SecurityForm/>}/>
                 <Route path="/projects/securities/:instrumentId/change/new" element={<SecurityForm change/>}/>

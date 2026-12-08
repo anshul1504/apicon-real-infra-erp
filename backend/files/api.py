@@ -22,9 +22,12 @@ from .models import FileObject
 def _owner_models():
     """Explicit owner registry: owner_type -> (model, statuses in which attachments may change)."""
     from procurement.models import PurchaseOrder, GoodsReceipt, MaterialBill, MaterialGatePass, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
-    from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction
+    from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction,WorkItem,ScheduleOfRates,BillOfQuantities
     from vendors.models import Vendor
     return {
+        'projects.workitem': (WorkItem, {'draft','returned','rejected'}),
+        'projects.scheduleofrates': (ScheduleOfRates, {'draft','returned','rejected'}),
+        'projects.billofquantities': (BillOfQuantities, {'draft','returned','rejected'}),
         'projects.contractsecurity': (ContractSecurity, {'draft','returned','rejected'}),
         'projects.securityaction': (SecurityAction, {'draft','returned','rejected'}),
         'projects.tender': (Tender, {'draft','returned','rejected','approved','bid_submitted'}),

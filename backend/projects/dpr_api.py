@@ -143,7 +143,7 @@ class ProjectDprViewSet(Base):
             on = date.fromisoformat(request.query_params.get('date') or str(business_date()))
         except ValueError:
             raise DomainError('Invalid date', field_errors={'date': ['Invalid']})
-        return Response(svc.prefill(p, site, on, request.query_params.get('shift') or 'day'))
+        return Response(svc.prefill(p, site, on, request.query_params.get('shift') or 'day', self.authz))
 
     @action(detail=True, methods=['post'])
     def reports(self, request, pk=None):

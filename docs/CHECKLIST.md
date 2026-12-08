@@ -113,8 +113,8 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 
 ### Work & Contractors
 - ~~WK-01 Work Order — published WBS / approved BOQ scope, milestones and commercial terms; PM → finance approval, signed-copy release, append-only commitments; effective-dated quantity/rate/new-item variations, immutable line revisions, verified/remaining work, scoped CSV and PO-standard A4 preview/PDF~~ ✅
-- ⬜ WK-02 Daily Labour Report
-- ⬜ WK-03 Daily Progress / Measurement Book (MB)
+- ~~WK-02 Daily Labour Report — contractor worker cards, workflow-reviewed shift attendance, roster/aggregate reconciliation with separate exceptions, PM-approved frozen deployment snapshot, approved source alongside DPR, private evidence, A4 PDF/preview and scoped CSV~~ ✅
+- ~~WK-03 Daily Progress / Measurement Book (MB) — explicit dimension formulas, released WO/effective-rate authority, evidence-backed independent checker sign-off, cumulative scope recheck, immutable verified/billed records and reasoned original-rate adjustments, unique active allocation, A4 PDF/preview and scoped CSV~~ ✅
 - ⬜ WK-04 Work Completion Certificate
 - ⬜ WK-05 Document Management
 - ⬜ WK-06 Contractor Invoice
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast, PL-12 MIS, govt contract administration (EOT/LD, IE/AE log, advances, price variation) and all ⭐ bridge registers delivered — Projects & Planning is complete. Next: Work & Contractors (WK-01 → WK-10). Next: remaining Phase C govt items (mobilisation advance, escalation, EOT/LD, IE/AE log) and PL-03 → PL-12.*
+*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast, PL-12 MIS, govt contract administration (EOT/LD, IE/AE log, advances, price variation) and all ⭐ bridge registers delivered — Projects & Planning is complete. Work & Contractors WK-01–03 are delivered; next WK-04–10, then remaining Vendor features per the current module-completion priority.*

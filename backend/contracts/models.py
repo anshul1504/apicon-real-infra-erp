@@ -148,6 +148,15 @@ class ContractWorker(models.Model):
 
 
 class WorkerAttendance(models.Model):
+    DOC_TYPE = 'CATT'
+    RESOURCE = 'contract_attendance'
+    document_no = models.CharField(max_length=80, blank=True)
+    org_id = property(lambda a: a.worker.project.org_id)
+    entity_id = property(lambda a: a.worker.project.entity_id)
+    project_id = property(lambda a: a.worker.project_id)
+    site_id = property(lambda a: None)
+    created_by_id = property(lambda a: a.marked_by_id)
+    status = property(lambda a: 'approved' if a.approved_at else 'in_review')
     version = models.PositiveIntegerField(default=1)
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     worker = models.ForeignKey(ContractWorker, on_delete=models.PROTECT, related_name='attendance')
@@ -224,6 +233,7 @@ class Measurement(Envelope):
 
 # ---- WK-04 Completion certificate & contractor snags ---------------------------------------------------------------
 class WorkOrderSnag(models.Model):
+    version = models.PositiveIntegerField(default=1)
     """Snag / punch item on a work order. Blocking open snags stop certification unless an approved waiver is recorded."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     wo = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name='snags')
@@ -249,6 +259,7 @@ class CompletionCertificate(Envelope):
     kind = models.CharField(max_length=8)  # partial / final
     certified_on = models.DateField()
     remarks = models.TextField(blank=True)
+    checklist = models.JSONField(default=list)
     scope = models.JSONField(default=list)  # per line: authorised / verified / % (frozen at submit and approval)
     completion_pct = models.DecimalField(max_digits=6, decimal_places=2, default=0)
     snags = models.JSONField(default=list)  # open / waived snags at certification
@@ -258,6 +269,18 @@ class CompletionCertificate(Envelope):
 
     class Meta(Envelope.Meta):
         constraints = [models.UniqueConstraint(fields=['wo'], condition=models.Q(kind='final') & ~models.Q(status__in=['cancelled', 'rejected']), name='one_final_wcc')]
+
+
+class SnagWaiver(Envelope):
+    DOC_TYPE = 'WSW'
+    RESOURCE = 'wo_snag_waiver'
+    wo = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name='snag_waivers')
+    snag = models.ForeignKey(WorkOrderSnag, on_delete=models.PROTECT, related_name='waivers')
+    reason = models.CharField(max_length=2000)
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['snag'], condition=models.Q(status__in=['draft','returned','in_review']), name='one_open_snag_waiver')]
 
 
 # ---- WK-05 Document management -------------------------------------------------------------------------------------

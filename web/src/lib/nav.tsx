@@ -73,7 +73,7 @@ export const NAV: NavSection[] = [
     ] },
     { key: "/contracts", module: "contracts", label: "Work & Contractors", icon: <BuildOutlined />, phase: "Phase C", color: "#C27C0E",
       desc: "Work orders, measurements, variations and contractor bills", children: [
-      {key:"/contracts/work-orders",label:"Work Orders",ready:true,group:"Execution"},
+      {key:"/contracts/work-orders",label:"Work Orders",ready:true,group:"Execution",srs:"WK-01"},
       ...g("Execution", "/contracts", [["labour-report", "Daily Labour Report", "WK-02"],
         ["measurements", "Progress & Measurement Book", "WK-03"], ["completion", "Completion Certificates", "WK-04"],
         ["invoices", "Contractor Invoices", "WK-06"], ["documents", "Documents", "WK-05"]]),
@@ -173,7 +173,7 @@ export const isActive = (key: string, path: string) => (key === "/" ? path === "
 export const initials = (name?: string) => (name || "?").split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
 export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") ?? "";
 
-// Phase A administration screens currently available in the ERP.
+// Delivered screens share one readiness catalogue for sidebar, launcher and command search.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+  if (["/contracts/labour-report", "/contracts/measurements", "/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
 }

@@ -20,9 +20,9 @@ def overview(request):
         QualityInspection, StockLot, StockEvent, MaterialIssue, PurchaseReturn, PurchaseReturnCredit,
         MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialGatePass, StockStatement)
     from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction,WorkItem,ScheduleOfRates,BillOfQuantities
-    from contracts.models import WorkOrder, WorkOrderVariation
+    from contracts.models import WorkOrder, WorkOrderVariation, LabourReport, Measurement
     from vendors.models import Vendor
-    specs=[('work_order','Work orders',WorkOrder,'/contracts/work-orders'),('wo_variation','Work order variations',WorkOrderVariation,'/contracts/variations'),('work_catalogue','Work / subwork library',WorkItem,'/projects/works'),('schedule_of_rates','Published SOR editions',ScheduleOfRates,'/projects/rate-schedules'),('client_boq','Client BOQs',BillOfQuantities,'/projects/boq'),('contract_security','EMD / BG / deposits',ContractSecurity,'/projects/securities'),('contract_security_action','Security confirmations',SecurityAction,'/projects/securities/actions'),('tender','Tender register',Tender,'/projects/tenders'),('client_agreement','Client agreements',ClientAgreement,'/projects/agreements'),('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
+    specs=[('labour_report','Daily labour reports',LabourReport,'/contracts/labour-report'),('measurement','Measurement book',Measurement,'/contracts/measurements'),('work_order','Work orders',WorkOrder,'/contracts/work-orders'),('wo_variation','Work order variations',WorkOrderVariation,'/contracts/variations'),('work_catalogue','Work / subwork library',WorkItem,'/projects/works'),('schedule_of_rates','Published SOR editions',ScheduleOfRates,'/projects/rate-schedules'),('client_boq','Client BOQs',BillOfQuantities,'/projects/boq'),('contract_security','EMD / BG / deposits',ContractSecurity,'/projects/securities'),('contract_security_action','Security confirmations',SecurityAction,'/projects/securities/actions'),('tender','Tender register',Tender,'/projects/tenders'),('client_agreement','Client agreements',ClientAgreement,'/projects/agreements'),('material_request','Material requests',MaterialRequest,'/procurement/material-requests'),
         ('indent','Indents',Indent,'/procurement/indents'),('rfq','Requests for quotation',Rfq,'/procurement/rfqs'),
         ('award','Comparison & awards',Award,'/procurement/comparison'),('purchase_order','Purchase orders',PurchaseOrder,'/procurement/purchase-orders'),
         ('gate_entry','Gate arrivals',GateEntry,'/procurement/grn/gate'),('goods_receipt','Goods receipts',GoodsReceipt,'/procurement/grn'),
@@ -46,6 +46,7 @@ def overview(request):
             qs=qs.filter(match)
         if ctx.get('site') and resource not in ('vendor','work_catalogue','schedule_of_rates'):
             match=Q(site_id=ctx['site'])
+            if resource in ('work_order','wo_variation','labour_report','measurement'):match|=Q(site_id__isnull=True)
             if resource in ('material_transfer','transfer_discrepancy'):match|=Q(destination_site_id=ctx['site'])
             if resource=='transfer_receipt':match|=Q(origin_site_id=ctx['site'])
             qs=qs.filter(match)

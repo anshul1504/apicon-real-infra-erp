@@ -206,6 +206,8 @@ def line_revision_on(line, on):
 
 # ---- variations -------------------------------------------------------------------------------------------------------
 def _check_variation(v):
+    if v.wo.certificates.filter(kind='final',status='approved').exists():
+        raise DomainError('Final certification has frozen the work scope',code='FINAL_CERTIFIED',status=409)
     if v.wo.variations.exclude(pk=v.pk).filter(status__in=['draft', 'returned', 'in_review']).exists():
         raise DomainError('Another variation is already open', code='OPEN_VARIATION', status=409)
     if v.kind not in WorkOrderVariation.KINDS or not (v.reason or '').strip():

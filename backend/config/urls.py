@@ -16,9 +16,13 @@ from vendors import api as vendor_api
 
 from projects import tender_api,security_api,catalogue_api,rate_schedule_api,project_master_api,wbs_api,schedule_api,dpr_api,drawing_api,estimate_api,budget_api,mis_api as projects_mis_api,contract_admin_api,bridge_api
 
-from contracts import wo_api
+from contracts import wo_api, execution_api
 
 router = DefaultRouter(trailing_slash=False)
+router.register("contract-workers", execution_api.WorkerViewSet, basename="contract-worker")
+router.register("worker-attendance", execution_api.AttendanceViewSet, basename="worker-attendance")
+router.register("labour-reports", execution_api.DeploymentViewSet, basename="labour-report")
+router.register("measurements", execution_api.MeasurementViewSet, basename="measurement")
 router.register("work-orders", wo_api.WoViewSet, basename="work-order")
 router.register("wo-variations", wo_api.VariationViewSet, basename="wo-variation")
 router.register("work-categories", catalogue_api.CategoryViewSet, basename="work-category")

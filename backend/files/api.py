@@ -24,8 +24,10 @@ def _owner_models():
     from procurement.models import PurchaseOrder, GoodsReceipt, MaterialBill, MaterialGatePass, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
     from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction,WorkItem,ScheduleOfRates,BillOfQuantities,Dpr,DrawingRevision
     from vendors.models import Vendor
-    from contracts.models import WorkOrder, WorkOrderVariation
+    from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport
     return {
+        'contracts.measurement': (Measurement, {'draft', 'returned', 'rejected'}),
+        'contracts.labourreport': (LabourReport, {'draft', 'returned', 'rejected'}),
         'contracts.workorder': (WorkOrder, {'draft', 'returned', 'rejected', 'approved'}),
         'contracts.workordervariation': (WorkOrderVariation, {'draft', 'returned', 'rejected'}),
         'projects.dpr': (Dpr, {'draft','returned'}),  # PL-06 site photos

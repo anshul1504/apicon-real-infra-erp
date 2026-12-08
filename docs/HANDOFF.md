@@ -27,7 +27,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | PR-11 Warehousing | Base-UOM append-only ledger, bins/batches/conditions, checker openings and dated counts, reorder/FIFO/manual rules, live-location closure guards |
   | PR-12 Issue / Return | MR/WBS accepted-stock reservations, named-recipient handover, weighted-average costs, inspected/capped partial returns and original-cost consumption reversals |
 
-- **Status:** 205 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
+- **Status:** 209 full-suite backend checks pass (plus final focused contract checks) (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
 - **Git:** `main` on https://github.com/anshul1504/apicon-real-infra-erp (public until the project is complete). Never commit `.env`, secrets or `docs/srs/`.
 
 ## 2. How to run
@@ -109,7 +109,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 7. ✅ **PR-20 Material Consumption & Costing** delivered (`/procurement/consumption`, frozen estimate revisions, consumption vs price variance). Demo planner login: `planner.sky`.
 8. ✅ **PR-21 Procurement MIS** delivered (`/procurement/mis`, KPIs reconciled to source reports, published snapshots).
 9. ✅ **Client free-issue material register** delivered (`/procurement/free-issue`: PM-approved schedules, voucher receipts into QC as client-owned zero-value stock, returns to department, position with unaccounted qty, frozen reconciliation statements with penal recovery). **Procurement & Stores is complete.** Remaining in Vendors: VN-02/03/05/06 + debarment register.
-10. **Phase C:** ✅ Tender/LOA and EMD / performance BG / security deposit with expiry alerts delivered; ✅ BOQ/SOR and PL-02 work catalogue delivered; ✅ PL-01 Project Master delivered; next advances, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
+10. **Phase C:** ✅ Govt contract foundation and Projects & Planning delivered. ✅ Work & Contractors WK-01–03 delivered; continue WK-04–10 to complete the current module, then remaining Vendor features (VN-02/03/05/06 + debarment) before the next module. Activity QC and client RA billing follow.
 11. Phases D–F per the plan; Android remains deferred.
 
 ## 6. Receipt / stock invariants and local verification
@@ -196,6 +196,16 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - Work scope uses published WBS. Demo WBS was published through the existing planner endpoint for the synthetic browser journey. Contracts references now prevent free structural WBS edits. No full seed was rerun: only new work-order grants and WO/WOV templates were synced locally, preserving credentials and project states.
 - Work order PDFs reuse PO document classes and print margin suppression, including logo/legal party details, words/totals, commercial terms, milestones, variations and signature blocks. Register and per-order scope CSV are scoped and export-grant checked. Shared fluid width + mobile stepper fixes resolve the client's screenshot gap/overflow.
 - `web/scripts/check-work-orders.py` drives maker → PM → finance → signed release; 7 roles at 360/768/1440 (42 views), scoped document upload subroute, one-page + long-scope A4 verification. Artifacts only under `/tmp/bridgelink-wk01`.
-- WK-02 / WK-03 services and typed APIs are being prepared; **not exposed or verified yet**. Complete their acceptance tests and UI before marking done. Remaining WK-04–10 still pending; no 100% module claim.
+- WK-02 / WK-03 are now exposed and verified as described below. Remaining WK-04–10 still pending; no 100% module claim.
 
 - WK-01 exit: full backend suite **205 passing**, TypeScript/Vite passing; Django system/migration checks clean. Browser **42 views** pass, one-page signed WO and **3-page / 46-line** scope PDF keep signatures and suppress browser margin text.
+
+
+## WK-02 / WK-03 execution handoff (2026-12-09)
+- Services `contracts/labour.py`, `measurements.py`; typed/scoped/idempotent APIs `execution_api.py`; UI `Execution.tsx` / `Attendance.tsx`. Worker attendance is an immutable source row with a workflow adapter (CATT), numbered/versioned and anchored to its worker's entity/project; deployment and MB use normal envelopes (DLR / MB).
+- Seed roles: `labour.sky` (LABOUR_SUPERVISOR), `measurement.sky` (MEASUREMENT_CHECKER). Local review identities were created without changing any existing passwords. To enable newly built screens on an existing database, run `python manage.py sync_contracts_access` (new command); it changes only feature grants and missing templates, preserving configured routes and accounts. The client-reported Labour Not found was resolved and verified as Super Admin.
+- Roster vs manual aggregate is exclusive per trade/contractor/date/shift. Differences between claimed and approved counts require an exception; roster counts/hours reconcile exactly. PM approval freezes source IDs and deployment rows; submitted deployments lock their attendance source. DPR prefill exposes matching approved snapshots separately, without overwriting site resource entries.
+- MB arithmetic is explicit (no evaluated expressions): count / length / area / volume / justified direct quantity. Released WO and dated line revision are checked at capture and approval; checker sign-off rechecks cumulative scope under parent locks. Verified records are immutable; signed quantity corrections are separate original-rate adjustments. Active bill allocation uniqueness already exists at DB level; contractor-bill API is WK-06, pending.
+- Print/preview uses one PO-styled document for each record, with legal parties, source WO, source quantities/hours, certification basis, reviewer and retained approval history. Scoped CSV is available at register and record level. Export sits in the search/refresh toolbar. A shared readiness catalogue drives sidebar, launcher and command search: **3 Live screens**, remaining WK screens planned. Original module tile layout retained.
+- Verification: 209 full-suite tests pass, with final focused execution/WO checks after the last changes; TypeScript/Vite and system/migration checks clean. `web/scripts/check-contract-execution.py`: 7 roles / 84 responsive views and branded DLR/MB PDFs. Additional browser checks cover export alignment (9 views), shared width/preview (12 views), and sidebar/launcher's matching Live count. Artifacts stay in /tmp; no tokens/credentials are committed.
+- Next in progress: WK-04 certificate/snags/waivers. `contracts/certificates.py` and `certificate_api.py` are prepared but **not routed or verified**; migration 0005 adds a checklist, versioned snag and waiver envelope. Complete approval templates, grants, routes, UI, PDF/CSV, acceptance/browser checks before marking WK-04 done. Final certificate scope guards were added to measurement/variation services; no final certificates are exposed yet. WK-05–10 remain pending.

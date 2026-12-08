@@ -384,3 +384,23 @@ for resource in ['work_order', 'wo_variation']:
 for code in ['PROJECT_MANAGER', 'FINANCE_CHECKER', 'MANAGEMENT_VIEWER', 'AUDITOR', 'BILLING_ENGINEER', 'PMO_PLANNER']:
     scope, actions = ROLES[code][4]['work_order']
     ROLES[code][4]['work_order'] = (scope, actions + ['export'])
+
+# WK-02 deployment and WK-03 independent measurement verification.
+for code in ['SITE_ENGINEER', 'LABOUR_SUPERVISOR']:
+    ROLES[code][4]['labour_report'] = ('project', DRAFT + ['export'])
+    ROLES[code][4].setdefault('work_order', ('project', VIEW))
+ROLES['PROJECT_MANAGER'][4]['labour_report'] = ('project', VIEW + ['approve', 'approve_attendance', 'export'])
+ROLES['MEASUREMENT_CHECKER'][4]['labour_report'] = ('project', VIEW + ['approve_attendance', 'export'])
+ROLES['SITE_ENGINEER'][4]['measurement'] = ('project', DRAFT + ['export'])
+ROLES['MEASUREMENT_CHECKER'][4]['measurement'] = ('project', VIEW + ['approve', 'export'])
+for res in ['labour_report', 'measurement']:
+    for code in ['CONTRACTS_MAKER', 'PMO_PLANNER', 'BILLING_ENGINEER']:
+        ROLES[code][4].setdefault(res, ('project', VIEW + ['export']))
+    ROLES['PROJECT_MANAGER'][4].setdefault(res, ('project', VIEW + ['export']))
+    for code in ['FINANCE_CHECKER', 'MANAGEMENT_VIEWER', 'AUDITOR']:
+        ROLES[code][4][res] = ('entity', VIEW + ['export'])
+
+for code in ['SITE_ENGINEER','LABOUR_SUPERVISOR']:
+    ROLES[code][4]['contract_attendance']=('project',DRAFT)
+for code in ['PROJECT_MANAGER','MEASUREMENT_CHECKER']:
+    ROLES[code][4]['contract_attendance']=('project',VIEW+['approve_attendance'])

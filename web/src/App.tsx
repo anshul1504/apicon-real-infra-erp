@@ -1,3 +1,5 @@
+import {ExecutionList,ExecutionForm,ExecutionDetail,ExecutionPrint} from './pages/contracts/Execution';
+import Attendance from './pages/contracts/Attendance';
 import {WorkOrders,WorkOrderForm,WorkOrderDetail,WorkOrderPrint} from './pages/contracts/WorkOrders';
 import Variation from './pages/contracts/Variations';
 import {BridgeRegister,ElementDetail,BbsDetail} from './pages/bridge/Bridge';
@@ -94,6 +96,7 @@ export default function App() {
       <Route path="/print/gate-pass/:id" element={<Private><GatePassPrint /></Private>} />
       <Route path="/print/transfer/:id" element={<Private><TransferPrint /></Private>} />
       <Route path="/print/return-pass/:id" element={<Private><ReturnPassPrint /></Private>} />
+      <Route path="/print/contract-execution/:kind/:id" element={<Private><ExecutionPrint/></Private>}/>
       <Route path="/print/work-order/:id" element={<Private><WorkOrderPrint/></Private>}/>
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
       <Route path="/*" element={
@@ -102,6 +105,15 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/contracts/labour-report" element={<ExecutionList kind="labour"/>}/>
+                <Route path="/contracts/labour-report/new" element={<ExecutionForm kind="labour"/>}/>
+                <Route path="/contracts/labour-report/attendance" element={<Attendance/>}/>
+                <Route path="/contracts/labour-report/:id/edit" element={<ExecutionForm kind="labour"/>}/>
+                <Route path="/contracts/labour-report/:id/*" element={<ExecutionDetail kind="labour"/>}/>
+                <Route path="/contracts/measurements" element={<ExecutionList kind="measurement"/>}/>
+                <Route path="/contracts/measurements/new" element={<ExecutionForm kind="measurement"/>}/>
+                <Route path="/contracts/measurements/:id/edit" element={<ExecutionForm kind="measurement"/>}/>
+                <Route path="/contracts/measurements/:id/*" element={<ExecutionDetail kind="measurement"/>}/>
                 <Route path="/contracts/work-orders" element={<WorkOrders/>}/>
                 <Route path="/contracts/work-orders/new" element={<WorkOrderForm/>}/>
                 <Route path="/contracts/work-orders/:id/edit" element={<WorkOrderForm/>}/>

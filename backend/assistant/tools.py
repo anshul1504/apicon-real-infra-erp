@@ -9,6 +9,8 @@ from workflow import engine
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'search_contract_execution','description':'Scoped daily contractor deployment snapshots or measurement-book records, with work authority, status, quantities/hours and source links. Drafts are not verified work. This does not report posted contractor invoices or cash.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['labour','measurement']},'projectCode':{'type':'string'},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_work_orders','description':'Scoped signed work orders and current authorised contractor scope: original/current INR value, dated rate revisions and verified/remaining quantities. Released scope changes require approved variations.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'text':{'type':'string'}},'additionalProperties':False}},
     {'name':'project_schedule','description':'Scoped planning status for one project: original baseline vs current plan finish, critical path, late (vs baseline) activities and milestones, latest actual progress, open schedule revision and the last 30 days of approved DPRs (quantities, man-days, hours lost by delay category).',
@@ -212,6 +214,20 @@ def run(user, name: str, args: dict):
             if args.get('closureReview') and qs.count()==1 and (authz.check('project_master','close',entity_id=p.entity_id,project_id=p.pk).allowed or authz.check('project_master','export',entity_id=p.entity_id,project_id=p.pk).allowed):
                 cr=pmx.closure_review(p);row['closureReview']={'blocking':cr['blocking'],'warnings':cr['warnings'],'groups':{g['key']:g['count'] for g in cr['groups']}}
             out.append(row)
+        return out
+    if name == 'search_contract_execution':
+        from decimal import Decimal
+        from contracts.models import LabourReport,Measurement
+        authz=Authz(user);labour=args.get('kind')=='labour';model=LabourReport if labour else Measurement;resource='labour_report' if labour else 'measurement'
+        qs=model.objects.filter(org=user.org).filter(authz.scope_q(resource,'view'))
+        if args.get('projectCode'):qs=qs.filter(project__code=args['projectCode'])
+        if args.get('text'):qs=qs.filter(document_no__icontains=str(args['text'])[:200])
+        out=[]
+        for r in qs.order_by('-created_at')[:50]:
+            data={'documentNo':r.document_no,'status':r.status,'project':r.project.code,'link':f'/contracts/{"labour-report" if labour else "measurements"}/{r.pk}'}
+            if labour:data.update({'date':str(r.report_date),'shift':r.shift,'contractor':r.vendor.legal_name,'headcount':sum(l.approved_count for l in r.lines.all()),'manHours':f'{sum((l.man_hours for l in r.lines.all()),Decimal(0)):f}'})
+            else:data.update({'date':str(r.measured_on),'workOrder':r.wo.document_no,'scope':r.line.description,'qty':f'{r.qty.normalize():f}','uom':r.line.uom,'kind':r.kind,'verifiedAt':r.verified_at.isoformat() if r.verified_at else None})
+            out.append(data)
         return out
     if name == 'search_work_orders':
         from contracts.models import WorkOrder

@@ -41,7 +41,7 @@ def booked(project, key, exclude=None):
     return qs.aggregate(q=Sum('qty'))['q'] or Decimal('0')
 
 
-def prefill(project, site, on, shift='day'):
+def prefill(project, site, on, shift='day', authz=None):
     sched = current(project)
     if not sched:
         raise DomainError('Approve a schedule before reporting progress', code='NO_CURRENT_SCHEDULE', status=409)
@@ -65,7 +65,12 @@ def prefill(project, site, on, shift='day'):
     res = [{'kind': r.kind, 'category': r.category, 'contractor': r.contractor, 'count': r.count, 'hours': f'{r.hours.normalize():f}'}
            for r in (last.resources.all() if last else [])]
     existing = Dpr.objects.filter(project=project, site=site, report_date=on, shift=shift).exclude(status__in=['cancelled', 'rejected']).first()
-    return {'schedule': {'id': str(sched.pk), 'documentNo': sched.document_no, 'revision': sched.revision_no}, 'activities': acts,
+    from contracts.models import LabourReport
+    from django.db.models import Q
+    deployments=LabourReport.objects.filter(project=project,report_date=on,shift=shift,status='approved').filter(Q(site__isnull=True)|Q(site=site)).select_related('vendor')
+    if authz:deployments=deployments.filter(authz.scope_q('labour_report','view'))
+    source=[{'id':str(r.pk),'documentNo':r.document_no,'contractor':r.vendor.legal_name,'workArea':r.work_area,'snapshot':r.snapshot} for r in deployments]
+    return {'labourDeployments':source, 'schedule': {'id': str(sched.pk), 'documentNo': sched.document_no, 'revision': sched.revision_no}, 'activities': acts,
             'resources': res, 'resourcesFrom': last.document_no if last else None,
             'existing': {'id': str(existing.pk), 'documentNo': existing.document_no, 'status': existing.status} if existing else None}
 

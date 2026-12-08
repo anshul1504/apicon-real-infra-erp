@@ -22,8 +22,11 @@ from .models import FileObject
 def _owner_models():
     """Explicit owner registry: owner_type -> (model, statuses in which attachments may change)."""
     from procurement.models import PurchaseOrder, GoodsReceipt, MaterialBill, MaterialGatePass, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
+    from projects.models import Tender,ClientAgreement
     from vendors.models import Vendor
     return {
+        'projects.tender': (Tender, {'draft','returned','rejected','approved','bid_submitted'}),
+        'projects.clientagreement': (ClientAgreement, {'draft','returned','rejected'}),
         # PR-15: signed PO copies / acknowledgements stay attachable after release (each tagged with the PO revision).
         'procurement.purchaseorder': (PurchaseOrder, {'draft','returned','released','amending'}),
         'procurement.goodsreceipt': (GoodsReceipt, {'draft','returned'}),
@@ -85,10 +88,17 @@ def _owner_allows(user,f,action='view'):
     except (Http404,DomainError):return False
 
 
+def _tender_proof_retained(f):
+    if f.owner_type!='projects.tender':return False
+    from projects.models import Tender
+    from django.db.models import Q
+    return Tender.objects.filter(pk=f.owner_id).filter(Q(evidence_snapshot__bid__fileId=str(f.pk))|Q(evidence_snapshot__result__fileId=str(f.pk))).exists()
+
+
 def _out(f):return {'id':str(f.pk),'filename':f.filename,'contentType':f.content_type,'size':f.size,'checksum':f.checksum_sha256,'status':f.status,'revision':f.revision,'version':f.version,'createdAt':f.created_at.isoformat(),
     'docType':f.doc_type or 'other','docTypeLabel':DOC_TYPES.get(f.doc_type or 'other',f.doc_type),'isCurrent':f.is_current,'ownerRevision':f.owner_revision,
     'supersedesId':str(f.supersedes_id) if f.supersedes_id else None,'uploadedBy':f.uploaded_by.get_full_name() or f.uploaded_by.username,'scanStatus':f.scan_status,
-    'approvalLinked':f.approval_links.exists()}
+    'approvalLinked':f.approval_links.exists(),'retainedFor':'tender_bid_result' if _tender_proof_retained(f) else None}
 
 
 def event(f,actor,action,reason=''):
@@ -204,6 +214,7 @@ def remove(request,pk):
         return Response(_out(f))
     reason=str(request.data.get('reason','')).strip()
     if not reason:raise DomainError('A reason is required.')
+    if _tender_proof_retained(f):raise DomainError('This file revision supports a recorded tender bid/result and cannot be withdrawn; publish a new revision instead.',code='EVIDENCE_LOCKED',status=409)
     if f.approval_links.exists():raise DomainError('This revision is evidence on an approval and cannot be removed; publish a new revision instead.',code='EVIDENCE_LOCKED',status=409)
     f.is_removed=True;f.version+=1
     if f.is_current and f.supersedes_id:

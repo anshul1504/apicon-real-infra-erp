@@ -55,6 +55,8 @@ export const NAV: NavSection[] = [
     ] },
     { key: "/projects", module: "projects", label: "Projects & Planning", icon: <ProjectOutlined />, phase: "Phase C", color: "#7A4FD1",
       desc: "Bridge structures, WBS, estimates, schedules and DPR", children: [
+      {key:"/projects/tenders",label:"Tender Register",ready:true,group:"Government contracts"},
+      {key:"/projects/agreements",label:"LOA / Client Agreements",ready:true,group:"Government contracts"},
       ...g("Setup", "/projects", [["master", "Projects", "PL-01"], ["works", "Work / Subwork", "PL-02"], ["wbs", "Work Breakdown (WBS)", "PL-08"],
         ["drawings", "Drawings", "PL-05"]]),
       // bridge-specific (client: Apicon is primarily a bridge builder)

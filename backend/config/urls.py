@@ -14,7 +14,11 @@ from procurement import free_issue_api, mis_api, consumption_api, rate_history_a
 from qr import api as qr_api
 from vendors import api as vendor_api
 
+from projects import tender_api
+
 router = DefaultRouter(trailing_slash=False)
+router.register("tenders", tender_api.TenderViewSet, basename="tender")
+router.register("client-agreements", tender_api.AgreementViewSet, basename="client-agreement")
 router.register("material-bills", billing_api.BillViewSet, basename="material-bill")
 router.register("stock-statements", stock_statement_api.StockStatementViewSet, basename="stock-statement")
 router.register("gate-passes", gate_pass_api.GatePassViewSet, basename="gate-pass")

@@ -227,3 +227,11 @@ ROLES['STORE_CHECKER'][4]['free_issue']=('project',VIEW)
 ROLES['QA_LEAD'][4].setdefault('free_issue',('project',VIEW))
 for code in ['MANAGEMENT_VIEWER','AUDITOR','FINANCE_CHECKER']:
     ROLES[code][4]['free_issue']=('entity',VIEW+['export'])
+
+# Govt tender register and independently approved client agreements.
+for resource in ['tender','client_agreement']:
+    for code in ['PMO_PLANNER','CONTRACTS_MAKER']:
+        ROLES[code][4][resource]=('project',DRAFT)
+    ROLES['PROJECT_MANAGER'][4][resource]=('project',VIEW+['approve'])
+    for code in ['MANAGEMENT_VIEWER','AUDITOR','FINANCE_CHECKER']:
+        ROLES[code][4][resource]=('entity',VIEW)

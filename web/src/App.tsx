@@ -1,3 +1,4 @@
+import {TenderList,TenderForm,TenderDetail} from './pages/tenders/Tenders';
 import {StockStatementList,StockStatementForm,StockStatementDetail} from './pages/stockStatements/StockStatements';
 import {GatePassList,GatePassForm,GatePassDetail,GatePassPrint} from './pages/gatePasses/GatePasses';
 import {TransferList,TransferForm,TransferDetail,TransferChild,TransferPrint} from './pages/transfers/Transfers';
@@ -85,6 +86,14 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/projects/tenders" element={<TenderList/>}/>
+                <Route path="/projects/tenders/new" element={<TenderForm/>}/>
+                <Route path="/projects/tenders/:tenderId/agreement/new" element={<TenderForm agreement/>}/>
+                <Route path="/projects/tenders/:id/edit" element={<TenderForm/>}/>
+                <Route path="/projects/tenders/:id/*" element={<TenderDetail/>}/>
+                <Route path="/projects/agreements" element={<TenderList agreements/>}/>
+                <Route path="/projects/agreements/:id/edit" element={<TenderForm agreement/>}/>
+                <Route path="/projects/agreements/:id/*" element={<TenderDetail agreement/>}/>
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/profile/*" element={<MyProfile />} />
                 <Route path="/inbox" element={<Inbox />} />

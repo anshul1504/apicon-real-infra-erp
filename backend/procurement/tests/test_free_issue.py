@@ -3,6 +3,8 @@ separate valuation / FIFO, project-bound, returns to the department, position id
 statements with permissible wastage and penal recovery."""
 import uuid
 from decimal import Decimal
+from datetime import timedelta
+from core.services import business_date
 
 import pytest
 
@@ -46,7 +48,7 @@ def _schedule(client_for, agreed='500', approve=True):
 
 def _receive(client_for, fam, voucher='PWD/V-001', vq='100', rq='100', remarks=''):
     return client_for('store.sky').post(f'/api/v1/free-issue/agreements/{fam}/receipts',
-        {'itemId': str(_steel().pk), 'voucherNo': voucher, 'voucherDate': '2026-12-01', 'voucherQty': vq, 'receivedQty': rq,
+        {'itemId': str(_steel().pk), 'voucherNo': voucher, 'voucherDate': str(business_date()-timedelta(days=1)), 'voucherQty': vq, 'receivedQty': rq,
          'binId': str(_bin().pk), 'batch': 'PWD-B1', 'heat': 'H-77', 'vehicle': 'RJ23GA1100', 'remarks': remarks},
         format='json', HTTP_IDEMPOTENCY_KEY=K())
 
@@ -119,7 +121,7 @@ def test_statement_recovery_frozen_stale_and_incremental(seeded, client_for):
     _, line = demand(client_for)
     _issue(client_for, lot, line, '60')
     pl, pm = client_for('planner.sky'), client_for('pm.sky')
-    st = pl.post(f'/api/v1/free-issue/agreements/{fam}/statements', {'asOf': '2026-12-07', 'basis': 'RA bill 05 — measured to date',
+    st = pl.post(f'/api/v1/free-issue/agreements/{fam}/statements', {'asOf': str(business_date()), 'basis': 'RA bill 05 — measured to date',
                  'lines': [{'itemId': str(_steel().pk), 'theoreticalQty': '50', 'norm': '120 kg/cum pier concrete'}]}, format='json', HTTP_IDEMPOTENCY_KEY=K())
     assert st.status_code == 201, st.data
     ln = st.data['lines'][0]
@@ -139,9 +141,9 @@ def test_statement_recovery_frozen_stale_and_incremental(seeded, client_for):
     assert ok.status_code == 200 and ok.data['status'] == 'approved' and ok.data['totalRecovery'] == '1620.00', ok.data
     # a stock count loss is unaccounted and recovered at penal rate; the next statement recovers only the increment
     StockEvent.objects.create(lot=lot, condition='accepted', qty=-5, unit_cost=0, source_key='adjustment:test-loss', actor=lot.created_by)
-    assert pl.post(f'/api/v1/free-issue/agreements/{fam}/statements', {'asOf': '2026-12-01', 'basis': 'Backdated', 'lines': [{'itemId': str(_steel().pk), 'theoreticalQty': '60'}]},
+    assert pl.post(f'/api/v1/free-issue/agreements/{fam}/statements', {'asOf': str(business_date()-timedelta(days=6)), 'basis': 'Backdated', 'lines': [{'itemId': str(_steel().pk), 'theoreticalQty': '60'}]},
                    format='json').data['code'] == 'BACKDATED_STATEMENT'
-    st2 = pl.post(f'/api/v1/free-issue/agreements/{fam}/statements', {'asOf': '2026-12-07', 'basis': 'RA bill 06', 'lines': [{'itemId': str(_steel().pk), 'theoreticalQty': '60'}]},
+    st2 = pl.post(f'/api/v1/free-issue/agreements/{fam}/statements', {'asOf': str(business_date()), 'basis': 'RA bill 06', 'lines': [{'itemId': str(_steel().pk), 'theoreticalQty': '60'}]},
                   format='json', HTTP_IDEMPOTENCY_KEY=K()).data
     l2 = st2['lines'][0]
     # allowable 61.8 → excess 3.2; unaccounted 5 → (3.2 + 5) × 120 = 984 total, increment 984 − 1620 = −636 (credit)

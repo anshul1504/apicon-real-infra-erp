@@ -1,4 +1,4 @@
-# BridgeLink ERP — handoff (2026-12-06)
+# BridgeLink ERP — handoff (2026-12-08)
 
 For any engineer or coding agent continuing this repo. Read `CLAUDE.md` / `AGENTS.md`, `docs/DEVELOPMENT_PLAN.md`
 (§5 architecture rules, §11 change log) and `docs/CHECKLIST.md` first. The SRS PDF (`docs/srs/`, git-ignored and confidential)
@@ -27,7 +27,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | PR-11 Warehousing | Base-UOM append-only ledger, bins/batches/conditions, checker openings and dated counts, reorder/FIFO/manual rules, live-location closure guards |
   | PR-12 Issue / Return | MR/WBS accepted-stock reservations, named-recipient handover, weighted-average costs, inspected/capped partial returns and original-cost consumption reversals |
 
-- **Status:** 128 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
+- **Status:** 163 backend tests pass (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
 - **Git:** `main` on https://github.com/anshul1504/apicon-real-infra-erp (public until the project is complete). Never commit `.env`, secrets or `docs/srs/`.
 
 ## 2. How to run
@@ -109,7 +109,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 7. ✅ **PR-20 Material Consumption & Costing** delivered (`/procurement/consumption`, frozen estimate revisions, consumption vs price variance). Demo planner login: `planner.sky`.
 8. ✅ **PR-21 Procurement MIS** delivered (`/procurement/mis`, KPIs reconciled to source reports, published snapshots).
 9. ✅ **Client free-issue material register** delivered (`/procurement/free-issue`: PM-approved schedules, voucher receipts into QC as client-owned zero-value stock, returns to department, position with unaccounted qty, frozen reconciliation statements with penal recovery). **Procurement & Stores is complete.** Remaining in Vendors: VN-02/03/05/06 + debarment register.
-10. **Phase C:** govt tender/LOA/EMD/BG, BOQ/SOR, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
+10. **Phase C:** ✅ Tender/LOA delivered; next EMD / performance BG / security deposit with expiry alerts, followed by BOQ/SOR, advances, escalation/EOT/LD, project budgets (unlock PO budget validation), bridge registers, WO/MB/RA bills and activity QC.
 11. Phases D–F per the plan; Android remains deferred.
 
 ## 6. Receipt / stock invariants and local verification
@@ -118,7 +118,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - GRN posts quarantine only; QA accepted quantity is the only issuable quantity. A frozen spec accompanies each task; steel/cement require certificate evidence and lab references. Held review does not release stock by itself.
 - All movement services lock locations/lots, then documents; receipt services also lock the PO first. Reservations are separate, posted stock/consumption events are append-only (PostgreSQL triggers). Count snapshots reject intervening movement/reservations.
 - Issue quantities are base UOM; MR reserved/issued balances stay in request UOM. Named recipient independently confirms issue. Return approval reverses original issue cost and net consumption; quarantine returns create QA tasks.
-- `docker compose exec -T backend pytest -q`: **128 passing**. `npx tsc --noEmit -p .` + `npx vite build`: pass. Migration/system checks: clean.
+- `docker compose exec -T backend pytest -q`: **163 passing**. `npx tsc --noEmit -p .` + `npx vite build`: pass. Migration/system checks: clean.
 - Role browser flows: gate → store → checker; inspector → QA lead; stock opening → checker → recipient issue → inspected partial return; vendor GRN status. UI audited at 360/768/1440px using `web/scripts/check-document-workspaces.py` (Python Playwright + local seeded stack). Screenshots are local under `/tmp/bridgelink-ui`; no private data or credentials are committed.
 - Print check: one-page signed demo PO and three-page 46-line PO, signatory retained. Browser headers/footers enabled: no browser URL/date/title/page-count margin text. Inline preview uses the same `PoDocument` as the A4 print route.
 
@@ -166,3 +166,14 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 - `web/scripts/check-stock-statements.py` generates reports only (no inventory mutation), verifies six roles, 36 responsive list/detail views, source drill-down and 12 CSV exports with exact opening + inward − outward = closing checks. Artifacts stay under `/tmp/bridgelink-pr14`.
 
 - PR-14 exit verified: 128 backend tests pass; TypeScript/Vite production build, Django system check and migration drift check pass. Six role journeys, 36 responsive views and 12 balance/movement CSV exports reconcile exactly. Local backend/worker images were rebuilt from existing requirements after Docker restart; frontend/API are running. Next: PR-10 PO–accepted-GRN–invoice matching and approval.
+
+
+## 12. Government tender and client agreement foundation (2026-12-08)
+- `projects/models.py`: `Tender` (`TND`) and one `ClientAgreement` (`LOA`) per won tender, migration `projects/0003`. `projects/tenders.py` uses project → entity → tender → agreement locks where competing references are written, so normalized entity-wide references cannot race across projects. Creation remains project-scoped; closed projects cannot start tenders.
+- `projects/tender_api.py`: `/tenders` and `/client-agreements`, scoped keyset queues, idempotent creates, versions and workflow transitions. Cached create responses re-check current visibility before returning. Maker roles: PMO_PLANNER / CONTRACTS_MAKER; checker: PROJECT_MANAGER with configured ceiling and SoD; entity oversight: management/auditor/finance. `TND` and `LOA` templates are seeded.
+- Tender: NIT/client authority/work/location/publication/deadline (IST), INR estimated/bid values and completion duration → evidenced PM bid authority → actual portal acknowledgement/time → dated client won/lost finding with proof. Terms freeze after bid authority. Only pre-bid cancellation is allowed, with reason.
+- Agreement: signed LOA/agreement numbers and dates, contract INR value, commencement/original completion and IE/AE contact → independent PM approval with signed evidence. Value differences need maker explanation plus checker note. Approved terms freeze. No stock/commitment/AP entries are fabricated, and project activation remains PL-01. EMD/BG, BOQ, advances, EOT and formal contract amendments remain separate increments.
+- Bid/result proof is retained on the tender by exact file revision/checksum with an audit event. Withdrawal is blocked; future revisions preserve the retained original. It is separate from the immutable set of evidence captured when bid authority was approved. Submission locks evidence while approval evidence is captured.
+- UI `/projects/tenders[/new,/:id/edit,/:id/attachments/*,/:id/agreement/new]`, `/projects/agreements[/:id/edit,/:id/attachments/*]` reuses compact PageHeader / summary cards / DocSteps / private documents, with dynamic record titles. Read-only records render no empty action strip. Dashboard/inbox and `search_client_contracts` use the same scope resolver. Existing module tile layout is retained.
+- Acceptance: `projects/tests/test_tenders.py` (5 cases, including duplicate/invalid/out-of-scope/stale/idempotent writes, SoD/ceilings, proof/approval locks and frozen agreement). `web/scripts/check-tenders.py` runs planner→PM, bid/result and signed-contract approval, then four roles at 360/768/1440px (48 views); local artifacts only in `/tmp/bridgelink-tenders`. Exit verified: 163 backend tests pass; 8 final tender/document tests pass; TypeScript/Vite build and Django system/migration checks pass. Four roles / 48 responsive views and the planner→PM journey pass with no page/server errors. Next: EMD, performance BG and security-deposit expiry tracking.
+- A pre-existing free-issue test used a fixed 7 Dec statement cutoff while creating stock on the current day. Its dates now derive from IST `business_date()`; production historical cutoff logic was correct and remains unchanged.

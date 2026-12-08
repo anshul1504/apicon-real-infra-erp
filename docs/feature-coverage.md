@@ -423,3 +423,14 @@ PR-08 final validation: **102 backend tests passed** (92 existing + 10 supplier-
 - Each row freezes source rate + UOM, base factor, INR-per-base rate, currency, FX rate and the time that FX was fixed (quote submission), GST %, freight and commercial basis.
 - Invoice rows are matched to the PO line (via GRN schedule) and the PO revision in force on the invoice date to show variance.
 - Migration backfills existing opened quotes, released POs and posted bills using today's masters (documents created before the ledger).
+
+
+## Government contract foundation — Phase C
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| GOV-TND (plan addition) | Tender register and signed client agreement | `/projects/tenders[/new,/:id/edit,/:id/attachments/*,/:id/agreement/new]`, `/projects/agreements[/:id/edit,/:id/attachments/*]` | `/tenders` scoped keyset GET/idempotent POST, GET/PATCH detail, `/transitions`, idempotent `/:id/agreement`; `/client-agreements` scoped GET, GET/PATCH detail and `/transitions` | PMO_PLANNER/CONTRACTS_MAKER project maker; PROJECT_MANAGER independent approval with ceiling; management/auditor/finance entity read | `projects/tests/test_tenders.py`: tender_to_signed_agreement_is_independent_and_frozen; duplicate_nit_scope_stale_and_closed_project; no_unauthorised_bid_or_false_submission_result_and_evidence_lock; approval_sod_ceiling_and_deadline; agreement_value_variance_dates_duplicate_case_and_idempotency. `web/scripts/check-tenders.py`: planner→PM journey, 4 roles / 48 responsive views, dynamic document titles | Done (163 full-suite tests; 8 final tender/document tests; four roles / 48 responsive views) |
+
+Tender transitions: draft/returned/rejected → in_review → approved bid authority → observed bid_submitted → won/lost. Cancellation is pre-bid only. Approved bid terms are frozen; a PM-returned draft may be corrected. The actual acknowledgement timestamp must lie between publication and the deadline and cannot be in the future. Result date cannot precede submission. Only won tenders create the one agreement case; rejected/returned agreement drafts may be corrected in that case. Agreement approval requires signed evidence; terms freeze on approval. Contract value differences need maker explanation and checker note.
+
+NIT deduplication is legal entity + normalized authority + NIT (uppercase ASCII alphanumeric); agreement number deduplication is per legal entity. Root entity locks serialize competing normalized references across projects. Bid/result proof retains the exact file revision and checksum retained on the tender and in the audit trail, preventing withdrawal without changing approval-time evidence. All values are INR; tender/LOA does not post stock, commitments or AP. PL-01 project lifecycle, EMD/BG/security, BOQ, advances, escalation and EOT remain separate pending features.

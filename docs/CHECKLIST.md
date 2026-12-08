@@ -84,7 +84,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ## Phase C — Projects, Contracts, QC, Sales (sarkari contract ke saath)
 
 ### ⭐ Govt contract foundation
-- ⬜ Tender register (NIT, bid submission, result) & LOA / agreement
+- ~~Tender register (NIT, bid submission, result) & LOA / agreement — independent PM bid authority, actual evidenced portal submission / result, signed contract approval, frozen terms, scoped documents and dynamic detail titles~~ ✅
 - ⬜ EMD, performance BG, security deposit — expiry alerts
 - ⬜ BOQ / SOR items with agreement rates
 - ⬜ Mobilisation & machinery advance + recovery
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-07 — Procurement & Stores complete (PR-01 → PR-21 + client free-issue register). Next: Phase C govt contract foundation.*
+*Last updated: 2026-12-08 — Procurement & Stores complete; Phase C Tender / LOA register delivered. Next: EMD, performance BG and security-deposit expiry tracking.*

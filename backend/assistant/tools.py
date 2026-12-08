@@ -9,6 +9,8 @@ from workflow import engine
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'search_client_contracts','description':'Scoped government tender register and signed client agreements; NIT, authority, bid authority/submission/result, LOA, original completion date and INR contract value. No EMD/BG balances or BOQ yet.',
+     'input_schema':{'type':'object','properties':{'text':{'type':'string'},'projectCode':{'type':'string'}},'additionalProperties':False}},
     {
         'name':'free_issue_material',
         'description':'Client free-issue material register for one project (govt-supplied steel / cement issued free by the client department '
@@ -161,6 +163,20 @@ def _mr_row(m):
 
 
 def run(user, name: str, args: dict):
+    if name == 'search_client_contracts':
+        from projects.models import Tender,ClientAgreement
+        authz=Authz(user);out=[];text=str(args.get('text','')).strip()[:200]
+        for model,resource,path in [(Tender,'tender','tenders'),(ClientAgreement,'client_agreement','agreements')]:
+            qs=model.objects.filter(authz.scope_q(resource,'view')).select_related('project')
+            if args.get('projectCode'):qs=qs.filter(project__code=args['projectCode'])
+            if text:
+                qs=qs.filter(Q(document_no__icontains=text)|Q(**({'title__icontains':text} if model is Tender else {'agreement_no__icontains':text})))
+            for obj in qs.order_by('-created_at')[:25]:
+                out.append({'id':str(obj.pk),'documentNo':obj.document_no,'status':obj.status,'project':obj.project.code,
+                    'authority':obj.authority if model is Tender else obj.tender.authority,
+                    'value':f'{(obj.bid_value if model is Tender else obj.contract_value).normalize():f}','currency':'INR',
+                    'link':f'/projects/{path}/{obj.pk}'})
+        return out
     authz = Authz(user)
     if name == "list_my_approvals":
         return [{"documentNo": d.document_no, "stage": t.stage_name, "status": d.status,

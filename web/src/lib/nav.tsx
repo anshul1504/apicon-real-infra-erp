@@ -101,11 +101,16 @@ export const NAV: NavSection[] = [
     ] },
   ] },
   { title: "Commercial", items: [
-    { key: "/sales", module: "sales", label: "Sales & Billing", icon: <DollarOutlined />, phase: "Phase C", color: "#D9480F",
-      desc: "Leads, bookings, RA bills and client billing", children: [
-      ...g("Sales", "/sales", [["orders", "Sales Orders", "SL-01"], ["collections", "Payment Collection", "SL-07"]]),
-      ...g("Client billing", "/sales", [["running-bills", "Running Bills", "SL-02"], ["abstract", "Abstract Sheets", "SL-03"],
-        ["submitted", "Submitted Bills", "SL-04"], ["certified", "Client Certified Bills", "SL-05"], ["mis", "Sales MIS", "SL-06"]]),
+    { key: "/sales", module: "sales", label: "Sales & Billing", icon: <DollarOutlined />, phase: "Live", color: "#D9480F",
+      desc: "Client orders, joint measurements, RA bills, certificates and collections", children: [
+      {key:"/sales/orders",label:"Sales Orders",ready:true,group:"Orders & collection",srs:"SL-01"},
+      {key:"/sales/collections",label:"Payment Collection",ready:true,group:"Orders & collection",srs:"SL-07"},
+      {key:"/sales/mis",label:"Sales MIS",ready:true,group:"Orders & collection",srs:"SL-06"},
+      {key:"/sales/measurements",label:"Joint Measurements",ready:true,group:"Client billing"},
+      {key:"/sales/running-bills",label:"Running Bills",ready:true,group:"Client billing",srs:"SL-02"},
+      {key:"/sales/abstract",label:"Abstract Sheets",ready:true,group:"Client billing",srs:"SL-03"},
+      {key:"/sales/submitted",label:"Submitted Bills",ready:true,group:"Client billing",srs:"SL-04"},
+      {key:"/sales/certified",label:"Client Certified Bills",ready:true,group:"Client billing",srs:"SL-05"},
     ] },
     { key: "/accounts", module: "accounts", label: "Accounts & Tally", icon: <BankOutlined />, phase: "Phase E", color: "#1F6FB2",
       desc: "Payables, receivables, journals and Tally export", children: [

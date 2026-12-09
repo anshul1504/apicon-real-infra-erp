@@ -469,3 +469,7 @@ from bridge_quality.integration import extend_roles as _bridge_quality_roles
 _quality_roles(ROLES)
 _snag_roles(ROLES)
 _bridge_quality_roles(ROLES)
+
+# SL-01–07 client billing: billing engineer → PM review, finance confirms certificates and posts receipts.
+from sales.integration import extend_roles as _sales_roles
+_sales_roles(ROLES)

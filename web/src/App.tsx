@@ -1,6 +1,7 @@
 import {QualityRegister,QualityForm,QualityDetail,QualityVersions,QualityEscalationDetail,QualityPrint} from './pages/quality/Inspections';
 import {Snags,SnagForm,SnagDetail,SnagWaiverDetail,SnagPrint} from './pages/quality/Snags';
 import {BridgeQuality,BridgeQualityForm,BridgeQualityDetail,BridgeQualityPrint} from './pages/quality/BridgeQuality';
+import {SalesOrders,SalesOrderForm,SalesOrderDetail,JointMeasurements,MeasurementForm,MeasurementDetail,RunningBills,AbstractSheets,SubmittedBills,RaBillForm,RaBillDetail,RaBillPrint,SalesOrderPrint,MeasurementPrint,CertificatePrint as ClientCertificatePrint,ReceiptPrint as MoneyReceiptPrint,CertifiedBills,CertificateForm as ClientCertificateForm,CertificateDetail as ClientCertificateDetail,Collections,ReceiptForm as ClientReceiptForm,ReceiptDetail as ClientReceiptDetail,SalesMis} from './pages/sales/Sales';
 import ContractReports,{ContractReportPrint,ContractReportSnapshot,ContractReportSnapshotPrint} from './pages/contracts/Reports';
 import {VendorGovernanceList,VendorGovernanceForm,VendorGovernanceDetail,VendorGovernancePrint} from './pages/vendors/VendorGovernance';
 import VendorIntelligence,{VendorIntelligencePrint} from './pages/vendors/VendorIntelligence';
@@ -105,6 +106,11 @@ export default function App() {
       <Route path="/print/bridge-quality/:type/:id" element={<Private><BridgeQualityPrint/></Private>}/>
       <Route path="/print/quality/:kind/:id" element={<Private><QualityPrint/></Private>}/>
       <Route path="/print/quality-snag/:id" element={<Private><SnagPrint/></Private>}/>
+      <Route path="/print/ra-bill/:id" element={<Private><RaBillPrint/></Private>}/>
+      <Route path="/print/sales-order/:id" element={<Private><SalesOrderPrint/></Private>}/>
+      <Route path="/print/measurement/:id" element={<Private><MeasurementPrint/></Private>}/>
+      <Route path="/print/client-certificate/:id" element={<Private><ClientCertificatePrint/></Private>}/>
+      <Route path="/print/money-receipt/:id" element={<Private><MoneyReceiptPrint/></Private>}/>
       <Route path="/print/quality-snag-waiver/:id" element={<Private><SnagPrint waiver/></Private>}/>
       <Route path="/print/gate-pass/:id" element={<Private><GatePassPrint /></Private>} />
       <Route path="/print/transfer/:id" element={<Private><TransferPrint /></Private>} />
@@ -138,6 +144,29 @@ export default function App() {
                 <Route path="/quality/escalations/:id" element={<QualityEscalationDetail/>}/>
                 <Route path="/quality/versions" element={<QualityRegister kind="versions"/>}/>
                 <Route path="/quality/versions/:id" element={<QualityVersions/>}/>
+                <Route path="/sales/orders" element={<SalesOrders/>}/>
+                <Route path="/sales/orders/new" element={<SalesOrderForm/>}/>
+                <Route path="/sales/orders/:id/edit" element={<SalesOrderForm/>}/>
+                <Route path="/sales/orders/:id/*" element={<SalesOrderDetail/>}/>
+                <Route path="/sales/measurements" element={<JointMeasurements/>}/>
+                <Route path="/sales/measurements/new" element={<MeasurementForm/>}/>
+                <Route path="/sales/measurements/:id/edit" element={<MeasurementForm/>}/>
+                <Route path="/sales/measurements/:id/*" element={<MeasurementDetail/>}/>
+                <Route path="/sales/running-bills" element={<RunningBills/>}/>
+                <Route path="/sales/running-bills/new" element={<RaBillForm/>}/>
+                <Route path="/sales/running-bills/:id/edit" element={<RaBillForm/>}/>
+                <Route path="/sales/running-bills/:id/*" element={<RaBillDetail/>}/>
+                <Route path="/sales/abstract" element={<AbstractSheets/>}/>
+                <Route path="/sales/submitted" element={<SubmittedBills/>}/>
+                <Route path="/sales/certified" element={<CertifiedBills/>}/>
+                <Route path="/sales/certified/new" element={<ClientCertificateForm/>}/>
+                <Route path="/sales/certified/:id/edit" element={<ClientCertificateForm/>}/>
+                <Route path="/sales/certified/:id/*" element={<ClientCertificateDetail/>}/>
+                <Route path="/sales/collections" element={<Collections/>}/>
+                <Route path="/sales/collections/new" element={<ClientReceiptForm/>}/>
+                <Route path="/sales/collections/:id/edit" element={<ClientReceiptForm/>}/>
+                <Route path="/sales/collections/:id/*" element={<ClientReceiptDetail/>}/>
+                <Route path="/sales/mis" element={<SalesMis/>}/>
                 <Route path="/quality/snags" element={<Snags/>}/>
                 <Route path="/quality/snags/new" element={<SnagForm/>}/>
                 <Route path="/quality/snags/waivers/:id/*" element={<SnagWaiverDetail/>}/>

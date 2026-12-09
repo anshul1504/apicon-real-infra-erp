@@ -28,6 +28,8 @@ from bridge_quality.integration import register as register_bridge_quality
 register_activity_quality(router)
 register_quality_snags(router)
 register_bridge_quality(router)
+from sales.integration import register as register_sales
+register_sales(router)
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")

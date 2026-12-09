@@ -13,7 +13,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 |---|---|---|
 | A | Foundation — login, roles, settings, masters, workflow, QR, shell | 🟡 Web lagbhag poora · Android baad mein |
 | B | Procurement, Vendors, Stores | 🟡 Chal raha hai |
-| C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ⬜ |
+| C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ✅ Web/backend complete |
 | D | HR, Labour, Assets, Plant & Machinery | ⬜ |
 | E | Accounts & Tally | ⬜ |
 | F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 Ask Span preview chal raha hai |
@@ -136,13 +136,13 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ✅ ~~⭐ Bearing & expansion joint inspection, NCR register~~
 
 ### Sales & Client Billing (govt department billing)
-- ⬜ SL-01 Sales Order Punching
-- ⬜ SL-02 Running (RA) Bills ⭐ from MB quantities, BOQ rates
-- ⬜ SL-03 Abstract Sheet
-- ⬜ SL-04 Submitted Bills
-- ⬜ SL-05 Client Certified Bills ⭐ deductions: retention, SD, TDS, GST-TDS, LD, advance recovery
-- ⬜ SL-06 Sales MIS
-- ⬜ SL-07 Client Payment Collection
+- ✅ ~~SL-01 Sales Order Punching — from signed agreement + approved BOQ / milestones, PM approval, revisions never rewrite issued bill rates, A4 order PDF~~
+- ✅ ~~SL-02 Running (RA) Bills ⭐ from client-verified joint measurements (JMR) at order rates; each JMR consumed once; statutory deductions; JMR A4 PDF~~
+- ✅ ~~SL-03 Abstract Sheet — up-to-previous / this-bill / cumulative, frozen with SHA-256 at approval, landscape A4 PDF~~
+- ✅ ~~SL-04 Submitted Bills — forwarding letter, hashed submission packet, acknowledgement and client returns~~
+- ✅ ~~SL-05 Client Certified Bills ⭐ deductions: retention, SD, TDS, GST-TDS, labour cess, LD, advance recovery; partial certification with withheld follow-ups; certificate A4 PDF~~
+- ✅ ~~SL-06 Sales MIS — order / billed / certified / collected / outstanding per agreement (posted receipts only), CSV~~
+- ✅ ~~SL-07 Client Payment Collection — duplicate UTR guard, allocation to certificates, on-account credit, finance posting, bank reconciliation, reversal, money receipt PDF~~
 
 ## Phase D — HR, Labour, Assets, Plant
 
@@ -189,4 +189,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
 
 ---
-*Last updated: 2026-12-09 — Vendor, Work & Contractors and QC & Snags (QC-01–04, SN-01–03, ⭐ pour cards / cube tests, pile tests, bearing & joint inspection, NCR) are complete. Next: Sales & Client Billing (SL-01 → SL-07).*
+*Last updated: 2026-12-09 — Sales & Client Billing (SL-01–07) complete: sales orders, joint measurements, RA bills + abstract, submissions, client certificates, collections and MIS, with PO-style A4 PDFs and auto-hiding flash notifications. Phase C web/backend done. Next: Phase D (HR, Labour, Assets, Plant & Machinery).*

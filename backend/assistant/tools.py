@@ -17,6 +17,8 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'}},'required':['projectCode'],'additionalProperties':False}},
     {'name':'search_quality','description':'QC & Snags in the user scope: activity QC inspections (QC-01–04), bridge QA records (pour cards, cube/material tests, pile tests, bearing & joint inspections, NCRs) and snags (SN-01–03). Returns document no., status, location and link; snags add severity, blocking flag, assignee and deadline. overdueOnly lists snags past their deadline that are still open. Blocking snags / failed mandatory checks / open NCRs hold WCC sign-off and completion until independently closed or waived.',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['inspections','bridge_qa','snags']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'overdueOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_sales','description':'Sales & client billing (SL-01–07) in the user scope: sales orders, joint measurements (JMR), running / final RA bills, client certificates and client receipts. Returns document no., project, agreement, status, key amounts and link. Bills add RA no., value of work, net receivable and submission state; certificates add net certified, withheld and outstanding; receipts add amount, UTR / bank ref, on-account and reconciliation. outstandingOnly lists approved certificates still awaiting payment.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['orders','measurements','bills','certificates','receipts']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'outstandingOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -219,6 +221,34 @@ def run(user, name: str, args: dict):
             else:row.update(activity=o.activity_key,inspectedOn=str(o.inspected_on),revision=o.revision)
             out.append(row)
         return out
+    if name == 'search_sales':
+        from django.db.models import Q
+        from sales.models import SalesOrder, ClientMeasurement, RaBill, ClientCertificate, ClientReceipt
+        from sales import services as ssvc
+        authz=Authz(user);kind=args['kind']
+        model,res,path={'orders':(SalesOrder,'sales_order','/sales/orders/'),'measurements':(ClientMeasurement,'client_measurement','/sales/measurements/'),'bills':(RaBill,'ra_bill','/sales/running-bills/'),
+                         'certificates':(ClientCertificate,'client_certificate','/sales/certified/'),'receipts':(ClientReceipt,'client_receipt','/sales/collections/')}[kind]
+        qs=model.objects.filter(org=user.org).filter(authz.scope_q(res,'view')).select_related('project','agreement')
+        if args.get('projectCode'):qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        if args.get('text'):
+            t=str(args['text'])[:200];q=Q(document_no__icontains=t)|Q(agreement__agreement_no__icontains=t)
+            q|={'orders':Q(client_name__icontains=t),'measurements':Q(location__icontains=t)|Q(joint_ref__icontains=t),'bills':Q(order__client_name__icontains=t),'certificates':Q(cert_no__icontains=t),'receipts':Q(bank_ref__icontains=t)|Q(payer__icontains=t)}[kind]
+            qs=qs.filter(q)
+        if kind=='certificates' and args.get('outstandingOnly'):qs=qs.filter(status='approved')
+        out=[]
+        for o in qs.order_by('-created_at')[:40]:
+            row={'documentNo':o.document_no,'project':o.project.code,'agreement':o.agreement.agreement_no,'status':o.status,'link':path+str(o.pk)}
+            if kind=='orders':row.update(client=o.client_name,revision=o.revision,billingModel=o.billing_model,orderValueINR=str(o.total))
+            elif kind=='measurements':row.update(location=o.location,chainage=o.chainage,qty=str(o.qty),jointRef=o.joint_ref,measuredOn=str(o.measured_on))
+            elif kind=='bills':row.update(raNo=o.ra_no,revision=o.revision,billKind=o.kind,billDate=str(o.bill_date),workValueINR=str(o.gross),netReceivableINR=str(o.net_receivable))
+            elif kind=='certificates':
+                out_amt=ssvc.outstanding(o)
+                if args.get('outstandingOnly') and out_amt<=0:continue
+                row.update(clientCertNo=o.cert_no,certDate=str(o.cert_date),netCertifiedINR=str(o.net_certified),withheldINR=str(o.withheld_gross),outstandingINR=str(out_amt),dueDate=str(o.due_date or ''))
+            else:row.update(receivedOn=str(o.received_on),amountINR=str(o.amount),mode=o.mode,bankRef=o.bank_ref,onAccountINR=str(o.on_account),reconciled=bool(o.reconciled_on))
+            out.append(row)
+        return out[:30]
     if name == 'project_master':
         from core.models import Project
         from projects import project_master as pmx

@@ -15,6 +15,7 @@ export const DEFAULT_DOC_TYPE: Record<string, string> = {
   "procurement.purchaseorder": "signed_copy", "procurement.materialbill": "invoice", "procurement.qualityinspection": "test_certificate",
   "procurement.gateentry": "challan", "procurement.goodsreceipt": "challan", "procurement.purchasereturncredit": "credit_note",
   "procurement.materialrequest": "approval_note", "vendors.vendor": "other",
+  "sales.salesorder":"contract", "sales.clientmeasurement":"inspection_report", "sales.rabill":"correspondence", "sales.clientcertificate":"signed_copy", "sales.clientreceipt":"correspondence",
 };
 export async function downloadFile(api: <T>(p: string, o?: any) => Promise<T>, row: { id: string; filename: string }) {
   const blob = await api<Blob>(`/files/${row.id}/download`, { responseType: "blob" });

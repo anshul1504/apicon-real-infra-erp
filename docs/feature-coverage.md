@@ -105,13 +105,13 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| SL-01 | Sales Order Punching | | | | | Todo |
-| SL-02 | Running Bills | | | | | Todo |
-| SL-03 | Abstract Sheet | | | | | Todo |
-| SL-04 | Submitted Bills | | | | | Todo |
-| SL-05 | Client Certified Bills | | | | | Todo |
-| SL-06 | MIS | | | | | Todo |
-| SL-07 | Client Payment Collection | | | | | Todo |
+| SL-01 | Sales Order Punching | `/sales/orders` (+`/new`, `/:id`), print `/print/sales-order/:id` | `sales-orders` | Billing engineer / sales exec draft; PM approve | `sales/tests/test_sales.py::test_order_revision_preserves_issued_bill_rates_and_history`, `::test_milestone_order_weights_and_measurement_scope`, `web/scripts/check-sales.py` | Done |
+| SL-02 | Running Bills (+ ⭐ joint measurements) | `/sales/running-bills`, `/sales/measurements`, print `/print/measurement/:id` | `ra-bills`, `client-measurements` | Billing engineer draft; measurement checker / PM verify JMR; PM approve bill | `sales/tests/test_sales.py::test_second_running_bill_cannot_consume_same_measurement`, `::test_milestone_order_weights_and_measurement_scope` | Done |
+| SL-03 | Abstract Sheet | `/sales/abstract`, print `/print/ra-bill/:id` | `ra-bills/:id` (abstract) | As SL-02; view for finance / management | `sales/tests/test_sales.py::test_abstract_matches_bill_and_client_return_keeps_submitted_packet` | Done |
+| SL-04 | Submitted Bills | `/sales/submitted` | `ra-bills/:id/dispatch`, `/acknowledge`, `/client-return`, `/packet` | Billing engineer dispatch / acknowledge | `sales/tests/test_sales.py::test_abstract_matches_bill_and_client_return_keeps_submitted_packet` | Done |
+| SL-05 | Client Certified Bills | `/sales/certified` (+`/new`, `/:id`), print `/print/client-certificate/:id` | `client-certificates` | Billing engineer record; finance checker confirm | `sales/tests/test_sales.py::test_partial_certificate_keeps_uncertified_portion_for_follow_up`, `::test_advance_recovery_and_ld_flow_into_contract_admin_on_certification` | Done |
+| SL-06 | MIS | `/sales/mis` | `sales-mis`, `sales-mis/export` | PM, PMO, finance, accounts, management, auditor (view) | `sales/tests/test_sales.py::test_receipt_duplicate_reference_posts_once_and_mis_counts_posted_only` | Done |
+| SL-07 | Client Payment Collection | `/sales/collections` (+`/new`, `/:id`), print `/print/money-receipt/:id` | `client-receipts` (+`/agreements`, `/choices`, `/check-ref`) | AP/AR maker draft; finance checker post / reconcile / reverse | `sales/tests/test_sales.py::test_receipt_duplicate_reference_posts_once_and_mis_counts_posted_only`, `::test_accounts_user_lists_receipt_agreements_without_measurement_access`, `::test_every_role_with_a_sales_grant_can_open_the_sales_module` | Done |
 
 ## HRMS, Tenant & Parking — Phase D
 

@@ -7,13 +7,16 @@ import { theme } from "./lib/theme";
 import "./styles/global.css";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { installFlash, FLASH_SECONDS } from "./lib/flash";
+
+installFlash();
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ConfigProvider theme={theme}>
-      <AntApp>
+      <AntApp notification={{ placement: "topRight", top: 16, duration: FLASH_SECONDS, maxCount: 4, stack: false }}>
         <QueryClientProvider client={qc}>
           <BrowserRouter>
             <ErrorBoundary>

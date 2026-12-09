@@ -27,7 +27,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
   | PR-11 Warehousing | Base-UOM append-only ledger, bins/batches/conditions, checker openings and dated counts, reorder/FIFO/manual rules, live-location closure guards |
   | PR-12 Issue / Return | MR/WBS accepted-stock reservations, named-recipient handover, weighted-average costs, inspected/capped partial returns and original-cost consumption reversals |
 
-- **Status:** 238 full-suite backend checks pass (13 final focused integration checks also pass) (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
+- **Status:** 266 full-suite backend checks pass (Sales release, 2026-12-09) (`docker compose exec -T backend pytest -q`), and the web build passes (`cd web && npx tsc --noEmit -p . && npx vite build`).
 - **Git:** `main` on https://github.com/anshul1504/apicon-real-infra-erp (public until the project is complete). Never commit `.env`, secrets or `docs/srs/`.
 
 ## 2. How to run
@@ -109,8 +109,8 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 7. ✅ **PR-20 Material Consumption & Costing** delivered (`/procurement/consumption`, frozen estimate revisions, consumption vs price variance). Demo planner login: `planner.sky`.
 8. ✅ **PR-21 Procurement MIS** delivered (`/procurement/mis`, KPIs reconciled to source reports, published snapshots).
 9. ✅ **Client free-issue material register** delivered (`/procurement/free-issue`: PM-approved schedules, voucher receipts into QC as client-owned zero-value stock, returns to department, position with unaccounted qty, frozen reconciliation statements with penal recovery). **Procurement & Stores is complete.** Remaining in Vendors: VN-02/03/05/06 + debarment register.
-10. **Phase C:** ✅ Govt contract foundation and Projects & Planning delivered. ✅ Work & Contractors WK-01–10 and Vendor VN-01–06 plus debarment delivered and role/browser checked. Activity QC and client RA billing follow.
-11. Phases D–F per the plan; Android remains deferred.
+10. **Phase C:** ✅ Govt contract foundation and Projects & Planning delivered. ✅ Work & Contractors WK-01–10 and Vendor VN-01–06 plus debarment delivered and role/browser checked. ✅ QC & Snags and ✅ Sales & Client Billing (SL-01–07) delivered — Phase C web/backend complete.
+11. **Next:** Phase D (HR, Labour, Assets, Plant & Machinery), then E–F per the plan; Android remains deferred. Extend the shared `PrintDoc` A4 PDF to remaining documents (MR/indent, RFQ, comparative/award, GRN, issue slip, vendor bill, DPR, BBS, EOT/PVC).
 
 ## 6. Receipt / stock invariants and local verification
 - MIN is the internal gate-arrival number; vendor DC is a separate reference, not an invoice. Photo evidence freezes when counted. PO schedules cannot be amended after any gate arrival; use a new PO for changed delivery schedules.
@@ -247,3 +247,11 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Global filter system appended at the end of `styles/global.css`: consistent min widths for Space-wrapped selects, one label style, 32 px date inputs, 2-column mobile grid, horizontally scrolling status segments. Sweep: 150 routes / 47 filter screens, desktop + 390 px, zero overflow / uneven-height findings.
 - Verification: 51 focused QC/snag/bridge/gate/contracts tests; browser journeys inspections 84 views, snags 54 views, bridge QA 120 views (formal PDFs, no page/server errors); role sweep 132 views across 6 roles. Browser scripts create DEMO-prefixed records on the local DB.
 - Next: Sales & Client Billing (SL-01 → SL-07).
+
+## Sales & Client Billing release (2026-12-09)
+- Complete and Live: SL-01–07 in the `sales` app (`models.py`, `services.py`, `api.py`, `integration.py`), pages in `web/src/pages/sales/Sales.tsx`. Flow: approved agreement + BOQ → sales order (PM approval) → joint measurement JMR (measurement checker / PM verify) → RA bill + frozen abstract (PM approval) → dispatch packet / acknowledgement / client return → client certificate (finance checker) → receipt (AP/AR maker → finance checker posts, reconcile, reverse) → MIS.
+- Existing DBs: run `python manage.py sync_sales_access` (grants + missing approval routes SO, JMR, RAB, CCB, CRC, CRV); accounts, passwords and transactions untouched. Do not re-run `seed_demo` on the live DB.
+- Module navigation (`iam/modules.py`) must list every role that holds a sales grant — enforced by `test_every_role_with_a_sales_grant_can_open_the_sales_module`. Receipt form reads `/client-receipts/agreements` (receipt grant), not measurement choices.
+- Shared print: `web/src/components/PrintDoc.tsx` (letterhead, meta, parties, tables, totals + amount in words, terms, signatures, status watermark). Sales prints: `/print/sales-order|measurement|client-certificate|money-receipt/:id`, plus `/print/ra-bill/:id`. Sales detail APIs return `company`.
+- Global flash messages: `web/src/lib/flash.tsx` wraps `App.useApp().message` into branded top-right cards (3 s auto-hide, max 4); styles at the end of `styles/global.css`.
+- Verification: 9 sales tests; `web/scripts/check-sales.py` full journey across 7 roles, 182 views at 360 / 1440 px with zero overflow, 5 PDFs text-checked. Creates DEMO-prefixed records on the local DB.

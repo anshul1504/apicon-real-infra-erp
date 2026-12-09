@@ -21,6 +21,8 @@ WO_FIELDS = ('title', 'scope', 'start_date', 'end_date', 'payment_terms_days', '
 
 # ---- WK-01 work order ------------------------------------------------------------------------------------------------
 def _check_vendor(vendor):
+    from vendors.eligibility import require_award_eligible
+    require_award_eligible(vendor)
     if vendor.vendor_type not in CONTRACTOR_TYPES:
         raise DomainError('Work orders are issued to sub-contractors, service providers or equipment hirers', field_errors={'vendorId': ['Not a contractor']})
     if vendor.status != 'active':
@@ -181,8 +183,20 @@ def wo_transition(user, authz, wo, action, version, note='', signed_ref=''):
             raise DomainError('Sign the final completion certificate first', code='NO_FINAL_WCC', status=409)
         if wo.bills.filter(status__in=['draft', 'returned', 'in_review']).exists():
             raise DomainError('Settle or cancel open contractor bills first', code='OPEN_BILLS', status=409)
+        if wo.certificates.filter(status__in=['draft','returned','rejected','in_review']).exists():
+            raise DomainError('Resolve the open completion certificates first',code='OPEN_CERTIFICATES',status=409)
+        if wo.snag_waivers.filter(status__in=['draft','returned','rejected','in_review']).exists():
+            raise DomainError('Resolve the open snag waiver first',code='OPEN_WAIVER',status=409)
+        if wo.snags.filter(status='open',blocking=True).exists():
+            raise DomainError('A blocking snag remains open',code='BLOCKING_SNAG',status=409)
         if wo.variations.filter(status__in=['draft', 'returned', 'in_review']).exists():
             raise DomainError('Close the open variation first', code='OPEN_VARIATION', status=409)
+        if wo.measurements.filter(status__in=['draft','returned','rejected','in_review']).exists():
+            raise DomainError('Resolve the open measurement records first',code='OPEN_MEASUREMENTS',status=409)
+        from .models import BillAllocation
+        billed_measurements=BillAllocation.objects.filter(bill__wo=wo,bill__status__in=['posted','paid'],active=True).values_list('measurement_id',flat=True)
+        if wo.measurements.filter(status='approved').exclude(pk__in=billed_measurements).exists():
+            raise DomainError('Allocate verified work to posted contractor bills before closure',code='UNBILLED_MEASUREMENTS',status=409)
         # release the unbilled remainder of the commitment
         billed = defaultdict(lambda: Z)
         from .models import BillAllocation
@@ -212,8 +226,8 @@ def _check_variation(v):
         raise DomainError('Another variation is already open', code='OPEN_VARIATION', status=409)
     if v.kind not in WorkOrderVariation.KINDS or not (v.reason or '').strip():
         raise DomainError('Variation type and reason are required', field_errors={'reason': ['Required']})
-    if not v.wo.start_date <= v.effective_from <= v.wo.end_date:
-        raise DomainError('Effective date must lie within the work order period', field_errors={'effectiveFrom': ['Invalid']})
+    if v.effective_from < v.wo.start_date:
+        raise DomainError('Effective date is before the work order start', field_errors={'effectiveFrom': ['Invalid']})
     # No retroactive re-rating of signed measurements or out-of-order future revisions.
     if v.wo.measurements.filter(status='approved', measured_on__gte=v.effective_from).exists():
         raise DomainError('Verified measurements already use this period; use a later effective date', code='MEASURED_PERIOD', status=409)
@@ -226,8 +240,8 @@ def authorise_measurement(line, on, qty, exclude=None):
     """WK-01 scope gate shared by WK-03 capture/check. Caller holds the WO lock until measurement is saved."""
     WorkOrder.objects.select_for_update().get(pk=line.wo_id)
     line = WorkOrderLine.objects.select_for_update().get(pk=line.pk)
-    if line.wo.status != 'released' or not line.wo.start_date <= on <= line.wo.end_date:
-        raise DomainError('Measurement needs an open released work order and an in-period date', code='WO_NOT_RELEASED', status=409)
+    if line.wo.status != 'released' or on < line.wo.start_date:
+        raise DomainError('Measurement needs an open released work order and a date on or after its start', code='WO_NOT_RELEASED', status=409)
     rev = line_revision_on(line, on)
     if qty <= 0 or verified_qty(line, exclude) + qty > min(rev.qty, line.qty):
         raise DomainError('Measurement exceeds authorised scope; approve a variation first', code='VARIATION_REQUIRED', status=409)
@@ -413,8 +427,8 @@ def scope_of(wo):
     for l in wo.lines.all():
         v = verified_qty(l)
         pct = (v / l.qty * 100) if l.qty else Z
-        rows.append({'lineId': str(l.pk), 'lineNo': l.line_no, 'description': l.description, 'uom': l.uom, 'authorisedQty': str(l.qty),
-                     'verifiedQty': str(v), 'pct': str(r2(min(pct, Decimal(100)))), 'complete': v >= l.qty})
+        rows.append({'lineId': str(l.pk), 'lineNo': l.line_no, 'description': l.description, 'uom': l.uom, 'wbs':l.wbs.code,'lineRevision':l.revision,'authorisedQty': f'{l.qty.normalize():f}',
+                     'verifiedQty': f'{v.normalize():f}', 'pct': f'{r2(min(pct, Decimal(100))).normalize():f}', 'complete': v >= l.qty})
         auth_v += l.amount
         done_v += r2(min(v, l.qty) * l.rate)
     return rows, (r2(done_v / auth_v * 100) if auth_v else Z)
@@ -423,14 +437,14 @@ def scope_of(wo):
 def _snags_state(wo):
     return [{'id': str(s.pk), 'description': s.description, 'location': s.location, 'blocking': s.blocking, 'status': s.status, 'resolution': s.resolution,
              'resolvedBy': (s.resolved_by.get_full_name() or s.resolved_by.username) if s.resolved_by_id else None}
-            for s in wo.snags.select_related('resolved_by').exclude(status='closed')]
+            for s in wo.snags.select_related('resolved_by').order_by('raised_at','pk')]
 
 
 def _evidence(wo, cert):
     from files.models import FileObject
-    ms = list(Measurement.objects.filter(wo=wo, status='approved').order_by('measured_on'))
+    ms = list(Measurement.objects.filter(wo=wo, status='approved').order_by('measured_on','pk'))
     files = FileObject.objects.filter(org_id=wo.org_id, status='complete', is_removed=False, is_current=True,
-                                      owner_type__in=['contracts.measurement', 'contracts.completioncertificate'], owner_id__in=[m.pk for m in ms] + [cert.pk])
+                                      owner_type__in=['contracts.measurement', 'contracts.completioncertificate'], owner_id__in=[m.pk for m in ms] + [cert.pk]).order_by('pk')
     return ([{'type': 'measurement', 'id': str(m.pk), 'documentNo': m.document_no, 'qty': str(m.qty), 'verifiedAt': m.verified_at.isoformat() if m.verified_at else None} for m in ms]
             + [{'type': 'file', 'id': str(f.pk), 'filename': f.filename, 'revision': f.revision, 'checksum': f.checksum_sha256, 'ownerType': f.owner_type} for f in files])
 
@@ -485,6 +499,8 @@ def cert_transition(user, authz, c, action, version, note=''):
 # ---- WK-05 contract documents ------------------------------------------------------------------------------------------
 @transaction.atomic
 def doc_create(user, authz, wo, data):
+    open_project(wo.project)
+    wo = WorkOrder.objects.select_for_update().get(pk=wo.pk)
     if data['stage'] not in DOC_STAGES:
         raise DomainError('Unknown document stage', field_errors={'stage': ['Invalid']})
     d = ContractDocument(org_id=wo.org_id, entity_id=wo.entity_id, project=wo.project, wo=wo, created_by=user, updated_by=user, stage=data['stage'],
@@ -496,6 +512,7 @@ def doc_create(user, authz, wo, data):
     d.document_no = next_document_no(wo.entity, 'CDOC')
     d.save()
     audit('contract_document.create', d, actor=user)
+    emit('contract_document.created', f'contract_document:{d.pk}', {'id':str(d.pk)})
     return d
 
 
@@ -508,18 +525,21 @@ def _check_link(d):
 
 def _current_files(d):
     from files.models import FileObject
-    return list(FileObject.objects.filter(org_id=d.org_id, owner_type='contracts.contractdocument', owner_id=d.pk, status='complete', is_removed=False,
+    return list(FileObject.objects.select_for_update().filter(org_id=d.org_id, owner_type='contracts.contractdocument', owner_id=d.pk, status='complete', is_removed=False,
                                           is_current=True).order_by('created_at'))
 
 
 @transaction.atomic
 def doc_transition(user, authz, d, action, version, note='', release=None):
+    open_project(d.project)
+    WorkOrder.objects.select_for_update().get(pk=d.wo_id)
     d = ContractDocument.objects.select_for_update().get(pk=d.pk)
     check_version(d, version)
     if action == 'publish':
         if d.status != 'draft':
             raise DomainError('Only a draft revision can be published', code='INVALID_TRANSITION', status=409)
         need(authz, d, 'publish')
+        if d.linked_type:_check_link(d)
         files = _current_files(d)
         if not files:
             raise DomainError('Upload the file before publishing', code='NO_FILE', status=409)

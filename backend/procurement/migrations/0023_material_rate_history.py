@@ -21,7 +21,7 @@ def backfill(apps, schema_editor):
 
 
 class Migration(migrations.Migration):
-    dependencies = [('procurement', '0022_grn_conversion_snapshot'), ('masters', '__latest__'), ('vendors', '__latest__'), ('core', '__latest__')]
+    dependencies = [('procurement', '0022_grn_conversion_snapshot'), ('masters', '0002_bin_created_at_bin_updated_at_bin_version_and_more'), ('vendors', '0001_initial'), ('core', '0006_legalentity_city_legalentity_country_and_more')]
     operations = [
         migrations.CreateModel(
             name='MaterialRate',

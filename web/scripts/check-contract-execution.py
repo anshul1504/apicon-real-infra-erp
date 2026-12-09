@@ -20,7 +20,7 @@ with sync_playwright() as pw:
   assert r.status==expected,(path,r.status,r.text()[:1000]);return r.json()
  def confirm(label):
   page.get_by_role('button',name=label,exact=True).click();page.get_by_role('dialog').get_by_role('button',name='Confirm',exact=True).click();page.wait_for_timeout(500)
- login('labour.sky');p=identities[actor]['p'];wo=next(x for x in req('/work-orders?project='+p)['items'] if x['status']=='released');wo=req('/work-orders/'+wo['id']);today=datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat();shift='general'
+ login('labour.sky');p=identities[actor]['p'];wo=next(x for x in req('/work-orders?project='+p)['items'] if x['status']=='released' and x.get('executionOpen',True));wo=req('/work-orders/'+wo['id']);today=datetime.now(ZoneInfo('Asia/Kolkata')).date().isoformat();shift='general'
  reports=req('/labour-reports?project='+p)['items'];dlr=next((x for x in reports if x['date']==today and x['shift']==shift and x['vendorId']==wo['vendorId'] and x['status']=='approved'),None)
  if not dlr:
   worker=req('/contract-workers',{'projectId':p,'vendorId':wo['vendorId'],'name':'DEMO fitter '+uuid.uuid4().hex[:6],'trade':'fitter','card':'DEMO-'+uuid.uuid4().hex[:10]},201)

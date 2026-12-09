@@ -11,7 +11,8 @@ type Grant = { resource: string; action: string; scope: string; masked_fields: s
 type Role = { id: string; code: string; name: string; description: string; is_privileged: boolean; is_external: boolean; grants: Grant[] };
 const ACTIONS = ["list", "view", "create_draft", "edit_draft", "submit", "review", "approve", "release", "post", "reverse", "export", "administer", "reserve"];
 const pretty = (text: string) => text.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
-export default function PermissionMatrix() {
+export default function PermissionMatrix(){return <div className="settings-workspace"><PermissionMatrixWorkspace/></div>;}
+function PermissionMatrixWorkspace() {
   const { me } = useCtx();
   const allowed = !!me?.roles.some(r => ["SUPER_ADMIN", "ORG_ADMIN"].includes(r));
   const q = useQuery({ queryKey: ["settings-ref", "roles"], queryFn: () => api<{ items: Role[] }>("/settings/roles"), enabled: allowed });

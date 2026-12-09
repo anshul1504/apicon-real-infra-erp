@@ -307,7 +307,9 @@ class ContractorBill(Envelope):
     RESOURCE = 'contractor_bill'
     wo = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name='bills')
     vendor = models.ForeignKey('vendors.Vendor', on_delete=models.PROTECT, related_name='+')
-    kind = models.CharField(max_length=8, default='ra')  # ra / final
+    kind = models.CharField(max_length=8, default='ra')  # ra / final / credit
+    terms_snapshot = models.JSONField(default=dict)
+    reconciliation_reason = models.CharField(max_length=2000, blank=True)
     ra_no = models.PositiveIntegerField()
     invoice_no = models.CharField(max_length=100)
     invoice_key = models.CharField(max_length=100)
@@ -338,6 +340,7 @@ class BillAllocation(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     bill = models.ForeignKey(ContractorBill, on_delete=models.PROTECT, related_name='allocations')
     measurement = models.ForeignKey(Measurement, on_delete=models.PROTECT, related_name='allocations')
+    claimed_qty = models.DecimalField(max_digits=18, decimal_places=3, default=0)
     qty = models.DecimalField(max_digits=18, decimal_places=3)
     rate = models.DecimalField(max_digits=18, decimal_places=2)
     amount = models.DecimalField(max_digits=18, decimal_places=2)
@@ -366,7 +369,7 @@ class ContractorApEvent(models.Model):
 
 class WoLedgerEntry(models.Model):
     """Append-only retention and contractor-advance schedules per work order."""
-    KINDS = ['retention_held', 'retention_released', 'advance_paid', 'advance_recovered']
+    KINDS = ['retention_held', 'retention_released', 'advance_paid', 'advance_recovered', 'retention_reversed', 'recovery_reversed']
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     wo = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name='ledger')
     bill = models.ForeignKey(ContractorBill, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
@@ -408,6 +411,7 @@ class CashMovement(models.Model):
 
 
 class CashExpectation(models.Model):
+    version = models.PositiveIntegerField(default=1)
     """Expected receipt / disbursement. Moving it supersedes the row (history kept); posted cash is untouched."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name='+')
@@ -447,6 +451,7 @@ class PublishedReport(models.Model):
 
 # ---- WK-08 Cost to complete inputs --------------------------------------------------------------------------------
 class CtcInput(models.Model):
+    version = models.PositiveIntegerField(default=1)
     """Project-controls estimate of uncommitted remaining work + contingency per WBS (latest row wins; history kept)."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     project = models.ForeignKey(Project, on_delete=models.PROTECT, related_name='+')
@@ -459,3 +464,19 @@ class CtcInput(models.Model):
 
     class Meta:
         ordering = ['-at']
+
+
+class ContractorSettlement(Envelope):
+    DOC_TYPE = 'CBS'
+    RESOURCE = 'contractor_settlement'
+    wo = models.ForeignKey(WorkOrder, on_delete=models.PROTECT, related_name='settlements')
+    bill = models.ForeignKey(ContractorBill, on_delete=models.PROTECT, related_name='settlements', null=True, blank=True)
+    kind = models.CharField(max_length=20)
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    on = models.DateField()
+    reference = models.CharField(max_length=200)
+    remarks = models.TextField(blank=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name='contract_settlement_positive')]

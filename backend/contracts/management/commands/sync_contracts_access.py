@@ -6,7 +6,7 @@ from iam.catalogue import ROLES
 from iam.models import RoleGrant
 from workflow.models import ApprovalTemplate, ApprovalStage
 
-RESOURCES={'work_order','wo_variation','labour_report','measurement','contract_attendance'}
+RESOURCES={'work_order','wo_variation','labour_report','measurement','contract_attendance','completion_certificate','wo_snag','wo_snag_waiver','contract_document','contractor_bill','contractor_settlement','contract_finance','cash_flow','cost_to_complete','contract_schedule','contracts_mis'}
 
 
 class Command(BaseCommand):
@@ -21,7 +21,11 @@ class Command(BaseCommand):
                     RoleGrant.objects.update_or_create(role_id=code,resource=resource,action=action,defaults={'scope':scope})
         for res,act in RoleGrant.objects.filter(resource__in=RESOURCES).exclude(role_id='SUPER_ADMIN').values_list('resource','action').distinct():
             RoleGrant.objects.update_or_create(role_id='SUPER_ADMIN',resource=res,action=act,defaults={'scope':'entity'})
-        templates={'WO':[(1,'Technical review',['PROJECT_MANAGER'],'approve'),(2,'Financial approval',['FINANCE_CHECKER'],'approve')],
+        templates={'CB':[(1,'Engineer bill verification',['BILLING_ENGINEER'],'approve'),(2,'Finance bill approval',['FINANCE_CHECKER'],'approve')],
+                   'CBS':[(1,'Settlement confirmation',['FINANCE_CHECKER'],'approve')],
+                   'WCC':[(1,'Work completion certification',['PROJECT_MANAGER'],'approve')],
+                   'WSW':[(1,'Snag waiver approval',['PROJECT_MANAGER'],'approve')],
+                   'WO':[(1,'Technical review',['PROJECT_MANAGER'],'approve'),(2,'Financial approval',['FINANCE_CHECKER'],'approve')],
                    'WOV':[(1,'Technical review',['PROJECT_MANAGER'],'approve'),(2,'Financial approval',['FINANCE_CHECKER'],'approve')],
                    'DLR':[(1,'Daily labour deployment review',['PROJECT_MANAGER'],'approve')],
                    'MB':[(1,'Measurement verification',['MEASUREMENT_CHECKER'],'approve')],

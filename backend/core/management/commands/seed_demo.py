@@ -152,13 +152,19 @@ class Command(BaseCommand):
             ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
                                          roles=["PROCUREMENT_APPROVER"], sla_hours=24)
 
-        for dtype, name, role in [('WORK','Work library review','PROJECT_MANAGER'), ('SOR','Published rate schedule review','PROJECT_MANAGER'), ('BOQ','Client BOQ approval','PROJECT_MANAGER'), ('SEC','Security instrument verification','FINANCE_CHECKER'), ('SECCH','Security change confirmation','FINANCE_CHECKER'), ('TND','Tender bid authority','PROJECT_MANAGER'), ('LOA','Client agreement approval','PROJECT_MANAGER'), ('MBIL','Supplier invoice approval','FINANCE_CHECKER'), ('MBREV','Supplier invoice reversal','FINANCE_CHECKER'), ('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER'), ('MEST','Material estimate baseline approval','PROJECT_MANAGER'), ('FIS','Free-issue material schedule approval','PROJECT_MANAGER'), ('FIRC','Free-issue reconciliation approval','PROJECT_MANAGER'), ('PCW','Closed-project correction window','ORG_ADMIN'), ('WBSC','WBS structure revision','PROJECT_MANAGER'), ('SCH','Schedule baseline / revision approval','PROJECT_MANAGER'), ('DPR','Daily progress report review','PROJECT_MANAGER'), ('DRG','Drawing technical review','PROJECT_MANAGER'), ('EST','Estimate / budget baseline review','PROJECT_MANAGER'), ('BUD','Project budget approval','FINANCE_CHECKER'), ('CTR','Contract terms approval','PROJECT_MANAGER'), ('EOT','EOT claim approval','PROJECT_MANAGER'), ('ADV','Contract advance confirmation','FINANCE_CHECKER'), ('PVC','Price variation claim approval','PROJECT_MANAGER'), ('BBS','Bar bending schedule approval','PROJECT_MANAGER'), ('DLR','Daily labour deployment review','PROJECT_MANAGER'), ('MB','Measurement verification','MEASUREMENT_CHECKER')]:
+        for dtype, name, role in [('WORK','Work library review','PROJECT_MANAGER'), ('SOR','Published rate schedule review','PROJECT_MANAGER'), ('BOQ','Client BOQ approval','PROJECT_MANAGER'), ('SEC','Security instrument verification','FINANCE_CHECKER'), ('SECCH','Security change confirmation','FINANCE_CHECKER'), ('TND','Tender bid authority','PROJECT_MANAGER'), ('LOA','Client agreement approval','PROJECT_MANAGER'), ('MBIL','Supplier invoice approval','FINANCE_CHECKER'), ('MBREV','Supplier invoice reversal','FINANCE_CHECKER'), ('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER'), ('MEST','Material estimate baseline approval','PROJECT_MANAGER'), ('FIS','Free-issue material schedule approval','PROJECT_MANAGER'), ('FIRC','Free-issue reconciliation approval','PROJECT_MANAGER'), ('PCW','Closed-project correction window','ORG_ADMIN'), ('WBSC','WBS structure revision','PROJECT_MANAGER'), ('SCH','Schedule baseline / revision approval','PROJECT_MANAGER'), ('DPR','Daily progress report review','PROJECT_MANAGER'), ('DRG','Drawing technical review','PROJECT_MANAGER'), ('EST','Estimate / budget baseline review','PROJECT_MANAGER'), ('BUD','Project budget approval','FINANCE_CHECKER'), ('CTR','Contract terms approval','PROJECT_MANAGER'), ('EOT','EOT claim approval','PROJECT_MANAGER'), ('ADV','Contract advance confirmation','FINANCE_CHECKER'), ('PVC','Price variation claim approval','PROJECT_MANAGER'), ('BBS','Bar bending schedule approval','PROJECT_MANAGER'), ('DLR','Daily labour deployment review','PROJECT_MANAGER'), ('MB','Measurement verification','MEASUREMENT_CHECKER'), ('WCC','Work completion certification','PROJECT_MANAGER'), ('WSW','Snag waiver approval','PROJECT_MANAGER')]:
             tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
             if made:
                 ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
         tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type='CATT', version=1, defaults={'name':'Individual contractor attendance review'})
         if made:
             ApprovalStage.objects.create(template=tpl, sequence=1, name='Independent attendance review', action='approve_attendance', roles=['PROJECT_MANAGER','MEASUREMENT_CHECKER'], sla_hours=24)
+        tpl,made=ApprovalTemplate.objects.get_or_create(org=org,doc_type='CB',version=1,defaults={'name':'Contractor bill approval'})
+        if made:
+            for seq,role in [(1,'BILLING_ENGINEER'),(2,'FINANCE_CHECKER')]:
+                ApprovalStage.objects.create(template=tpl,sequence=seq,name='Engineer verification' if seq==1 else 'Finance approval',roles=[role],sla_hours=24)
+        tpl,made=ApprovalTemplate.objects.get_or_create(org=org,doc_type='CBS',version=1,defaults={'name':'Settlement confirmation'})
+        if made:ApprovalStage.objects.create(template=tpl,sequence=1,name='Independent finance confirmation',roles=['FINANCE_CHECKER'],sla_hours=24)
         for dtype in ['WO', 'WOV']:
             tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name': 'Work order approval' if dtype == 'WO' else 'Scope / rate variation approval'})
             if made:
@@ -170,6 +176,9 @@ class Command(BaseCommand):
                 ApprovalStage.objects.create(template=tpl, sequence=sequence, name=name, action=action, roles=['STORE_CHECKER'], sla_hours=24)
         for wh in Warehouse.objects.filter(org=org):
             Bin.objects.get_or_create(warehouse=wh, code='RECEIVING')
+
+        from vendors.integration import sync as sync_vendor_governance
+        sync_vendor_governance()
 
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
@@ -218,6 +227,7 @@ class Command(BaseCommand):
         assign(user("pm.met", "Neha", "Verma"), "PROJECT_MANAGER", e1, [pb])
         assign(user("eng.sky", "Amit", "Patil"), "SITE_ENGINEER", e1, [pa])
         assign(user("planner.sky", "Deepa", "Joshi"), "PMO_PLANNER", e1, [pa])
+        assign(user("billing.sky", "Billing", "Engineer"), "BILLING_ENGINEER", e1, [pa])
         assign(user("measurement.sky", "Measurement", "Checker"), "MEASUREMENT_CHECKER", e1, [pa])
         assign(user("labour.sky", "Labour", "Supervisor"), "LABOUR_SUPERVISOR", e1, [pa])
         assign(user("contracts.sky", "Contracts", "Skyway"), "CONTRACTS_MAKER", e1, [pa])

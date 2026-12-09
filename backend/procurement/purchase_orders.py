@@ -138,8 +138,8 @@ def create(user, *, award, vendor, lines, **terms):
     a = Award.objects.select_for_update().get(pk=award.pk)
     if a.status != Award.Status.APPROVED:
         raise DomainError("Only an approved award can be ordered", code="AWARD_NOT_APPROVED", status=409)
-    if not vendor.award_eligible:
-        raise DomainError(f"{vendor.legal_name} is not award eligible", code="VENDOR_NOT_ELIGIBLE", status=409)
+    from vendors.eligibility import require_award_eligible
+    require_award_eligible(vendor)
     po = PurchaseOrder.objects.create(org_id=a.org_id, entity_id=a.entity_id, project_id=a.project_id, award=a,
                                       vendor=vendor, created_by=user, updated_by=user, **terms)
     _set_lines(po, lines)
@@ -248,8 +248,8 @@ def transition(user, po, action, expected_version, note="", authz=None):
     if action == "submit":
         if p.status not in EDITABLE:
             raise DomainError("Cannot submit from this status", code="INVALID_TRANSITION", status=409)
-        if not p.vendor.award_eligible:
-            raise DomainError(f"{p.vendor.legal_name} is not award eligible", code="VENDOR_NOT_ELIGIBLE", status=409)
+        from vendors.eligibility import require_award_eligible
+        require_award_eligible(p.vendor)
         if p.status == S.AMENDING and not p.amendment_reason.strip():
             raise DomainError("Explain the amendment", field_errors={"amendmentReason": ["required"]})
         p.in_amendment = p.status == S.AMENDING or p.in_amendment

@@ -94,11 +94,12 @@ class Decision(serializers.Serializer):
 
 def wo_out(o, view, detail=False):
     can = lambda a: view.authz.can(o.RESOURCE, a, o).allowed
+    final_certified=o.certificates.filter(kind='final',status='approved').exists()
     out = {'id': str(o.pk), 'documentNo': o.document_no, 'title': o.title, 'status': o.status, 'version': o.version, 'revision': o.revision,
            'entityId': str(o.entity_id), 'projectId': str(o.project_id), 'project': o.project.code, 'entity': o.entity.name,
            'contractor': o.vendor.legal_name, 'vendorId': str(o.vendor_id), 'startDate': o.start_date, 'endDate': o.end_date,
-           'total': q(o.total), 'originalTotal': q(o.original_total), 'createdAt': o.created_at, 'releasedAt': o.released_at,
-           'permissions': {'attach': o.status in (*EDITABLE, 'approved') and can('edit_draft'), 'export': can('export'), 'edit': o.status in EDITABLE and can('edit_draft'), 'vary': o.status == 'released' and view.authz.can('wo_variation', 'create_draft', o).allowed}}
+           'finalCertified':final_certified,'executionOpen':o.status=='released' and not final_certified,'total': q(o.total), 'originalTotal': q(o.original_total), 'createdAt': o.created_at, 'releasedAt': o.released_at,
+           'permissions': {'attach': o.status in (*EDITABLE, 'approved') and can('edit_draft'), 'export': can('export'), 'edit': o.status in EDITABLE and can('edit_draft'), 'vary': o.status == 'released' and not final_certified and view.authz.can('wo_variation', 'create_draft', o).allowed}}
     if detail:
         acts = transitions(o, view.authz, view.request.user)
         if o.status == 'approved' and can('release'): acts.append('release')
@@ -118,6 +119,13 @@ def wo_out(o, view, detail=False):
                     'variations': [variation_out(v, view) for v in o.variations.all()]})
         out.update({k: q(getattr(o, f)) for k, f in [('retentionPct', 'retention_pct'), ('gstPct', 'gst_pct'), ('tdsPct', 'tds_pct'), ('advancePct', 'advance_pct'),
                     ('advanceRecoveryPct', 'advance_recovery_pct'), ('ldRatePct', 'ld_rate_pct'), ('ldCapPct', 'ld_cap_pct')]})
+    if view.request.user.party_id:
+        out['permissions']={'edit':False,'attach':False,'export':False,'vary':False}
+        out['permittedTransitions']=[]
+        if detail:
+            out['approvals']=[];out['variations']=[]
+            for line in out['lines']:
+                line['measured']='—';line['remaining']='—';line['revisions']=[]
     return out
 
 

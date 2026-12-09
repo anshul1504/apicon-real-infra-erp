@@ -24,8 +24,15 @@ def _owner_models():
     from procurement.models import PurchaseOrder, GoodsReceipt, MaterialBill, MaterialGatePass, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
     from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction,WorkItem,ScheduleOfRates,BillOfQuantities,Dpr,DrawingRevision
     from vendors.models import Vendor
-    from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport
+    from vendors.integration import OWNERS as VENDOR_OWNERS
+    from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport, CompletionCertificate, SnagWaiver, ContractDocument, ContractorBill, ContractorSettlement
     return {
+        **VENDOR_OWNERS,
+        'contracts.contractorbill': (ContractorBill, {'draft','returned','rejected'}),
+        'contracts.contractorsettlement': (ContractorSettlement, {'draft','returned','rejected'}),
+        'contracts.contractdocument': (ContractDocument, {'draft'}),
+        'contracts.completioncertificate': (CompletionCertificate, {'draft','returned','rejected'}),
+        'contracts.snagwaiver': (SnagWaiver, {'draft','returned','rejected'}),
         'contracts.measurement': (Measurement, {'draft', 'returned', 'rejected'}),
         'contracts.labourreport': (LabourReport, {'draft', 'returned', 'rejected'}),
         'contracts.workorder': (WorkOrder, {'draft', 'returned', 'rejected', 'approved'}),
@@ -96,7 +103,12 @@ def owner_revision(doc):
 def _owner_allows(user,f,action='view'):
     if f.org_id!=user.org_id:return False
     if not f.owner_type:return f.uploaded_by_id==user.pk
-    try:owner(user,f.owner_type,f.owner_id,action!='view');return True
+    try:
+        doc=owner(user,f.owner_type,f.owner_id,action!='view')
+        if user.party_id and doc._meta.label_lower in ('contracts.workorder','contracts.contractdocument'):
+            from iam.contract_parties import file_ids
+            return action=='view' and str(f.pk) in file_ids(doc)
+        return True
     except (Http404,DomainError):return False
 
 
@@ -107,10 +119,21 @@ def _tender_proof_retained(f):
     return Tender.objects.filter(pk=f.owner_id).filter(Q(evidence_snapshot__bid__fileId=str(f.pk))|Q(evidence_snapshot__result__fileId=str(f.pk))).exists()
 
 
+def _contract_proof_retained(f):
+    if f.owner_type=='contracts.workorder':
+        from contracts.models import WorkOrder
+        return WorkOrder.objects.filter(pk=f.owner_id,signed_files__contains=[{'id':str(f.pk)}]).exists()
+    if f.owner_type=='contracts.contractdocument':
+        from contracts.models import ContractDocument
+        from django.db.models import Q
+        return ContractDocument.objects.filter(pk=f.owner_id).filter(Q(published_files__contains=[{'fileId':str(f.pk)}])|Q(history__contains=[{'files':[{'fileId':str(f.pk)}]}])).exists()
+    return False
+
+
 def _out(f):return {'id':str(f.pk),'filename':f.filename,'contentType':f.content_type,'size':f.size,'checksum':f.checksum_sha256,'status':f.status,'revision':f.revision,'version':f.version,'createdAt':f.created_at.isoformat(),
     'docType':f.doc_type or 'other','docTypeLabel':DOC_TYPES.get(f.doc_type or 'other',f.doc_type),'isCurrent':f.is_current,'ownerRevision':f.owner_revision,
     'supersedesId':str(f.supersedes_id) if f.supersedes_id else None,'uploadedBy':f.uploaded_by.get_full_name() or f.uploaded_by.username,'scanStatus':f.scan_status,
-    'approvalLinked':f.approval_links.exists(),'retainedFor':'tender_bid_result' if _tender_proof_retained(f) else None}
+    'approvalLinked':f.approval_links.exists(),'retainedFor':'tender_bid_result' if _tender_proof_retained(f) else 'contract_published_or_signed' if _contract_proof_retained(f) else None}
 
 
 def event(f,actor,action,reason=''):
@@ -208,8 +231,19 @@ def complete(request,pk):
 def listing(request):
     doc=owner(request.user,request.query_params.get('ownerType'),request.query_params.get('ownerId'))
     files=FileObject.objects.filter(org=request.user.org,owner_type=doc._meta.label_lower,owner_id=doc.pk,status='complete',is_removed=False).select_related('uploaded_by').order_by('-created_at')
-    if request.query_params.get('history')!='1':files=files.filter(is_current=True)
-    return Response({'items':[_out(f) for f in files],'nextCursor':None})
+    shared=bool(request.user.party_id and doc._meta.label_lower in ('contracts.workorder','contracts.contractdocument'))
+    if shared:
+        from iam.contract_parties import file_ids
+        files=files.filter(pk__in=file_ids(doc))
+    elif request.query_params.get('history')!='1':files=files.filter(is_current=True)
+    rows=[]
+    for f in files:
+        row=_out(f)
+        if shared:
+            # A private newer draft must not reveal its existence or owner through shared-file metadata.
+            row.update({'isCurrent':True,'supersedesId':None,'uploadedBy':'Apicon','approvalLinked':False,'retainedFor':'released_contract_document'})
+        rows.append(row)
+    return Response({'items':rows,'nextCursor':None})
 
 
 @api_view(['DELETE','PATCH'])
@@ -226,6 +260,7 @@ def remove(request,pk):
         return Response(_out(f))
     reason=str(request.data.get('reason','')).strip()
     if not reason:raise DomainError('A reason is required.')
+    if _contract_proof_retained(f):raise DomainError('This revision supports a published or signed contract document and cannot be withdrawn.',code='EVIDENCE_LOCKED',status=409)
     if _tender_proof_retained(f):raise DomainError('This file revision supports a recorded tender bid/result and cannot be withdrawn; publish a new revision instead.',code='EVIDENCE_LOCKED',status=409)
     if f.approval_links.exists():raise DomainError('This revision is evidence on an approval and cannot be removed; publish a new revision instead.',code='EVIDENCE_LOCKED',status=409)
     f.is_removed=True;f.version+=1

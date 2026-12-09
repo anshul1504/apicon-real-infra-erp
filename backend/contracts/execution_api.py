@@ -101,7 +101,7 @@ def measurement_out(m,view,detail=False):
     out={'id':str(m.pk),'documentNo':m.document_no,'projectId':str(m.project_id),'entityId':str(m.entity_id),'woId':str(m.wo_id),'workOrder':m.wo.document_no,
          'lineId':str(m.line_id),'description':m.line.description,'uom':m.line.uom,'measuredOn':m.measured_on,'location':m.location,'chainage':m.chainage,
          'qty':q(m.qty),'rate':q(m.rate),'amount':q(m.amount),'priorCumulative':q(m.prior_cumulative),'cumulative':q(m.cumulative),
-         'kind':m.kind,'status':m.status,'version':m.version,'lineRevision':m.line_revision.revision_no,'verifiedAt':m.verified_at,'verifiedBy':(m.verified_by.get_full_name() or m.verified_by.username) if m.verified_by_id else None,
+         'lateAgainstPlan':m.measured_on>m.wo.end_date,'kind':m.kind,'status':m.status,'version':m.version,'lineRevision':m.line_revision.revision_no,'verifiedAt':m.verified_at,'verifiedBy':(m.verified_by.get_full_name() or m.verified_by.username) if m.verified_by_id else None,
          'allocated':m.allocations.filter(active=True).exists()}
     if detail:
         out.update({'rows':m.rows,'adjustsId':str(m.adjusts_id) if m.adjusts_id else None,'adjustmentReason':m.adjustment_reason,
@@ -237,6 +237,9 @@ def execution_choices(view):
     p=Project.objects.filter(pk=d['project'],org=view.request.user.org).first()
     if not p or not view.authz.check(view.resource,'view',entity_id=p.entity_id,project_id=p.pk).allowed:raise Http404
     wos=WorkOrder.objects.filter(project=p,status='released').filter(view.authz.scope_q('work_order','view')).select_related('vendor')
+    if view.resource=='measurement':
+        from .models import CompletionCertificate
+        wos=wos.exclude(pk__in=CompletionCertificate.objects.filter(kind='final',status='approved').values('wo_id'))
     selected=wos.filter(pk=d['wo']).first() if d.get('wo') else None
     data={'workOrders':[{'id':str(w.pk),'documentNo':w.document_no,'contractor':w.vendor.legal_name,'vendorId':str(w.vendor_id)} for w in wos],
           'permissions':{'export':view.authz.check(view.resource,'export',entity_id=p.entity_id,project_id=p.pk).allowed,'create':p.status!='closed' and view.authz.check(view.resource,'create_draft',entity_id=p.entity_id,project_id=p.pk).allowed,

@@ -44,14 +44,14 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 
 ## Phase B — Procurement, Vendors, Stores
 
-### Vendors
+### Vendors — complete ✅
 - ~~VN-01 Vendor Database — onboarding, duplicate PAN/GSTIN check, compliance review, block/unblock, bank change via checker, masked bank, documents, external vendor login binding, blocked vendor ko invite/award nahi~~ ✅
-- ⬜ VN-02 Vendor History (bids, POs, receipts, QC, returns, payments ki timeline)
-- ⬜ VN-03 Vendor Assessment (delivery/quality score, versioned template)
+- ~~VN-02 Vendor History — scoped lifecycle sourcing, receipts, QC, returns, invoices, work and approved cash events; source links, project/period/event filters, matching CSV and print/PDF~~ ✅
+- ~~VN-03 Vendor Assessment — versioned QA-approved weighted templates, source-backed samples / explicit manual basis, frozen scores and evidence, reassessment dates; independent QA sign-off~~ ✅
 - ~~VN-04 Vendor portal — vendor ko sirf apne invites, apna quote/revision, decline, live landed total~~ ✅
-- ⬜ VN-05 Vendor documents (expiry alerts) ⭐ GST/MSME/insurance expiry
-- ⬜ VN-06 Vendor Analysis
-- ⬜ ⭐ Vendor blacklisting / debarment register (govt requirement)
+- ~~VN-05 Vendor documents — verified immutable certificate revisions, configurable mandatory qualification policy, expiry alerts, missing/expired certificate award holds and retained evidence~~ ✅
+- ~~VN-06 Vendor Analysis — delivery lead time, on-time/fulfilment, QC rejection and rate variance with explicit denominators, source drill-down, exceptions, scope-safe CSV and print/PDF~~ ✅
+- ~~⭐ Vendor blacklisting / debarment — authority/date/reference/evidence-based independent approval, current restriction blocks new awards; independently approved revocation preserves history~~ ✅
 
 ### Procurement & Stores
 - ~~PR-01 Material Request — create/submit/PM approval, attachments; accepted stock reserve/recipient-confirmed issue, reserved/issued/to-procure balances~~ ✅
@@ -111,17 +111,17 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~⭐ Prestressing & grouting records — jack calibration, cable elongation ±5 % with IE approval, grouting tests~~ ✅
 - ~~⭐ Girder casting & launching tracker — cast → stressed → grouted → launched with the 28-day strength gate~~ ✅
 
-### Work & Contractors
+### Work & Contractors — complete ✅
 - ~~WK-01 Work Order — published WBS / approved BOQ scope, milestones and commercial terms; PM → finance approval, signed-copy release, append-only commitments; effective-dated quantity/rate/new-item variations, immutable line revisions, verified/remaining work, scoped CSV and PO-standard A4 preview/PDF~~ ✅
 - ~~WK-02 Daily Labour Report — contractor worker cards, workflow-reviewed shift attendance, roster/aggregate reconciliation with separate exceptions, PM-approved frozen deployment snapshot, approved source alongside DPR, private evidence, A4 PDF/preview and scoped CSV~~ ✅
 - ~~WK-03 Daily Progress / Measurement Book (MB) — explicit dimension formulas, released WO/effective-rate authority, evidence-backed independent checker sign-off, cumulative scope recheck, immutable verified/billed records and reasoned original-rate adjustments, unique active allocation, A4 PDF/preview and scoped CSV~~ ✅
-- ⬜ WK-04 Work Completion Certificate
-- ⬜ WK-05 Document Management
-- ⬜ WK-06 Contractor Invoice
-- ⬜ WK-07 Project Cash Flow
-- ⬜ WK-08 Cost to Complete
-- ⬜ WK-09 Schedule vs Actual
-- ⬜ WK-10 Contracts MIS
+- ~~WK-04 Work Completion Certificate — verified partial/final scope, inspection checklist, independently approved snag waiver, stale-source revalidation, frozen evidence/signature, A4 preview/PDF and CSV~~ ✅
+- ~~WK-05 Document Management — published file revisions, stage/transaction association, explicit own-contractor release, private drafts and immutable published/sign-off evidence~~ ✅
+- ~~WK-06 Contractor Invoice — verified MB reservations, claimed/certified reconciliation, engineer→finance AP, independent settlements, retention/advance ledgers, signed adjustment credits, finance masking and A4/CSV~~ ✅
+- ~~WK-07 Project Cash Flow — cleared cash separate from projections, reasoned/versioned expected dates, finance-scoped source links, immutable published forecasts and PDF/CSV~~ ✅
+- ~~WK-08 Cost to Complete — accrued actuals and residual commitments without payment double count, versioned uncommitted/contingency inputs, explicit source visibility and EAC snapshots~~ ✅
+- ~~WK-09 Schedule vs Actual — original/current/actual comparison, calendar-day variance, clearly marked incomplete-work projection and source progress drilldown~~ ✅
+- ~~WK-10 Contracts MIS — scoped contractor/project/period/WBS progress, productivity, ageing, retention and variations; financial masking, reconciliation basis, snapshots and PDF/CSV~~ ✅
 
 ### QC & Snags
 - ⬜ QC-01 Activity Checklist with Remark
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast, PL-12 MIS, govt contract administration (EOT/LD, IE/AE log, advances, price variation) and all ⭐ bridge registers delivered — Projects & Planning is complete. Work & Contractors WK-01–03 are delivered; next WK-04–10, then remaining Vendor features per the current module-completion priority.*
+*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast, PL-12 MIS, govt contract administration (EOT/LD, IE/AE log, advances, price variation) and all ⭐ bridge registers delivered — Projects & Planning is complete. Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 complete for approved web/backend scope; Live badges synced. Validation: 238 full-suite + 13 focused backend checks, browser journeys and production build pass.*

@@ -1,3 +1,9 @@
+import ContractReports,{ContractReportPrint,ContractReportSnapshot,ContractReportSnapshotPrint} from './pages/contracts/Reports';
+import {VendorGovernanceList,VendorGovernanceForm,VendorGovernanceDetail,VendorGovernancePrint} from './pages/vendors/VendorGovernance';
+import VendorIntelligence,{VendorIntelligencePrint} from './pages/vendors/VendorIntelligence';
+import {BillsList,BillForm as ContractorBillForm,BillDetail as ContractorBillDetail,SettlementForm,SettlementDetail,ContractBillPrint,ContractorSettlementPrint} from './pages/contracts/Bills';
+import {ContractDocuments,ContractDocumentForm,ContractDocumentDetail} from './pages/contracts/Documents';
+import {CertificateList,CertificateForm,CertificateDetail,CertificatePrint,WaiverDetail} from './pages/contracts/Certificates';
 import {ExecutionList,ExecutionForm,ExecutionDetail,ExecutionPrint} from './pages/contracts/Execution';
 import Attendance from './pages/contracts/Attendance';
 import {WorkOrders,WorkOrderForm,WorkOrderDetail,WorkOrderPrint} from './pages/contracts/WorkOrders';
@@ -96,6 +102,13 @@ export default function App() {
       <Route path="/print/gate-pass/:id" element={<Private><GatePassPrint /></Private>} />
       <Route path="/print/transfer/:id" element={<Private><TransferPrint /></Private>} />
       <Route path="/print/return-pass/:id" element={<Private><ReturnPassPrint /></Private>} />
+      <Route path="/print/contractor-bill/:id" element={<Private><ContractBillPrint/></Private>}/>
+      <Route path="/print/contractor-settlement/:id" element={<Private><ContractorSettlementPrint/></Private>}/>
+      <Route path="/print/vendor-report/:mode" element={<Private><VendorIntelligencePrint/></Private>}/>
+      <Route path="/print/vendor-governance/:kind/:id" element={<Private><VendorGovernancePrint/></Private>}/>
+      <Route path="/print/contracts-report/:kind/:projectId" element={<Private><ContractReportPrint/></Private>}/>
+      <Route path="/print/contracts-report-snapshot/:id" element={<Private><ContractReportSnapshotPrint/></Private>}/>
+      <Route path="/print/completion/:id" element={<Private><CertificatePrint/></Private>}/>
       <Route path="/print/contract-execution/:kind/:id" element={<Private><ExecutionPrint/></Private>}/>
       <Route path="/print/work-order/:id" element={<Private><WorkOrderPrint/></Private>}/>
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
@@ -105,6 +118,52 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/contracts/documents" element={<ContractDocuments/>}/>
+                <Route path="/contracts/documents/new" element={<ContractDocumentForm/>}/>
+                <Route path="/contracts/documents/:id/*" element={<ContractDocumentDetail/>}/>
+                <Route path="/vendors/documents/policies" element={<VendorGovernanceList kind="policies"/>}/>
+                <Route path="/vendors/documents/policies/new" element={<VendorGovernanceForm kind="policies"/>}/>
+                <Route path="/vendors/documents/policies/:id/edit" element={<VendorGovernanceForm kind="policies"/>}/>
+                <Route path="/vendors/documents/policies/:id/*" element={<VendorGovernanceDetail kind="policies"/>}/>
+                <Route path="/vendors/assessment/templates" element={<VendorGovernanceList kind="templates"/>}/>
+                <Route path="/vendors/assessment/templates/new" element={<VendorGovernanceForm kind="templates"/>}/>
+                <Route path="/vendors/assessment/templates/:id/edit" element={<VendorGovernanceForm kind="templates"/>}/>
+                <Route path="/vendors/assessment/templates/:id/*" element={<VendorGovernanceDetail kind="templates"/>}/>
+                <Route path="/vendors/debarment/revocations" element={<VendorGovernanceList kind="revocations"/>}/>
+                <Route path="/vendors/debarment/revocations/new" element={<VendorGovernanceForm kind="revocations"/>}/>
+                <Route path="/vendors/debarment/revocations/:id/edit" element={<VendorGovernanceForm kind="revocations"/>}/>
+                <Route path="/vendors/debarment/revocations/:id/*" element={<VendorGovernanceDetail kind="revocations"/>}/>
+                <Route path="/vendors/documents" element={<VendorGovernanceList kind="documents"/>}/>
+                <Route path="/vendors/documents/new" element={<VendorGovernanceForm kind="documents"/>}/>
+                <Route path="/vendors/documents/:id/edit" element={<VendorGovernanceForm kind="documents"/>}/>
+                <Route path="/vendors/documents/:id/*" element={<VendorGovernanceDetail kind="documents"/>}/>
+                <Route path="/vendors/assessment" element={<VendorGovernanceList kind="assessments"/>}/>
+                <Route path="/vendors/assessment/new" element={<VendorGovernanceForm kind="assessments"/>}/>
+                <Route path="/vendors/assessment/:id/edit" element={<VendorGovernanceForm kind="assessments"/>}/>
+                <Route path="/vendors/assessment/:id/*" element={<VendorGovernanceDetail kind="assessments"/>}/>
+                <Route path="/vendors/debarment" element={<VendorGovernanceList kind="debarments"/>}/>
+                <Route path="/vendors/debarment/new" element={<VendorGovernanceForm kind="debarments"/>}/>
+                <Route path="/vendors/debarment/:id/edit" element={<VendorGovernanceForm kind="debarments"/>}/>
+                <Route path="/vendors/debarment/:id/*" element={<VendorGovernanceDetail kind="debarments"/>}/>
+                <Route path="/vendors/history" element={<VendorIntelligence mode="history"/>}/>
+                <Route path="/vendors/analysis" element={<VendorIntelligence mode="analysis"/>}/>
+                <Route path="/contracts/cash-flow" element={<ContractReports kind="cash-flow"/>}/>
+                <Route path="/contracts/cost-to-complete" element={<ContractReports kind="cost-to-complete"/>}/>
+                <Route path="/contracts/schedule-vs-actual" element={<ContractReports kind="schedule-vs-actual"/>}/>
+                <Route path="/contracts/mis" element={<ContractReports kind="mis"/>}/>
+                <Route path="/contracts/reports/snapshots/:id" element={<ContractReportSnapshot/>}/>
+                <Route path="/contracts/invoices" element={<BillsList/>}/>
+                <Route path="/contracts/invoices/new" element={<ContractorBillForm/>}/>
+                <Route path="/contracts/invoices/settlements/new" element={<SettlementForm/>}/>
+                <Route path="/contracts/invoices/settlements/:id/edit" element={<SettlementForm/>}/>
+                <Route path="/contracts/invoices/settlements/:id/*" element={<SettlementDetail/>}/>
+                <Route path="/contracts/invoices/:id/edit" element={<ContractorBillForm/>}/>
+                <Route path="/contracts/invoices/:id/*" element={<ContractorBillDetail/>}/>
+                <Route path="/contracts/completion" element={<CertificateList/>}/>
+                <Route path="/contracts/completion/new" element={<CertificateForm/>}/>
+                <Route path="/contracts/completion/waivers/:id/*" element={<WaiverDetail/>}/>
+                <Route path="/contracts/completion/:id/edit" element={<CertificateForm/>}/>
+                <Route path="/contracts/completion/:id/*" element={<CertificateDetail/>}/>
                 <Route path="/contracts/labour-report" element={<ExecutionList kind="labour"/>}/>
                 <Route path="/contracts/labour-report/new" element={<ExecutionForm kind="labour"/>}/>
                 <Route path="/contracts/labour-report/attendance" element={<Attendance/>}/>

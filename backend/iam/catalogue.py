@@ -404,3 +404,60 @@ for code in ['SITE_ENGINEER','LABOUR_SUPERVISOR']:
     ROLES[code][4]['contract_attendance']=('project',DRAFT)
 for code in ['PROJECT_MANAGER','MEASUREMENT_CHECKER']:
     ROLES[code][4]['contract_attendance']=('project',VIEW+['approve_attendance'])
+
+# WK-04 completion authority and separately approved snag waivers.
+ROLES['SITE_ENGINEER'][4]['completion_certificate']=('project',DRAFT+['export'])
+ROLES['PROJECT_MANAGER'][4]['completion_certificate']=('project',VIEW+['approve','export'])
+for code in ['CONTRACTS_MAKER','BILLING_ENGINEER','MEASUREMENT_CHECKER','PMO_PLANNER']:
+    ROLES[code][4]['completion_certificate']=('project',VIEW+['export'])
+for code in ['FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['completion_certificate']=('entity',VIEW+['export'])
+for code in ['SITE_ENGINEER','CONTRACTS_MAKER']:
+    ROLES[code][4]['wo_snag']=('project',VIEW+['create_draft'])
+    ROLES[code][4]['wo_snag_waiver']=('project',DRAFT)
+ROLES['PROJECT_MANAGER'][4]['wo_snag']=('project',VIEW+['close'])
+ROLES['PROJECT_MANAGER'][4]['wo_snag_waiver']=('project',VIEW+['approve'])
+for code in ['MEASUREMENT_CHECKER','BILLING_ENGINEER','PMO_PLANNER']:
+    ROLES[code][4]['wo_snag']=('project',VIEW)
+    ROLES[code][4]['wo_snag_waiver']=('project',VIEW)
+for code in ['FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['wo_snag']=('entity',VIEW)
+    ROLES[code][4]['wo_snag_waiver']=('entity',VIEW)
+
+# WK-05 explicit publication/release, with own-party external reads only.
+ROLES['CONTRACTS_MAKER'][4]['contract_document']=('project',VIEW+['create_draft','edit_draft','publish','export'])
+for code in ['PROJECT_MANAGER','SITE_ENGINEER','MEASUREMENT_CHECKER','BILLING_ENGINEER','PMO_PLANNER']:
+    ROLES[code][4]['contract_document']=('project',VIEW+['export'])
+for code in ['FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['contract_document']=('entity',VIEW+['export'])
+ROLES['CONTRACTOR_EXTERNAL'][4]['work_order']=('party',VIEW)
+ROLES['CONTRACTOR_EXTERNAL'][4]['contract_document']=('party',VIEW)
+
+# WK06 certified bills and independently confirmed settlement instructions.
+for code,scope in [('AP_AR_MAKER','entity'),('CONTRACTS_MAKER','project')]:
+    ROLES[code][4]['contractor_bill']=(scope,DRAFT+['export'])
+    ROLES[code][4]['contractor_settlement']=(scope,DRAFT+['export'])
+for code,scope in [('BILLING_ENGINEER','project'),('FINANCE_CHECKER','entity')]:
+    ROLES[code][4]['contractor_bill']=(scope,VIEW+['approve','export'])
+ROLES['FINANCE_CHECKER'][4]['contractor_settlement']=('entity',VIEW+['approve','export'])
+for code in ['PROJECT_MANAGER','SITE_ENGINEER','MEASUREMENT_CHECKER','PMO_PLANNER']:
+    ROLES[code][4]['contractor_bill']=('project',VIEW+['export'])
+for code in ['MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['contractor_bill']=('entity',VIEW+['export'])
+    ROLES[code][4]['contractor_settlement']=('entity',VIEW+['export'])
+for code in ['AP_AR_MAKER','CONTRACTS_MAKER','BILLING_ENGINEER','FINANCE_CHECKER','MANAGEMENT_VIEWER','AUDITOR']:
+    ROLES[code][4]['contract_finance']=('project' if code in ['CONTRACTS_MAKER','BILLING_ENGINEER'] else 'entity',VIEW)
+
+# WK07–10 financial reports require explicit financial scope; operational MIS stays broadly scoped.
+for code,scope in [('AP_AR_MAKER','entity'),('CONTRACTS_MAKER','project'),('BILLING_ENGINEER','project'),('FINANCE_CHECKER','entity'),('MANAGEMENT_VIEWER','entity'),('AUDITOR','entity')]:
+    for res in ['cash_flow','cost_to_complete']:
+        ROLES[code][4][res]=(scope,VIEW+['export']+([] if code=='AUDITOR' else ['edit_draft','publish']))
+for code,scope in [('PROJECT_MANAGER','project'),('PMO_PLANNER','project'),('CONTRACTS_MAKER','project'),('BILLING_ENGINEER','project'),('SITE_ENGINEER','project'),('MEASUREMENT_CHECKER','project'),('AP_AR_MAKER','entity'),('FINANCE_CHECKER','entity'),('MANAGEMENT_VIEWER','entity'),('AUDITOR','entity')]:
+    ROLES[code][4]['contract_schedule']=(scope,VIEW+['export'])
+    ROLES[code][4]['contracts_mis']=(scope,VIEW+['export']+([] if code in ['SITE_ENGINEER','MEASUREMENT_CHECKER','AUDITOR'] else ['publish']))
+# Financial makers need the signed WO and verified MB supporting contractor AP entry.
+for res in ['work_order','measurement']:
+    ROLES['AP_AR_MAKER'][4][res]=('entity',VIEW)
+
+from vendors.integration import extend_roles as _vendor_roles
+_vendor_roles(ROLES)

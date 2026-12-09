@@ -115,6 +115,18 @@ class Authz:
         return best or Decision(False, reason="NO_GRANT")
 
     def can(self, resource, action, obj, amount=None, roles=None) -> Decision:
+        from .contract_parties import RESOURCES,READ,party_q
+        if self.user.party_id and resource in RESOURCES:
+            if action not in READ or not obj.pk or not type(obj).objects.filter(pk=obj.pk).filter(party_q(self.user,resource)).exists():
+                return Decision(False,reason='NOT_SHARED_WITH_PARTY')
+            for g in self.grantables:
+                if roles and g.role not in roles:continue
+                grant=self.grants.get((g.role,resource,action))
+                if not grant or grant.scope!=RoleGrant.Scope.PARTY or str(g.entity_id)!=str(obj.entity_id):continue
+                if g.project_ids and not g.all_projects and str(obj.project_id) not in {str(p) for p in g.project_ids}:continue
+                if getattr(obj,'site_id',None) and g.site_ids and str(obj.site_id) not in {str(s) for s in g.site_ids}:continue
+                return Decision(True,g.role,delegated_from=g.delegated_from,masked_fields=self.masked_fields(resource))
+            return Decision(False,reason='NO_GRANT')
         best = None
         for project_field, site_field in record_anchors(resource, action):
             if resource in {'material_transfer', 'transfer_receipt', 'transfer_discrepancy'} and not hasattr(obj, project_field):
@@ -138,8 +150,16 @@ class Authz:
                 grant = self.grants.get((g.role, resource, action))
                 if not grant:
                     continue
+                from .contract_parties import RESOURCES
+                if self.user.party_id and resource in RESOURCES and grant.scope!=RoleGrant.Scope.PARTY:continue
                 part = Q(**{entity_field: g.entity_id})
-                if grant.scope == RoleGrant.Scope.OWN:
+                if grant.scope == RoleGrant.Scope.PARTY:
+                    from .contract_parties import RESOURCES,READ,party_q
+                    if resource not in RESOURCES or action not in READ or not self.user.party_id:continue
+                    part &= party_q(self.user,resource)
+                    if g.project_ids and not g.all_projects and anchor_project:part &= Q(**{f'{anchor_project}__in':g.project_ids})
+                    if g.site_ids and anchor_site:part &= Q(**{f'{anchor_site}__in':g.site_ids}) | Q(**{f'{anchor_site}__isnull':True})
+                elif grant.scope == RoleGrant.Scope.OWN:
                     part &= Q(**{owner_field: self.user.pk})
                 elif grant.scope == RoleGrant.Scope.PROJECT and anchor_project:
                     if not g.all_projects:
@@ -150,6 +170,9 @@ class Authz:
                 elif grant.scope not in (RoleGrant.Scope.ENTITY, RoleGrant.Scope.PROJECT):
                     continue
                 q |= part
+        from .contract_parties import RESOURCES,READ,party_q
+        if self.user.party_id and resource in RESOURCES:
+            return q & party_q(self.user,resource) if action in READ else Q(pk__in=[])
         return q
 
     def masked_fields(self, resource) -> set:

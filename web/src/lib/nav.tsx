@@ -47,11 +47,13 @@ export const NAV: NavSection[] = [
         ["consumption", "Consumption & Costing", "PR-20"], ["mis", "Procurement MIS", "PR-21"], ["documents", "Documents", "PR-15"]]),
     ] },
     { key: "/vendors", module: "vendors", label: "Vendors", icon: <ShopOutlined />, phase: "Live", color: "#0E8C7F",
-      desc: "Vendor onboarding, documents, ratings and portal", children: [
-      { key: "/vendors/list", label: "Vendor Database", ready: true, group: "Vendors", srs: "VN-01" },
-      ...g("Vendors", "/vendors", [ ["history", "Vendor History", "VN-02"],
-        ["assessment", "Vendor Assessment", "VN-03"], ["rfq", "RFQ Invitations", "VN-04"], ["documents", "Documents", "VN-05"],
-        ["analysis", "Vendor Analysis", "VN-06"]]),
+      desc: "Vendor records, performance, compliance and debarment", children: [
+      {key:"/vendors/list",label:"Vendor Database",ready:true,group:"Vendor workspace",srs:"VN-01"},
+      {key:"/vendors/history",label:"Vendor History",ready:true,group:"Vendor workspace",srs:"VN-02"},
+      {key:"/vendors/analysis",label:"Vendor Analysis",ready:true,group:"Vendor workspace",srs:"VN-06"},
+      {key:"/vendors/assessment",ready:true,label:"Vendor Assessments",group:"Assessment & compliance",srs:"VN-03"},
+      {key:"/vendors/documents",ready:true,label:"Documents & Expiry",group:"Assessment & compliance",srs:"VN-05"},
+      {key:"/vendors/debarment",ready:true,label:"Blacklisting & Debarment",group:"Restrictions"},
     ] },
     { key: "/projects", module: "projects", label: "Projects & Planning", icon: <ProjectOutlined />, phase: "Live", color: "#7A4FD1",
       desc: "Govt contracts, bridge registers, WBS, estimates, schedules, DPR and MIS", children: [
@@ -71,14 +73,18 @@ export const NAV: NavSection[] = [
       ...g("Planning", "/projects", [["schedule", "Planning & Scheduling", "PL-09"], ["reschedule", "Rescheduling", "PL-10"],
         ["gantt", "Gantt Chart", "PL-11"], ["dpr", "Activities & DPR", "PL-06"], ["mis", "Projects MIS", "PL-12"]]),
     ] },
-    { key: "/contracts", module: "contracts", label: "Work & Contractors", icon: <BuildOutlined />, phase: "Phase C", color: "#C27C0E",
-      desc: "Work orders, measurements, variations and contractor bills", children: [
-      {key:"/contracts/work-orders",label:"Work Orders",ready:true,group:"Execution",srs:"WK-01"},
-      ...g("Execution", "/contracts", [["labour-report", "Daily Labour Report", "WK-02"],
-        ["measurements", "Progress & Measurement Book", "WK-03"], ["completion", "Completion Certificates", "WK-04"],
-        ["invoices", "Contractor Invoices", "WK-06"], ["documents", "Documents", "WK-05"]]),
-      ...g("Analysis", "/contracts", [["cash-flow", "Project Cash Flow", "WK-07"], ["cost-to-complete", "Cost to Complete", "WK-08"],
-        ["schedule-vs-actual", "Schedule vs Actual", "WK-09"], ["mis", "Contracts MIS", "WK-10"]]),
+    { key: "/contracts", module: "contracts", label: "Work & Contractors", icon: <BuildOutlined />, phase: "Live", color: "#C27C0E",
+      desc: "Contractor scope, deployment, measurements, certification and commercial reports", children: [
+      {key:"/contracts/work-orders",label:"Work Orders",ready:true,group:"Work execution",srs:"WK-01"},
+      {key:"/contracts/labour-report",label:"Daily Labour Reports",ready:true,group:"Work execution",srs:"WK-02"},
+      {key:"/contracts/measurements",label:"Measurement Book",ready:true,group:"Work execution",srs:"WK-03"},
+      {key:"/contracts/completion",label:"Completion Certificates & Snags",ready:true,group:"Certification & documents",srs:"WK-04"},
+      {key:"/contracts/documents",ready:true,label:"Contract Documents",group:"Certification & documents",srs:"WK-05"},
+      {key:"/contracts/invoices",ready:true,label:"Contractor Bills & Settlements",group:"Commercial",srs:"WK-06"},
+      {key:"/contracts/cash-flow",ready:true,label:"Project Cash Flow",group:"Commercial",srs:"WK-07"},
+      {key:"/contracts/cost-to-complete",ready:true,label:"Cost to Complete",group:"Reports & analysis",srs:"WK-08"},
+      {key:"/contracts/schedule-vs-actual",ready:true,label:"Schedule vs Actual",group:"Reports & analysis",srs:"WK-09"},
+      {key:"/contracts/mis",ready:true,label:"Contracts MIS",group:"Reports & analysis",srs:"WK-10"},
     ] },
     { key: "/quality", module: "quality", label: "QC & Snags", icon: <CheckSquareOutlined />, phase: "Phase C", color: "#367A3F",
       desc: "Inspections, pour cards, cube & pile tests, snags", children: [
@@ -175,5 +181,5 @@ export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => 
 
 // Delivered screens share one readiness catalogue for sidebar, launcher and command search.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/contracts/labour-report", "/contracts/measurements", "/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+  if (["/contracts/completion", "/contracts/labour-report", "/contracts/measurements", "/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
 }

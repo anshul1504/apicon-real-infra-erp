@@ -16,9 +16,18 @@ from vendors import api as vendor_api
 
 from projects import tender_api,security_api,catalogue_api,rate_schedule_api,project_master_api,wbs_api,schedule_api,dpr_api,drawing_api,estimate_api,budget_api,mis_api as projects_mis_api,contract_admin_api,bridge_api
 
-from contracts import wo_api, execution_api
+from contracts import wo_api, execution_api, certificate_api, document_api, bill_api, report_api
+
+from vendors.integration import register as register_vendor_governance
 
 router = DefaultRouter(trailing_slash=False)
+register_vendor_governance(router)
+router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
+router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
+router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")
+router.register("completion-certificates", certificate_api.CertificateViewSet, basename="completion-certificate")
+router.register("work-snags", certificate_api.SnagViewSet, basename="work-snag")
+router.register("snag-waivers", certificate_api.WaiverViewSet, basename="snag-waiver")
 router.register("contract-workers", execution_api.WorkerViewSet, basename="contract-worker")
 router.register("worker-attendance", execution_api.AttendanceViewSet, basename="worker-attendance")
 router.register("labour-reports", execution_api.DeploymentViewSet, basename="labour-report")
@@ -90,6 +99,15 @@ router.register("portal/purchase-orders", po_api.PortalPoViewSet, basename="port
 router.register("portal/rfqs", rfq_api.PortalRfqViewSet, basename="portal-rfq")
 
 api = [
+    path("projects/<uuid:pk>/contracts-reports/<str:kind>", report_api.ProjectReportViewSet.as_view({"get":"retrieve"})),
+    path("projects/<uuid:pk>/contracts-reports/<str:kind>/export", report_api.ProjectReportViewSet.as_view({"get":"export"})),
+    path("projects/<uuid:pk>/contracts-reports/<str:kind>/choices", report_api.ProjectReportViewSet.as_view({"get":"choices"})),
+    path("projects/<uuid:pk>/contracts-reports/<str:kind>/snapshots", report_api.ProjectReportViewSet.as_view({"get":"snapshots","post":"snapshots"})),
+    path("projects/<uuid:pk>/cash-expectations", report_api.ProjectReportViewSet.as_view({"post":"expectations"})),
+    path("projects/<uuid:pk>/cash-expectations/<uuid:eid>", report_api.ProjectReportViewSet.as_view({"patch":"revise_expectation"})),
+    path("projects/<uuid:pk>/ctc-inputs", report_api.ProjectReportViewSet.as_view({"post":"inputs"})),
+    path("contracts-report-snapshots/<uuid:pk>", report_api.PublishedReportViewSet.as_view({"get":"retrieve"})),
+    path("contracts-report-snapshots/<uuid:pk>/export", report_api.PublishedReportViewSet.as_view({"get":"export"})),
     path("receipt-policy", receipt_api.ReceiptPolicyViewSet.as_view({"get":"policy","post":"policy"})),
     path("settings/foundation/<str:kind>", foundation_api.FoundationViewSet.as_view({"get":"list","post":"create"})),
     path("settings/foundation/<str:kind>/<str:pk>/history", foundation_api.FoundationViewSet.as_view({"get":"history"})),

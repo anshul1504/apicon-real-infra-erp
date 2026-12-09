@@ -153,6 +153,18 @@ def _release_unawarded(a):
             IndentLine.objects.filter(pk=ln.indent_line_id).update(sourced_qty=F("sourced_qty") - left)
 
 
+def _check_vendor_eligibility(award):
+    from vendors.models import Vendor
+    from vendors.eligibility import blockers
+    reasons = []
+    ids = award.lines.values_list("vendor_id", flat=True)
+    for vendor in Vendor.objects.select_for_update().filter(pk__in=ids).order_by("pk"):
+        reasons.extend(f"{vendor.legal_name}: {b['message']}" for b in blockers(vendor))
+    if reasons:
+        raise DomainError("Vendor no longer award eligible: " + "; ".join(reasons),
+                          code="VENDOR_NOT_ELIGIBLE", field_errors={"vendorId": reasons}, status=409)
+
+
 @transaction.atomic
 def transition(user, award, action, expected_version, note="", authz=None):
     a = Award.objects.select_for_update().get(pk=award.pk)
@@ -164,9 +176,7 @@ def transition(user, award, action, expected_version, note="", authz=None):
             raise DomainError("Cannot submit from this status", code="INVALID_TRANSITION", status=409)
         if not a.lines.exists():
             raise DomainError("Select at least one offer to award", field_errors={"lines": ["required"]})
-        ineligible = {l.vendor.legal_name for l in a.lines.select_related("vendor") if not l.vendor.award_eligible}
-        if ineligible:
-            raise DomainError("Vendor no longer award eligible: " + ", ".join(sorted(ineligible)), code="VENDOR_NOT_ELIGIBLE", status=409)
+        _check_vendor_eligibility(a)
         a.document_no = a.document_no or next_document_no(a.entity, a.DOC_TYPE)
         engine.submit(a, user, amount=a.total)
         a.status = S.IN_REVIEW
@@ -174,9 +184,7 @@ def transition(user, award, action, expected_version, note="", authz=None):
         if a.status != S.IN_REVIEW:
             raise DomainError("Award is not in review", code="INVALID_TRANSITION", status=409)
         if action == "approve":
-            bad = {l.vendor.legal_name for l in a.lines.select_related("vendor") if not l.vendor.award_eligible}
-            if bad:
-                raise DomainError("Vendor no longer award eligible: " + ", ".join(sorted(bad)), code="VENDOR_NOT_ELIGIBLE", status=409)
+            _check_vendor_eligibility(a)
         outcome = engine.decide(a, user, action, note, authz=authz)
         if outcome == "approved":
             a.status = S.APPROVED

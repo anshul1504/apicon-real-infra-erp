@@ -49,6 +49,9 @@ export default function VendorDetail() {
         sub={`${d.vendorTypeLabel}${d.tradeName ? ` · trading as ${d.tradeName}` : ""} · ${d.entity.code}`}
         crumbs={[{ label: "Vendors" }, { label: "Vendor Database", to: "/vendors/list" }, { label: d.legalName }]}
         actions={<Space wrap>
+          <Button onClick={()=>nav(`/vendors/history?vendor=${d.id}`)}>Lifecycle history</Button>
+          <Button onClick={()=>nav(`/vendors/assessment?vendor=${d.id}`)}>Assessments</Button>
+          <Button onClick={()=>nav(`/vendors/documents?vendor=${d.id}`)}>Qualification documents</Button>
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
           {actions.map((t: string) => <Button key={t} type={["approve", "submit"].includes(t) ? "primary" : "default"} danger={["reject", "block"].includes(t)}
             onClick={() => (NEEDS_NOTE.includes(t) ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>)}

@@ -39,13 +39,13 @@ def root_lock(wo):
 
 def validate(m, exclude=None):
     if m.wo.certificates.filter(kind='final',status='approved').exists():
-        raise DomainError('Final certification has frozen the measured work; use the authorised contract correction process',code='FINAL_CERTIFIED',status=409)
+        raise DomainError('Final certification has frozen the measured work',code='FINAL_CERTIFIED',status=409)
     if m.drawing_revision_id and not DrawingRevision.objects.filter(pk=m.drawing_revision_id,project=m.project).exists():
         raise DomainError('Choose a drawing revision of this project')
     if m.element_id and not StructureElement.objects.filter(pk=m.element_id,project=m.project).exists():
         raise DomainError('Choose a structure element of this project')
-    if m.wo.status!='released' or m.measured_on>business_date() or m.measured_on<m.wo.start_date or m.measured_on>m.wo.end_date:
-        raise DomainError('Measurement must be in the released work period and not in the future',code='WO_NOT_RELEASED',status=409)
+    if m.wo.status!='released' or m.measured_on>business_date() or m.measured_on<m.wo.start_date:
+        raise DomainError('Measurement needs a released work order, a date on/after its start and no future date',code='WO_NOT_RELEASED',status=409)
     if m.kind=='adjustment':
         original=m.adjusts
         if not original or original.status!='approved' or original.line_id!=m.line_id or m.measured_on<original.measured_on or not m.adjustment_reason.strip():

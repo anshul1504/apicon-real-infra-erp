@@ -5,6 +5,7 @@ import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, ReloadOutlined
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import TableActions, { useCompactTableActions } from "../../components/TableActions";
+import {RegisterToolbar} from "../../components/RegisterOverview";
 import PageHeader from "../../components/PageHeader";
 import { api, errorText } from "../../lib/api";
 import { useCtx } from "../../lib/context";
@@ -15,7 +16,8 @@ import OrganisationSetup from "./OrganisationSetup";
 import SettingsRecordPage from "./SettingsRecordPage";
 import { CONFIG, GROUPS, REFS, LABELS, basePath, type Kind, type Row } from "./settingsConfig";
 
-export default function SettingsPage() {
+export default function SettingsPage(){return <div className="settings-workspace"><SettingsRouter/></div>;}
+function SettingsRouter() {
   const { me } = useCtx();
   const { pathname, search:routeSearch } = useLocation();
   if (!me?.roles.some(r => ["SUPER_ADMIN", "ORG_ADMIN"].includes(r))) return <Result status="403" title="Settings access required" subTitle="Contact your organisation administrator." />;
@@ -53,8 +55,8 @@ function Workspace({ group }: { group: Kind[] }) {
     <PageHeader title={config.title} sub={config.sub} crumbs={[{ label: "Settings" }, { label: config.title }]} actions={<Space><Button icon={<ReloadOutlined />} onClick={refresh} aria-label="Refresh settings" />{q.data?.permissions.create && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav(`${basePath(kind)}/new`)}>Add {label}</Button>}</Space>} />
     {group.length > 1 && <Tabs activeKey={kind} onChange={key => { setKind(key as Kind); setSp({ tab: key }); setSearch(""); }} items={group.map(k => ({ key: k, label: CONFIG[k].title }))} />}
     {q.isError && <Alert type="error" showIcon message="Could not load settings" description={errorText(q.error)} action={<Button onClick={() => q.refetch()}>Retry</Button>} style={{ marginBottom: 16 }} />}
-    {kind === "organisation" ? <OrganisationOverview organisation={q.data?.items[0]} entities={data("entities")} projects={data("projects")} sites={data("sites")} assignments={data("assignments")} edit={() => q.data?.items[0] && edit(q.data.items[0])} entitiesTab={() => { setKind("entities"); setSp({ tab: "entities" }); }} /> : <Card className="card" loading={q.isLoading}>
-      <div className="settings-toolbar"><Space><SafetyCertificateOutlined /><Typography.Text strong>{q.data?.items.length ?? 0} {config.title.toLowerCase()}</Typography.Text></Space><Input.Search aria-label="Search settings" placeholder="Search records…" value={search} onChange={e => setSearch(e.target.value)} allowClear style={{ maxWidth: 320 }} /></div>
+    {kind === "organisation" ? <OrganisationOverview organisation={q.data?.items[0]} entities={data("entities")} projects={data("projects")} sites={data("sites")} assignments={data("assignments")} edit={() => q.data?.items[0] && edit(q.data.items[0])} entitiesTab={() => { setKind("entities"); setSp({ tab: "entities" }); }} /> : <Card className="card register-card" loading={q.isLoading}>
+      <RegisterToolbar title={config.title} count={filtered.length} text={search} onSearch={setSearch} onRefresh={refresh} loading={q.isFetching}/>
       {kind === "roles" ? <RoleCards roles={filtered} assignments={data("assignments")} manage={code => { setKind("assignments"); setSp({ tab: "assignments" }); setSearch(code); }} /> : kind === "entities" ? <EntityCards entities={filtered} edit={edit} /> : kind === "users" ? <UsersDirectory users={filtered} assignments={data("assignments")} entities={data("entities")} edit={edit} /> : kind === "assignments" ? <AssignmentDirectory assignments={filtered} projects={data("projects")} sites={data("sites")} userId={sp.get("user")} edit={edit} revoke={remove} /> : <Table<Row> rowKey="id" loading={q.isLoading} dataSource={filtered} scroll={{ x: 850 }} pagination={{ defaultPageSize: 10, showSizeChanger: true, position: ["bottomCenter"] }} locale={{ emptyText: <Empty description={`No ${config.title.toLowerCase()} found`} /> }} columns={[
         ...config.columns.map(key => ({ title: LABELS[key] ?? key, dataIndex: key, key, render: (value: any) => render(key, value) })),
         { title: "Actions", key: "actions", fixed: "right", width: compact ? 72 : 145, render: (_, row) => <TableActions record={row.name || row.delegateName || "record"} actions={[

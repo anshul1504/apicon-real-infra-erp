@@ -110,7 +110,7 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 8. ✅ **PR-21 Procurement MIS** delivered (`/procurement/mis`, KPIs reconciled to source reports, published snapshots).
 9. ✅ **Client free-issue material register** delivered (`/procurement/free-issue`: PM-approved schedules, voucher receipts into QC as client-owned zero-value stock, returns to department, position with unaccounted qty, frozen reconciliation statements with penal recovery). **Procurement & Stores is complete.** Remaining in Vendors: VN-02/03/05/06 + debarment register.
 10. **Phase C:** ✅ Govt contract foundation and Projects & Planning delivered. ✅ Work & Contractors WK-01–10 and Vendor VN-01–06 plus debarment delivered and role/browser checked. ✅ QC & Snags and ✅ Sales & Client Billing (SL-01–07) delivered — Phase C web/backend complete.
-11. **Next:** Phase D (HR, Labour, Assets, Plant & Machinery), then E–F per the plan; Android remains deferred. Extend the shared `PrintDoc` A4 PDF to remaining documents (MR/indent, RFQ, comparative/award, GRN, issue slip, vendor bill, DPR, BBS, EOT/PVC).
+11. **Next:** Phase D (HR, Labour, Assets, Plant & Machinery), then E–F per the plan; Android remains deferred.
 
 ## 6. Receipt / stock invariants and local verification
 - MIN is the internal gate-arrival number; vendor DC is a separate reference, not an invoice. Photo evidence freezes when counted. PO schedules cannot be amended after any gate arrival; use a new PO for changed delivery schedules.
@@ -255,3 +255,14 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Shared print: `web/src/components/PrintDoc.tsx` (letterhead, meta, parties, tables, totals + amount in words, terms, signatures, status watermark). Sales prints: `/print/sales-order|measurement|client-certificate|money-receipt/:id`, plus `/print/ra-bill/:id`. Sales detail APIs return `company`.
 - Global flash messages: `web/src/lib/flash.tsx` wraps `App.useApp().message` into branded top-right cards (3 s auto-hide, max 4); styles at the end of `styles/global.css`.
 - Verification: 9 sales tests; `web/scripts/check-sales.py` full journey across 7 roles, 182 views at 360 / 1440 px with zero overflow, 5 PDFs text-checked. Creates DEMO-prefixed records on the local DB.
+
+## Formal PDFs for earlier modules (2026-12-09)
+- `web/src/pages/print/ModulePrints.tsx` reuses each record's detail API: `/print/material-request|indent|rfq|comparative|grn|issue-slip|supplier-bill|dpr|bbs|eot|price-variation/:id` (comparative uses the RFQ id). Header buttons via `PrintButton` from `components/PrintDoc.tsx`; approval signatures come from `/…/history` where the detail API has no trail.
+- `PrintDoc` fetches the company block from `GET /letterhead` (entity → project → current context) when the API has no `company`; `landscape` prop switches @page; footer with page x of y is a print margin box.
+- Verified: all 11 rendered to A4 PDF (7 with live records, DPR/BBS/EOT/PVC with fixtures — no live records yet), buttons present and no overflow at 360 / 1440 px; `core/tests/test_letterhead.py`.
+
+## Labour Management LB-01–07 (2026-12-09)
+- Backend app `backend/labour/` (models, services, api, integration, tests); routes `labour-trades|workers|rates|attendance|wages|payments|count`. Approval templates LTR / LBW / LRT / LAT / LWR / LPB; install on existing DBs with `python manage.py sync_labour_access` (already run on the dev DB — do not re-seed).
+- Web `web/src/pages/labour/Labour.tsx`; nav `/labour/*` Live; PDFs `/print/wage-register|muster-roll|wage-payment|labour-card/:id`.
+- Key rules: identity = last-4 + salted hash (dedupe), induction before activation, inactive workers blocked (PM / HR reactivate), rate precedence 6→1 with same-precedence overlap rejection and immutable approved versions, overlapping confirmed shifts rejected, QR scans upsert one line, unrated / unpayable wage lines blocked and left unconsumed, contractor-paid runs are memo only, failed payments stay due with numbered attempts.
+- Verified: `labour/tests/test_labour.py` (10 tests) and `web/scripts/check-labour.py` (live UI journey, 4 PDFs, no overflow at 360 / 1440). Demo users `payroll`, `rate.checker`, `hr.admin` were added on the dev DB without a password (token login in scripts); set passwords from Settings → Users if needed.

@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "snags.apps.SnagsConfig",
     "bridge_quality.apps.BridgeQualityConfig",
     "sales.apps.SalesConfig",
+    "labour.apps.LabourConfig",
 ]
 
 MIDDLEWARE = [

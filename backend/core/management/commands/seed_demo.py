@@ -182,6 +182,7 @@ class Command(BaseCommand):
         from django.core.management import call_command
         call_command("sync_quality_access",verbosity=0)
         call_command("sync_sales_access",verbosity=0)
+        call_command("sync_labour_access",verbosity=0)
 
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
@@ -246,6 +247,9 @@ class Command(BaseCommand):
         assign(user("proc.approver", "Manoj", "Iyer"), "PROCUREMENT_APPROVER", e1, all_projects=True)
         assign(user("finance.checker", "Finance", "Checker"), "FINANCE_CHECKER", e1, all_projects=True)
         assign(user("accounts", "Sneha", "Kulkarni"), "AP_AR_MAKER", e1, all_projects=True)
+        assign(user("payroll", "Payroll", "Maker"), "PAYROLL_MAKER", e1, all_projects=True)
+        assign(user("rate.checker", "Labour", "Rate Checker"), "LABOUR_RATE_CHECKER", e1, all_projects=True)
+        assign(user("hr.admin", "HR", "Admin"), "HR_ADMIN", e1, all_projects=True)
         assign(user("mgmt", "Anil", "Kapoor"), "MANAGEMENT_VIEWER", e1, all_projects=True)
         assign(user("auditor", "Kiran", "Rao"), "AUDITOR", e1, all_projects=True)
 

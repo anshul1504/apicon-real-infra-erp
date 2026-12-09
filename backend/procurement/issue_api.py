@@ -35,7 +35,7 @@ def issue_row(obj,authz):
         if obj.recipient_id==authz.user.pk and obj.created_by_id!=authz.user.pk and authz.can(obj.RESOURCE,'receive',obj).allowed:acts.append('confirm')
         if authz.can(obj.RESOURCE,'submit',obj).allowed:acts.append('cancel')
     if obj.status=='posted' and authz.can(obj.RESOURCE,'return',obj).allowed:acts.append('return')
-    return {'id':str(obj.pk),'documentNo':obj.document_no,'version':obj.version,'status':obj.status,'item':obj.lot.item.name,
+    return {'id':str(obj.pk),'documentNo':obj.document_no,'version':obj.version,'status':obj.status,'item':obj.lot.item.name,'entityId':str(obj.entity_id),'projectId':str(obj.project_id) if getattr(obj,'project_id',None) else None,'issuedAt':getattr(obj,'created_at',None),
         'lotId':str(obj.lot_id),'lotNo':obj.lot.document_no,'qty':q(obj.qty),'uom':obj.lot.uom.code,'recipient':obj.recipient.get_full_name() or obj.recipient.username,
         'requestNo':obj.request_line.request.document_no,'wbs':obj.request_line.wbs.code,'unitCost':q(obj.unit_cost),
         'consumptionQty':q(sum((e.qty for e in obj.consumption.all()),Decimal('0'))),

@@ -159,13 +159,13 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| LB-01 | Labour Master | | | | | Todo |
-| LB-02 | Labour Type | | | | | Todo |
-| LB-03 | Labour Rate | | | | | Todo |
-| LB-04 | Labour Attendance | | | | | Todo |
-| LB-05 | Labour Wage Processing | | | | | Todo |
-| LB-06 | Labour Payment | | | | | Todo |
-| LB-07 | Site-wise Contractor Labour Count | | | | | Todo |
+| LB-01 | Labour Master | `/labour/master` (+`/new`, `/:id`), print `/print/labour-card/:id` | `labour-workers` (+`transfer`, `deactivate`, `reactivate`, `compliance`, `duplicates`) | Labour supervisor / HR admin draft; site engineer / PM verify; PM / HR reactivate | `labour/tests/test_labour.py::test_worker_dedupe_activation_transfer_and_inactive_block_with_correction_route`, `web/scripts/check-labour.py` | Done |
+| LB-02 | Labour Type | `/labour/types` | `labour-trades` (+`archive`) | Payroll maker / HR admin draft; labour rate checker approve / archive | `labour/tests/test_labour.py::test_archiving_trade_preserves_attendance_and_wages` | Done |
+| LB-03 | Labour Rate | `/labour/rates` | `labour-rates` (+`revise`, `preview`) | Payroll maker draft; labour rate checker approve | `labour/tests/test_labour.py::test_overlapping_rates_rejected_at_same_precedence_and_resolved_by_precedence` | Done |
+| LB-04 | Labour Attendance | `/labour/attendance`, print `/print/muster-roll/:id` | `labour-attendance` (+`scan`, `prefill`) | Labour supervisor draft / scan; site engineer / PM confirm | `labour/tests/test_labour.py::test_same_worker_cannot_be_confirmed_on_overlapping_shifts_and_qr_retry_is_one_line` | Done |
+| LB-05 | Labour Wage Processing | `/labour/wages`, print `/print/wage-register/:id` | `labour-wages` (+`recompute`, `adjust`, `exceptions`) | Payroll maker draft; payroll / finance / rate checker approve | `labour/tests/test_labour.py::test_unrated_worker_is_blocked_into_exception_queue_and_direct_wages_create_payables`, `::test_contractor_paid_wages_are_memo_cost_without_payables` | Done |
+| LB-06 | Labour Payment | `/labour/payments`, print `/print/wage-payment/:id` | `labour-payments` (+`outcome`) | Accounts draft / record outcome; finance checker approve | `labour/tests/test_labour.py::test_failed_transfer_never_marks_paid_and_retry_keeps_obligation` | Done |
+| LB-07 | Site-wise Contractor Labour Count | `/labour/contractor-count` | `labour-count` (+`export`) | Supervisor / site engineer / PM / planner view | `labour/tests/test_labour.py::test_site_count_is_unique_per_worker_with_aggregates_separate`, `::test_role_scoping_and_module_visibility` | Done |
 
 ## Asset Management — Phase D
 

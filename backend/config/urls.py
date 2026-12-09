@@ -30,6 +30,8 @@ register_quality_snags(router)
 register_bridge_quality(router)
 from sales.integration import register as register_sales
 register_sales(router)
+from labour.integration import register as register_labour
+register_labour(router)
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")
@@ -147,6 +149,7 @@ api = [
     path("me", core_views.me),
     path("me/approvals", core_views.my_approvals),
     path("contexts", core_views.contexts),
+    path("letterhead", core_views.letterhead),
     path("qr/resume", qr_api.resume),
     path("qr/<str:code>", qr_api.landing),
     path("qr/<str:code>/actions", qr_api.actions),

@@ -19,6 +19,8 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['inspections','bridge_qa','snags']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'overdueOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_sales','description':'Sales & client billing (SL-01–07) in the user scope: sales orders, joint measurements (JMR), running / final RA bills, client certificates and client receipts. Returns document no., project, agreement, status, key amounts and link. Bills add RA no., value of work, net receivable and submission state; certificates add net certified, withheld and outstanding; receipts add amount, UTR / bank ref, on-account and reconciliation. outstandingOnly lists approved certificates still awaiting payment.',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['orders','measurements','bills','certificates','receipts']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'outstandingOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_labour','description':'Labour management (LB-01–07) in the user scope: workers (masked ID, trade, contractor, site, BOCW / induction compliance flags), labour types, rate cards (scope precedence, validity), attendance rosters (date, shift, headcount, hours), wage runs (period, responsibility direct / contractor-memo, gross / net, blocked exception lines) and payment batches (paid vs total). complianceOnly lists active workers with BOCW / induction / payment-detail gaps; exceptionsOnly lists wage runs with blocked lines. Identity numbers are never returned.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['workers','types','rates','attendance','wages','payments']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'complianceOnly':{'type':'boolean'},'exceptionsOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -249,6 +251,38 @@ def run(user, name: str, args: dict):
             else:row.update(receivedOn=str(o.received_on),amountINR=str(o.amount),mode=o.mode,bankRef=o.bank_ref,onAccountINR=str(o.on_account),reconciled=bool(o.reconciled_on))
             out.append(row)
         return out[:30]
+    if name == 'search_labour':
+        from django.db.models import Q
+        from labour.models import LabourWorker, LabourTrade, LabourRate, AttendanceSheet, WageRun, PaymentBatch
+        from labour import services as lsvc
+        authz=Authz(user);kind=args['kind']
+        model,res,path={'workers':(LabourWorker,'labour_worker','/labour/master/'),'types':(LabourTrade,'labour_trade','/labour/types/'),'rates':(LabourRate,'labour_rate','/labour/rates/'),
+                         'attendance':(AttendanceSheet,'labour_attendance','/labour/attendance/'),'wages':(WageRun,'labour_wage','/labour/wages/'),'payments':(PaymentBatch,'labour_payment','/labour/payments/')}[kind]
+        qs=model.objects.filter(org=user.org).filter(authz.scope_q(res,'view')).select_related('project')
+        if args.get('projectCode'):qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        if args.get('text'):
+            t=str(args['text'])[:200];q=Q(document_no__icontains=t)
+            q|={'workers':Q(name__icontains=t)|Q(bocw_reg_no__icontains=t),'types':Q(code__icontains=t)|Q(name__icontains=t),'rates':Q(trade__code__icontains=t)|Q(contractor__legal_name__icontains=t),
+                'attendance':Q(contractor__legal_name__icontains=t)|Q(work_area__icontains=t),'wages':Q(contractor__legal_name__icontains=t),'payments':Q(run__document_no__icontains=t)}[kind]
+            qs=qs.filter(q)
+        if kind=='wages' and args.get('exceptionsOnly'):qs=qs.filter(blocked_lines__gt=0)
+        out=[]
+        for o in qs.order_by('-created_at')[:60]:
+            row={'documentNo':o.document_no,'project':o.project.code if o.project_id else None,'status':o.status,'link':path+str(o.pk)}
+            if kind=='workers':
+                fl=lsvc.compliance_flags(o)
+                if args.get('complianceOnly') and (o.status!='active' or not fl):continue
+                row.update(name=o.name,idMasked='XXXX'+o.id_last4,trade=o.trade.code,contractor=o.contractor.legal_name if o.contractor_id else 'Departmental',site=o.site.code if o.site_id else None,
+                           bocwRegNo=o.bocw_reg_no,bocwValidTo=str(o.bocw_valid_to or ''),inductionValidTo=str(o.induction_valid_to or ''),flags=fl)
+            elif kind=='types':row.update(code=o.code,name=o.name,category=o.category,wageUnit=o.wage_unit)
+            elif kind=='rates':row.update(trade=o.trade.code,scope=lsvc.PRECEDENCE_LABEL[o.precedence],contractor=o.contractor.legal_name if o.contractor_id else None,rateINR=str(o.rate),unit=o.unit,validFrom=str(o.valid_from),validTo=str(o.valid_to or ''),version=o.rate_version)
+            elif kind=='attendance':row.update(date=str(o.work_date),shift=o.shift,site=o.site.code if o.site_id else None,contractor=o.contractor.legal_name if o.contractor_id else 'Departmental',**{k:v for k,v in lsvc.sheet_totals(o).items() if k in ('named','crew','headcount','hours','otHours')})
+            elif kind=='wages':row.update(period=f'{o.period_from} → {o.period_to}',contractor=o.contractor.legal_name if o.contractor_id else 'Departmental',responsibility=o.responsibility,grossINR=str(o.gross),netINR=str(o.net),blockedLines=o.blocked_lines)
+            else:row.update(run=o.run.document_no,mode=o.mode,payDate=str(o.pay_date),totalINR=str(o.total),paidINR=str(o.paid_total))
+            out.append(row)
+            if len(out)>=30:break
+        return out
     if name == 'project_master':
         from core.models import Project
         from projects import project_master as pmx

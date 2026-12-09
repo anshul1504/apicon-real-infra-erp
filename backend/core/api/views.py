@@ -43,3 +43,24 @@ def my_approvals(request):
             "submittedAt": task.instance.submitted_at,
         })
     return Response({"items": items, "nextCursor": None})
+
+
+@extend_schema(responses=serializers.DictField())
+@api_view(["GET"])
+def letterhead(request):
+    """GET /letterhead?entity=|project= — company block for printed documents (name, address, GSTIN, PAN) of an entity in the user's org."""
+    from core.models import LegalEntity as Entity, Project
+    q = request.query_params
+    e = None
+    try:
+        if q.get("entity"):
+            e = Entity.objects.filter(pk=q["entity"], org=request.user.org).first()
+        elif q.get("project"):
+            p = Project.objects.filter(pk=q["project"], org=request.user.org).select_related("entity").first()
+            e = p.entity if p else None
+    except Exception:
+        e = None
+    if not e:
+        from django.http import Http404
+        raise Http404
+    return Response({"name": e.name, "address": e.address, "city": e.city, "state": e.state, "pincode": e.pincode, "gstin": e.gstin, "pan": e.pan})

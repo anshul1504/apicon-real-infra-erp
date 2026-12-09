@@ -6,6 +6,7 @@ import {api,errorText,newKey} from '../../lib/api';
 import {useCtx} from '../../lib/context';
 import PageHeader from '../../components/PageHeader';
 import RegisterOverview,{titleStatus} from '../../components/RegisterOverview';
+import { PrintButton } from '../../components/PrintDoc';
 
 const money=(v:any)=>v==null||v===''?'—':Number(v).toLocaleString('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0});
 const fmt=(v?:string|null)=>v?new Date(v+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'—';
@@ -61,7 +62,7 @@ export default function ContractAdmin(){
       {e.decisionRef&&<small>Client decision {e.decisionRef} on {fmt(e.decidedOn)} · {e.withLd?'with LD (time only)':'without LD'} · {e.withPv?'with':'without'} price variation</small>}<Hist doc={e}/></Space>}} columns={[
       {title:'Claim',render:(_,e:any)=><div className="vd-name"><b>{e.documentNo}</b><small>{titleStatus(e.cause)}</small></div>},{title:'Hindrance',render:(_,e:any)=>`${fmt(e.hindranceFrom)} → ${fmt(e.hindranceTo)}`},
       {title:'Claimed',dataIndex:'claimedDays',align:'right'},{title:'Granted',align:'right',render:(_,e:any)=>e.grantedDays??'—'},{title:'Client ref',render:(_,e:any)=>e.clientRef||'—'},
-      {title:'Status',render:(_,e:any)=><State value={e.status}/>},{title:'',render:(_,e:any)=><Acts kind="eot" doc={e}/>}]}/></Card>
+      {title:'Status',render:(_,e:any)=><State value={e.status}/>},{title:'',render:(_,e:any)=><Space size={4}><PrintButton to={`/print/eot/${e.id}`}/><Acts kind="eot" doc={e}/></Space>}]}/></Card>
     {ld&&<Card className="card" title="Liquidated damages position" extra={d?.permissions.ld&&<Button onClick={()=>open({type:'ld'},{kind:'withheld'})}>Record LD by client</Button>}>
      <Descriptions size="small" bordered column={{xs:1,md:3}} items={[{key:'o',label:'Original completion',children:fmt(ld.originalCompletion)},{key:'r',label:'Revised completion',children:`${fmt(ld.revisedCompletion)} (+${ld.eotWithoutLd} days without LD${ld.eotWithLd?`; ${ld.eotWithLd} days granted with LD`:''})`},
       {key:'f',label:'Forecast completion',children:fmt(ld.forecastCompletion)},{key:'d',label:'Delay',children:`${ld.delayDays} day(s)${ld.terms?` → ${ld.ldUnits} ${ld.ldBasis}(s)`:''}`},
@@ -90,7 +91,7 @@ export default function ContractAdmin(){
      <Table rowKey="id" size="small" dataSource={d?.pv} pagination={false} locale={{emptyText:'No claims'}} expandable={{expandedRowRender:(c:any)=><Space direction="vertical" style={{width:'100%'}}><small className="muted">{c.computation.formula} · fixed {c.computation.fixedPct}%</small>
       {c.computation.missing?.length>0&&<Alert type="warning" message={`Index missing: ${c.computation.missing.join(', ')}`}/>}
       <Table size="small" rowKey="code" pagination={false} dataSource={c.computation.components} columns={[{title:'Component',render:(_,x:any)=>`${x.code} ${x.name}`},{title:'Weight',render:(_,x:any)=>`${x.weightPct}%`},{title:'Io',render:(_,x:any)=>`${x.baseIndex} (${x.baseMonth})`},{title:'Ic',render:(_,x:any)=>`${x.currentIndex} · ${x.indexSource}`},{title:'Adjustment',align:'right',render:(_,x:any)=>money(x.amount)}]}/><Hist doc={c}/></Space>}} columns={[
-      {title:'Claim',render:(_,c:any)=><div className="vd-name"><b>{c.documentNo}</b><small>{c.period} · {c.billRef}</small></div>},{title:'Work value (R)',align:'right',render:(_,c:any)=>money(c.workValue)},{title:'Adjustment',align:'right',render:(_,c:any)=><b>{money(c.amount)}</b>},{title:'Status',render:(_,c:any)=><State value={c.status}/>},{title:'',render:(_,c:any)=><Acts kind="pv" doc={c}/>}]}/></Card>
+      {title:'Claim',render:(_,c:any)=><div className="vd-name"><b>{c.documentNo}</b><small>{c.period} · {c.billRef}</small></div>},{title:'Work value (R)',align:'right',render:(_,c:any)=>money(c.workValue)},{title:'Adjustment',align:'right',render:(_,c:any)=><b>{money(c.amount)}</b>},{title:'Status',render:(_,c:any)=><State value={c.status}/>},{title:'',render:(_,c:any)=><Space size={4}><PrintButton to={`/print/price-variation/${c.id}`}/><Acts kind="pv" doc={c}/></Space>}]}/></Card>
     <Card className="card register-card" title="Published index values" extra={d?.permissions.pv&&<Button onClick={()=>open({type:'index'})}>Add index value</Button>}>
      <Table rowKey={(r:any)=>r.series+r.month} size="small" dataSource={idx.data?.items} pagination={{pageSize:12,hideOnSinglePage:true}} locale={{emptyText:'No index values'}} columns={[{title:'Series',dataIndex:'series'},{title:'Month',dataIndex:'month'},{title:'Value',dataIndex:'value',align:'right'},{title:'Source',dataIndex:'source'}]}/></Card></Space>},
   ]}/>

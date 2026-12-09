@@ -9,6 +9,7 @@ import { useCtx } from '../../lib/context';
 import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RecordAttachments from '../../components/RecordAttachments';
+import { PrintButton } from '../../components/PrintDoc';
 const BASE='/procurement/grn';
 const label=(s:string)=>s.replace(/_/g,' ');
 
@@ -65,7 +66,7 @@ export function ReceiptDetail(){
  const q=useQuery({queryKey:['receipt',id],queryFn:()=>api(`/goods-receipts/${id}`)});const d=q.data;
  const run=async(action:string)=>{setBusy(true);try{await api(`/goods-receipts/${id}/transitions`,{method:'POST',body:{action,expectedVersion:d.version,note}});message.success(action==='approve'?'Posted to quarantine; QA tasks created':'Receipt updated');qc.invalidateQueries();}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
- return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader title={<>{d.documentNo} <Tag>{label(d.status)}</Tag></>} sub={`${d.gate.vendor} · ${d.gate.poNo} · ${d.gate.vehicle} · DC ${d.gate.challanNo}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]} actions={<Space wrap>{d.permittedTransitions.map((a:string)=><Button key={a} loading={busy} type={['submit','approve'].includes(a)?'primary':'default'} danger={a==='reject'} onClick={()=>run(a)}>{a==='approve'?'Approve & post':label(a)}</Button>)}</Space>}/>
+ return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader title={<>{d.documentNo} <Tag>{label(d.status)}</Tag></>} sub={`${d.gate.vendor} · ${d.gate.poNo} · ${d.gate.vehicle} · DC ${d.gate.challanNo}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]} actions={<Space wrap><PrintButton to={`/print/grn/${id}`} label="GRN PDF"/>{d.permittedTransitions.map((a:string)=><Button key={a} loading={busy} type={['submit','approve'].includes(a)?'primary':'default'} danger={a==='reject'} onClick={()=>run(a)}>{a==='approve'?'Approve & post':label(a)}</Button>)}</Space>}/>
  <Card className="card doc-top"><DocSteps status={d.status} steps={[{key:'draft',label:'Counted'},{key:'in_review',label:'Store checker'},{key:'posted',label:'Quarantine / QA'}]}/><div className="doc-stats"><div><span>Batch lines</span><b>{d.lines.length}</b></div><div><span>Exception flags</span><b>{d.flags.length}</b></div><div><span>Tolerance</span><b>{d.tolerancePct}%</b></div><div><span>Receipt version</span><b>{d.version}</b></div></div></Card>
  {d.flags.length>0&&<Alert type="warning" showIcon message="Review before posting" description={d.flags.map(label).join(' · ')}/>}
  <Card className="card" title="Counted batches"><Table rowKey="id" dataSource={d.lines} pagination={false} scroll={{x:700}} columns={[{title:'Material',dataIndex:'item'},{title:'Quantity',render:(_,l:any)=>`${l.qty} ${l.uom}`},{title:'Schedule',dataIndex:'scheduleDate'},{title:'Batch',dataIndex:'batch'},{title:'Heat',dataIndex:'heat'},{title:'Bin',dataIndex:'bin'},{title:'Frozen spec',dataIndex:'spec'}]}/><p>Partial receipt: {d.partialReason||'—'}</p><p>Exception explanation: {d.exceptionReason||'—'}</p>

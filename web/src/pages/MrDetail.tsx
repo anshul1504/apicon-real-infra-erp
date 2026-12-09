@@ -9,6 +9,7 @@ import { api, errorText } from "../lib/api";
 import { statusColor } from "../lib/theme";
 import PageHeader from "../components/PageHeader";
 import DocSteps, { MR_STEPS } from "../components/DocSteps";
+import { PrintButton } from '../components/PrintDoc';
 
 const LABEL: Record<string, string> = { submit: "Submit", approve: "Approve", return: "Return", reject: "Reject", cancel: "Cancel" };
 
@@ -40,7 +41,7 @@ export default function MrDetail() {
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
       <PageHeader title={<Space>{d.documentNo || "Draft request"}<Tag color={statusColor[d.status]}>{d.status.replace("_", " ")}</Tag><Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>v{d.version}</Typography.Text></Space>}
         crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: d.documentNo || "Draft" }]}
-        actions={<Space wrap>
+        actions={<Space wrap><PrintButton to={`/print/material-request/${id}`} label="PDF"/>
           {d.permissions.reserve && <Button type="primary" onClick={() => nav("/procurement/issues/new")}>Reserve / issue stock</Button>}
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
           {d.permittedTransitions.map((t: string) => (

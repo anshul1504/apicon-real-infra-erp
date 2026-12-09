@@ -9,6 +9,7 @@ import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RecordAttachments from '../../components/RecordAttachments';
 import RegisterOverview,{RegisterToolbar,searchRows,titleStatus} from '../../components/RegisterOverview';
+import { PrintButton } from '../../components/PrintDoc';
 
 const BASE='/projects/dpr';
 const fmt=(v?:string|null)=>v?new Date(v+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'—';
@@ -104,7 +105,7 @@ export function DprDetail(){
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
  const run=async(v:any)=>{setBusy(true);setError('');try{const r=await api(`/dprs/${id}/transitions`,{method:'POST',body:{action,expectedVersion:d.version,note:v.note||''}});qc.setQueryData(['dpr',id],r);qc.invalidateQueries();setAction('');message.success('Updated');}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const names:Record<string,string>={submit:'Submit for PM review',approve:'Approve & update progress',return:'Return',reject:'Reject',cancel:'Cancel'};
- return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader docTitle={`${d.documentNo} · DPR`} title={<>{d.documentNo} <State value={d.status}/></>} sub={`${d.project} · ${d.site} · ${fmt(d.reportDate)} · ${titleStatus(d.shift)} · plan ${d.schedule}`} actions={<Space wrap><Link to={BASE}><Button>Register</Button></Link>{d.permissions.edit&&<Button onClick={()=>nav(`${BASE}/${id}/edit`)}>Edit</Button>}{d.permittedTransitions.map((a:string)=><Button key={a} type={['submit','approve'].includes(a)?'primary':'default'} danger={['reject','cancel'].includes(a)} onClick={()=>{setError('');setAction(a);}}>{names[a]}</Button>)}</Space>}/>
+ return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader docTitle={`${d.documentNo} · DPR`} title={<>{d.documentNo} <State value={d.status}/></>} sub={`${d.project} · ${d.site} · ${fmt(d.reportDate)} · ${titleStatus(d.shift)} · plan ${d.schedule}`} actions={<Space wrap><PrintButton to={`/print/dpr/${id}`} label="DPR PDF"/><Link to={BASE}><Button>Register</Button></Link>{d.permissions.edit&&<Button onClick={()=>nav(`${BASE}/${id}/edit`)}>Edit</Button>}{d.permittedTransitions.map((a:string)=><Button key={a} type={['submit','approve'].includes(a)?'primary':'default'} danger={['reject','cancel'].includes(a)} onClick={()=>{setError('');setAction(a);}}>{names[a]}</Button>)}</Space>}/>
   <Card className="card doc-top"><DocSteps steps={[{key:'draft',label:'Site report'},{key:'in_review',label:'PM review'},{key:'approved',label:'Progress updated'}]} status={d.status}/><div className="doc-stats"><div><span>Activities</span><b>{d.lines.length}</b></div><div><span>Manpower</span><b>{d.manpower}</b></div><div><span>Hours lost</span><b>{d.hoursLost}</b></div><div><span>Weather</span><b>{d.weather||'—'}</b></div></div></Card>
   <Card className="card" title="Work done"><Table rowKey="activityKey" size="small" pagination={false} dataSource={d.lines} scroll={{x:900}} columns={[
    {title:'Activity',render:(_,l:any)=><div className="vd-name"><b>{l.activityKey} {l.name}</b><small>{l.wbs?`WBS ${l.wbs}`:''}{l.drawingRef?` · drawing ${l.drawingRef}`:''}{l.drawingStatus==='superseded'?' (since superseded)':''}</small></div>},

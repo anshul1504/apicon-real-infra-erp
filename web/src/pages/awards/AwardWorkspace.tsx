@@ -8,6 +8,7 @@ import { api, errorText } from "../../lib/api";
 import { statusColor } from "../../lib/theme";
 import PageHeader from "../../components/PageHeader";
 import DocSteps, { AWARD_STEPS } from "../../components/DocSteps";
+import { PrintButton } from '../../components/PrintDoc';
 
 const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const num = (v: string | number) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
@@ -97,7 +98,7 @@ export default function AwardWorkspace() {
         <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>{award?.documentNo || (award ? "Draft" : "")}</Typography.Text></Space>}
         sub={`${r.documentNo} · ${r.title} · ${r.project.code}`}
         crumbs={[{ label: "Procurement" }, { label: "Quotation Comparison", to: "/procurement/comparison" }, { label: r.documentNo, to: `/procurement/rfqs/${id}` }, { label: "Award" }]}
-        actions={<Space wrap>
+        actions={<Space wrap><PrintButton to={`/print/comparative/${id}`} label="Comparative PDF"/>
           {editable && <Button icon={<ThunderboltOutlined />} onClick={allL1}>Award all to L1</Button>}
           {editable && <Button loading={busy} disabled={!dirty && !!award} onClick={onSave}>Save draft</Button>}
           {editable && <Button type="primary" loading={busy} disabled={stats.over || stats.missingReason || (stats.split && !just.trim()) || stats.vendors === 0} onClick={onSubmit}>Submit for approval</Button>}

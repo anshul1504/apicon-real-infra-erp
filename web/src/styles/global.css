@@ -1632,3 +1632,5 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 @media screen and (max-width:760px){.print-doc .print-sign{grid-template-columns:1fr!important;gap:22px;}.print-doc .po-tbl{display:block;overflow-x:auto;}}
 @media print{.print-doc .po-tbl tr{page-break-inside:avoid;}.print-doc .print-sign{page-break-inside:avoid;}}
 .hash-line,.content code{overflow-wrap:anywhere;word-break:break-word;}
+.po-print.po-print-wide{max-width:1160px;}
+@media print{.print-doc .po-sign{margin-top:22px;}.print-doc .print-foot{margin-top:10px;}.print-doc .po-sum{padding:10px 0;}}

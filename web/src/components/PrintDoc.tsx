@@ -2,7 +2,9 @@ import type { ReactNode } from 'react';
 import { Alert, Button } from 'antd';
 import { PrinterOutlined } from '@ant-design/icons';
 import { Link } from 'react-router-dom';
-import { errorText } from '../lib/api';
+import { useQuery } from '@tanstack/react-query';
+import { api, errorText } from '../lib/api';
+import { useCtx } from '../lib/context';
 import { useDocumentTitle } from '../lib/title';
 
 /** Shared A4 formal document (same look as the PO PDF): letterhead, title block, parties, table, totals, signatures. */
@@ -34,16 +36,21 @@ export function PrintState({ query, ready, loading = 'Preparing document…' }: 
   return <main className="po-print-wrap"><div className="po-print"><Alert type={query.error ? 'error' : 'info'} showIcon message={query.error ? errorText(query.error) : loading} /></div></main>;
 }
 
-export default function PrintDoc({ back, docTitle, title, company, meta, watermark, parties, intro, tables = [], totals, words, notes, terms, signs, children }: {
-  back: { to: string; label: string }; docTitle: string; title: string; company?: Company; meta: [string, ReactNode][]; watermark?: string;
+export default function PrintDoc({ back, docTitle, title, company, entityId, projectId, landscape, meta, watermark, parties, intro, tables = [], totals, words, notes, terms, signs, children }: {
+  back: { to: string; label: string }; docTitle: string; title: string; company?: Company; entityId?: string; projectId?: string; landscape?: boolean; meta: [string, ReactNode][]; watermark?: string;
   parties?: { label: string; name?: ReactNode; lines?: ReactNode[] }[]; intro?: ReactNode; tables?: PrintTable[];
   totals?: [string, ReactNode, boolean?][]; words?: number; notes?: ReactNode; terms?: ReactNode[]; signs: { role: string; name?: ReactNode; note?: string }[]; children?: ReactNode;
 }) {
   useDocumentTitle(docTitle);
-  const c = company ?? {};
+  const { entity } = useCtx();
+  const qs = entityId ? `entity=${entityId}` : projectId ? `project=${projectId}` : entity?.id ? `entity=${entity.id}` : '';
+  const lh = useQuery({ queryKey: ['letterhead', qs], queryFn: () => api<Company>(`/letterhead?${qs}`), enabled: !company && !!qs, staleTime: 3600_000 });
+  const c = company ?? lh.data ?? {};
+  const footNote = `${docTitle} · system-generated from BridgeLink ERP · ${new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}`;
   return <main className="po-print-wrap">
     <div className="po-print-bar"><Link to={back.to}>← {back.label}</Link><span className="t">{docTitle}</span><Button type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>Print / Save PDF</Button></div>
-    <div className="po-print"><article className="po-doc print-doc">
+    <style>{`@media print{@page{${landscape ? 'size:A4 landscape;' : ''}@bottom-center{content:"${footNote.replace(/"/g, "'")} · page " counter(page) " of " counter(pages);font:8pt Poppins,sans-serif;color:#8A92A3}}.print-doc .print-foot{display:none}}`}</style>
+    <div className={`po-print${landscape ? ' po-print-wide' : ''}`}><article className="po-doc print-doc">
       {watermark && <div className="po-wm">{watermark}</div>}
       <header className="po-hd">
         <div className="po-co"><img src="/logo.png" alt="Apicon" /><div><b>{c.name ?? 'Apicon Real Infra'}</b><span>{[c.address, c.city, c.state, c.pincode].filter(Boolean).join(', ')}</span><span>GSTIN {c.gstin || '—'} · PAN {c.pan || '—'}</span></div></div>
@@ -70,3 +77,8 @@ export default function PrintDoc({ back, docTitle, title, company, meta, waterma
 
 /** Last approver in the workflow trail, for the "checked / approved by" signature. */
 export const approverOf = (d: any): string | undefined => (d?.approvals ?? []).flatMap((x: any) => x.tasks ?? []).filter((t: any) => t.status === 'approved').map((t: any) => t.decidedBy).filter(Boolean).pop();
+
+/** Header button that opens a record's A4 print / PDF view in a new tab. */
+export function PrintButton({ to, label = 'PDF' }: { to: string; label?: string }) {
+  return <Button icon={<PrinterOutlined />} onClick={() => window.open(to, '_blank', 'noopener')}>{label}</Button>;
+}

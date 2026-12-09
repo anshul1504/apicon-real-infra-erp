@@ -133,11 +133,15 @@ export const NAV: NavSection[] = [
       ...g("Property", "/hr", [["tenants", "Tenant Management", "HR-17"], ["parking", "Parking", "HR-18"]]),
       ...g("Reports", "/hr", [["dashboard", "Reports & Dashboard", "HR-16"], ["mis", "HR MIS", "HR-15"]]),
     ] },
-    { key: "/labour", module: "labour", label: "Labour", icon: <UserOutlined />, phase: "Phase D", color: "#5C7CFA",
-      desc: "Labour roster, attendance, rates and wages", children: [
-      ...g("Masters", "/labour", [["master", "Labour Master", "LB-01"], ["types", "Labour Types", "LB-02"], ["rates", "Labour Rates", "LB-03"]]),
-      ...g("Operations", "/labour", [["attendance", "Attendance", "LB-04"], ["wages", "Wage Processing", "LB-05"], ["payments", "Payments", "LB-06"],
-        ["contractor-count", "Site-wise Contractor Count", "LB-07"]]),
+    { key: "/labour", module: "labour", label: "Labour", icon: <UserOutlined />, phase: "Live", color: "#5C7CFA",
+      desc: "Worker master, BOCW compliance, rate cards, QR attendance, wages and payments", children: [
+      {key:"/labour/master",label:"Labour Master",ready:true,group:"Masters",srs:"LB-01"},
+      {key:"/labour/types",label:"Labour Types",ready:true,group:"Masters",srs:"LB-02"},
+      {key:"/labour/rates",label:"Labour Rates",ready:true,group:"Masters",srs:"LB-03"},
+      {key:"/labour/attendance",label:"Attendance",ready:true,group:"Operations",srs:"LB-04"},
+      {key:"/labour/wages",label:"Wage Processing",ready:true,group:"Operations",srs:"LB-05"},
+      {key:"/labour/payments",label:"Payments",ready:true,group:"Operations",srs:"LB-06"},
+      {key:"/labour/contractor-count",label:"Site-wise Contractor Count",ready:true,group:"Operations",srs:"LB-07"},
     ] },
     { key: "/assets", module: "assets", label: "Assets", icon: <AppstoreOutlined />, phase: "Phase D", color: "#2B8A3E",
       desc: "Asset register, issue, transfer and audit", children: [

@@ -9,6 +9,7 @@ import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
 import DocSteps from "../../components/DocSteps";
 import Countdown from "../../components/Countdown";
+import { PrintButton } from '../../components/PrintDoc';
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "published", label: "Bidding (sealed)" }, { key: "opened", label: "Bids opened" }, { key: "awarded", label: "Awarded" }];
 const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -64,7 +65,7 @@ export default function RfqDetail() {
         <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>{d.documentNo || "Draft"}{d.revision ? ` · Rev ${d.revision}` : ""}</Typography.Text></Space>}
         sub={`${d.project.code} · ${d.project.name} · buyer ${d.createdBy}`}
         crumbs={[{ label: "Procurement" }, { label: "RFQ & Comparison", to: "/procurement/rfqs" }, { label: d.documentNo || "Draft" }]}
-        actions={<Space wrap>
+        actions={<Space wrap><PrintButton to={`/print/rfq/${id}`} label="RFQ PDF"/>
           {can("publish") && <Button type="primary" onClick={() => Modal.confirm({ title: "Publish this RFQ?", content: `${d.invites.length} vendor(s) will be invited to submit sealed bids until ${dayjs(d.bidDeadline).format("DD MMM, h:mm A")}.`, okText: "Publish", onOk: () => act("publish") })}>Publish RFQ</Button>}
           {(d.status === "opened" || d.award) && <Button type={d.status === "opened" && !d.award ? "primary" : "default"} icon={<TrophyFilled />} onClick={() => nav(`/procurement/rfqs/${id}/award`)}>{d.award ? `Award · ${d.award.status.replace("_", " ")}` : "Compare & award"}</Button>}
           {can("open") && <Button type="primary" icon={<LockOutlined />} onClick={() => setModal("open")}>Open bids</Button>}

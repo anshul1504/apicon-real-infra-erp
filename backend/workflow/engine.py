@@ -191,6 +191,8 @@ RECORD_PATHS.update(SNAG_PATHS)
 RECORD_PATHS.update(BRIDGE_QA_PATHS)
 from sales.integration import PATHS as SALES_PATHS
 RECORD_PATHS.update(SALES_PATHS)
+from labour.integration import PATHS as LABOUR_PATHS
+RECORD_PATHS.update(LABOUR_PATHS)
 
 def record_link(resource, pk):
     """Web route of a workflow document (inbox, assistant, notifications)."""

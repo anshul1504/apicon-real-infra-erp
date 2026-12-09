@@ -473,3 +473,7 @@ _bridge_quality_roles(ROLES)
 # SL-01–07 client billing: billing engineer → PM review, finance confirms certificates and posts receipts.
 from sales.integration import extend_roles as _sales_roles
 _sales_roles(ROLES)
+
+# LB-01–07 labour: supervisor rosters → site engineer / PM confirm; payroll → rate checker / finance; AP disburses.
+from labour.integration import extend_roles as _labour_roles
+_labour_roles(ROLES)

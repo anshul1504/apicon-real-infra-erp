@@ -34,6 +34,8 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Approval workflow engine (templates, stages, SLA, self-approval block)~~ ✅
 - ~~Audit trail, outbox, idempotency, stale-version protection~~ ✅
 - ~~File attachments (private, scope-checked, PDF/images)~~ ✅
+- ~~Formal A4 print / PDF (PO-style letterhead, amount in words, signatures, DRAFT watermark, page x of y) — PO, MR, indent, RFQ, comparative statement, GRN, issue slip, supplier bill, DPR, BBS, EOT, PVC, work order, contractor bills, QC/snag reports, RA abstract, sales order, JMR, client certificate, money receipt~~ ✅
+- ~~Branded top-right flash messages (success / error / warning / info, auto-hide 3 s)~~ ✅
 - ~~Company QR (/q/APICON-MAIN), site picker, role-wise actions~~ ✅
 - ~~ERP shell: dark sidebar + flyout menus, header switcher, ⌘K search, launcher, dashboard, footer~~ ✅
 - ~~Approvals inbox + notification bell~~ ✅
@@ -154,9 +156,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ HR-17 Tenant Management · ⬜ HR-18 Parking Management
 
 ### Labour
-- ⬜ LB-01 Labour Master · ⬜ LB-02 Labour Type · ⬜ LB-03 Labour Rate · ⬜ LB-04 Attendance
-- ⬜ LB-05 Wage Processing · ⬜ LB-06 Payment · ⬜ LB-07 Site-wise Contractor Labour Count
-- ⬜ ⭐ BOCW / labour licence & safety induction compliance
+- ~~LB-01 Labour Master~~ ✅ · ~~LB-02 Labour Type~~ ✅ · ~~LB-03 Labour Rate~~ ✅ · ~~LB-04 Attendance~~ ✅ (QR scan + manual muster)
+- ~~LB-05 Wage Processing~~ ✅ · ~~LB-06 Payment~~ ✅ · ~~LB-07 Site-wise Contractor Labour Count~~ ✅ (DPR / DLR reconciliation)
+- ~~⭐ BOCW registration & safety induction compliance~~ ✅ (worker flags, induction required before activation / attendance) · 🟡 contractor labour licence (CLRA) tracking stays with vendor documents
+- ~~⭐ Wage register / muster roll / payment advice / worker ID card PDFs~~ ✅
 
 ### Assets
 - ⬜ AS-01 Asset Master · ⬜ AS-02 Issue · ⬜ AS-03 Return · ⬜ AS-04 Sale / Scrap · ⬜ AS-05 Depreciation · ⬜ AS-06 Maintenance
@@ -189,4 +192,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
 
 ---
-*Last updated: 2026-12-09 — Sales & Client Billing (SL-01–07) complete: sales orders, joint measurements, RA bills + abstract, submissions, client certificates, collections and MIS, with PO-style A4 PDFs and auto-hiding flash notifications. Phase C web/backend done. Next: Phase D (HR, Labour, Assets, Plant & Machinery).*
+*Last updated: 2026-12-09 — Labour Management (LB-01–07) complete: worker master with masked identity + BOCW / induction compliance, labour types, versioned rate cards with precedence, QR / manual shift rosters, wage runs with exception queue (no double accrual for contractor-paid labour), payment batches with retryable bank outcomes, site-wise contractor count vs DPR, and wage register / muster / payment / ID-card PDFs. Next: Assets, Plant & Machinery, HR.*

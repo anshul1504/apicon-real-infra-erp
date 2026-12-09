@@ -10,6 +10,7 @@ import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RecordAttachments from '../../components/RecordAttachments';
 import {BASE,money,label,State,ApprovalHistory,BillActions,Flags,FLAGS,flagLabel,STEPS} from './shared';
+import { PrintButton } from '../../components/PrintDoc';
 const ist=(v:string)=>new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'});
 export default function BillDetail(){
  const {id}=useParams();const nav=useNavigate();const qc=useQueryClient();const {message}=App.useApp();
@@ -25,7 +26,7 @@ export default function BillDetail(){
  const decide=d.permittedTransitions.some((a:string)=>['approve','return','reject','cancel'].includes(a))||d.reversals.some((r:any)=>r.permittedTransitions.length);
  return <Space direction="vertical" className="receiving-workspace" size="middle">
  <PageHeader title={<>{d.documentNo} <State value={d.status}/>{d.status!=='draft'&&<Flags codes={codes}/>}</>} sub={`${d.vendor} · invoice ${d.invoiceNo} dated ${dayjs(d.invoiceDate).format('DD MMM YYYY')} · ${d.project}`} crumbs={[{label:'Procurement'},{label:'Material Billing',to:BASE},{label:d.documentNo}]}
-  actions={<Space wrap>{d.permissions.edit&&<Button onClick={()=>nav(`${BASE}/${id}/edit`)}>Edit invoice</Button>}<BillActions actions={d.permittedTransitions} busy={busy} run={run}/>{d.permissions.reverse&&<Button danger onClick={()=>{setReason('');revKey.current=newKey();setReversing(true);}}>Request reversal</Button>}</Space>}/>
+  actions={<Space wrap><PrintButton to={`/print/supplier-bill/${id}`} label="Bill passing PDF"/>{d.permissions.edit&&<Button onClick={()=>nav(`${BASE}/${id}/edit`)}>Edit invoice</Button>}<BillActions actions={d.permittedTransitions} busy={busy} run={run}/>{d.permissions.reverse&&<Button danger onClick={()=>{setReason('');revKey.current=newKey();setReversing(true);}}>Request reversal</Button>}</Space>}/>
  {error&&<Alert type="error" message={error} showIcon closable onClose={()=>setError('')}/>}
  <Card className="card doc-top"><DocSteps status={d.status==='reversed'?'posted':d.status} steps={STEPS}/><div className="doc-stats">
   <div><span>Invoice gross</span><b>{money(d.gross)}</b></div><div><span>Retention</span><b>{money(d.retentionAmount)}</b></div><div><span>TDS</span><b>{money(d.tdsAmount)}</b></div><div><span>Net payable</span><b>{money(d.netPayable)}</b></div></div></Card>

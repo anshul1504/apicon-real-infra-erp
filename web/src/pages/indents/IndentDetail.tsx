@@ -8,6 +8,7 @@ import { api, errorText } from "../../lib/api";
 import { statusColor } from "../../lib/theme";
 import PageHeader from "../../components/PageHeader";
 import DocSteps, { INDENT_STEPS } from "../../components/DocSteps";
+import { PrintButton } from '../../components/PrintDoc';
 
 const LABEL: Record<string, string> = { submit: "Submit for approval", approve: "Approve", return: "Return", reject: "Reject", cancel: "Cancel indent" };
 
@@ -40,7 +41,7 @@ export default function IndentDetail() {
         <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>v{d.version}</Typography.Text></Space>}
         sub={`${d.project.code} · ${d.project.name} — ${d.totals.lines} item line(s) from ${d.totals.requests} request(s)`}
         crumbs={[{ label: "Procurement" }, { label: "Indents", to: "/procurement/indents" }, { label: d.documentNo || "Draft" }]}
-        actions={<Space wrap>
+        actions={<Space wrap><PrintButton to={`/print/indent/${id}`} label="PDF"/>
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
           {d.permittedTransitions.map((t: string) => <Button key={t} type={["approve", "submit"].includes(t) ? "primary" : "default"} danger={["reject", "cancel"].includes(t)}
             onClick={() => (needsNote(t) ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>)}

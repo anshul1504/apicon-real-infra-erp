@@ -1,6 +1,7 @@
 import {QualityRegister,QualityForm,QualityDetail,QualityVersions,QualityEscalationDetail,QualityPrint} from './pages/quality/Inspections';
 import {Snags,SnagForm,SnagDetail,SnagWaiverDetail,SnagPrint} from './pages/quality/Snags';
 import {BridgeQuality,BridgeQualityForm,BridgeQualityDetail,BridgeQualityPrint} from './pages/quality/BridgeQuality';
+import {LabourTypes,LabourTypeForm,LabourTypeDetail,LabourMaster,WorkerForm,WorkerDetail,LabourRates,LabourRateForm,LabourRateDetail,LabourAttendance,AttendanceForm,AttendanceDetail,WageRuns,WageRunForm,WageRunDetail,LabourPayments,PaymentForm,PaymentDetail,ContractorCount,WageRegisterPrint,MusterRollPrint,WagePaymentPrint,LabourCardPrint} from './pages/labour/Labour';
 import {SalesOrders,SalesOrderForm,SalesOrderDetail,JointMeasurements,MeasurementForm,MeasurementDetail,RunningBills,AbstractSheets,SubmittedBills,RaBillForm,RaBillDetail,RaBillPrint,SalesOrderPrint,MeasurementPrint,CertificatePrint as ClientCertificatePrint,ReceiptPrint as MoneyReceiptPrint,CertifiedBills,CertificateForm as ClientCertificateForm,CertificateDetail as ClientCertificateDetail,Collections,ReceiptForm as ClientReceiptForm,ReceiptDetail as ClientReceiptDetail,SalesMis} from './pages/sales/Sales';
 import ContractReports,{ContractReportPrint,ContractReportSnapshot,ContractReportSnapshotPrint} from './pages/contracts/Reports';
 import {VendorGovernanceList,VendorGovernanceForm,VendorGovernanceDetail,VendorGovernancePrint} from './pages/vendors/VendorGovernance';
@@ -71,6 +72,7 @@ import IndentList from "./pages/indents/IndentList";
 import RfqList from "./pages/rfqs/RfqList";
 import RfqForm from "./pages/rfqs/RfqForm";
 import RfqDetail from "./pages/rfqs/RfqDetail";
+import {MrPrint,IndentPrint,RfqPrint,ComparativePrint,GrnPrint,IssueSlipPrint,VendorBillPrint,DprPrint,BbsPrint,EotPrint,PvcPrint} from "./pages/print/ModulePrints";
 import AwardWorkspace from "./pages/awards/AwardWorkspace";
 import AwardList, { AwardRedirect } from "./pages/awards/AwardList";
 import { PortalHome, PortalPo, PortalPoList, PortalRfq } from "./pages/portal/Portal";
@@ -125,6 +127,21 @@ export default function App() {
       <Route path="/print/contract-execution/:kind/:id" element={<Private><ExecutionPrint/></Private>}/>
       <Route path="/print/work-order/:id" element={<Private><WorkOrderPrint/></Private>}/>
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
+      <Route path="/print/material-request/:id" element={<Private><MrPrint/></Private>}/>
+      <Route path="/print/indent/:id" element={<Private><IndentPrint/></Private>}/>
+      <Route path="/print/rfq/:id" element={<Private><RfqPrint/></Private>}/>
+      <Route path="/print/comparative/:id" element={<Private><ComparativePrint/></Private>}/>
+      <Route path="/print/grn/:id" element={<Private><GrnPrint/></Private>}/>
+      <Route path="/print/issue-slip/:id" element={<Private><IssueSlipPrint/></Private>}/>
+      <Route path="/print/supplier-bill/:id" element={<Private><VendorBillPrint/></Private>}/>
+      <Route path="/print/dpr/:id" element={<Private><DprPrint/></Private>}/>
+      <Route path="/print/bbs/:id" element={<Private><BbsPrint/></Private>}/>
+      <Route path="/print/eot/:id" element={<Private><EotPrint/></Private>}/>
+      <Route path="/print/price-variation/:id" element={<Private><PvcPrint/></Private>}/>
+      <Route path="/print/wage-register/:id" element={<Private><WageRegisterPrint/></Private>}/>
+      <Route path="/print/muster-roll/:id" element={<Private><MusterRollPrint/></Private>}/>
+      <Route path="/print/wage-payment/:id" element={<Private><WagePaymentPrint/></Private>}/>
+      <Route path="/print/labour-card/:id" element={<Private><LabourCardPrint/></Private>}/>
       <Route path="/*" element={
         <Private>
           <ContextProvider>
@@ -233,6 +250,29 @@ export default function App() {
                 <Route path="/contracts/completion/waivers/:id/*" element={<WaiverDetail/>}/>
                 <Route path="/contracts/completion/:id/edit" element={<CertificateForm/>}/>
                 <Route path="/contracts/completion/:id/*" element={<CertificateDetail/>}/>
+                <Route path="/labour/types" element={<LabourTypes/>}/>
+                <Route path="/labour/types/new" element={<LabourTypeForm/>}/>
+                <Route path="/labour/types/:id/edit" element={<LabourTypeForm/>}/>
+                <Route path="/labour/types/:id/*" element={<LabourTypeDetail/>}/>
+                <Route path="/labour/master" element={<LabourMaster/>}/>
+                <Route path="/labour/master/new" element={<WorkerForm/>}/>
+                <Route path="/labour/master/:id/edit" element={<WorkerForm/>}/>
+                <Route path="/labour/master/:id/*" element={<WorkerDetail/>}/>
+                <Route path="/labour/rates" element={<LabourRates/>}/>
+                <Route path="/labour/rates/new" element={<LabourRateForm/>}/>
+                <Route path="/labour/rates/:id/edit" element={<LabourRateForm/>}/>
+                <Route path="/labour/rates/:id/*" element={<LabourRateDetail/>}/>
+                <Route path="/labour/attendance" element={<LabourAttendance/>}/>
+                <Route path="/labour/attendance/new" element={<AttendanceForm/>}/>
+                <Route path="/labour/attendance/:id/*" element={<AttendanceDetail/>}/>
+                <Route path="/labour/wages" element={<WageRuns/>}/>
+                <Route path="/labour/wages/new" element={<WageRunForm/>}/>
+                <Route path="/labour/wages/:id/edit" element={<WageRunForm/>}/>
+                <Route path="/labour/wages/:id/*" element={<WageRunDetail/>}/>
+                <Route path="/labour/payments" element={<LabourPayments/>}/>
+                <Route path="/labour/payments/new" element={<PaymentForm/>}/>
+                <Route path="/labour/payments/:id/*" element={<PaymentDetail/>}/>
+                <Route path="/labour/contractor-count" element={<ContractorCount/>}/>
                 <Route path="/contracts/labour-report" element={<ExecutionList kind="labour"/>}/>
                 <Route path="/contracts/labour-report/new" element={<ExecutionForm kind="labour"/>}/>
                 <Route path="/contracts/labour-report/attendance" element={<Attendance/>}/>

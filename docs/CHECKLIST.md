@@ -16,7 +16,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 | C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ⬜ |
 | D | HR, Labour, Assets, Plant & Machinery | ⬜ |
 | E | Accounts & Tally | ⬜ |
-| F | AI assistant (poora), performance, backup, Android | 🟡 Ask Span preview chal raha hai |
+| F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 Ask Span preview chal raha hai |
 
 ---
 
@@ -179,6 +179,14 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ NFR-01 Performance targets · ⬜ Backup / restore drill · ⬜ Security review
 - ⬜ Android MB-01..08 (site capture, offline, sync)
 - ⬜ E2E-01..08 end-to-end journeys
+
+### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)
+- ⬜ IT-01 Kisi bhi page se "Report issue" (page, device, screenshot, trace id apne-aap)
+- ⬜ IT-02 Ticket desk — category, priority, SLA, assign, watchers, comments, reopen
+- ⬜ IT-03 Access requests (approval IAM flow se)
+- ⬜ IT-04 System health dashboard — errors, slow APIs, job failures, login/permission denials
+- ⬜ IT-05 IT assets (laptop/printer) Asset module se link
+- ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
 
 ---
 *Last updated: 2026-12-09 — Vendor, Work & Contractors and QC & Snags (QC-01–04, SN-01–03, ⭐ pour cards / cube tests, pile tests, bearing & joint inspection, NCR) are complete. Next: Sales & Client Billing (SL-01 → SL-07).*

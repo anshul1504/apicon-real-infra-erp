@@ -120,6 +120,14 @@ AC-01..13, TL-01, statutory working schedules (config-driven, nothing hardcoded)
 
 ### Phase F — Assistant & hardening
 Embedded assistant (web + Android) with tools from AI-03, Hindi/Hinglish, AI-06 UAT prompts, NFR-01 perf, backup/restore drill. iOS and ChatGPT plugin only after client confirmation.
+⭐ **IT Helpdesk & System Health** (client-requested addition outside SRS; extends NFR-02/NFR-03 and links AS-01..06):
+- **IT-01 Report issue:** any signed-in user raises a ticket from any ERP page; page URL, module, browser/device, optional screenshot and server trace id attach automatically; exact retries deduplicate on client draft id.
+- **IT-02 Ticket desk:** category (bug, access, data correction, performance, hardware/network), priority with configurable SLA, assignee, watchers, comments, Open → In progress → Resolved → Closed with reasoned reopen; overdue reminders through the outbox; requester sees only own and watched tickets.
+- **IT-03 Access requests:** user requests a module/project/site role; approval runs through the existing IAM dated-assignment flow (no direct grants from the helpdesk); self-approval blocked.
+- **IT-04 System health dashboard (NFR-03):** API 5xx errors, slow endpoints, Celery/outbox queue lag and failures, auth failures and permission denials, backup status; any error can be converted to a ticket with its trace id.
+- **IT-05 IT asset linkage:** laptops, printers, network devices tracked as assets (AS-01/AS-02 custody); tickets reference the asset, no separate register.
+- **IT-06 Role & assistant:** new `IT_SUPPORT` role sees tickets and health telemetry but no business-sensitive data (salary, accounts, tenant, customer fields); Ask Span tool for ticket status.
+**Exit:** ticket lifecycle + SLA tests, requester/IT scoping tests, access-request approval through IAM, health dashboard verified against induced errors.
 
 ## 7. Definition of Done (per feature)
 Each feature ID is Done only when `docs/feature-coverage.md` lists: UI route(s), API, role grant, state change, side effect, failure codes, **passing test name**. Tests cover the acceptance clause plus zero/invalid input, out-of-scope principal, stale version, duplicate operation, self-approval and over-threshold (QA-01).
@@ -252,3 +260,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 
 | 2026-12-09 | Client prioritises QC & Snags next: parallel QC-01–04, SN-01–03 and bridge QA registers with root-owned integration/release. Separate `quality`, `snags`, `bridge_quality` apps retain clear domain ownership; common project-first completion gates prevent unresolved critical findings racing WCC/progress completion. Initial schemas applied; module remains In progress pending acceptance, role browser/PDF/export checks and full regression. |
 | 2026-12-09 | QC & Snags (QC-01–04, SN-01–03) and ⭐ bridge QA registers (test plans, pour cards, cube / material tests, pile integrity / load tests, bearing & joint inspection, NCR) completed and marked Live. Snag assignment is a tab inside Issues & Snags (one sidebar destination per workspace); NCR register and engineering test plans added as sidebar workspaces. People pickers show name · role because demo identities can share display names. Global filter system unified (labels, control heights, minimum widths, 2-column mobile grid, scrollable status tabs) across 47 filter screens. Ask Span tool `search_quality` added. |
+| 2026-12-09 | Client requested an IT department module so system issues can be tracked. Added ⭐ IT Helpdesk & System Health (IT-01–IT-06) to Phase F as an extension of NFR-02/NFR-03 with asset linkage to AS-01..06. Not part of the SRS PDF; SRS remains unchanged. Planned only — no code yet. |

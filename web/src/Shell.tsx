@@ -29,6 +29,8 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [cmdk, setCmdk] = useState(false);
   const inbox = useQuery({ queryKey: ["inbox"], queryFn: () => api<any>("/me/approvals"), refetchInterval: 60_000 });
   const tasks: any[] = inbox.data?.items ?? [];
+  const qualityAlerts = useQuery({queryKey:["quality-alerts"],queryFn:()=>api<any>("/me/quality-alerts"),refetchInterval:60_000});
+  const notices:any[]=qualityAlerts.data?.items??[];
 
   const toggle = () => setCollapsed((c) => { localStorage.setItem("bs.sbCollapsed", c ? "0" : "1"); return !c; });
 
@@ -63,9 +65,10 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   const notifications = (
     <div className="notif">
-      <div className="notif-head"><b>Approvals</b>{tasks.length > 0 && <span>{tasks.length} waiting</span>}</div>
-      {tasks.length === 0 ? <div className="notif-empty"><BellOutlined /><span>You’re all caught up</span></div> : (
+      <div className="notif-head"><b>Approvals & alerts</b>{tasks.length+notices.length > 0 && <span>{tasks.length+notices.length} waiting</span>}</div>
+      {tasks.length+notices.length === 0 ? <div className="notif-empty"><BellOutlined /><span>You’re all caught up</span></div> : (
         <div className="notif-list">
+          {notices.slice(0,4).map(n=><button key={n.id} onClick={()=>nav(n.link)}><b>{n.documentNo} · {n.title}</b><span>{n.note}</span><small>{dayjs(n.createdAt).format("DD MMM, h:mm A")}</small></button>)}
           {tasks.slice(0, 6).map((t) => (
             <button key={t.id ?? t.recordId} onClick={() => nav(t.link)}>
               <b>{t.documentNo}</b><span>{t.stage} · from {t.submittedBy}</span>
@@ -108,7 +111,7 @@ export default function Shell({ children }: { children: ReactNode }) {
             </Dropdown>
           )}
           <Dropdown trigger={["click"]} placement="bottomRight" popupRender={() => notifications}>
-            <Tooltip title="Approvals"><Badge count={tasks.length} size="small" offset={[-6, 6]}>
+            <Tooltip title="Approvals & quality alerts"><Badge count={tasks.length+notices.length} size="small" offset={[-6, 6]}>
               <Button className="hdr-btn" type="text" icon={<BellOutlined />} />
             </Badge></Tooltip>
           </Dropdown>

@@ -424,6 +424,10 @@ def record_progress(user, authz, project, key, actual_start, actual_finish, perc
         raise DomainError('Actual dates cannot be in the future', code='INVALID_DATES')
     if actual_finish and (not actual_start or actual_finish < actual_start):
         raise DomainError('Actual finish needs an earlier actual start', code='INVALID_DATES')
+    if actual_finish or percent == 100:
+        from core.quality_gates import require_completion
+        activity = cur.activities.get(key=key)
+        require_completion(project,wbs=activity.wbs)
     if actual_finish:
         percent = Decimal('100')
     if prev and percent < prev.percent_complete:

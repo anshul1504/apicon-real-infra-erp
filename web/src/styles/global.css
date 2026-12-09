@@ -1538,3 +1538,36 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
  .settings-workspace .record-savebar{padding:12px}.settings-workspace .record-savebar>.ant-space{width:100%;justify-content:flex-end}
  .settings-workspace .org-setup-banner{padding:14px}.settings-workspace .org-setup-banner h2{font-size:18px}
 }
+
+/* Bridge field and laboratory QA */
+.bq-subline{display:block;font-size:12px;color:#7A879D;line-height:1.45;margin-top:3px}.bq-section-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:12px 0}.bq-section-heading h3{margin:0}.bq-criterion{margin-bottom:12px}.bq-prechecks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px}.bq-prechecks .ant-form-item{margin-bottom:8px}.bq-save{display:flex;gap:10px;border-top:1px solid #E9EDF5;padding-top:16px;margin-top:16px}.bq-results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:14px 0}.bq-results>div{border:1px solid #E9EDF5;border-radius:8px;padding:10px 12px;display:flex;justify-content:space-between;gap:8px}.bq-document .ant-table{font-size:11px}.bq-document .ant-descriptions{margin:12px 0}.bq-document h4{margin:14px 0 6px}.bq-document .po-sign{margin-top:24px}.bq-document .ant-alert{margin-top:12px}@media(max-width:700px){.bq-prechecks,.bq-results{grid-template-columns:1fr 1fr}}@media(max-width:420px){.bq-prechecks,.bq-results{grid-template-columns:1fr}}@media print{.bq-document .ant-table-cell{padding:6px!important}.bq-document .ant-descriptions-item{padding-bottom:4px!important}.bq-document .ant-table-content{overflow:visible!important}.bq-document .ant-table-container{border:0}.bq-document .po-sign,.bq-document tr{break-inside:avoid}.bq-document .bq-results{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* QC inspections: compact operational layout and exact response evidence. */
+.qc-checks{display:grid;gap:12px}.qc-response .ant-card-head{min-height:42px}.qc-response .ant-card-body{padding:14px}.qc-threshold{margin:0 0 12px;color:#66738b;font-size:12px}.qc-save{display:flex;justify-content:flex-end;margin-top:16px;padding-top:12px;border-top:1px solid #E9EDF5}.qc-stage{padding:12px 0;border-bottom:1px solid #E9EDF5}.qc-sub{display:block;color:#8490a7;font-size:12px}.qc-version-cell{display:flex;flex-direction:column;gap:6px}.qc-version-cell .ant-btn{padding:0;text-align:left;white-space:normal;height:auto}.qc-document td{overflow-wrap:anywhere}.qc-document .po-sign{break-inside:avoid}.qc-workspace .register-filters{margin:12px 0}
+@media(max-width:640px){.qc-save .ant-btn{width:100%}.qc-response .ant-card-body{padding:10px}}
+
+/* SN-01–03: compact issue workspace and retained evidence. */
+.quality-snags .register-filters{align-items:center}.snag-checksum{font-family:monospace;font-size:11px;overflow-wrap:anywhere;word-break:break-all}.snag-formal-doc .po-terms p{white-space:pre-wrap;overflow-wrap:anywhere}.snag-formal-doc .po-tbl{table-layout:fixed}.snag-formal-doc .po-tbl td{overflow-wrap:anywhere}.snag-formal-doc .po-sign{break-inside:avoid}@media print{.snag-formal-doc .snag-checksum{font-size:6.5pt}.snag-formal-doc .po-terms{break-inside:auto}}
+
+.qc-filter-row{display:flex;align-items:flex-end;flex-wrap:wrap;gap:12px;margin:12px 0 16px}.qc-filter-field{display:flex;flex-direction:column;gap:5px;flex:0 1 190px;min-width:160px}.qc-filter-field>label{font-size:12px;font-weight:500;color:#68758c}.qc-filter-field>.ant-input,.qc-filter-field>.ant-select{width:100%;max-width:220px}
+@media(max-width:640px){.qc-filter-field{flex:1 1 100%;min-width:0}.qc-filter-field>.ant-input,.qc-filter-field>.ant-select{max-width:none}}
+
+/* Global filter system — one rhythm for every register / report filter row (desktop rows, 2-column mobile grid). */
+.content :is(.register-filters,.vd-filters,.register-statuses,.qc-filter-row) .ant-space-item>:is(.ant-select,.ant-picker,.ant-input-affix-wrapper,.ant-input-group-wrapper){min-width:190px;max-width:320px}
+.content :is(.register-filters,.vd-filters,.register-statuses) .ant-space-item>.ant-picker-range{min-width:260px;max-width:360px}
+.content :is(.filter-grid>div>label,.qc-filter-field>label,.vendor-report-filters .ant-form-item-label>label,.stock-statement-filters .ant-form-item-label>label){font-size:12px;font-weight:500;color:#68758C;line-height:1.4}
+.content :is(.filter-grid,.qc-filter-row,.vendor-report-filters,.register-filters,.stock-statement-filters) .ant-input[type=date]{height:32px;padding-block:4px}
+.content :is(.vendor-report-filters,.stock-statement-filters) .ant-form-item-label{padding-bottom:5px}
+@media(max-width:640px){
+ .content :is(.register-filters,.vd-filters,.qc-filter-row){width:100%;display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px!important;align-items:end}
+ .content :is(.register-filters,.vd-filters,.qc-filter-row)>*{min-width:0!important;max-width:none!important;width:100%;margin-left:0!important}
+ .content :is(.register-filters,.vd-filters,.qc-filter-row) :is(.ant-space-item,.qc-filter-field)>:is(.ant-select,.ant-picker,.ant-input-affix-wrapper,.ant-input-group-wrapper,.ant-input){min-width:0!important;max-width:none!important;width:100%!important}
+ .content :is(.register-filters,.vd-filters,.qc-filter-row)>:is(.ant-input-affix-wrapper,.ant-input-search,.ant-picker-range,.ant-segmented,.ant-space),
+ .content :is(.register-filters,.vd-filters,.qc-filter-row)>.ant-space-item:has(>:is(.ant-input-affix-wrapper,.ant-picker-range,.ant-segmented)){grid-column:1/-1}
+ .content :is(.filter-grid,.stock-statement-filters){grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px 12px}
+ .content .register-statuses :is(.ant-segmented),.content .register-statuses>.ant-space .ant-segmented{max-width:100%;overflow-x:auto;scrollbar-width:none}
+ .content .register-statuses .ant-segmented::-webkit-scrollbar{display:none}
+ .content .register-statuses .ant-segmented-group{flex-wrap:nowrap}
+}
+@media(max-width:360px){.content :is(.register-filters,.vd-filters,.qc-filter-row,.filter-grid,.stock-statement-filters){grid-template-columns:1fr!important}}
+@media(max-width:640px) and (min-width:361px){.content .vendor-intelligence .vendor-report-filters .wo-form-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}}

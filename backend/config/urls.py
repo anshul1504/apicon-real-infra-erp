@@ -4,7 +4,7 @@ from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework.routers import DefaultRouter
 from iam.session import BoundedRefreshView
 
-from core.api import views as core_views, workspace
+from core.api import views as core_views, workspace, quality_alerts
 from files import api as files_api, company_api, documents as files_documents
 from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
@@ -22,6 +22,12 @@ from vendors.integration import register as register_vendor_governance
 
 router = DefaultRouter(trailing_slash=False)
 register_vendor_governance(router)
+from quality.integration import register as register_activity_quality
+from snags.integration import register as register_quality_snags
+from bridge_quality.integration import register as register_bridge_quality
+register_activity_quality(router)
+register_quality_snags(router)
+register_bridge_quality(router)
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")
@@ -99,6 +105,7 @@ router.register("portal/purchase-orders", po_api.PortalPoViewSet, basename="port
 router.register("portal/rfqs", rfq_api.PortalRfqViewSet, basename="portal-rfq")
 
 api = [
+    path("me/quality-alerts",quality_alerts.listing),
     path("projects/<uuid:pk>/contracts-reports/<str:kind>", report_api.ProjectReportViewSet.as_view({"get":"retrieve"})),
     path("projects/<uuid:pk>/contracts-reports/<str:kind>/export", report_api.ProjectReportViewSet.as_view({"get":"export"})),
     path("projects/<uuid:pk>/contracts-reports/<str:kind>/choices", report_api.ProjectReportViewSet.as_view({"get":"choices"})),

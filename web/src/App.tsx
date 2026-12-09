@@ -1,3 +1,6 @@
+import {QualityRegister,QualityForm,QualityDetail,QualityVersions,QualityEscalationDetail,QualityPrint} from './pages/quality/Inspections';
+import {Snags,SnagForm,SnagDetail,SnagWaiverDetail,SnagPrint} from './pages/quality/Snags';
+import {BridgeQuality,BridgeQualityForm,BridgeQualityDetail,BridgeQualityPrint} from './pages/quality/BridgeQuality';
 import ContractReports,{ContractReportPrint,ContractReportSnapshot,ContractReportSnapshotPrint} from './pages/contracts/Reports';
 import {VendorGovernanceList,VendorGovernanceForm,VendorGovernanceDetail,VendorGovernancePrint} from './pages/vendors/VendorGovernance';
 import VendorIntelligence,{VendorIntelligencePrint} from './pages/vendors/VendorIntelligence';
@@ -44,7 +47,7 @@ import ReturnCredit from './pages/purchaseReturns/ReturnCredit';
 import {ReturnPassDetail,ReturnPassPrint} from './pages/purchaseReturns/ReturnPass';
 import { WarehouseWorkspace, LotDetail, AdjustmentForm, AdjustmentDetail } from './pages/stock/Warehousing';
 import { IssueList, IssueForm, IssueDetail, ReturnDetail } from './pages/stock/Issues';
-import { QualityList, QualityDetail } from './pages/quality/RawQuality';
+import { QualityList, QualityDetail as RawQualityDetail } from './pages/quality/RawQuality';
 import { ReceivingList, GateForm, GateDetail, ReceiptForm, ReceiptDetail } from './pages/receipts/Receiving';
 import { Navigate, Route, Routes } from "react-router-dom";
 import { auth } from "./lib/api";
@@ -99,6 +102,10 @@ export default function App() {
       <Route path="/reset-password" element={<PublicOnly><ResetPassword /></PublicOnly>} />
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
+      <Route path="/print/bridge-quality/:type/:id" element={<Private><BridgeQualityPrint/></Private>}/>
+      <Route path="/print/quality/:kind/:id" element={<Private><QualityPrint/></Private>}/>
+      <Route path="/print/quality-snag/:id" element={<Private><SnagPrint/></Private>}/>
+      <Route path="/print/quality-snag-waiver/:id" element={<Private><SnagPrint waiver/></Private>}/>
       <Route path="/print/gate-pass/:id" element={<Private><GatePassPrint /></Private>} />
       <Route path="/print/transfer/:id" element={<Private><TransferPrint /></Private>} />
       <Route path="/print/return-pass/:id" element={<Private><ReturnPassPrint /></Private>} />
@@ -118,6 +125,39 @@ export default function App() {
             <Shell>
               <Routes>
                 <Route path="/" element={<Launcher />} />
+                <Route path="/quality/checklists" element={<QualityRegister/>}/>
+                <Route path="/quality/checklists/new" element={<QualityForm/>}/>
+                <Route path="/quality/checklists/templates" element={<QualityRegister kind="templates"/>}/>
+                <Route path="/quality/checklists/templates/new" element={<QualityForm kind="templates"/>}/>
+                <Route path="/quality/checklists/templates/:id/edit" element={<QualityForm kind="templates"/>}/>
+                <Route path="/quality/checklists/templates/:id/*" element={<QualityDetail kind="templates"/>}/>
+                <Route path="/quality/checklists/waivers/:id/*" element={<QualityDetail kind="waivers"/>}/>
+                <Route path="/quality/checklists/:id/edit" element={<QualityForm/>}/>
+                <Route path="/quality/checklists/:id/*" element={<QualityDetail/>}/>
+                <Route path="/quality/escalations" element={<QualityRegister kind="escalations"/>}/>
+                <Route path="/quality/escalations/:id" element={<QualityEscalationDetail/>}/>
+                <Route path="/quality/versions" element={<QualityRegister kind="versions"/>}/>
+                <Route path="/quality/versions/:id" element={<QualityVersions/>}/>
+                <Route path="/quality/snags" element={<Snags/>}/>
+                <Route path="/quality/snags/new" element={<SnagForm/>}/>
+                <Route path="/quality/snags/waivers/:id/*" element={<SnagWaiverDetail/>}/>
+                <Route path="/quality/snags/:id/edit" element={<SnagForm/>}/>
+                <Route path="/quality/snags/:id/*" element={<SnagDetail/>}/>
+                <Route path="/quality/assignments" element={<Navigate to="/quality/snags?view=assignments" replace/>}/>
+
+                <Route path="/quality/test-plans" element={<BridgeQuality kind="plans"/>}/>
+                <Route path="/quality/test-plans/new" element={<BridgeQualityForm plan/>}/>
+                <Route path="/quality/test-plans/:id/edit" element={<BridgeQualityForm plan/>}/>
+                <Route path="/quality/test-plans/:id" element={<BridgeQualityDetail plan/>}/>
+                <Route path="/quality/bridge-records/new" element={<BridgeQualityForm/>}/>
+                <Route path="/quality/bridge-records/:id/edit" element={<BridgeQualityForm/>}/>
+                <Route path="/quality/bridge-records/:id" element={<BridgeQualityDetail/>}/>
+                <Route path="/quality/pour-cards" element={<BridgeQuality kind="pour"/>}/>
+                <Route path="/quality/cube-tests" element={<BridgeQuality kind="cube"/>}/>
+                <Route path="/quality/pile-tests" element={<BridgeQuality kind="pile"/>}/>
+                <Route path="/quality/bearing-inspection" element={<BridgeQuality kind="bearing"/>}/>
+                <Route path="/quality/ncr" element={<BridgeQuality kind="ncr"/>}/>
+
                 <Route path="/contracts/documents" element={<ContractDocuments/>}/>
                 <Route path="/contracts/documents/new" element={<ContractDocumentForm/>}/>
                 <Route path="/contracts/documents/:id/*" element={<ContractDocumentDetail/>}/>
@@ -294,7 +334,7 @@ export default function App() {
                 <Route path="/procurement/issues/returns/:id" element={<ReturnDetail />} />
                 <Route path="/procurement/issues/:id" element={<IssueDetail />} />
                 <Route path="/procurement/quality-check" element={<QualityList />} />
-                <Route path="/procurement/quality-check/:id/*" element={<QualityDetail />} />
+                <Route path="/procurement/quality-check/:id/*" element={<RawQualityDetail />} />
                 <Route path="/procurement/grn" element={<ReceivingList />} />
                 <Route path="/procurement/grn/gate/new" element={<GateForm />} />
                 <Route path="/procurement/grn/gate/:id/*" element={<GateDetail />} />

@@ -32,6 +32,9 @@ INSTALLED_APPS = [
     "assistant",
     "vendors",
     "contracts",
+    "quality.apps.QualityConfig",
+    "snags.apps.SnagsConfig",
+    "bridge_quality.apps.BridgeQualityConfig",
 ]
 
 MIDDLEWARE = [

@@ -15,6 +15,8 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'text':{'type':'string'}},'additionalProperties':False}},
     {'name':'project_schedule','description':'Scoped planning status for one project: original baseline vs current plan finish, critical path, late (vs baseline) activities and milestones, latest actual progress, open schedule revision and the last 30 days of approved DPRs (quantities, man-days, hours lost by delay category).',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'}},'required':['projectCode'],'additionalProperties':False}},
+    {'name':'search_quality','description':'QC & Snags in the user scope: activity QC inspections (QC-01–04), bridge QA records (pour cards, cube/material tests, pile tests, bearing & joint inspections, NCRs) and snags (SN-01–03). Returns document no., status, location and link; snags add severity, blocking flag, assignee and deadline. overdueOnly lists snags past their deadline that are still open. Blocking snags / failed mandatory checks / open NCRs hold WCC sign-off and completion until independently closed or waived.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['inspections','bridge_qa','snags']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'overdueOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -194,6 +196,28 @@ def run(user, name: str, args: dict):
             out['progress']=[{'key':r['key'],'percent':r['percent'],'actualStart':str(r['actualStart']) if r['actualStart'] else None,'actualFinish':str(r['actualFinish']) if r['actualFinish'] else None} for r in g['rows'] if r['actualStart']][:30]
         if authz.check('dpr','view',entity_id=p.entity_id,project_id=p.pk).allowed:
             to=business_date();out['dprLast30Days']=dprs.summary(p,to-timedelta(days=30),to)
+        return out
+    if name == 'search_quality':
+        from django.utils import timezone
+        from quality.models import Inspection
+        from bridge_quality.models import QualityRecord
+        from snags.models import Snag
+        authz=Authz(user);kind=args['kind']
+        model,res,path={'inspections':(Inspection,'qc_inspection','/quality/checklists/'),'bridge_qa':(QualityRecord,'bridge_quality_record','/quality/bridge-records/'),'snags':(Snag,'quality_snag','/quality/snags/')}[kind]
+        qs=model.objects.filter(org=user.org).filter(authz.scope_q(res,'view')).select_related('project')
+        if args.get('projectCode'):qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        if args.get('text'):
+            t=str(args['text'])[:200];from django.db.models import Q
+            qs=qs.filter(Q(document_no__icontains=t)|Q(location__icontains=t)|(Q(summary__icontains=t) if kind=='snags' else Q(title__icontains=t) if kind=='bridge_qa' else Q(activity_key__icontains=t)))
+        if kind=='snags' and args.get('overdueOnly'):qs=qs.filter(due_at__lt=timezone.now()).exclude(status__in=['closed','waived','cancelled','draft'])
+        out=[]
+        for o in qs.order_by('-created_at')[:30]:
+            row={'documentNo':o.document_no,'project':o.project.code if o.project_id else None,'status':o.status,'location':o.location,'link':path+str(o.pk)}
+            if kind=='snags':row.update(summary=o.summary,severity=o.severity,blocking=o.blocking,assignee=(o.assignee.get_full_name() or o.assignee.username) if o.assignee_id else None,dueAt=o.due_at.isoformat() if o.due_at else None)
+            elif kind=='bridge_qa':row.update(kind=o.kind,title=o.title,reference=o.reference)
+            else:row.update(activity=o.activity_key,inspectedOn=str(o.inspected_on),revision=o.revision)
+            out.append(row)
         return out
     if name == 'project_master':
         from core.models import Project

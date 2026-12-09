@@ -262,6 +262,12 @@ def closure_review(project, cutoff=None):
                    'hint': 'Closing the project closes these stores for new movements.',
                    'items': [{'recordId': str(w.pk), 'documentNo': w.code, 'type': 'Store', 'resource': 'warehouse', 'status': w.status,
                               'detail': w.name, 'link': ''} for w in stores]})
+    from core.quality_gates import completion_issues
+    quality = completion_issues(project)
+    groups.append({'key':'quality','label':'Unresolved QC / snags / bridge QA holds','blocking':True,
+                   'hint':'Verify corrective work or approve the applicable waiver before project closure.',
+                   'items':[{'recordId':q['code'],'documentNo':'Quality hold','type':q['code'],'resource':'qc_inspection',
+                             'status':'blocked','detail':q['message'],'link':'/quality/checklists'} for q in quality]})
     for g in groups:
         g['count'] = len(g['items'])
     blocking = sum(g['count'] for g in groups if g['blocking'])

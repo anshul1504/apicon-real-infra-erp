@@ -183,6 +183,12 @@ RECORD_PATHS = {"contractor_bill":"/contracts/invoices/{}","contractor_settlemen
 
 from vendors.integration import PATHS as VENDOR_PATHS
 RECORD_PATHS.update(VENDOR_PATHS)
+from quality.integration import PATHS as QC_PATHS
+from snags.integration import PATHS as SNAG_PATHS
+from bridge_quality.integration import PATHS as BRIDGE_QA_PATHS
+RECORD_PATHS.update(QC_PATHS)
+RECORD_PATHS.update(SNAG_PATHS)
+RECORD_PATHS.update(BRIDGE_QA_PATHS)
 
 def record_link(resource, pk):
     """Web route of a workflow document (inbox, assistant, notifications)."""

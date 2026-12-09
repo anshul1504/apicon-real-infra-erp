@@ -181,6 +181,8 @@ def wo_transition(user, authz, wo, action, version, note='', signed_ref=''):
         need(authz, wo, 'close')
         if not wo.certificates.filter(kind='final', status='approved').exists():
             raise DomainError('Sign the final completion certificate first', code='NO_FINAL_WCC', status=409)
+        from core.quality_gates import require_completion
+        require_completion(wo.project,wo=wo)
         if wo.bills.filter(status__in=['draft', 'returned', 'in_review']).exists():
             raise DomainError('Settle or cancel open contractor bills first', code='OPEN_BILLS', status=409)
         if wo.certificates.filter(status__in=['draft','returned','rejected','in_review']).exists():

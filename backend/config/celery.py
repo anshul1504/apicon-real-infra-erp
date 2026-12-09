@@ -7,6 +7,8 @@ app = Celery("bridgelink")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
 app.conf.beat_schedule = {
+    "activity-qc-escalations": {"task":"quality.tasks.escalate_inspections","schedule":60.0},
+    "snag-overdue-escalations": {"task":"snags.tasks.escalate_overdue_snags","schedule":60.0},
     "vendor-document-expiry": {"task":"vendors.tasks.document_expiry_alerts","schedule":3600.0},
     "security-expiry-alerts": {"task":"projects.tasks.security_expiry_alerts","schedule":3600.0},
     "approval-reminders": {"task": "workflow.tasks.remind_overdue", "schedule": 60.0},

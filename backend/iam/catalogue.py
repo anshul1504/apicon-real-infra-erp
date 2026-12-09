@@ -461,3 +461,11 @@ for res in ['work_order','measurement']:
 
 from vendors.integration import extend_roles as _vendor_roles
 _vendor_roles(ROLES)
+
+# QC/Snags and approved bridge QA criteria share the existing scoped resolver.
+from quality.integration import extend_roles as _quality_roles
+from snags.integration import extend_roles as _snag_roles
+from bridge_quality.integration import extend_roles as _bridge_quality_roles
+_quality_roles(ROLES)
+_snag_roles(ROLES)
+_bridge_quality_roles(ROLES)

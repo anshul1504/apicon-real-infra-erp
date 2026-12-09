@@ -25,9 +25,12 @@ def _owner_models():
     from projects.models import Tender,ClientAgreement,ContractSecurity,SecurityAction,WorkItem,ScheduleOfRates,BillOfQuantities,Dpr,DrawingRevision
     from vendors.models import Vendor
     from vendors.integration import OWNERS as VENDOR_OWNERS
+    from quality.integration import OWNERS as QC_OWNERS
+    from snags.integration import OWNERS as SNAG_OWNERS
+    from bridge_quality.integration import OWNERS as BRIDGE_QA_OWNERS
     from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport, CompletionCertificate, SnagWaiver, ContractDocument, ContractorBill, ContractorSettlement
     return {
-        **VENDOR_OWNERS,
+        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS,
         'contracts.contractorbill': (ContractorBill, {'draft','returned','rejected'}),
         'contracts.contractorsettlement': (ContractorSettlement, {'draft','returned','rejected'}),
         'contracts.contractdocument': (ContractDocument, {'draft'}),
@@ -74,6 +77,9 @@ def owner(user, owner_type, owner_id, write=False):
     except (ValueError,TypeError,DjangoValidationError):raise Http404
     if not doc or not Authz(user).can(doc.RESOURCE,'view',doc).allowed:raise Http404
     if write and (doc.status not in writable or not Authz(user).can(doc.RESOURCE,'edit_draft',doc).allowed):raise Http404
+    if write and doc._meta.label_lower=='snags.snag':
+        from snags.services import can_write_evidence
+        if not can_write_evidence(user,doc):raise Http404
     return doc
 
 
@@ -119,6 +125,14 @@ def _tender_proof_retained(f):
     return Tender.objects.filter(pk=f.owner_id).filter(Q(evidence_snapshot__bid__fileId=str(f.pk))|Q(evidence_snapshot__result__fileId=str(f.pk))).exists()
 
 
+def _quality_proof_retained(f):
+    if not f.owner_type.startswith(('quality.','snags.','bridge_quality.')):return False
+    from quality.services import evidence_locked as inspection_evidence
+    from snags.services import evidence_locked as snag_evidence
+    from bridge_quality.services import evidence_locked as bridge_evidence
+    return any(check(f.pk) for check in (inspection_evidence,snag_evidence,bridge_evidence))
+
+
 def _contract_proof_retained(f):
     if f.owner_type=='contracts.workorder':
         from contracts.models import WorkOrder
@@ -133,7 +147,7 @@ def _contract_proof_retained(f):
 def _out(f):return {'id':str(f.pk),'filename':f.filename,'contentType':f.content_type,'size':f.size,'checksum':f.checksum_sha256,'status':f.status,'revision':f.revision,'version':f.version,'createdAt':f.created_at.isoformat(),
     'docType':f.doc_type or 'other','docTypeLabel':DOC_TYPES.get(f.doc_type or 'other',f.doc_type),'isCurrent':f.is_current,'ownerRevision':f.owner_revision,
     'supersedesId':str(f.supersedes_id) if f.supersedes_id else None,'uploadedBy':f.uploaded_by.get_full_name() or f.uploaded_by.username,'scanStatus':f.scan_status,
-    'approvalLinked':f.approval_links.exists(),'retainedFor':'tender_bid_result' if _tender_proof_retained(f) else 'contract_published_or_signed' if _contract_proof_retained(f) else None}
+    'approvalLinked':f.approval_links.exists(),'retainedFor':'quality_signoff' if _quality_proof_retained(f) else 'tender_bid_result' if _tender_proof_retained(f) else 'contract_published_or_signed' if _contract_proof_retained(f) else None}
 
 
 def event(f,actor,action,reason=''):
@@ -260,6 +274,7 @@ def remove(request,pk):
         return Response(_out(f))
     reason=str(request.data.get('reason','')).strip()
     if not reason:raise DomainError('A reason is required.')
+    if _quality_proof_retained(f):raise DomainError('This file revision is retained by a QC response, snag resolution or bridge QA sign-off; create a new revision instead.',code='EVIDENCE_LOCKED',status=409)
     if _contract_proof_retained(f):raise DomainError('This revision supports a published or signed contract document and cannot be withdrawn.',code='EVIDENCE_LOCKED',status=409)
     if _tender_proof_retained(f):raise DomainError('This file revision supports a recorded tender bid/result and cannot be withdrawn; publish a new revision instead.',code='EVIDENCE_LOCKED',status=409)
     if f.approval_links.exists():raise DomainError('This revision is evidence on an approval and cannot be removed; publish a new revision instead.',code='EVIDENCE_LOCKED',status=409)

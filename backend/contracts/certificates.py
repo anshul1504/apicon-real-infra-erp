@@ -64,6 +64,8 @@ def waiver_transition(user,authz,v,version,action,note=''):
 
 def check_certificate(c):
     if c.wo.status!='released':raise DomainError('Certify only an open released work order',code='INVALID_TRANSITION',status=409)
+    from core.quality_gates import require_completion
+    require_completion(c.project, wo=c.wo)
     wo_service._check_cert(c)
     if not c.wo.start_date<=c.certified_on<=business_date():raise DomainError('Certificate date must be within elapsed work period')
     if not c.checklist:raise DomainError('Complete the certification checklist',code='CHECKLIST_REQUIRED',status=409)
@@ -89,7 +91,8 @@ def update(user,authz,c,version,remarks,checklist):
 def transition(user,authz,c,version,action,note=''):
     lock(c.wo);c=CompletionCertificate.objects.select_for_update().get(pk=c.pk);check_version(c,version)
     def evidence(o):
-        return wo_service._evidence(o.wo,o)+[{'type':'checklist',**r} for r in o.checklist]+[{'type':'work_order','id':str(o.wo_id),'revision':o.wo.revision}]
+        from core.quality_gates import evidence_snapshot
+        return wo_service._evidence(o.wo,o)+[{'type':'checklist',**r} for r in o.checklist]+[{'type':'work_order','id':str(o.wo_id),'revision':o.wo.revision}]+evidence_snapshot(o.project,wo=o.wo)
     def submit(o):
         check_certificate(o);o.evidence=evidence(o)
     def approve(o):

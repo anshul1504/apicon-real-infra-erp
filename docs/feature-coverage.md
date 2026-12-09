@@ -79,18 +79,27 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| SN-01 | Issue Creation with Image Upload | | | | | Todo |
-| SN-02 | Issue Tracking and Assignment | | | | | Todo |
-| SN-03 | Issue Status Update | | | | | Todo |
+| SN-01 | Issue Creation with Image Upload | `/quality/snags`, `/quality/snags/new`, `/quality/snags/:id`, print `/print/quality-snag/:id` | `quality-snags` (+`/transitions`, `/export`), files owner `snags.snag` | Site engineer / QA inspector / labour supervisor / QA lead / PM draft + submit (project) | `snags/tests/test_snags.py::test_failed_upload_preserves_draft_and_exact_client_retry` | Done |
+| SN-02 | Issue Tracking and Assignment | `/quality/snags?view=assignments`, `/quality/snags/:id` (Assignments & history) | `quality-snags/<id>/transitions` (assign / reschedule), scheduler notices `/me/quality-alerts` | PM / QA lead assign (project); assignee works; role-qualified people pickers | `snags/tests/test_snags.py::test_assignment_rejects_outside_project_and_preserves_original_sla`, `::test_repeated_scheduler_dedupes_thresholds_and_exports_match_scope` | Done |
+| SN-03 | Issue Status Update | `/quality/snags/:id`, `/quality/snags/waivers/:id` | `quality-snags/<id>/transitions` (acknowledge / start / ready / verify / reopen), `quality-snag-waivers` (workflow SNG / QSW) | Assignee updates; independent verifier (PM / QA lead, not assignee or raiser) closes; waiver approved by PM / QA lead | `snags/tests/test_snags.py::test_assignee_cannot_self_verify_and_prior_photos_survive_reopen`, `::test_blocking_gate_requires_independent_workflow_waiver`; gates `core/tests/test_quality_gates.py` | Done |
 
 ## QC & Inspection — Phase C
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| QC-01 | Activity Checklist with Remark | | | | | Todo |
-| QC-02 | Photo Attachment | | | | | Todo |
-| QC-03 | Escalation | | | | | Todo |
-| QC-04 | Version Report | | | | | Todo |
+| QC-01 | Activity Checklist with Remark | `/quality/checklists` (+ `/templates`, `/new`, `/:id`), print `/print/quality/:kind/:id` | `quality-templates`, `quality-inspections` (+`/transitions`, `/export`), `quality-waivers` | QA inspector / site engineer draft; QA lead / PM approve templates, inspections and waivers (project) | `quality/tests/test_inspections.py::test_failed_mandatory_check_blocks_completion_and_reinspection_clears_hold`, `::test_client_draft_retries_scope_stale_and_numeric_validation`, `::test_independent_waiver_needs_authority_proof_and_current_revision`; `core/tests/test_quality_gates.py::test_quality_blocks_wcc_and_changed_quality_requires_resubmission`, `::test_quality_blocks_activity_finish_and_project_closure_review` | Done |
+| QC-02 | Photo Attachment | `/quality/checklists/:id` (per-response photos) | files owner `quality.*` with response-specific revisions | As QC-01 | `quality/tests/test_inspections.py::test_missing_photo_preserves_draft_and_exact_revision_survives_resubmission` | Done |
+| QC-03 | Escalation | `/quality/escalations`, `/quality/escalations/:id`, header alerts | `quality-escalations`, `/me/quality-alerts`; Celery threshold scheduler | Configured recipients / alternates; QA lead / PM acknowledge (project) | `quality/tests/test_inspections.py::test_escalation_scheduler_deduplicates_threshold_and_uses_configured_alternate`, `::test_template_recipient_scope_and_csv_formula_masking`; `core/tests/test_quality_gates.py::test_in_app_quality_notices_require_recipient_and_current_project_scope` | Done |
+| QC-04 | Version Report | `/quality/versions`, `/quality/versions/:id`, print | `quality-version-reports` | All QC viewers (project); management / auditor (entity) | `quality/tests/test_inspections.py::test_version_report_keeps_original_questions_thresholds_and_signatures` | Done |
+
+## ⭐ Bridge QA registers — Phase C
+
+| ID | Feature | UI route | API | Role grant | Test | Status |
+|---|---|---|---|---|---|---|
+| ⭐ BQ-PLAN | Engineering test plans (approved criteria revisions) | `/quality/test-plans` (+`/new`, `/:id`) | `bridge-quality-plans` | QA lead / PM approve; QA inspector / engineer draft | `bridge_quality/tests/test_bridge_quality.py::test_approved_criteria_revision_never_rewrites_existing_pour_and_scheduled_tests` | Done |
+| ⭐ BQ-POUR | Concrete pour cards + cube / material test register | `/quality/pour-cards`, `/quality/cube-tests`, `/quality/bridge-records/:id`, print `/print/bridge-quality/:type/:id` | `bridge-quality-records` | Engineer / QA inspector record; independent QA lead / PM sign-off | `bridge_quality/tests/test_bridge_quality.py::test_failed_cube_creates_blocking_ncr_and_passing_retest_requires_independent_disposition`, `::test_preclearance_upload_failure_scope_versions_and_exact_replay` | Done |
+| ⭐ BQ-PILE | Pile integrity / load test register | `/quality/pile-tests` | `bridge-quality-records` | As above | `bridge_quality/tests/test_bridge_quality.py::test_pile_and_bearing_configured_results_and_independent_signoff` | Done |
+| ⭐ BQ-BRG | Bearing & expansion joint inspection, NCR register | `/quality/bearing-inspection`, `/quality/ncr` | `bridge-quality-records` | As above; NCR disposition independent | `bridge_quality/tests/test_bridge_quality.py::test_pile_and_bearing_configured_results_and_independent_signoff`, `::test_failed_cube_creates_blocking_ncr_and_passing_retest_requires_independent_disposition` | Done |
 
 ## Sales & Client Billing — Phase C
 

@@ -179,6 +179,9 @@ def record_stage(user, authz, element, stage, completed_on, data, reference='', 
     prev = [r.completed_on for r in recorded.values()]
     if prev and completed_on < max(prev):
         raise DomainError('A later stage cannot be completed before an earlier one', code='INVALID_DATES')
+    if stage == e.stages[-1]:
+        from core.quality_gates import require_completion
+        require_completion(e.project,wbs=e.wbs)
     data = dict(data or {})
     flags = check_stage(e, stage, data, (ie_ref or '').strip(), recorded)
     r = StageRecord.objects.create(element=e, stage=stage, completed_on=completed_on, reference=(reference or '').strip()[:200], ie_approval_ref=(ie_ref or '').strip()[:200],

@@ -124,16 +124,16 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~WK-10 Contracts MIS — scoped contractor/project/period/WBS progress, productivity, ageing, retention and variations; financial masking, reconciliation basis, snapshots and PDF/CSV~~ ✅
 
 ### QC & Snags
-- ⬜ QC-01 Activity Checklist with Remark
-- ⬜ QC-02 Photo Attachment
-- ⬜ QC-03 Escalation
-- ⬜ QC-04 Version Report
-- ⬜ SN-01 Issue Creation with Image
-- ⬜ SN-02 Issue Tracking & Assignment
-- ⬜ SN-03 Issue Status Update
-- ⬜ ⭐ Concrete pour cards, cube test register
-- ⬜ ⭐ Pile integrity / load test register
-- ⬜ ⭐ Bearing & expansion joint inspection, NCR register
+- ✅ ~~QC-01 Activity Checklist with Remark~~
+- ✅ ~~QC-02 Photo Attachment~~
+- ✅ ~~QC-03 Escalation~~
+- ✅ ~~QC-04 Version Report~~
+- ✅ ~~SN-01 Issue Creation with Image~~
+- ✅ ~~SN-02 Issue Tracking & Assignment~~
+- ✅ ~~SN-03 Issue Status Update~~
+- ✅ ~~⭐ Concrete pour cards, cube test register~~
+- ✅ ~~⭐ Pile integrity / load test register~~
+- ✅ ~~⭐ Bearing & expansion joint inspection, NCR register~~
 
 ### Sales & Client Billing (govt department billing)
 - ⬜ SL-01 Sales Order Punching
@@ -181,4 +181,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ E2E-01..08 end-to-end journeys
 
 ---
-*Last updated: 2026-12-09 — Tender / LOA, EMD / BG / security, BOQ / SOR, PL-02 work catalogue, PL-01 Project Master, PL-08 WBS, PL-09/10/11 scheduling + Gantt, PL-06 DPR, PL-05 drawings, PL-03/04 estimates & rate analysis and PL-07 budget & forecast, PL-12 MIS, govt contract administration (EOT/LD, IE/AE log, advances, price variation) and all ⭐ bridge registers delivered — Projects & Planning is complete. Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 complete for approved web/backend scope; Live badges synced. Validation: 238 full-suite + 13 focused backend checks, browser journeys and production build pass.*
+*Last updated: 2026-12-09 — Vendor, Work & Contractors and QC & Snags (QC-01–04, SN-01–03, ⭐ pour cards / cube tests, pile tests, bearing & joint inspection, NCR) are complete. Next: Sales & Client Billing (SL-01 → SL-07).*

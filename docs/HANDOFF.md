@@ -235,3 +235,15 @@ is the binding contract; feature IDs such as PR-06 refer to it.
 
 ## Current module release
 Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete for the approved web/backend scope. Module tiles and sidebar now agree on Live status; nested actions are not duplicated. Validation: 238 full-suite + 13 focused passing tests; 357 role/responsive views across the new Vendor/WK journeys, 12 additional scoped vendor exports and formal PDFs; global settings/filter/browser checks and URL-free A4 PDFs. Backend, Vite and the refreshed expiry-alert worker remain running. Next plan scope is activity QC / snags and client billing; later HR, accounting/Tally and deferred Android are not part of these two completed modules.
+
+## QC & Snags active development (2026-12-09)
+- Client next-module priority: complete QC-01–04, SN-01–03 and bridge QA registers as one verified web/backend module. Three owners work in separate Django apps (`quality`, `snags`, `bridge_quality`) and matching quality pages; root owns shared integration, migration sequencing, completion/evidence gates and final release.
+- Initial schemas/migrations0001 for all three apps created and applied locally. Module tile says In progress; no new QC/Snag feature marked Live yet. Completion checks will cover WCC sign-off, WO/project closure and activity/structural completion. Earlier completed Vendor/Contracts scope remains Live.
+
+## QC & Snags release (2026-12-09)
+- Complete and Live: QC-01–04 (`quality` app), SN-01–03 (`snags` app), ⭐ bridge QA (`bridge_quality` app) with shared completion gates in `core/quality_gates.py` (WCC sign-off, activity finish, WO / project closure) and header alerts `/me/quality-alerts`. Migrations 0001 for all three apps applied live; `sync_quality_access` syncs grants/templates without touching accounts.
+- Sidebar: 10 Live workspaces (checklists, escalations, version reports, test plans, pour cards, cube tests, pile tests, bearing & joint, NCR, issues & snags). Launcher tile shows "10 live · Live".
+- Snag people pickers now label options `name · role` (`snags/services.py::pick`); `web/scripts/check-quality-snags.py` updated for icon-prefixed button names and preselected multi-select options.
+- Global filter system appended at the end of `styles/global.css`: consistent min widths for Space-wrapped selects, one label style, 32 px date inputs, 2-column mobile grid, horizontally scrolling status segments. Sweep: 150 routes / 47 filter screens, desktop + 390 px, zero overflow / uneven-height findings.
+- Verification: 51 focused QC/snag/bridge/gate/contracts tests; browser journeys inspections 84 views, snags 54 views, bridge QA 120 views (formal PDFs, no page/server errors); role sweep 132 views across 6 roles. Browser scripts create DEMO-prefixed records on the local DB.
+- Next: Sales & Client Billing (SL-01 → SL-07).

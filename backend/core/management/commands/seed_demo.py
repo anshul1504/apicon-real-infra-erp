@@ -179,6 +179,8 @@ class Command(BaseCommand):
 
         from vendors.integration import sync as sync_vendor_governance
         sync_vendor_governance()
+        from django.core.management import call_command
+        call_command("sync_quality_access",verbosity=0)
 
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})

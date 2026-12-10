@@ -481,3 +481,13 @@ _labour_roles(ROLES)
 # AS-01–06 assets: custodian registers / issues; PM approves custody; finance verifies cost, disposals, depreciation; maintenance checker verifies jobs.
 from assets.integration import extend_roles as _asset_roles
 _asset_roles(ROLES)
+
+# MC-01–10 plant: dispatcher runs fleet / schedule / work orders; operator logs; site engineer verifies logs; maintenance checker verifies
+# specs, meter resets, return to service, services and repairs; PM approves activation, hire exceptions, repair estimates, work orders.
+from plant.integration import extend_roles as _plant_roles
+_plant_roles(ROLES)
+
+# HR-01 / 02 / 04 / 14: HR admin runs master, changes, exits, documents, transfers, recruitment; payroll sees pay section only;
+# managers approve transfers (releasing / receiving) and exits; employees see and request on their own record (self scope).
+from hr.integration import extend_roles as _hr_roles
+_hr_roles(ROLES)

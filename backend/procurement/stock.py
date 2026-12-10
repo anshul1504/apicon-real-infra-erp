@@ -23,7 +23,9 @@ def reserved(lot):
     issue_qty = MaterialIssue.objects.filter(lot=lot,status='reserved').aggregate(q=Sum('qty'))['q'] or Decimal('0')
     supplier_qty = PurchaseReturnLine.objects.filter(lot=lot, condition='accepted', purchase_return__status__in=['draft','returned','in_review','approved']).aggregate(q=Sum('qty'))['q'] or Decimal('0')
     from .transfers import transfer_reserved
-    return issue_qty + supplier_qty + transfer_reserved(lot)
+    from plant.models import FuelIssue  # MC-07 fuel issues awaiting store-checker approval hold their quantity
+    fuel_qty = FuelIssue.objects.filter(lot=lot, status='in_review').aggregate(q=Sum('qty'))['q'] or Decimal('0')
+    return issue_qty + supplier_qty + transfer_reserved(lot) + fuel_qty
 
 
 def has_reservations(lot):

@@ -12,5 +12,6 @@ app.conf.beat_schedule = {
     "vendor-document-expiry": {"task":"vendors.tasks.document_expiry_alerts","schedule":3600.0},
     "security-expiry-alerts": {"task":"projects.tasks.security_expiry_alerts","schedule":3600.0},
     "approval-reminders": {"task": "workflow.tasks.remind_overdue", "schedule": 60.0},
+    "hr-dated-changes": {"task": "hr.tasks.apply_dated_hr_changes", "schedule": 3600.0},
     "dispatch-outbox": {"task": "core.tasks.dispatch_outbox", "schedule": 10.0},
 }

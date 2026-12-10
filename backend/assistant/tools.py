@@ -23,6 +23,10 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['workers','types','rates','attendance','wages','payments']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'complianceOnly':{'type':'boolean'},'exceptionsOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_assets','description':'Asset management (AS-01–06) in the user scope: fixed-asset register (tag, category, availability available / reserved / issued / maintenance / disposed, current holder, cost, accumulated depreciation, book value, calibration / insurance / service due flags), custody issues (recipient, due return, overdue / late / damaged exceptions), maintenance jobs (kind, stage, blocking, cost), depreciation runs (period, total, posted / reversed) disposals (type, proceeds, book value, gain / loss) and physical verifications (stock-take as-of date, found / missing / relocated / damaged / extra counts, missing book value; register rows also show last verified date and verification due / missing flags). dueOnly lists assets with calibration, insurance or service due within 30 days or overdue custody.',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['register','issues','maintenance','depreciation','disposals','verifications']},'projectCode':{'type':'string'},'status':{'type':'string'},'availability':{'type':'string'},'text':{'type':'string'},'dueOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_plant','description':'Plant & machinery (MC-01–10) in the user scope: machine master (code, category incl. cranes / launching gantries / piling rigs, owned vs hired with vendor, agreement and hire validity, availability available / dispatched / breakdown / maintenance, current meter, load-test / fitness / insurance / hire / service due flags, next service), bookings (slot, activity, outside-hire exception), daily logs (meter, hours, fuel, L/h efficiency vs norm snapshot, high / low consumption flags), downtime (fault, cause, hours, open / closed), fuel issues (lot, litres, ₹, posted), repairs (fault, estimate vs actual, readiness, verified), services (due basis, done on, meter, next due) and machine work orders (job, planned slot, rate, actual qty, cost posted). dueOnly lists active machines with expired / due certificates, hire or service, or a breakdown. fuelReconcile=true (kind machines) adds issued vs consumed fuel for the last 30 days.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['machines','bookings','logs','downtime','fuel','repairs','services','work_orders']},'projectCode':{'type':'string'},'status':{'type':'string'},'availability':{'type':'string'},'text':{'type':'string'},'dueOnly':{'type':'boolean'},'fuelReconcile':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_hr','description':'HR (HR-01 / 02 / 04 / 14) in the user scope, field sections enforced: employees (code, designation, department, grade, employment type, project / site, reports-to, joined, status active / notice / separated, last working day; salary and PF / ESI flags only when the user may see pay — employees see only their own record), changes (effective-dated promotion / pay / bank / manager changes, approved vs applied), exits (resignation / termination, last working day, notice shortfall), transfers (from → to project, effective date, releasing / receiving / HR approval, applied), documents (type incl. ⭐ site licences — crane operator, rigger, welder, height-work fitness, HMV licence — validity and expiring / expired state; expiringOnly lists the next 30 days), vacancies (positions, filled, pipeline) and candidates (stage applied → screening → interview → offer → joined; interviewers see only assigned candidates, no pay). me=true returns the signed-in employee record.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['employees','changes','exits','transfers','documents','vacancies','candidates']},'projectCode':{'type':'string'},'status':{'type':'string'},'department':{'type':'string'},'text':{'type':'string'},'expiringOnly':{'type':'boolean'},'me':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -316,6 +320,101 @@ def run(user, name: str, args: dict):
             elif kind=='depreciation':row.update(period=f'{o.period_start} → {o.period_end}',totalINR=str(o.total),assets=o.lines.count())
             elif kind=='verifications':row.update(asOf=str(o.as_of),team=o.team,**asvc.verification_summary(o))
             else:row.update(asset=o.asset.tag,type=o.disposal_type,effectiveDate=str(o.effective_date),proceedsINR=str(o.value),bookValueINR=str(o.book_value_at),gainLossINR=str(o.gain_loss))
+            out.append(row)
+            if len(out)>=30:break
+        return out
+    if name == 'search_plant':
+        from datetime import timedelta
+        from django.db.models import Q
+        from plant.models import Machine, MachineBooking, MachineLog, MachineDowntime, FuelIssue, RepairJob, ServiceRecord, MachineWorkOrder
+        from plant import services as psvc
+        authz=Authz(user);kind=args['kind']
+        model,res,path={'machines':(Machine,'machine','/plant/machines/'),'bookings':(MachineBooking,'machine_booking','/plant/schedule/'),'logs':(MachineLog,'machine_log','/plant/fuel/'),
+                         'downtime':(MachineDowntime,'machine_downtime','/plant/downtime/'),'fuel':(FuelIssue,'machine_fuel','/plant/fuel-issue/'),'repairs':(RepairJob,'machine_repair','/plant/repairs/'),
+                         'services':(ServiceRecord,'machine_service','/plant/servicing/'),'work_orders':(MachineWorkOrder,'machine_work_order','/plant/work-orders/')}[kind]
+        qs=model.objects.filter(org=user.org).filter(authz.scope_q(res,'view')).select_related('project')
+        if kind!='machines':qs=qs.select_related('machine')
+        if args.get('projectCode'):qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        if kind=='machines':
+            qs=qs.exclude(status='cancelled').select_related('vendor')
+            if args.get('availability'):qs=qs.filter(availability=str(args['availability'])[:20])
+        if args.get('text'):
+            t=str(args['text'])[:200];q=Q(document_no__icontains=t)
+            if kind=='machines':q|=Q(code__icontains=t)|Q(name__icontains=t)|Q(registration_no__icontains=t)|Q(make__icontains=t)|Q(category__icontains=t)
+            else:q|=Q(machine__code__icontains=t)|Q(machine__name__icontains=t)
+            qs=qs.filter(q)
+        out=[];due=bool(args.get('dueOnly')) and kind=='machines'
+        for o in qs.distinct().order_by('-created_at')[:300 if due else 60]:
+            row={'documentNo':o.document_no,'project':o.project.code if o.project_id else 'Head office','status':o.status,'link':path+str(o.pk)}
+            if kind=='machines':
+                f=psvc.flags(o)
+                if due and not [x for x in f if x!='no_spec']:continue
+                st=psvc.service_state(o)
+                row.update(code=o.code,name=o.name,category=o.category,ownership=o.ownership,vendor=o.vendor.legal_name if o.vendor_id else None,agreement=o.agreement_ref or None,
+                           hireValidTo=str(o.rental_to or ''),availability=o.availability,meter=f'{psvc.mtr(o.current_meter)} {o.meter_unit}',loadTestValidTo=str(o.load_test_valid_to or ''),
+                           fitnessValidTo=str(o.fitness_valid_to or ''),insuranceValidTo=str(o.insurance_valid_to or ''),nextServiceMeter=st['nextMeter'],nextServiceOn=str(st['nextOn'] or ''),flags=f)
+            else:
+                row['machine']=o.machine.code
+                if kind=='bookings':row.update(activity=o.activity,startAt=o.start_at.isoformat(),endAt=o.end_at.isoformat(),operator=o.operator_name or None,outsideHire=o.outside_rental)
+                elif kind=='logs':row.update(date=str(o.log_date),meter=f'{psvc.mtr(o.start_meter)} → {psvc.mtr(o.end_meter)} {o.meter_unit}',hours=str(o.hours),fuelLitres=str(o.fuel_litres),
+                                            efficiency=str(o.efficiency) if o.efficiency is not None else None,norm=str(o.norm) if o.norm is not None else None,flags=o.flags)
+                elif kind=='downtime':row.update(fault=o.fault,cause=o.cause,severity=o.severity,startAt=o.start_at.isoformat(),endAt=o.end_at.isoformat() if o.end_at else None,
+                                                hours=str(psvc.hours_between(o.start_at,o.end_at)) if o.end_at else None,actionTaken=o.action_taken or None)
+                elif kind=='fuel':row.update(date=str(o.issue_date),litres=str(o.qty),amountINR=str(o.amount),item=o.lot.item.name if o.lot_id else None)
+                elif kind=='repairs':row.update(fault=o.fault,readiness=o.readiness or None,**{k+'INR':v for k,v in psvc.repair_totals(o).items()})
+                elif kind=='services':row.update(serviceType=o.service_type,dueBasis=o.due_basis,dueMeter=psvc.mtr(o.due_meter) if o.due_meter is not None else None,dueOn=str(o.due_on or ''),
+                                                doneOn=str(o.done_on or ''),meterAtService=psvc.mtr(o.meter_at_service) if o.meter_at_service is not None else None,
+                                                nextMeter=psvc.mtr(o.next_meter) if o.next_meter is not None else None,nextOn=str(o.next_on or ''))
+                else:row.update(jobType=o.job_type,activity=o.activity,plannedStart=o.planned_start.isoformat(),plannedEnd=o.planned_end.isoformat(),rateINR=str(o.rate),rateBasis=o.rate_basis,
+                                estQty=str(o.est_qty),actualQty=str(o.actual_qty) if o.actual_qty is not None else None,costINR=str(o.cost),costPosted=bool(o.cost_event_key))
+            out.append(row)
+            if len(out)>=30:break
+        if kind=='machines' and args.get('fuelReconcile'):
+            end=psvc.business_date();ms=[m for m in qs.filter(status='active')[:100]]
+            return {'machines':out,'fuelReconcile':{'from':str(end-timedelta(days=30)),'to':str(end),'rows':psvc.fuel_reconcile(ms,end-timedelta(days=30),end)}}
+        return out
+    if name == 'search_hr':
+        from django.db.models import Q
+        from hr import access as hacc, services as hsvc
+        from hr.models import Employee, EmployeeChange, Separation, Transfer, EmployeeDocument, Vacancy, Candidate, DOC_TYPES
+        authz=Authz(user);kind=args['kind']
+        model,res,path={'employees':(Employee,'employee','/hr/employees/'),'changes':(EmployeeChange,'employee_change','/hr/changes/'),'exits':(Separation,'employee_separation','/hr/exits/'),
+                         'transfers':(Transfer,'employee_transfer','/hr/transfers/'),'documents':(EmployeeDocument,'employee_document','/hr/documents/'),
+                         'vacancies':(Vacancy,'vacancy','/hr/vacancies/'),'candidates':(Candidate,'candidate','/hr/candidates/')}[kind]
+        qs=model.objects.filter(org=user.org).filter(hacc.visible_q(authz,res,'view')).select_related('project').distinct()
+        if kind=='employees' and args.get('me'):qs=qs.filter(user=user)
+        if args.get('projectCode'):qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        else:qs=qs.exclude(status__in=['cancelled'])
+        if args.get('department') and kind in ('employees','vacancies'):qs=qs.filter(department=str(args['department'])[:30])
+        if kind=='documents':
+            qs=qs.exclude(status='superseded')
+            if args.get('expiringOnly'):qs=hsvc.expiring_documents(qs)
+        if args.get('text'):
+            t=str(args['text'])[:200];q=Q(document_no__icontains=t)
+            if kind=='employees':q|=Q(code__icontains=t)|Q(first_name__icontains=t)|Q(last_name__icontains=t)|Q(designation__icontains=t)
+            elif kind=='vacancies':q|=Q(title__icontains=t)|Q(designation__icontains=t)
+            elif kind=='candidates':q|=Q(first_name__icontains=t)|Q(last_name__icontains=t)|Q(skills__icontains=t)|Q(current_company__icontains=t)
+            else:q|=Q(employee__code__icontains=t)|Q(employee__first_name__icontains=t)|Q(employee__last_name__icontains=t)
+            qs=qs.filter(q)
+        out=[]
+        for o in qs.order_by('-created_at')[:60]:
+            row={'documentNo':o.document_no,'project':o.project.code if o.project_id else 'Head office','status':o.status,'link':path+str(o.pk)}
+            if kind=='employees':
+                sec=hacc.sections(authz,o)
+                row.update(code=o.code,name=o.name,designation=o.designation,department=o.department,grade=o.grade,employmentType=o.employment_type,joined=str(o.date_of_joining),
+                           reportsTo=o.supervisor.name if o.supervisor_id else None,lastWorkingDay=str(o.exit_date or ''),self=hacc.is_self(authz,o))
+                if sec['pay']:row.update(grossMonthlyINR=hsvc.s(o.gross_monthly),ctcAnnualINR=hsvc.s(o.ctc_annual),pf=o.pf_applicable,esi=o.esi_applicable)
+            elif kind=='vacancies':row.update(title=o.title,designation=o.designation,positions=o.positions,filled=hsvc.filled(o),neededBy=str(o.required_by or ''))
+            elif kind=='candidates':row.update(name=o.name,stage=o.stage,experienceYears=str(o.experience_years),vacancy=o.vacancy.title if o.vacancy_id else None,
+                                              currentCompany=o.current_company or None,offerApproved=o.status=='approved')
+            else:
+                row.update(employee=f'{o.employee.code} · {o.employee.name}',effectiveDate=str(o.effective_date or ''))
+                if kind=='changes':row.update(kind=o.kind,fields=list(o.changes),applied=bool(o.applied_at))
+                elif kind=='exits':row.update(exitType=o.exit_type,noticeShortfallDays=o.notice_shortfall_days,completed=bool(o.applied_at))
+                elif kind=='transfers':row.update(toProject=o.to_project.code if o.to_project_id else 'Head office',toDepartment=o.to_department,applied=bool(o.applied_at),retainOldAccess=o.retain_old_access)
+                else:row.update(docType=DOC_TYPES.get(o.doc_type,(o.doc_type,))[0],siteLicence=DOC_TYPES.get(o.doc_type,(0,0,0,False))[3],revision=o.revision,validTo=str(o.valid_to or ''),validity=hsvc.doc_state(o))
             out.append(row)
             if len(out)>=30:break
         return out

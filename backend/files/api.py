@@ -31,9 +31,11 @@ def _owner_models():
     from sales.integration import OWNERS as SALES_OWNERS
     from labour.integration import OWNERS as LABOUR_OWNERS
     from assets.integration import OWNERS as ASSET_OWNERS
+    from plant.integration import OWNERS as PLANT_OWNERS
+    from hr.integration import OWNERS as HR_OWNERS
     from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport, CompletionCertificate, SnagWaiver, ContractDocument, ContractorBill, ContractorSettlement
     return {
-        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS, **ASSET_OWNERS,
+        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS, **ASSET_OWNERS, **PLANT_OWNERS, **HR_OWNERS,
         'contracts.contractorbill': (ContractorBill, {'draft','returned','rejected'}),
         'contracts.contractorsettlement': (ContractorSettlement, {'draft','returned','rejected'}),
         'contracts.contractdocument': (ContractDocument, {'draft'}),
@@ -78,8 +80,12 @@ def owner(user, owner_type, owner_id, write=False):
     model, writable = reg[owner_type]
     try: doc=model.objects.filter(pk=owner_id,org=user.org).first()
     except (ValueError,TypeError,DjangoValidationError):raise Http404
-    if not doc or not Authz(user).can(doc.RESOURCE,'view',doc).allowed:raise Http404
-    if write and (doc.status not in writable or not Authz(user).can(doc.RESOURCE,'edit_draft',doc).allowed):raise Http404
+    if owner_type.startswith('hr.'):  # HR-14: role + employee scope (incl. self) on every open / download
+        from hr.access import can as hr_can
+        allowed=lambda act:hr_can(Authz(user),doc.RESOURCE,act,doc)
+    else:allowed=lambda act:Authz(user).can(doc.RESOURCE,act,doc).allowed
+    if not doc or not allowed('view'):raise Http404
+    if write and (doc.status not in writable or not allowed('edit_draft')):raise Http404
     if write and doc._meta.label_lower=='snags.snag':
         from snags.services import can_write_evidence
         if not can_write_evidence(user,doc):raise Http404

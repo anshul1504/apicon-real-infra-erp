@@ -34,6 +34,10 @@ from labour.integration import register as register_labour
 register_labour(router)
 from assets.integration import register as register_assets
 register_assets(router)
+from plant.integration import register as register_plant
+register_plant(router)
+from hr.integration import register as register_hr
+register_hr(router)
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")

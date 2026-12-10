@@ -2,6 +2,8 @@ import {QualityRegister,QualityForm,QualityDetail,QualityVersions,QualityEscalat
 import {Snags,SnagForm,SnagDetail,SnagWaiverDetail,SnagPrint} from './pages/quality/Snags';
 import {BridgeQuality,BridgeQualityForm,BridgeQualityDetail,BridgeQualityPrint} from './pages/quality/BridgeQuality';
 import {LabourTypes,LabourTypeForm,LabourTypeDetail,LabourMaster,WorkerForm,WorkerDetail,LabourRates,LabourRateForm,LabourRateDetail,LabourAttendance,AttendanceForm,AttendanceDetail,WageRuns,WageRunForm,WageRunDetail,LabourPayments,PaymentForm,PaymentDetail,ContractorCount,WageRegisterPrint,MusterRollPrint,WagePaymentPrint,LabourCardPrint} from './pages/labour/Labour';
+import {Employees,EmployeeForm,EmployeeDetail,MyProfile as HrMyProfile,Changes,ChangeForm,ChangeDetail,Exits,ExitForm,ExitDetail,Documents as HrDocuments,DocumentForm as HrDocumentForm,DocumentDetail as HrDocumentDetail,Transfers as EmployeeTransfers,TransferForm as EmployeeTransferForm,TransferDetail as EmployeeTransferDetail,Recruitment,VacancyForm,VacancyDetail,CandidateForm,CandidateImport,CandidateDetail} from './pages/hr/Hr';
+import {Machines,MachineForm,MachineDetail,Specs,SpecForm,SpecDetail,Schedule,BookingForm,BookingDetail,WorkOrders as MachineWorkOrders,WorkOrderForm as MachineWorkOrderForm,WorkOrderDetail as MachineWorkOrderDetail,Logs,LogForm,LogDetail,ResetForm,ResetDetail,Downtimes,DowntimeForm,DowntimeDetail,FuelIssues,FuelForm,FuelDetail,Repairs,RepairForm,RepairDetail,Services,ServiceForm,ServiceDetail,MachineCardPrint,LogbookPrint,FuelSlipPrint,RepairCardPrint,ServiceReportPrint,WorkOrderPrint as MachineWorkOrderPrint} from './pages/plant/Plant';
 import {AssetRegister,AssetForm,AssetDetail,AssetIssues,IssueForm as AssetIssueForm,IssueDetail as AssetIssueDetail,Disposals,DisposalForm,DisposalDetail,DepreciationRuns,DepreciationForm,DepreciationDetail,MaintenanceJobs,JobForm,JobDetail,AssetCardPrint,IssueSlipPrint as AssetIssueSlipPrint,DisposalPrint,DepreciationPrint,JobCardPrint,AssetImport,AssetLabelsPrint,Verifications,VerificationForm,VerificationDetail,VerificationPrint} from './pages/assets/Assets';
 import {SalesOrders,SalesOrderForm,SalesOrderDetail,JointMeasurements,MeasurementForm,MeasurementDetail,RunningBills,AbstractSheets,SubmittedBills,RaBillForm,RaBillDetail,RaBillPrint,SalesOrderPrint,MeasurementPrint,CertificatePrint as ClientCertificatePrint,ReceiptPrint as MoneyReceiptPrint,CertifiedBills,CertificateForm as ClientCertificateForm,CertificateDetail as ClientCertificateDetail,Collections,ReceiptForm as ClientReceiptForm,ReceiptDetail as ClientReceiptDetail,SalesMis} from './pages/sales/Sales';
 import ContractReports,{ContractReportPrint,ContractReportSnapshot,ContractReportSnapshotPrint} from './pages/contracts/Reports';
@@ -149,6 +151,12 @@ export default function App() {
       <Route path="/print/asset-depreciation/:id" element={<Private><DepreciationPrint/></Private>}/>
       <Route path="/print/asset-job/:id" element={<Private><JobCardPrint/></Private>}/>
       <Route path="/print/asset-labels" element={<Private><AssetLabelsPrint/></Private>}/>
+      <Route path="/print/machine-card/:id" element={<Private><MachineCardPrint/></Private>}/>
+      <Route path="/print/machine-logbook/:id" element={<Private><LogbookPrint/></Private>}/>
+      <Route path="/print/machine-fuel/:id" element={<Private><FuelSlipPrint/></Private>}/>
+      <Route path="/print/machine-repair/:id" element={<Private><RepairCardPrint/></Private>}/>
+      <Route path="/print/machine-service/:id" element={<Private><ServiceReportPrint/></Private>}/>
+      <Route path="/print/machine-wo/:id" element={<Private><MachineWorkOrderPrint/></Private>}/>
       <Route path="/print/asset-verification/:id" element={<Private><VerificationPrint/></Private>}/>
       <Route path="/*" element={
         <Private>
@@ -281,6 +289,77 @@ export default function App() {
                 <Route path="/labour/payments/new" element={<PaymentForm/>}/>
                 <Route path="/labour/payments/:id/*" element={<PaymentDetail/>}/>
                 <Route path="/labour/contractor-count" element={<ContractorCount/>}/>
+                <Route path="/hr" element={<Navigate to="/hr/employees" replace/>}/>
+                <Route path="/hr/me" element={<HrMyProfile/>}/>
+                <Route path="/hr/employees" element={<Employees/>}/>
+                <Route path="/hr/employees/new" element={<EmployeeForm/>}/>
+                <Route path="/hr/employees/:id/edit" element={<EmployeeForm/>}/>
+                <Route path="/hr/employees/:id/*" element={<EmployeeDetail/>}/>
+                <Route path="/hr/changes" element={<Changes/>}/>
+                <Route path="/hr/changes/new" element={<ChangeForm/>}/>
+                <Route path="/hr/changes/:id/edit" element={<ChangeForm/>}/>
+                <Route path="/hr/changes/:id/*" element={<ChangeDetail/>}/>
+                <Route path="/hr/exits" element={<Exits/>}/>
+                <Route path="/hr/exits/new" element={<ExitForm/>}/>
+                <Route path="/hr/exits/:id/edit" element={<ExitForm/>}/>
+                <Route path="/hr/exits/:id/*" element={<ExitDetail/>}/>
+                <Route path="/hr/documents" element={<HrDocuments/>}/>
+                <Route path="/hr/documents/new" element={<HrDocumentForm/>}/>
+                <Route path="/hr/documents/:id/edit" element={<HrDocumentForm/>}/>
+                <Route path="/hr/documents/:id/*" element={<HrDocumentDetail/>}/>
+                <Route path="/hr/transfers" element={<EmployeeTransfers/>}/>
+                <Route path="/hr/transfers/new" element={<EmployeeTransferForm/>}/>
+                <Route path="/hr/transfers/:id/edit" element={<EmployeeTransferForm/>}/>
+                <Route path="/hr/transfers/:id/*" element={<EmployeeTransferDetail/>}/>
+                <Route path="/hr/recruitment" element={<Recruitment/>}/>
+                <Route path="/hr/vacancies/new" element={<VacancyForm/>}/>
+                <Route path="/hr/vacancies/:id/edit" element={<VacancyForm/>}/>
+                <Route path="/hr/vacancies/:id/*" element={<VacancyDetail/>}/>
+                <Route path="/hr/candidates/new" element={<CandidateForm/>}/>
+                <Route path="/hr/candidates/import" element={<CandidateImport/>}/>
+                <Route path="/hr/candidates/:id/edit" element={<CandidateForm/>}/>
+                <Route path="/hr/candidates/:id/*" element={<CandidateDetail/>}/>
+                <Route path="/plant" element={<Navigate to="/plant/machines" replace/>}/>
+                <Route path="/plant/types" element={<Machines mode="types"/>}/>
+                <Route path="/plant/heavy-lift" element={<Machines mode="heavy"/>}/>
+                <Route path="/plant/meter-resets/new" element={<ResetForm/>}/>
+                <Route path="/plant/meter-resets/:id/edit" element={<ResetForm/>}/>
+                <Route path="/plant/meter-resets/:id/*" element={<ResetDetail/>}/>
+                <Route path="/plant/machines" element={<Machines/>}/>
+                <Route path="/plant/machines/new" element={<MachineForm/>}/>
+                <Route path="/plant/machines/:id/edit" element={<MachineForm/>}/>
+                <Route path="/plant/machines/:id/*" element={<MachineDetail/>}/>
+                <Route path="/plant/specs" element={<Specs/>}/>
+                <Route path="/plant/specs/new" element={<SpecForm/>}/>
+                <Route path="/plant/specs/:id/edit" element={<SpecForm/>}/>
+                <Route path="/plant/specs/:id/*" element={<SpecDetail/>}/>
+                <Route path="/plant/schedule" element={<Schedule/>}/>
+                <Route path="/plant/schedule/new" element={<BookingForm/>}/>
+                <Route path="/plant/schedule/:id/edit" element={<BookingForm/>}/>
+                <Route path="/plant/schedule/:id/*" element={<BookingDetail/>}/>
+                <Route path="/plant/work-orders" element={<MachineWorkOrders/>}/>
+                <Route path="/plant/work-orders/new" element={<MachineWorkOrderForm/>}/>
+                <Route path="/plant/work-orders/:id/edit" element={<MachineWorkOrderForm/>}/>
+                <Route path="/plant/work-orders/:id/*" element={<MachineWorkOrderDetail/>}/>
+                <Route path="/plant/fuel" element={<Logs/>}/>
+                <Route path="/plant/fuel/new" element={<LogForm/>}/>
+                <Route path="/plant/fuel/:id/edit" element={<LogForm/>}/>
+                <Route path="/plant/fuel/:id/*" element={<LogDetail/>}/>
+                <Route path="/plant/downtime" element={<Downtimes/>}/>
+                <Route path="/plant/downtime/new" element={<DowntimeForm/>}/>
+                <Route path="/plant/downtime/:id/*" element={<DowntimeDetail/>}/>
+                <Route path="/plant/fuel-issue" element={<FuelIssues/>}/>
+                <Route path="/plant/fuel-issue/new" element={<FuelForm/>}/>
+                <Route path="/plant/fuel-issue/:id/edit" element={<FuelForm/>}/>
+                <Route path="/plant/fuel-issue/:id/*" element={<FuelDetail/>}/>
+                <Route path="/plant/repairs" element={<Repairs/>}/>
+                <Route path="/plant/repairs/new" element={<RepairForm/>}/>
+                <Route path="/plant/repairs/:id/edit" element={<RepairForm/>}/>
+                <Route path="/plant/repairs/:id/*" element={<RepairDetail/>}/>
+                <Route path="/plant/servicing" element={<Services/>}/>
+                <Route path="/plant/servicing/new" element={<ServiceForm/>}/>
+                <Route path="/plant/servicing/:id/edit" element={<ServiceForm/>}/>
+                <Route path="/plant/servicing/:id/*" element={<ServiceDetail/>}/>
                 <Route path="/assets" element={<Navigate to="/assets/register" replace/>}/>
                 <Route path="/assets/register" element={<AssetRegister/>}/>
                 <Route path="/assets/register/new" element={<AssetForm/>}/>

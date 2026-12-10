@@ -38,6 +38,8 @@ INSTALLED_APPS = [
     "sales.apps.SalesConfig",
     "labour.apps.LabourConfig",
     "assets.apps.AssetsConfig",
+    "plant.apps.PlantConfig",
+    "hr.apps.HrConfig",
 ]
 
 MIDDLEWARE = [

@@ -14,7 +14,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 | A | Foundation — login, roles, settings, masters, workflow, QR, shell | 🟡 Web lagbhag poora · Android baad mein |
 | B | Procurement, Vendors, Stores | 🟡 Chal raha hai |
 | C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ✅ Web/backend complete |
-| D | HR, Labour, Assets, Plant & Machinery | 🟡 Labour ✅ · Assets ✅ · Plant & HR baaki |
+| D | HR, Labour, Assets, Plant & Machinery | 🟡 Labour ✅ · Assets ✅ · Plant ✅ · HR 🟡 (People: HR-01/02/04/14 ✅; time, payroll, benefits, property baaki) |
 | E | Accounts & Tally | ⬜ |
 | F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 Ask Span preview chal raha hai |
 
@@ -149,11 +149,13 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ## Phase D — HR, Labour, Assets, Plant
 
 ### HR, Tenant & Parking
-- ⬜ HR-01 Employee Database · ⬜ HR-02 Recruitment · ⬜ HR-03 Travel Reimbursement · ⬜ HR-04 Transfers
+- ~~HR-01 Employee Database~~ ✅ · ~~HR-02 Recruitment~~ ✅ · ⬜ HR-03 Travel Reimbursement · ~~HR-04 Transfers~~ ✅
 - ⬜ HR-05 Loans & Advances · ⬜ HR-06 Claims · ⬜ HR-07 Insurance · ⬜ HR-08 PF
 - ⬜ HR-09 Evaluation · ⬜ HR-10 Attendance · ⬜ HR-11 Leaves · ⬜ HR-12 Payroll & accounts update
-- ⬜ HR-13 Comp Off & OT · ⬜ HR-14 Documents · ⬜ HR-15 MIS · ⬜ HR-16 Reports & Dashboard
+- ⬜ HR-13 Comp Off & OT · ~~HR-14 Documents~~ ✅ · ⬜ HR-15 MIS · ⬜ HR-16 Reports & Dashboard
 - ⬜ HR-17 Tenant Management · ⬜ HR-18 Parking Management
+- ✅ ⭐ Employee master field sections (roster / personal / pay / self), Aadhaar masked (last 4 + keyed hash), effective-dated changes, exit blocked by unreturned assets and access closing at the last working day
+- ✅ ⭐ Site licences & fitness (crane operator, rigger, welder, height-work medical, HMV) with validity and 30-day expiry tab
 
 ### Labour
 - ~~LB-01 Labour Master~~ ✅ · ~~LB-02 Labour Type~~ ✅ · ~~LB-03 Labour Rate~~ ✅ · ~~LB-04 Attendance~~ ✅ (QR scan + manual muster)
@@ -171,10 +173,12 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~⭐ Physical verification / annual stock-take (QR scan, missing / extra / relocated, finance acceptance, report PDF)~~ ✅
 
 ### Plant & Machinery
-- ⬜ MC-01 Machine Master · ⬜ MC-02 Specification · ⬜ MC-03 Rent / Owned · ⬜ MC-04 Scheduling
-- ⬜ MC-05 Fuel Consumption · ⬜ MC-06 Downtime · ⬜ MC-07 Fuel Issue · ⬜ MC-08 Repair & Maintenance
-- ⬜ MC-09 Servicing · ⬜ MC-10 Machine Work Order
-- ⬜ ⭐ Cranes, launching gantries, piling rigs — load-test / fitness certificate expiry
+- ~~MC-01 Machine Master~~ ✅ · ~~MC-02 Specification~~ ✅ · ~~MC-03 Rent / Owned~~ ✅ · ~~MC-04 Scheduling~~ ✅
+- ~~MC-05 Fuel Consumption~~ ✅ · ~~MC-06 Downtime~~ ✅ · ~~MC-07 Fuel Issue~~ ✅ · ~~MC-08 Repair & Maintenance~~ ✅
+- ~~MC-09 Servicing~~ ✅ · ~~MC-10 Machine Work Order~~ ✅
+- ~~⭐ Cranes, launching gantries, piling rigs — load-test / fitness / insurance expiry blocks booking~~ ✅
+- ~~⭐ 14-day machine schedule board, meter reset with open service-due recompute, fuel issued vs consumed reconciliation~~ ✅
+- ~~⭐ Machine history card / logbook / fuel slip / repair job card / service report / work order PDFs~~ ✅
 
 ## Phase E — Accounts & Tally
 - ⬜ AC-01 Chart of Accounts · ⬜ AC-02 Ledgers & Groups · ⬜ AC-03 Customer Payment · ⬜ AC-04 Vendor Payment
@@ -198,4 +202,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
 
 ---
-*Last updated: 2026-12-10 — Asset Management (AS-01–06) complete: fixed-asset register with finance verification and commissioning, one-custody issue / return with damage → maintenance, maintenance verification, Schedule II depreciation (post once, reversal), sale / scrap with frozen book value and gain / loss, calibration / insurance / service due list, and 5 PDFs; plus asset register CSV import, QR labels and physical verification (stock-take). Next: Plant & Machinery, HR.*
+*Last updated: 2026-12-10 — HR People batch (HR-01, HR-02, HR-04, HR-14) complete: employee master with role-separated sections and self-service, masked Aadhaar, effective-dated changes, exits that wait for asset return and close access at the last working day, transfers with releasing / receiving / HR approval that move site access on the effective date, recruitment with dedupe, assigned-interviewer access and single conversion, verified + versioned HR documents with ⭐ site-licence expiry. Earlier today: Plant & Machinery (MC-01–10), Asset Management (AS-01–06). Next: HR time (attendance, leave, comp-off/OT).*

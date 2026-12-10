@@ -1645,3 +1645,17 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 .asset-label-text small.own{color:#465AA3;font-weight:600;margin-top:2px}
 @media (max-width:600px){.asset-labels{grid-template-columns:repeat(2,1fr);padding:2mm}}
 @media print{.asset-labels{margin:0;padding:0;max-width:none}.asset-label{border-color:#bbb}}
+
+/* MC-04 machine schedule board */
+.board-wrap{overflow-x:auto;border:1px solid #E9EDF5;border-radius:8px}
+.board{border-collapse:collapse;width:100%;min-width:1100px;font-size:12px}
+.board th,.board td{border-bottom:1px solid #E9EDF5;border-right:1px solid #E9EDF5;padding:6px;vertical-align:top}
+.board thead th{background:#F3F4F6;color:#4D5765;font-weight:600;text-align:center;white-space:nowrap}
+.board thead th.sun{color:#DC3545}
+.board tbody th{text-align:left;min-width:150px;background:#fff;position:sticky;left:0;z-index:1}
+.board tbody th small{display:block;color:#8A92A3;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:150px}
+.board-cell{min-width:64px;height:44px}
+.board-cell.down{background:repeating-linear-gradient(45deg,#fdecee,#fdecee 6px,#fff 6px,#fff 12px)}
+.board-chip{display:block;margin-bottom:3px;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;color:#fff;background:#367A3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board-chip.dispatched{background:#465AA3}.board-chip.in_review{background:#FFB539;color:#0E121D}.board-chip.closed{background:#8A92A3}
+.board-down{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;color:#DC3545;background:#fff;border:1px solid #DC3545}

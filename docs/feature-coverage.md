@@ -117,10 +117,10 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| HR-01 | Employee Database & Records | | | | | Todo |
-| HR-02 | Recruitment & Resume Database | | | | | Todo |
+| HR-01 | Employee Database & Records | `/hr/employees` (+`/new`, `/:id`), `/hr/me`, `/hr/changes`, `/hr/exits` | `employees` (+`me`, `choices`, `link-user`, `export`), `employee-changes`, `employee-exits` | HR admin creates; second HR admin verifies; payroll = pay section; line manager / PM / site engineer = roster; employee = self; manager → HR approve exits | `hr/tests/test_hr.py::test_employee_activation_and_field_sections_by_role`, `hr/tests/test_hr.py::test_effective_dated_change_and_self_service_requests`, `hr/tests/test_hr.py::test_offboarding_waits_for_assets_and_closes_access_at_effective_date`, `hr/tests/test_hr.py::test_assistant_search_hr_respects_sections_and_self_scope`, `web/scripts/check-hr.py` | Done |
+| HR-02 | Recruitment & Resume Database | `/hr/recruitment` (vacancies, candidates, my interviews), `/hr/vacancies/*`, `/hr/candidates/*` (+`/import`) | `vacancies`, `candidates` (+`stage`, `rounds`, `round-result`, `convert`, `import`) | PM / line manager raise requisition; HR approves, runs pipeline, offers (second HR admin approves); interviewer by assignment | `hr/tests/test_hr.py::test_recruitment_dedupe_interview_access_and_single_conversion`, `web/scripts/check-hr.py` | Done |
 | HR-03 | Travel Reimbursement | | | | | Todo |
-| HR-04 | Transfers | | | | | Todo |
+| HR-04 | Transfers | `/hr/transfers` (+`/new`, `/:id`) | `employee-transfers` | HR drafts; releasing manager → receiving manager (`receive`, destination anchor) → HR (`approve_hr`) | `hr/tests/test_hr.py::test_transfer_moves_access_at_effective_date_and_keeps_history`, `web/scripts/check-hr.py` | Done |
 | HR-05 | Loans & Advances | | | | | Todo |
 | HR-06 | Claims Management | | | | | Todo |
 | HR-07 | Insurance | | | | | Todo |
@@ -130,7 +130,7 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 | HR-11 | Leaves & Permissions | | | | | Todo |
 | HR-12 | Automated Payroll & Accounts Update | | | | | Todo |
 | HR-13 | Comp Off & OT | | | | | Todo |
-| HR-14 | Document Management | | | | | Todo |
+| HR-14 | Document Management | `/hr/documents` (+expiring, ⭐ site licences tabs, `/new`, `/:id`) | `employee-documents` (+`export`), files (`hr.employeedocument`) | HR / employee upload; HR verifies; confidential opens with HR role + employee scope or self | `hr/tests/test_hr.py::test_documents_verified_versioned_and_expiry`, `web/scripts/check-hr.py` | Done |
 | HR-15 | MIS | | | | | Todo |
 | HR-16 | Reports & Dashboard | | | | | Todo |
 | HR-17 | Redevelopment – Tenant Management | | | | | Todo |
@@ -185,16 +185,17 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| MC-01 | Machine Master | | | | | Todo |
-| MC-02 | Machine Specification | | | | | Todo |
-| MC-03 | Machine Type – Rent / Owned | | | | | Todo |
-| MC-04 | Machine Scheduling | | | | | Todo |
-| MC-05 | Machine Fuel Consumption | | | | | Todo |
-| MC-06 | Machine Downtime | | | | | Todo |
-| MC-07 | Machine Fuel Issue | | | | | Todo |
-| MC-08 | Machine Repair & Maintenance | | | | | Todo |
-| MC-09 | Machine Servicing | | | | | Todo |
-| MC-10 | Machine Work Order | | | | | Todo |
+| MC-01 | Machine Master | `/plant/machines` (+`/new`, `/:id`), print `/print/machine-card/:id`, `/print/machine-logbook/:id` | `machines` (+`details`, `renew`, `retire`, `due`, `calendar`, `export`) | Plant dispatcher registers / maintains; PM activates | `plant/tests/test_plant.py::test_owned_machine_keeps_one_asset_identity_and_rental_needs_evidence`, `web/scripts/check-plant.py` | Done |
+| MC-02 | Machine Specification | `/plant/specs` (+`/new`, `/:id`) | `machine-specs` | Plant dispatcher drafts; maintenance checker (plant engineer) verifies revision | `plant/tests/test_plant.py::test_spec_revision_does_not_rewrite_logs_and_unit_change_needs_conversion`, `web/scripts/check-plant.py` | Done |
+| MC-03 | Machine Type – Rent / Owned | `/plant/types`, `/plant/machines/:id` (renew hire) | `machines/:id/renew` | Plant dispatcher; PM activates | `plant/tests/test_plant.py::test_owned_machine_keeps_one_asset_identity_and_rental_needs_evidence`, `web/scripts/check-plant.py` | Done |
+| MC-04 | Machine Scheduling | `/plant/schedule` (board + list, `/new`, `/:id`) | `machine-bookings` (+`transitions` confirm / dispatch / close / reassign / reschedule), `machines/calendar` | Site engineer / dispatcher request; dispatcher confirms; PM approves hire exception | `plant/tests/test_plant.py::test_overlap_rejected_rental_exception_and_heavy_lift_certificate`, `web/scripts/check-plant.py` | Done |
+| MC-05 | Machine Fuel Consumption | `/plant/fuel` (logs, meter resets, reconcile), `/plant/meter-resets/:id` | `machine-logs`, `machine-meter-resets`, `machine-fuel/reconcile` | Operator logs; site engineer verifies; plant engineer approves resets | `plant/tests/test_plant.py::test_negative_meter_needs_reviewed_reset_and_service_due_recomputes`, `web/scripts/check-plant.py` | Done |
+| MC-06 | Machine Downtime | `/plant/downtime` (+`/new`, `/:id`) | `machine-downtime` (+`transitions` restore / approve) | Operator / engineer logs; maintenance checker verifies return to service | `plant/tests/test_plant.py::test_open_breakdown_blocks_dispatch_until_returned_to_service`, `web/scripts/check-plant.py` | Done |
+| MC-07 | Machine Fuel Issue | `/plant/fuel-issue` (+`/new`, `/:id`), print `/print/machine-fuel/:id` | `machine-fuel` (+`choices`, `export`) | Store keeper drafts; store checker approves & posts | `plant/tests/test_plant.py::test_fuel_issue_posts_one_inventory_debit_and_rejects_quarantine`, `web/scripts/check-plant.py` | Done |
+| MC-08 | Machine Repair & Maintenance | `/plant/repairs` (+`/new`, `/:id`), print `/print/machine-repair/:id` | `machine-repairs` (+`lots`, `transitions` start / issue_part / complete / verify / rework) | Dispatcher drafts; PM approves estimate; store issues parts; maintenance checker verifies | `plant/tests/test_plant.py::test_repair_closes_only_with_permitted_verifier_and_readiness`, `web/scripts/check-plant.py` | Done |
+| MC-09 | Machine Servicing | `/plant/servicing` (+due tab, `/new`, `/:id`), print `/print/machine-service/:id` | `machine-services` (+`due`, `choices`) | Dispatcher records; maintenance checker verifies | `plant/tests/test_plant.py::test_negative_meter_needs_reviewed_reset_and_service_due_recomputes`, `web/scripts/check-plant.py` | Done |
+| MC-10 | Machine Work Order | `/plant/work-orders` (+`/new`, `/:id`), print `/print/machine-wo/:id` | `machine-work-orders` (+`transitions` dispatch / reschedule / close) | Dispatcher drafts; PM approves (books slot); dispatcher closes | `plant/tests/test_plant.py::test_work_order_books_slot_and_close_creates_one_cost_event`, `web/scripts/check-plant.py` | Done |
+| ⭐ MC-HL | Heavy-lift load test / RTO fitness / insurance | `/plant/heavy-lift`, machine due tab | `machines?heavyLift=1`, `machines/due` | Dispatcher maintains certificates; booking blocked when expired | `plant/tests/test_plant.py::test_overlap_rejected_rental_exception_and_heavy_lift_certificate`, `plant/tests/test_plant.py::test_assistant_search_plant_is_scoped_and_lists_due_machines` | Done |
 
 ## In-house Accounting — Phase E
 

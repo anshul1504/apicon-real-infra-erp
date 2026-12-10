@@ -1,0 +1,270 @@
+"""HR-01 / 02 / 04 / 14 acceptance: activation after review, role-separated field sections (site supervisor roster only, payroll pay
+only, employee own record), Aadhaar never stored in full, effective-dated changes, offboarding closes access at the effective
+date (and waits for company assets), transfers keep history and move access at the effective time, duplicate hire conversion
+returns the existing employee, interview access by assignment, verified + versioned documents with expiry."""
+import io
+import uuid
+from datetime import timedelta
+
+import pytest
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
+
+from core.models import Project
+from core.services import business_date
+from hr import services as svc
+from hr.models import Employee, EmployeeAssignment
+from iam.authz import Authz
+from iam.models import RoleAssignment, User
+
+pytestmark = pytest.mark.django_db
+TODAY = business_date()
+
+
+def key(): return {'HTTP_IDEMPOTENCY_KEY': str(uuid.uuid4())}
+def sky(): return Project.objects.get(code='SKY')
+def met(): return Project.objects.exclude(code='SKY').filter(entity=sky().entity).order_by('code').first()
+def uid(name): return str(User.objects.get(username=name).pk)
+
+
+def aadhaar(seed='23456789012'):
+    """Valid test Aadhaar: 11 digits + Verhoeff check digit."""
+    inv = [0, 4, 3, 2, 1, 5, 6, 7, 8, 9]
+    c = 0
+    for i, ch in enumerate(reversed(seed)): c = svc._D[c][svc._P[(i + 1) % 8][int(ch)]]
+    return seed + str(inv[c])
+
+
+def go(c, path, d, action, note='', expect=200):
+    cur = c.get(f'/api/v1/{path}/{d["id"]}').data
+    r = c.post(f'/api/v1/{path}/{d["id"]}/transitions', {'expectedVersion': cur['version'], 'action': action, 'note': note}, format='json')
+    assert r.status_code == expect, r.data
+    return r.data
+
+
+def attach(c, d, owner):
+    b = io.BytesIO(); Image.new('RGB', (20, 20), 'white').save(b, format='PNG')
+    r = c.post('/api/v1/files/uploads', {'entityId': d['entityId'], 'ownerType': owner, 'ownerId': d['id'], 'operationId': str(uuid.uuid4()),
+                                         'file': SimpleUploadedFile('scan.png', b.getvalue(), content_type='image/png')}, format='multipart')
+    assert r.status_code == 201, r.data
+    f = r.data
+    assert c.post(f"/api/v1/files/{f['id']}/complete", {'expectedVersion': f['version'], 'checksum': f['checksum']}, format='json').status_code == 200
+
+
+def employee(client_for, first='Ravi', login=None, project=None, expect=201, activate=True, **extra):
+    p = project or sky(); c = client_for('hr.admin')
+    body = {'entityId': str(p.entity_id), 'projectId': str(p.pk), 'firstName': first, 'lastName': 'Kumar', 'designation': 'Site Engineer (Structures)',
+            'department': 'execution', 'grade': 'E2', 'employmentType': 'permanent', 'dateOfJoining': str(TODAY - timedelta(days=400)),
+            'dateOfBirth': '1994-05-11', 'gender': 'male', 'mobile': '9876543210', 'pan': 'ABCPK1234F', 'aadhaar': aadhaar(), 'uan': '100200300400',
+            'bankName': 'SBI', 'bankAccount': '30012345678', 'ifsc': 'SBIN0001234', 'ctcAnnual': '780000', 'basicMonthly': '26000', 'hraMonthly': '13000',
+            'specialMonthly': '16000', **extra}
+    if login: body['userId'] = uid(login)
+    r = c.post('/api/v1/employees', body, format='json', **key())
+    assert r.status_code == expect, r.data
+    if expect != 201 or not activate: return r.data
+    assert r.data['aadhaar'] == 'XXXX XXXX ' + body['aadhaar'][-4:]
+    go(c, 'employees', r.data, 'submit')
+    assert go(c, 'employees', r.data, 'approve', expect=403)  # maker cannot verify own record
+    e = go(client_for('hr.head'), 'employees', r.data, 'approve')
+    assert e['status'] == 'active'
+    return e
+
+
+def test_employee_activation_and_field_sections_by_role(client_for):
+    e = employee(client_for, login='emp.sky')
+    stored = Employee.objects.get(pk=e['id'])
+    assert len(stored.aadhaar_last4) == 4 and aadhaar() not in str(stored.__dict__.values())  # full number never stored
+    assert EmployeeAssignment.objects.filter(employee=stored, valid_to__isnull=True).count() == 1
+    # site supervisor (line manager of SKY) sees roster only
+    roster = client_for('line.sky').get(f"/api/v1/employees/{e['id']}").data
+    assert roster['designation'] and 'basicMonthly' not in roster and 'pan' not in roster and roster['sections'] == ['roster']
+    # payroll sees salary, not personal identity
+    pay = client_for('payroll').get(f"/api/v1/employees/{e['id']}").data
+    assert pay['basicMonthly'] == '26000.00' and pay['grossMonthly'] == '55000.00' and 'pan' not in pay and 'dateOfBirth' not in pay
+    # another project's line manager cannot open it
+    assert client_for('line.met').get(f"/api/v1/employees/{e['id']}").status_code == 404
+    # employee self-service: own record with pay + personal; others concealed
+    me = client_for('emp.sky').get('/api/v1/employees/me').data['employee']
+    assert me['id'] == e['id'] and me['isSelf'] and set(me['sections']) == {'roster', 'personal', 'pay'}
+    other = employee(client_for, first='Meena', pan='ABCPM1234F', aadhaar=aadhaar('34567890123'), mobile='9876500001')
+    assert client_for('emp.sky').get(f"/api/v1/employees/{other['id']}").status_code == 404
+    assert [x['id'] for x in client_for('emp.sky').get('/api/v1/employees').data['items']] == [e['id']]
+    # duplicate Aadhaar / invalid Aadhaar rejected
+    dup = employee(client_for, first='Copy', pan='ABCPX1234F', expect=409, activate=False)
+    assert dup['code'] == 'DUPLICATE'
+    bad = employee(client_for, first='Bad', pan='ABCPY1234F', aadhaar='234567890123', expect=422, activate=False)
+    assert 'aadhaar' in bad['fieldErrors']
+
+
+def test_effective_dated_change_and_self_service_requests(client_for):
+    e = employee(client_for, login='emp.sky')
+    hr = client_for('hr.admin')
+    fut = TODAY + timedelta(days=10)
+    r = hr.post('/api/v1/employee-changes', {'employeeId': e['id'], 'kind': 'pay', 'changes': {'basic_monthly': '29000'}, 'reason': 'Annual increment 2026',
+                                             'effectiveDate': str(fut)}, format='json', **key())
+    assert r.status_code == 201, r.data
+    go(hr, 'employee-changes', r.data, 'submit')
+    ch = go(client_for('hr.head'), 'employee-changes', r.data, 'approve')
+    assert ch['status'] == 'approved' and not ch['appliedAt']
+    assert Employee.objects.get(pk=e['id']).basic_monthly == 26000  # not before its date
+    assert svc.apply_due(today=fut) >= 1
+    assert Employee.objects.get(pk=e['id']).basic_monthly == 29000
+    ch = hr.get(f"/api/v1/employee-changes/{r.data['id']}").data
+    assert ch['status'] == 'applied' and ch['previous'] == {'basic_monthly': '26000.00'}
+    assert client_for('line.sky').get(f"/api/v1/employee-changes/{r.data['id']}").status_code == 404
+    # employee may request a bank change on their own record, not a pay change
+    me = client_for('emp.sky')
+    ok = me.post('/api/v1/employee-changes', {'employeeId': e['id'], 'kind': 'bank', 'changes': {'bank_account': '40012345678', 'ifsc': 'HDFC0001234'},
+                                              'reason': 'Salary account moved', 'effectiveDate': str(TODAY)}, format='json', **key())
+    assert ok.status_code == 201, ok.data
+    no = me.post('/api/v1/employee-changes', {'employeeId': e['id'], 'kind': 'pay', 'changes': {'basic_monthly': '90000'}, 'reason': 'x',
+                                              'effectiveDate': str(TODAY)}, format='json', **key())
+    assert no.status_code == 403
+    badifsc = me.post('/api/v1/employee-changes', {'employeeId': e['id'], 'kind': 'bank', 'changes': {'ifsc': 'HDFC1234'}, 'reason': 'x',
+                                                   'effectiveDate': str(TODAY)}, format='json', **key())
+    assert badifsc.status_code == 422
+
+
+def test_offboarding_waits_for_assets_and_closes_access_at_effective_date(client_for):
+    from assets.tests.test_assets import asset, issue
+    e = employee(client_for, login='eng.sky')
+    item = issue(client_for, asset(client_for, tag='HR-TS-01'))
+    hr = client_for('hr.admin')
+    lwd = TODAY + timedelta(days=5)
+    r = hr.post('/api/v1/employee-exits', {'employeeId': e['id'], 'exitType': 'resignation', 'resignationDate': str(TODAY - timedelta(days=20)),
+                                           'effectiveDate': str(lwd), 'reason': 'Higher studies'}, format='json', **key())
+    assert r.status_code == 201, r.data
+    assert r.data['noticeShortfallDays'] == 5
+    assert go(hr, 'employee-exits', r.data, 'submit', expect=409)['code'] == 'ASSETS_NOT_RETURNED'
+    c = client_for('asset.sky')
+    cur = c.get(f"/api/v1/asset-issues/{item['id']}").data
+    rr = c.post(f"/api/v1/asset-issues/{item['id']}/return", {'expectedVersion': cur['version'], 'returnedOn': str(TODAY), 'conditionIn': 'good'}, format='json')
+    assert rr.status_code == 200, rr.data
+    go(hr, 'employee-exits', r.data, 'submit')
+    go(client_for('pm.sky'), 'employee-exits', r.data, 'approve')  # reporting manager
+    assert go(hr, 'employee-exits', r.data, 'approve', expect=403)  # maker cannot give the HR approval
+    x = go(client_for('hr.head'), 'employee-exits', r.data, 'approve')
+    assert x['status'] == 'approved'
+    u = User.objects.get(username='eng.sky')
+    assert Authz(u, on=lwd).roles() and not Authz(u, on=lwd + timedelta(days=1)).roles()  # access ends after the last working day
+    assert Employee.objects.get(pk=e['id']).status == 'notice'
+    svc.apply_due(today=lwd + timedelta(days=1))
+    emp = Employee.objects.get(pk=e['id'])
+    u.refresh_from_db()
+    assert emp.status == 'separated' and emp.assignments.get(valid_to=lwd) and not u.is_active
+
+
+def test_transfer_moves_access_at_effective_date_and_keeps_history(client_for):
+    e = employee(client_for, login='eng.sky')
+    hr = client_for('hr.admin')
+    on = TODAY + timedelta(days=7)
+    body = {'employeeId': e['id'], 'toProjectId': str(met().pk), 'toDepartment': 'execution', 'reason': 'Metro viaduct launching starts',
+            'effectiveDate': str(on)}
+    r = hr.post('/api/v1/employee-transfers', body, format='json', **key())
+    assert r.status_code == 201, r.data
+    clash = hr.post('/api/v1/employee-transfers', {**body, 'effectiveDate': str(on + timedelta(days=3))}, format='json', **key())
+    assert clash.status_code == 409 and clash.data['code'] == 'OVERLAPPING_TRANSFER'
+    go(hr, 'employee-transfers', r.data, 'submit')
+    assert go(client_for('pm.met'), 'employee-transfers', r.data, 'approve', expect=403)  # receiving PM cannot release
+    go(client_for('pm.sky'), 'employee-transfers', r.data, 'approve')  # releasing
+    assert client_for('pm.met').get(f"/api/v1/employee-transfers/{r.data['id']}").status_code == 200
+    go(client_for('pm.met'), 'employee-transfers', r.data, 'approve')  # receiving stage (action: receive)
+    t = go(client_for('hr.head'), 'employee-transfers', r.data, 'approve')
+    assert t['status'] == 'approved' and not t['appliedAt']
+    u = User.objects.get(username='eng.sky')
+    p_sky, p_met = sky(), met()
+    before, after = Authz(u, on=on - timedelta(days=1)), Authz(u, on=on)
+    assert before.check('dpr', 'view', entity_id=p_sky.entity_id, project_id=p_sky.pk).allowed
+    assert not after.check('dpr', 'view', entity_id=p_sky.entity_id, project_id=p_sky.pk).allowed  # old site access ends
+    assert after.check('dpr', 'view', entity_id=p_met.entity_id, project_id=p_met.pk).allowed
+    svc.apply_due(today=on)
+    emp = Employee.objects.get(pk=e['id'])
+    hist = list(emp.assignments.order_by('valid_from'))
+    assert emp.project_id == p_met.pk and len(hist) == 2
+    assert hist[0].project_id == p_sky.pk and hist[0].valid_to == on - timedelta(days=1) and hist[1].project_id == p_met.pk
+
+
+def test_recruitment_dedupe_interview_access_and_single_conversion(client_for):
+    p = sky()
+    line, hr = client_for('line.sky'), client_for('hr.admin')
+    v = line.post('/api/v1/vacancies', {'entityId': str(p.entity_id), 'projectId': str(p.pk), 'title': 'Structural engineer — segment launching',
+                                        'designation': 'Engineer (Structures)', 'department': 'execution', 'positions': 1, 'budgetCtc': '900000'},
+                  format='json', **key())
+    assert v.status_code == 201, v.data
+    go(line, 'vacancies', v.data, 'submit')
+    assert go(hr, 'vacancies', v.data, 'approve')['status'] == 'open'
+    c = hr.post('/api/v1/candidates', {'vacancyId': v.data['id'], 'firstName': 'Anita', 'lastName': 'Rao', 'email': 'anita.rao@example.com',
+                                       'mobile': '9811122233', 'experienceYears': '6', 'expectedCtc': '850000'}, format='json', **key())
+    assert c.status_code == 201, c.data
+    dup = hr.post('/api/v1/candidates', {'vacancyId': v.data['id'], 'firstName': 'Anita R', 'email': 'ANITA.RAO@example.com'}, format='json', **key())
+    assert dup.status_code == 409 and dup.data['code'] == 'DUPLICATE_CANDIDATE'
+    imp = hr.post('/api/v1/candidates/import', {'vacancyId': v.data['id'], 'csv': 'First name,Email,Mobile\nVikram,vikram@example.com,9822233344\n'
+                                                                                 'Anita,anita.rao@example.com,\nVikram again,vikram@example.com,\n'}, format='json')
+    assert imp.status_code == 200 and len(imp.data['created']) == 1 and len(imp.data['duplicates']) == 2
+    cid = c.data['id']
+    cur = hr.get(f'/api/v1/candidates/{cid}').data
+    assert hr.post(f'/api/v1/candidates/{cid}/stage', {'expectedVersion': cur['version'], 'stage': 'screening'}, format='json').status_code == 200
+    assert client_for('line.met').get(f'/api/v1/candidates/{cid}').status_code == 404
+    r = hr.post(f'/api/v1/candidates/{cid}/rounds', {'name': 'Technical', 'scheduledAt': (svc.timezone.now() + timedelta(days=1)).isoformat(),
+                                                    'interviewerId': uid('line.met')}, format='json')
+    assert r.status_code == 201, r.data
+    seen = client_for('line.met').get(f'/api/v1/candidates/{cid}')
+    assert seen.status_code == 200 and 'expectedCtc' not in seen.data  # interviewer by assignment, no pay
+    rid = seen.data['rounds'][0]['id']
+    assert client_for('line.sky').post(f'/api/v1/candidates/{cid}/round-result', {'roundId': rid, 'result': 'selected', 'feedback': 'x'}, format='json').status_code in (403, 404)
+    ok = client_for('line.met').post(f'/api/v1/candidates/{cid}/round-result', {'roundId': rid, 'result': 'selected', 'score': 8,
+                                                                                'feedback': 'Strong on PSC box girders'}, format='json')
+    assert ok.status_code == 200, ok.data
+    cur = hr.get(f'/api/v1/candidates/{cid}').data
+    up = hr.patch(f'/api/v1/candidates/{cid}', {'expectedVersion': cur['version'], 'offerDesignation': 'Engineer (Structures)', 'offerGrade': 'E2',
+                                                'offerCtc': '880000', 'offerBasic': '30000', 'joiningDate': str(TODAY + timedelta(days=15))}, format='json')
+    assert up.status_code == 200, up.data
+    go(hr, 'candidates', up.data, 'submit')
+    assert go(client_for('hr.head'), 'candidates', up.data, 'approve')['stage'] == 'offer'
+    for st in ('offer_accepted', 'joined'):
+        cur = hr.get(f'/api/v1/candidates/{cid}').data
+        assert hr.post(f'/api/v1/candidates/{cid}/stage', {'expectedVersion': cur['version'], 'stage': st}, format='json').status_code == 200
+    first = hr.post(f'/api/v1/candidates/{cid}/convert', {}, format='json')
+    again = hr.post(f'/api/v1/candidates/{cid}/convert', {}, format='json')
+    assert first.status_code == 201 and again.status_code == 200 and first.data['employee']['id'] == again.data['employee']['id']
+    assert Employee.objects.filter(source_candidate_id=cid).count() == 1
+    assert hr.get(f"/api/v1/vacancies/{v.data['id']}").data['status'] == 'filled'
+
+
+def test_documents_verified_versioned_and_expiry(client_for):
+    e = employee(client_for, login='operator.sky', designation='Crane operator')
+    hr = client_for('hr.admin')
+    no_date = hr.post('/api/v1/employee-documents', {'employeeId': e['id'], 'docType': 'crane_operator', 'docNumber': 'CO/MH/2291'}, format='json', **key())
+    assert no_date.status_code == 422 and 'validTo' in no_date.data['fieldErrors']
+    r = hr.post('/api/v1/employee-documents', {'employeeId': e['id'], 'docType': 'crane_operator', 'docNumber': 'CO/MH/2291', 'issuedOn': str(TODAY - timedelta(days=700)),
+                                               'validTo': str(TODAY + timedelta(days=20))}, format='json', **key())
+    assert r.status_code == 201, r.data
+    assert go(hr, 'employee-documents', r.data, 'submit', expect=422)['code'] == 'EVIDENCE_REQUIRED'
+    attach(hr, r.data, 'hr.employeedocument')
+    go(hr, 'employee-documents', r.data, 'submit')
+    d = go(client_for('hr.head'), 'employee-documents', r.data, 'approve')
+    assert d['status'] == 'verified' and d['state'] == 'expiring' and d['siteLicence']
+    exp = hr.get('/api/v1/employee-documents?expiring=1').data['items']
+    assert [x['id'] for x in exp] == [d['id']]
+    rev = hr.post('/api/v1/employee-documents', {'supersedesId': d['id'], 'docNumber': 'CO/MH/2291-R', 'issuedOn': str(TODAY), 'validTo': str(TODAY + timedelta(days=1000))},
+                  format='json', **key())
+    assert rev.status_code == 201 and rev.data['revision'] == 2
+    attach(hr, rev.data, 'hr.employeedocument')
+    go(hr, 'employee-documents', rev.data, 'submit')
+    go(client_for('hr.head'), 'employee-documents', rev.data, 'approve')
+    assert hr.get(f"/api/v1/employee-documents/{d['id']}").data['status'] == 'superseded'
+    # the employee sees their own documents; another site's line manager does not
+    mine = client_for('operator.sky').get('/api/v1/employee-documents').data['items']
+    assert {x['id'] for x in mine} == {rev.data['id']}
+    assert client_for('line.met').get(f"/api/v1/employee-documents/{rev.data['id']}").status_code == 404
+
+
+def test_assistant_search_hr_respects_sections_and_self_scope(client_for):
+    from assistant.tools import run
+    mine = employee(client_for, login='emp.sky')
+    employee(client_for, first='Meena', pan='ABCPM1234F', aadhaar=aadhaar('34567890123'), mobile='9876500001')
+    me = run(User.objects.get(username='emp.sky'), 'search_hr', {'kind': 'employees'})
+    assert [r['code'] for r in me] == [mine['code']] and me[0]['grossMonthlyINR'] == '55000.00' and me[0]['self']
+    roster = run(User.objects.get(username='line.sky'), 'search_hr', {'kind': 'employees'})
+    assert len(roster) == 2 and all('grossMonthlyINR' not in r for r in roster)
+    assert run(User.objects.get(username='line.met'), 'search_hr', {'kind': 'employees'}) == []

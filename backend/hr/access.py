@@ -1,0 +1,64 @@
+"""HR record access on top of the shared RBAC resolver.
+
+Adds the SELF scope (the signed-in employee's own records) and assignment access (an interviewer sees only candidates they
+are assigned to interview). Field sections: roster (any viewer) · personal (`view_personal` or self) · pay (`view_pay` or self).
+"""
+from django.db.models import Q
+
+from core.services import Forbidden
+from iam.models import RoleGrant
+
+# resource → path from the record to the employee's login user
+SELF_PATH = {'employee': 'user', 'employee_change': 'employee__user', 'employee_document': 'employee__user',
+             'employee_transfer': 'employee__user', 'employee_separation': 'employee__user'}
+
+
+def _self_entities(authz, resource, action):
+    out = set()
+    for g in authz.grantables:
+        grant = authz.grants.get((g.role, resource, action))
+        if grant and grant.scope == RoleGrant.Scope.SELF: out.add(g.entity_id)
+    return out
+
+
+def self_user(obj, resource):
+    path = SELF_PATH.get(resource)
+    if not path: return None
+    cur = obj
+    for part in path.split('__'):
+        cur = getattr(cur, part, None) if cur is not None else None
+        if cur is None: return None
+    return cur
+
+
+def visible_q(authz, resource, action='view'):
+    q = authz.scope_q(resource, action)
+    eids = _self_entities(authz, resource, action)
+    if eids and resource in SELF_PATH:
+        q |= Q(entity_id__in=eids, **{SELF_PATH[resource]: authz.user})
+    if resource == 'candidate' and action in ('view', 'list'):
+        q |= Q(rounds__interviewer=authz.user)
+    return q
+
+
+def can(authz, resource, action, obj):
+    if authz.can(resource, action, obj).allowed: return True
+    if resource in SELF_PATH and str(obj.entity_id) in {str(e) for e in _self_entities(authz, resource, action)}:
+        u = self_user(obj, resource)
+        if u is not None and u.pk == authz.user.pk: return True
+    return False
+
+
+def need(authz, obj, action):
+    if not can(authz, obj.RESOURCE, action, obj): raise Forbidden('Not permitted for this record')
+
+
+def is_self(authz, emp): return bool(emp.user_id) and emp.user_id == authz.user.pk
+
+
+def sections(authz, emp):
+    """Which employee field sections the caller may read."""
+    own = is_self(authz, emp)
+    return {'roster': True,
+            'personal': own or authz.can('employee', 'view_personal', emp).allowed,
+            'pay': own or authz.can('employee', 'view_pay', emp).allowed}

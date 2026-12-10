@@ -195,6 +195,10 @@ from labour.integration import PATHS as LABOUR_PATHS
 RECORD_PATHS.update(LABOUR_PATHS)
 from assets.integration import PATHS as ASSET_PATHS
 RECORD_PATHS.update(ASSET_PATHS)
+from plant.integration import PATHS as PLANT_PATHS
+RECORD_PATHS.update(PLANT_PATHS)
+from hr.integration import PATHS as HR_PATHS
+RECORD_PATHS.update(HR_PATHS)
 
 def record_link(resource, pk):
     """Web route of a workflow document (inbox, assistant, notifications)."""

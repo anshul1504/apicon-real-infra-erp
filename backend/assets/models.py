@@ -64,6 +64,7 @@ class Asset(Envelope):
     residual_value = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     policy_basis = models.CharField(max_length=300, blank=True)
     opening_accumulated = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))  # migrated assets
+    opening_as_of = models.DateField(null=True, blank=True)  # date the opening accumulated depreciation is computed up to
     accumulated = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0'))
     dep_posted_to = models.DateField(null=True, blank=True)
     put_to_use_on = models.DateField(null=True, blank=True)
@@ -80,6 +81,8 @@ class Asset(Envelope):
     service_interval_days = models.PositiveIntegerField(null=True, blank=True)
     next_service_due = models.DateField(null=True, blank=True)
     disposed_on = models.DateField(null=True, blank=True)
+    last_verified_on = models.DateField(null=True, blank=True)
+    last_verification = models.CharField(max_length=20, blank=True)  # found / relocated / damaged / missing
     approved_at = models.DateTimeField(null=True, blank=True)
     archived_at = models.DateTimeField(null=True, blank=True)
     archive_reason = models.CharField(max_length=500, blank=True)
@@ -212,3 +215,35 @@ class MaintenanceJob(Envelope):
 
     class Meta(Envelope.Meta):
         ordering = ['-created_at']
+
+
+class AssetVerification(Envelope):
+    """⭐ Physical verification (annual stock-take of fixed assets): list frozen at creation, each line found / missing."""
+    DOC_TYPE = 'AVF'
+    RESOURCE = 'asset_verification'
+    as_of = models.DateField()
+    note = models.CharField(max_length=500, blank=True)
+    team = models.CharField(max_length=300, blank=True)  # verification committee members
+    approved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta(Envelope.Meta):
+        ordering = ['-as_of', '-created_at']
+
+
+class VerificationLine(models.Model):
+    verification = models.ForeignKey(AssetVerification, on_delete=models.CASCADE, related_name='lines')
+    asset = models.ForeignKey(Asset, on_delete=models.PROTECT, related_name='verifications')
+    expected_location = models.CharField(max_length=300, blank=True)
+    expected_holder = models.CharField(max_length=160, blank=True)
+    listed = models.BooleanField(default=True)  # False = found here but not on this list (expected elsewhere)
+    result = models.CharField(max_length=10, default='pending')  # pending / found / missing
+    condition = models.CharField(max_length=20, blank=True)
+    found_location = models.CharField(max_length=300, blank=True)
+    note = models.CharField(max_length=500, blank=True)
+    method = models.CharField(max_length=10, blank=True)  # scan / manual
+    checked_at = models.DateTimeField(null=True, blank=True)
+    checked_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+
+    class Meta:
+        ordering = ['asset__tag']
+        constraints = [models.UniqueConstraint(fields=['verification', 'asset'], name='one_line_per_asset_per_verification')]

@@ -166,6 +166,9 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~⭐ Survey / QC instrument NABL calibration (commission + issue blocked when expired), insurance & service due list~~ ✅
 - ~~⭐ Companies Act Schedule II default life, SLM / WDV, posting once per period with reversal~~ ✅
 - ~~⭐ Asset card / issue slip / sale-scrap note / depreciation schedule / job card PDFs~~ ✅
+- ~~⭐ Existing asset register CSV import (check first, all-or-nothing, opening depreciation as-of) + bulk submit / verify / commission~~ ✅
+- ~~⭐ QR asset labels (A4 sheet, scan opens the asset)~~ ✅
+- ~~⭐ Physical verification / annual stock-take (QR scan, missing / extra / relocated, finance acceptance, report PDF)~~ ✅
 
 ### Plant & Machinery
 - ⬜ MC-01 Machine Master · ⬜ MC-02 Specification · ⬜ MC-03 Rent / Owned · ⬜ MC-04 Scheduling
@@ -195,4 +198,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
 
 ---
-*Last updated: 2026-12-10 — Asset Management (AS-01–06) complete: fixed-asset register with finance verification and commissioning, one-custody issue / return with damage → maintenance, maintenance verification, Schedule II depreciation (post once, reversal), sale / scrap with frozen book value and gain / loss, calibration / insurance / service due list, and 5 PDFs. Next: Plant & Machinery, HR.*
+*Last updated: 2026-12-10 — Asset Management (AS-01–06) complete: fixed-asset register with finance verification and commissioning, one-custody issue / return with damage → maintenance, maintenance verification, Schedule II depreciation (post once, reversal), sale / scrap with frozen book value and gain / loss, calibration / insurance / service due list, and 5 PDFs; plus asset register CSV import, QR labels and physical verification (stock-take). Next: Plant & Machinery, HR.*

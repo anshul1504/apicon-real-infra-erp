@@ -1,18 +1,21 @@
 """Explicit Asset Management integration points (roles, routes, approval templates, attachments)."""
-from .models import Asset, AssetIssue, AssetDisposal, MaintenanceJob
+from .models import Asset, AssetIssue, AssetDisposal, MaintenanceJob, AssetVerification
 
 EDIT = {'draft', 'returned', 'rejected'}
 # Attachments: purchase invoice / warranty / calibration certificate / photos; signed issue slip; committee / auction evidence; job card.
 OWNERS = {'assets.asset': (Asset, EDIT | {'approved', 'active'}), 'assets.assetissue': (AssetIssue, EDIT | {'approved', 'issued'}),
-          'assets.assetdisposal': (AssetDisposal, EDIT), 'assets.maintenancejob': (MaintenanceJob, EDIT)}
+          'assets.assetdisposal': (AssetDisposal, EDIT), 'assets.maintenancejob': (MaintenanceJob, EDIT),
+          'assets.assetverification': (AssetVerification, EDIT)}
 PATHS = {'asset': '/assets/register/{}', 'asset_issue': '/assets/issue/{}', 'asset_disposal': '/assets/disposal/{}',
-         'asset_depreciation': '/assets/depreciation/{}', 'asset_maintenance': '/assets/maintenance/{}'}
-RESOURCES = {'asset', 'asset_issue', 'asset_disposal', 'asset_depreciation', 'asset_maintenance'}
+         'asset_depreciation': '/assets/depreciation/{}', 'asset_maintenance': '/assets/maintenance/{}',
+         'asset_verification': '/assets/verification/{}'}
+RESOURCES = {'asset', 'asset_issue', 'asset_disposal', 'asset_depreciation', 'asset_maintenance', 'asset_verification'}
 TEMPLATES = {'AST': ('Asset cost & acquisition verification', ['FINANCE_CHECKER'], 'approve'),
              'AIS': ('Asset custody approval', ['PROJECT_MANAGER'], 'approve'),
              'ADS': ('Asset disposal approval', ['FINANCE_CHECKER'], 'approve'),
              'ADR': ('Depreciation posting', ['FINANCE_CHECKER'], 'approve'),
-             'AMJ': ('Maintenance completion verification', ['MAINTENANCE_CHECKER'], 'approve')}
+             'AMJ': ('Maintenance completion verification', ['MAINTENANCE_CHECKER'], 'approve'),
+             'AVF': ('Physical verification acceptance', ['FINANCE_CHECKER'], 'approve')}
 
 VIEW = ['list', 'view', 'export']
 DRAFT = VIEW + ['create_draft', 'edit_draft', 'submit']
@@ -52,17 +55,22 @@ def extend_roles(roles):
     for code in ['ACCOUNTANT', 'AP_AR_MAKER']:
         grant(code, 'asset_depreciation', 'entity', DRAFT)
         for r in ['asset', 'asset_disposal', 'asset_maintenance']: grant(code, r, 'entity', VIEW)
+    # ⭐ Physical verification: custodian / store keeper count; finance accepts; PM sees the project result.
+    for code in ['ASSET_CUSTODIAN', 'STORE_KEEPER']: grant(code, 'asset_verification', 'project', DRAFT)
+    grant('PROJECT_MANAGER', 'asset_verification', 'project', VIEW)
+    grant('FINANCE_CHECKER', 'asset_verification', 'entity', VIEW + ['approve'])
     for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
         for r in RESOURCES: grant(code, r, 'entity', VIEW)
 
 
 def register(router):
-    from .api import AssetViewSet, IssueViewSet, DisposalViewSet, DepreciationViewSet, MaintenanceViewSet
+    from .api import AssetViewSet, IssueViewSet, DisposalViewSet, DepreciationViewSet, MaintenanceViewSet, VerificationViewSet
     router.register('assets', AssetViewSet, basename='asset')
     router.register('asset-issues', IssueViewSet, basename='asset-issue')
     router.register('asset-disposals', DisposalViewSet, basename='asset-disposal')
     router.register('asset-depreciation', DepreciationViewSet, basename='asset-depreciation')
     router.register('asset-maintenance', MaintenanceViewSet, basename='asset-maintenance')
+    router.register('asset-verifications', VerificationViewSet, basename='asset-verification')
 
 
 def sync():

@@ -2,7 +2,7 @@ import {QualityRegister,QualityForm,QualityDetail,QualityVersions,QualityEscalat
 import {Snags,SnagForm,SnagDetail,SnagWaiverDetail,SnagPrint} from './pages/quality/Snags';
 import {BridgeQuality,BridgeQualityForm,BridgeQualityDetail,BridgeQualityPrint} from './pages/quality/BridgeQuality';
 import {LabourTypes,LabourTypeForm,LabourTypeDetail,LabourMaster,WorkerForm,WorkerDetail,LabourRates,LabourRateForm,LabourRateDetail,LabourAttendance,AttendanceForm,AttendanceDetail,WageRuns,WageRunForm,WageRunDetail,LabourPayments,PaymentForm,PaymentDetail,ContractorCount,WageRegisterPrint,MusterRollPrint,WagePaymentPrint,LabourCardPrint} from './pages/labour/Labour';
-import {AssetRegister,AssetForm,AssetDetail,AssetIssues,IssueForm as AssetIssueForm,IssueDetail as AssetIssueDetail,Disposals,DisposalForm,DisposalDetail,DepreciationRuns,DepreciationForm,DepreciationDetail,MaintenanceJobs,JobForm,JobDetail,AssetCardPrint,IssueSlipPrint as AssetIssueSlipPrint,DisposalPrint,DepreciationPrint,JobCardPrint} from './pages/assets/Assets';
+import {AssetRegister,AssetForm,AssetDetail,AssetIssues,IssueForm as AssetIssueForm,IssueDetail as AssetIssueDetail,Disposals,DisposalForm,DisposalDetail,DepreciationRuns,DepreciationForm,DepreciationDetail,MaintenanceJobs,JobForm,JobDetail,AssetCardPrint,IssueSlipPrint as AssetIssueSlipPrint,DisposalPrint,DepreciationPrint,JobCardPrint,AssetImport,AssetLabelsPrint,Verifications,VerificationForm,VerificationDetail,VerificationPrint} from './pages/assets/Assets';
 import {SalesOrders,SalesOrderForm,SalesOrderDetail,JointMeasurements,MeasurementForm,MeasurementDetail,RunningBills,AbstractSheets,SubmittedBills,RaBillForm,RaBillDetail,RaBillPrint,SalesOrderPrint,MeasurementPrint,CertificatePrint as ClientCertificatePrint,ReceiptPrint as MoneyReceiptPrint,CertifiedBills,CertificateForm as ClientCertificateForm,CertificateDetail as ClientCertificateDetail,Collections,ReceiptForm as ClientReceiptForm,ReceiptDetail as ClientReceiptDetail,SalesMis} from './pages/sales/Sales';
 import ContractReports,{ContractReportPrint,ContractReportSnapshot,ContractReportSnapshotPrint} from './pages/contracts/Reports';
 import {VendorGovernanceList,VendorGovernanceForm,VendorGovernanceDetail,VendorGovernancePrint} from './pages/vendors/VendorGovernance';
@@ -148,6 +148,8 @@ export default function App() {
       <Route path="/print/asset-disposal/:id" element={<Private><DisposalPrint/></Private>}/>
       <Route path="/print/asset-depreciation/:id" element={<Private><DepreciationPrint/></Private>}/>
       <Route path="/print/asset-job/:id" element={<Private><JobCardPrint/></Private>}/>
+      <Route path="/print/asset-labels" element={<Private><AssetLabelsPrint/></Private>}/>
+      <Route path="/print/asset-verification/:id" element={<Private><VerificationPrint/></Private>}/>
       <Route path="/*" element={
         <Private>
           <ContextProvider>
@@ -282,6 +284,10 @@ export default function App() {
                 <Route path="/assets" element={<Navigate to="/assets/register" replace/>}/>
                 <Route path="/assets/register" element={<AssetRegister/>}/>
                 <Route path="/assets/register/new" element={<AssetForm/>}/>
+                <Route path="/assets/import" element={<AssetImport/>}/>
+                <Route path="/assets/verification" element={<Verifications/>}/>
+                <Route path="/assets/verification/new" element={<VerificationForm/>}/>
+                <Route path="/assets/verification/:id/*" element={<VerificationDetail/>}/>
                 <Route path="/assets/register/:id/edit" element={<AssetForm/>}/>
                 <Route path="/assets/register/:id/*" element={<AssetDetail/>}/>
                 <Route path="/assets/issue" element={<AssetIssues/>}/>

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,Descriptions,Empty,Form,Input,InputNumber,Modal,Radio,Select,Space,Switch,Table,Tabs,Tag} from 'antd';
-import {DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,ToolOutlined,SwapOutlined,RollbackOutlined,ThunderboltOutlined,DeleteOutlined} from '@ant-design/icons';
+import {Alert,App,Button,Card,Descriptions,Dropdown,Empty,Form,Input,InputNumber,Modal,QRCode,Radio,Select,Space,Switch,Table,Tabs,Tag,Upload} from 'antd';
+import {DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,ToolOutlined,SwapOutlined,RollbackOutlined,ThunderboltOutlined,DeleteOutlined,UploadOutlined,QrcodeOutlined,ScanOutlined,AuditOutlined,PrinterOutlined} from '@ant-design/icons';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
@@ -25,7 +25,8 @@ const avail=(v:string)=><Tag color={AVAIL[v]?.[0]}>{AVAIL[v]?.[1]??label(v)}</Ta
 const qsOf=(o:Record<string,any>)=>new URLSearchParams(Object.entries(o).filter(([,v])=>v!==undefined&&v!==''&&v!==null&&v!==false) as [string,string][]).toString();
 const FLAG:Record<string,[string,string]>={calibration_expired:['red','Calibration expired'],calibration_due:['gold','Calibration due'],insurance_expired:['red','Insurance expired'],insurance_due:['gold','Insurance due'],
  service_overdue:['red','Service overdue'],service_due:['gold','Service due'],return_overdue:['red','Return overdue'],under_maintenance:['orange','Under maintenance'],
- overdue:['red','Overdue'],late_return:['gold','Late return'],damaged:['red','Damaged']};
+ overdue:['red','Overdue'],late_return:['gold','Late return'],damaged:['red','Damaged'],verification_missing:['red','Missing in verification'],verification_due:['gold','Verification due'],
+ relocated:['gold','Found elsewhere'],found:['green','Found'],missing:['red','Missing'],pending:['default','Not counted']};
 const flags=(f:string[]=[],ok='OK')=>f.length?<Space size={4} wrap>{f.map(x=><Tag key={x} color={FLAG[x]?.[0]}>{FLAG[x]?.[1]??label(x)}</Tag>)}</Space>:<Tag color="green">{ok}</Tag>;
 const opt=(xs:string[],m?:Record<string,string>)=>xs.map(v=>({value:v,label:m?.[v]??label(v)}));
 const METHOD:Record<string,string>={slm:'Straight line (SLM)',wdv:'Written down value (WDV)'};
@@ -47,12 +48,16 @@ const nullify=(o:any,keys:string[])=>{for(const k of keys)if(o[k]===''||o[k]===u
 
 // ---- AS-01 Asset register ----------------------------------------------------------------------------------------------
 export function AssetRegister(){
- const {entity}=useCtx(),nav=useNavigate(),exp=useExport(),[search,setSearch]=useState(''),[availability,setAvailability]=useState<string>(),[category,setCategory]=useState<string>(),[status,setStatus]=useState<string>(),[project,setProject]=useState<string>(),[flag,setFlag]=useState<string>(),[tab,setTab]=useState('all');
+ const {entity}=useCtx(),nav=useNavigate(),exp=useExport(),[search,setSearch]=useState(''),[availability,setAvailability]=useState<string>(),[category,setCategory]=useState<string>(),[sp]=useSearchParams(),[status,setStatus]=useState<string|undefined>(sp.get('status')??undefined),[project,setProject]=useState<string>(),[flag,setFlag]=useState<string>(),[tab,setTab]=useState('all');
  const qs=qsOf({entity:entity?.id,availability,category,status,project,search,flag,due:tab==='due'?1:undefined});
  const r=useQuery({queryKey:['assets',qs],queryFn:()=>api(`/assets?${qs}`)}),rows=r.data?.items??[],sm=r.data?.summary;
  const ch=useQuery({queryKey:['asset-choices'],queryFn:()=>api('/assets/choices')});
- return <Space direction="vertical" className="full-width"><PageHeader title="Asset master" sub="Fixed-asset register: one tag per company, finance-verified cost, commissioning, custody, calibration (survey / QC instruments), insurance, service plan and book value." crumbs={[CRUMB,{label:'Asset master'}]} actions={ch.data?.canCreate&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/assets/register/new')}>Register asset</Button>}/>
+ const qc=useQueryClient(),{message,modal}=App.useApp(),[sel,setSel]=useState<string[]>([]);
+ const bulk=async(action:string)=>{try{const res=await api('/assets/bulk',{method:'POST',body:{action,ids:sel,note:action==='approve'?'Bulk verification of imported register':''}});await qc.invalidateQueries();
+  if(res.failed)modal.warning({title:`${res.done} done, ${res.failed} not done`,content:<div style={{maxHeight:300,overflow:'auto'}}>{res.results.filter((x:any)=>!x.ok).map((x:any)=><div key={x.id}><b>{x.tag}</b>: {x.error}</div>)}</div>});else message.success(`${res.done} asset(s) updated`);setSel([]);}catch(e){message.error(errorText(e));}};
+ return <Space direction="vertical" className="full-width"><PageHeader title="Asset master" sub="Fixed-asset register: one tag per company, finance-verified cost, commissioning, custody, calibration (survey / QC instruments), insurance, service plan and book value." crumbs={[CRUMB,{label:'Asset master'}]} actions={<Space wrap>{ch.data?.canCreate&&<Button icon={<UploadOutlined/>} onClick={()=>nav('/assets/import')}>Import register</Button>}{ch.data?.canCreate&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/assets/register/new')}>Register asset</Button>}</Space>}/>
  {r.error&&<Alert type="error" message={errorText(r.error)}/>}
+ {sel.length>0&&<Alert type="info" showIcon message={`${sel.length} selected`} action={<Space wrap><Button size="small" icon={<QrcodeOutlined/>} onClick={()=>window.open(`/print/asset-labels?ids=${sel.join(',')}`,'_blank','noopener')}>Print QR labels</Button><Dropdown menu={{items:[{key:'submit',label:'Submit for verification'},{key:'approve',label:'Verify (finance)'},{key:'commission',label:'Commission on put-to-use date'}],onClick:({key})=>bulk(key)}}><Button size="small">Bulk action</Button></Dropdown><Button size="small" type="text" onClick={()=>setSel([])}>Clear</Button></Space>}/>}
  <RegisterOverview loading={r.isLoading} metrics={[{label:'Assets in use',value:sm?.count??0,hint:`Cost ${inr(sm?.cost,0)}`},{label:'Book value',value:inr(sm?.book,0),tone:'green',hint:`Accumulated dep. ${inr(sm?.accumulated,0)}`},{label:'Issued / reserved',value:(sm?.availability?.issued??0)+(sm?.availability?.reserved??0),hint:`${sm?.availability?.available??0} available`},{label:'Under maintenance',value:sm?.availability?.maintenance??0,tone:'amber',hint:`${rows.filter((a:any)=>a.flags.length).length} with due / overdue flags`}]}/>
  <Card className="card register-card"><Tabs activeKey={tab} onChange={setTab} items={[{key:'all',label:'Register'},{key:'due',label:'Due: calibration / insurance / service'}]}/>
  <RegisterToolbar title="Fixed asset register" count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching} actions={<Button icon={<DownloadOutlined/>} onClick={()=>exp(`/assets/export?${qs}`,'fixed-asset-register.csv')}>Export CSV</Button>}><div className="register-filters">
@@ -61,7 +66,7 @@ export function AssetRegister(){
  <Select aria-label="Project" allowClear placeholder="All locations" value={project} onChange={setProject} options={(ch.data?.projects??[]).map((p:any)=>({value:p.id,label:p.code}))}/>
  <Select aria-label="Status" allowClear placeholder="Active records" value={status} onChange={setStatus} options={opt(['draft','in_review','returned','approved','active','disposed','archived'])}/>
  <Select aria-label="Flag" allowClear placeholder="Any flag" value={flag} onChange={setFlag} options={[{value:'calibration',label:'Calibration'},{value:'insurance',label:'Insurance'},{value:'service',label:'Service'},{value:'return_overdue',label:'Return overdue'}]}/></div></RegisterToolbar>
- <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x:1100}} columns={[{title:'Tag / asset',render:(_:any,a:any)=><AssetCell a={a}/>},{title:'Location',render:(_:any,a:any)=><div className="vd-name"><span>{a.projectCode??'Head office'}{a.site?` · ${a.site}`:''}</span><small>{a.location||''}</small></div>},{title:'Holder',render:(_:any,a:any)=>a.holder?<div className="vd-name"><span>{a.holder.name}</span><small>{a.holder.dueReturn?`due ${day(a.holder.dueReturn)}`:a.holder.documentNo}</small></div>:a.custodian?.name??'—'},{title:'Cost',dataIndex:'cost',align:'right' as const,render:(v:any)=>inr(v,0)},{title:'Book value',dataIndex:'bookValue',align:'right' as const,render:(v:any)=>inr(v,0)},{title:'Availability',dataIndex:'availability',render:avail},{title:'Flags',dataIndex:'flags',render:(f:string[])=>flags(f)},{title:'State',dataIndex:'status',render:tag}]}/></Card></Space>;
+ <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x:1100}} rowSelection={{selectedRowKeys:sel,onChange:(k)=>setSel(k as string[])}} columns={[{title:'Tag / asset',render:(_:any,a:any)=><AssetCell a={a}/>},{title:'Location',render:(_:any,a:any)=><div className="vd-name"><span>{a.projectCode??'Head office'}{a.site?` · ${a.site}`:''}</span><small>{a.location||''}</small></div>},{title:'Holder',render:(_:any,a:any)=>a.holder?<div className="vd-name"><span>{a.holder.name}</span><small>{a.holder.dueReturn?`due ${day(a.holder.dueReturn)}`:a.holder.documentNo}</small></div>:a.custodian?.name??'—'},{title:'Cost',dataIndex:'cost',align:'right' as const,render:(v:any)=>inr(v,0)},{title:'Book value',dataIndex:'bookValue',align:'right' as const,render:(v:any)=>inr(v,0)},{title:'Availability',dataIndex:'availability',render:avail},{title:'Flags',dataIndex:'flags',render:(f:string[])=>flags(f)},{title:'State',dataIndex:'status',render:tag}]}/></Card></Space>;
 }
 
 export function AssetForm(){
@@ -75,7 +80,7 @@ export function AssetForm(){
  const applyPolicy=(all=true)=>{const p=pol.data;if(!p)return;const v:any={lifeMonths:p.lifeMonths,residualValue:Number(p.residualValue),wdvRate:Number(p.wdvRate),calibrationRequired:p.calibrationRequired,policyBasis:p.policyBasis};
   if(all)edited.clear();form.setFieldsValue(Object.fromEntries(Object.entries(v).filter(([k])=>all||!edited.has(k))));};
  useEffect(()=>{if(!id&&pol.data)applyPolicy(false);},[pol.data]);// eslint-disable-line react-hooks/exhaustive-deps
- const save=async(v:any)=>{setBusy(true);setError('');try{const body=nullify({...v},['projectId','siteId','custodianId','vendorId','calibrationValidTo','insuranceValidTo','nextServiceDue','serviceIntervalDays','lifeMonths','residualValue','wdvRate']);delete body.entityId;
+ const save=async(v:any)=>{setBusy(true);setError('');try{const body=nullify({...v},['projectId','siteId','custodianId','vendorId','calibrationValidTo','insuranceValidTo','nextServiceDue','serviceIntervalDays','lifeMonths','residualValue','wdvRate','openingAsOf']);delete body.entityId;
   if(!id)for(const k of ['residualValue','wdvRate','lifeMonths','policyBasis'])if(!edited.has(k))body[k]=k==='policyBasis'?'':null;// untouched → server applies Schedule II default on the final cost
   for(const k of ['cost','residualValue','wdvRate','openingAccumulated'])if(body[k]!==null&&body[k]!==undefined)body[k]=String(body[k]);
   const d=await api(id?`/assets/${id}`:'/assets',{method:id?'PATCH':'POST',body:id?{...body,expectedVersion:r.data.version}:{...body,entityId:v.entityId},idempotencyKey:id?undefined:key});nav(`/assets/register/${d.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
@@ -97,7 +102,8 @@ export function AssetForm(){
  <Form.Item name="invoiceNo" label="Invoice no."><Input maxLength={60}/></Form.Item><Form.Item name="poRef" label="PO reference"><Input maxLength={60}/></Form.Item>
  <Form.Item name="acquisitionDate" label="Acquisition date" rules={[{required:true}]}><Input type="date" max={TODAY()}/></Form.Item>
  <Form.Item name="cost" label="Capitalised cost (₹)" rules={[{required:true}]} extra="Incl. freight, installation and non-recoverable tax"><InputNumber min={1} className="full-width"/></Form.Item>
- <Form.Item name="openingAccumulated" label="Opening accumulated dep. (₹)" extra="Only for assets migrated from the old register"><InputNumber min={0} className="full-width"/></Form.Item></div></Card>
+ <Form.Item name="openingAccumulated" label="Opening accumulated dep. (₹)" extra="Only for assets migrated from the old register"><InputNumber min={0} className="full-width"/></Form.Item>
+ <Form.Item name="openingAsOf" label="Opening dep. up to" extra="Date the opening figure is computed to"><Input type="date" max={TODAY()}/></Form.Item></div></Card>
  <Card size="small" title="Depreciation policy" className="nested-card" extra={<Button size="small" onClick={()=>applyPolicy(true)} disabled={!pol.data}>Apply Schedule II default</Button>}><div className="wo-form-grid">
  <Form.Item name="method" label="Method" rules={[{required:true}]}><Select options={opt(['slm','wdv'],METHOD)}/></Form.Item>
  <Form.Item name="lifeMonths" label="Useful life (months)" rules={[{required:true}]}><InputNumber min={1} max={600} className="full-width"/></Form.Item>
@@ -154,7 +160,8 @@ export function AssetDetail(){
   {d.canMaintain&&<Button onClick={()=>setModal('details')}>Maintain details</Button>}
   {d.canDispose&&<Button danger icon={<DeleteOutlined/>} onClick={()=>nav(`/assets/disposal/new?asset=${id}`)}>Sale / scrap</Button>}
   {d.canArchive&&<Button onClick={()=>setModal('archive')}>Archive</Button>}
-  <PrintButton to={`/print/asset-card/${id}`} label="Asset card PDF"/><Transition path={`/assets/${id}`} record={d}/></Space>}/>
+  {d.lastVerification==='missing'&&d.canDispose&&<Button danger onClick={()=>nav(`/assets/disposal/new?asset=${id}&type=write_off`)}>Write off (missing)</Button>}
+  <PrintButton to={`/print/asset-labels?ids=${id}`} label="QR label"/><PrintButton to={`/print/asset-card/${id}`} label="Asset card PDF"/><Transition path={`/assets/${id}`} record={d}/></Space>}/>
  <DocSteps steps={steps} status={d.status==='archived'?'disposed':d.status}/>
  {d.status==='archived'&&<Alert type="warning" showIcon message={`Archived ${day(d.archivedAt)}`} description={d.archiveReason}/>}
  {d.holder&&<Alert type="info" showIcon message={<>In custody of <b>{d.holder.name}</b> under <Link to={`/assets/issue/${d.holder.id}`}>{d.holder.documentNo}</Link> ({label(d.holder.status)}){d.holder.dueReturn?` — due back ${day(d.holder.dueReturn)}`:''}</>}/>}
@@ -165,7 +172,7 @@ export function AssetDetail(){
   {label:'Invoice / PO',children:`${d.invoiceNo||'—'} / ${d.poRef||'—'}`},{label:'Depreciation',children:`${METHOD[d.method]} · ${d.lifeMonths} months${d.method==='wdv'?` · ${d.wdvRate}% p.a.`:''}`},{label:'Policy basis',children:d.policyBasis||'—'},{label:'Opening accumulated',children:inr(d.openingAccumulated)},
   {label:'Calibration',children:d.calibrationRequired?`${d.calibrationCertNo||'—'} · valid to ${day(d.calibrationValidTo)}`:'Not required'},{label:'Insurance',children:d.insurancePolicy?`${d.insurancePolicy} · to ${day(d.insuranceValidTo)}`:'—'},
   {label:'Service plan',children:d.serviceIntervalDays?`Every ${d.serviceIntervalDays} days · next ${day(d.nextServiceDue)}`:'—'},{label:'Critical',children:d.critical?'Yes — blocking maintenance stops issue':'No'},
-  {label:'Commissioned',children:d.commissionedAt?`${day(d.putToUseOn)} by ${d.commissionedBy}${d.commissionNote?` — ${d.commissionNote}`:''}`:'—'},{label:'Notes',children:d.notes||'—'}]}/></Card>},
+  {label:'Physical verification',children:d.lastVerifiedOn?<>{day(d.lastVerifiedOn)} · {flags([d.lastVerification])}</>:'Not yet verified'},{label:'Opening dep. (migrated)',children:Number(d.openingAccumulated)?`${inr(d.openingAccumulated)} up to ${day(d.openingAsOf)}`:'—'},{label:'Commissioned',children:d.commissionedAt?`${day(d.putToUseOn)} by ${d.commissionedBy}${d.commissionNote?` — ${d.commissionNote}`:''}`:'—'},{label:'Notes',children:d.notes||'—'}]}/></Card>},
   {key:'c',label:`Custody (${d.custody.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.custody} locale={{emptyText:<Empty description="Never issued"/>}} columns={[{title:'Issue',render:(_:any,x:any)=><Link to={`/assets/issue/${x.id}`}>{x.documentNo}</Link>},{title:'Recipient',render:(_:any,x:any)=>`${x.recipient} (${RTYPE[x.recipientType]})`},{title:'Issued',dataIndex:'issueDate',render:day},{title:'Due',dataIndex:'dueReturn',render:day},{title:'Returned',dataIndex:'returnedOn',render:day},{title:'Condition',render:(_:any,x:any)=>`${label(x.conditionOut)} → ${x.conditionIn?label(x.conditionIn):'—'}`},{title:'Exceptions',dataIndex:'exceptions',render:(f:string[])=>flags(f,'—')},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
   {key:'m',label:`Maintenance (${d.jobs.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.jobs} locale={{emptyText:<Empty description="No jobs"/>}} columns={[{title:'Job',render:(_:any,x:any)=><Link to={`/assets/maintenance/${x.id}`}>{x.documentNo}</Link>},{title:'Kind',dataIndex:'kind',render:(v:string)=>KIND[v]},{title:'Task',dataIndex:'task'},{title:'Stage',dataIndex:'stage',render:label},{title:'Blocks issue',dataIndex:'blocksIssue',render:(v:boolean)=>v?<Tag color="orange">Yes</Tag>:'No'},{title:'Cost',dataIndex:'totalCost',align:'right' as const,render:(v:any)=>inr(v)},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
   {key:'d',label:'Depreciation',children:<Space direction="vertical" className="full-width"><Card className="card" title="Posted / previewed charges"><Table rowKey={(x:any)=>`${x.runId}${x.to}`} size="small" pagination={false} dataSource={d.depreciation} locale={{emptyText:<Empty description="No runs yet"/>}} columns={[{title:'Run',render:(_:any,x:any)=><Link to={`/assets/depreciation/${x.runId}`}>{x.documentNo}</Link>},{title:'Period',render:(_:any,x:any)=>`${day(x.from)} → ${day(x.to)}`},{title:'Days',dataIndex:'days',align:'right' as const},{title:'Opening',dataIndex:'opening',align:'right' as const,render:(v:any)=>inr(v)},{title:'Charge',dataIndex:'charge',align:'right' as const,render:(v:any)=><b>{inr(v)}</b>},{title:'Closing',dataIndex:'closing',align:'right' as const,render:(v:any)=>inr(v)},{title:'State',render:(_:any,x:any)=>x.posted?<Tag color="green">Posted</Tag>:x.reversed?<Tag color="red">Reversed</Tag>:<Tag>{label(x.status)}</Tag>}]}/></Card>
@@ -270,7 +277,7 @@ export function DisposalForm(){
  const assetId=Form.useWatch('assetId',form),type=Form.useWatch('disposalType',form),value=Form.useWatch('value',form);
  const a=(c?.assets??[]).find((x:any)=>x.id===assetId)??(r.data?{bookValue:r.data.bookValueAt,cost:r.data.costAt,accumulated:r.data.accumulatedAt}:undefined);
  useEffect(()=>{if(r.data)form.setFieldsValue({...r.data,assetId:r.data.asset.id,value:Number(r.data.value),gstRate:Number(r.data.gstRate)});},[r.data,form]);
- useEffect(()=>{const x=sp.get('asset');if(!id&&x&&!form.getFieldValue('assetId'))form.setFieldValue('assetId',x);},[id,sp,form]);
+ useEffect(()=>{const x=sp.get('asset');if(!id&&x&&!form.getFieldValue('assetId'))form.setFieldValue('assetId',x);const ty=sp.get('type');if(!id&&ty)form.setFieldsValue({disposalType:ty,value:0,reason:ty==='write_off'?'Not traced in physical verification':undefined});},[id,sp,form]);
  const save=async(v:any)=>{setBusy(true);setError('');try{const body={...v,value:String(v.value??0),gstRate:String(v.gstRate??0)};
   const d=await api(id?`/asset-disposals/${id}`:'/asset-disposals',{method:id?'PATCH':'POST',body:id?{...body,expectedVersion:r.data.version}:body,idempotencyKey:id?undefined:key});nav(`/assets/disposal/${d.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const gl=a?Number(value??0)-Number(a.bookValue):undefined;
@@ -460,4 +467,100 @@ export function JobCardPrint(){
   intro={<><b>Task / fault:</b> {d.task}<br/><b>Work done:</b> {d.findings||'—'}</>}
   totals={[['Parts',inr(d.partsCost)],['Labour / service',inr(d.labourCost)],['Total cost',inr(d.totalCost),true]]}
   signs={[{role:'Maintenance coordinator',name:d.createdBy},{role:'Technician / vendor'},{role:'Verified by (maintenance checker)',name:approverOf(d)}]}/>;
+}
+
+// ---- ⭐ Import existing register ---------------------------------------------------------------------------------------
+export function AssetImport(){
+ const {entity}=useCtx(),nav=useNavigate(),{message}=App.useApp(),exp=useExport(),[entityId,setEntityId]=useState<string>(),[file,setFile]=useState<File>(),[res,setRes]=useState<any>(),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const ch=useQuery({queryKey:['asset-choices'],queryFn:()=>api('/assets/choices')}),es=ch.data?.entities??[];
+ useEffect(()=>{if(!entityId&&es.length)setEntityId((es.find((e:any)=>e.id===entity?.id)??es[0]).id);},[es,entityId,entity?.id]);
+ const run=async(commit:boolean)=>{if(!file||!entityId)return;setBusy(true);setError('');try{const fd=new FormData();fd.append('file',file);fd.append('entityId',entityId);fd.append('dryRun',commit?'false':'true');
+  const d=await api('/assets/import',{method:'POST',body:fd});setRes(d);if(d.committed){message.success(`${d.rows} assets imported as drafts`);}}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <Space direction="vertical" className="full-width"><PageHeader title="Import asset register" sub="Bring the existing fixed-asset register (Excel → CSV UTF-8). Every row is checked with the same rules as the form; nothing is saved unless all rows are valid. Imported assets arrive as drafts → bulk submit → finance verifies → bulk commission." crumbs={[CRUMB,{label:'Asset master',to:'/assets/register'},{label:'Import'}]}/>
+ {error&&<Alert type="error" showIcon message={error}/>}
+ <Card className="card"><Space direction="vertical" className="full-width"><div className="wo-form-grid">
+ <Form.Item label="Owning company" htmlFor="imp-entity"><Select id="imp-entity" value={entityId} onChange={setEntityId} options={es.map((e:any)=>({value:e.id,label:e.name}))}/></Form.Item>
+ <Form.Item label="CSV file"><Upload accept=".csv,text/csv" maxCount={1} beforeUpload={(f)=>{setFile(f);setRes(undefined);return false;}} onRemove={()=>{setFile(undefined);setRes(undefined);}}><Button icon={<UploadOutlined/>}>Choose CSV</Button></Upload></Form.Item></div>
+ <Alert type="info" showIcon message="Columns" description={<>Required: <b>tag, name, acquisition_date, cost</b>. Optional: category (e.g. survey_instrument, computer_it, vehicle, formwork, site_infrastructure, power_equipment), project_code, site_code, custodian_username, supplier (exact vendor name), life_months / residual_value / wdv_rate (blank = Schedule II default), <b>opening_accumulated + opening_as_of</b> for depreciation already charged in the old books, put_to_use_on, calibration and insurance dates. Dates as YYYY-MM-DD or DD-MM-YYYY.</>}/>
+ <Space wrap><Button icon={<DownloadOutlined/>} onClick={()=>exp('/assets/import-template','asset-import-template.csv')}>Download template</Button><Button type="primary" disabled={!file} loading={busy} onClick={()=>run(false)}>Validate</Button><Button type="primary" disabled={!file||!res||res.errors>0||res.committed} loading={busy} onClick={()=>run(true)}>Import {res&&!res.errors?res.rows:''} assets</Button>{res?.committed&&<Button onClick={()=>nav('/assets/register?status=draft')}>Open register</Button>}</Space></Space></Card>
+ {res&&<><RegisterOverview metrics={[{label:'Rows',value:res.rows,hint:'In file'},{label:'Valid',value:res.valid,tone:'green',hint:'Pass all checks'},{label:'Errors',value:res.errors,tone:res.errors?'amber':undefined,hint:res.errors?'Fix and re-upload':'Ready'},{label:'State',value:res.committed?'Imported':'Not saved',tone:res.committed?'green':undefined,hint:res.committed?'Drafts created':'Validation only'}]}/>
+ <Card className="card"><Table rowKey="row" size="small" dataSource={res.results} pagination={{pageSize:50}} columns={[{title:'Row',dataIndex:'row',width:70},{title:'Tag',dataIndex:'tag'},{title:'Result',render:(_:any,x:any)=>x.ok?<Tag color="green">OK</Tag>:<Tag color="red">Error</Tag>},{title:'Detail',render:(_:any,x:any)=>x.ok?`Life ${x.lifeMonths} months · residual ${inr(x.residualValue)} · opening book ${inr(x.bookValue)}`:<span style={{color:'#DC3545'}}>{x.error}{x.fields?.length?` (${x.fields.join(', ')})`:''}</span>}]}/></Card></>}</Space>;
+}
+
+// ---- ⭐ QR labels -------------------------------------------------------------------------------------------------------
+export function AssetLabelsPrint(){
+ const [sp]=useSearchParams(),ids=sp.get('ids')??'';
+ const r=useQuery({queryKey:['asset-labels',ids],queryFn:()=>api(`/assets?all=1&ids=${ids}`),enabled:!!ids}),rows=r.data?.items??[];
+ useEffect(()=>{document.title=`Asset QR labels (${rows.length})`;},[rows.length]);
+ if(!r.data)return <PrintState query={r} ready={false}/>;
+ return <main className="po-print-wrap"><div className="po-print-bar"><Link to="/assets/register">← Back to register</Link><span className="t">{rows.length} QR label(s) · 3 per row on A4</span><Button type="primary" icon={<PrinterOutlined/>} onClick={()=>window.print()}>Print / Save PDF</Button></div>
+ <div className="asset-labels">{rows.map((a:any)=><div key={a.id} className="asset-label"><QRCode type="svg" value={`${window.location.origin}/assets/register/${a.id}`} size={104} bordered={false} errorLevel="M"/>
+  <div className="asset-label-text"><b>{a.tag}</b><span>{a.name}</span><small>{a.projectCode??'Head office'}{a.site?` · ${a.site}`:''}</small><small className="own">Property of {a.entity}</small></div></div>)}</div></main>;
+}
+
+// ---- ⭐ Physical verification -------------------------------------------------------------------------------------------
+export function Verifications(){
+ const {entity}=useCtx(),nav=useNavigate(),[status,setStatus]=useState<string>(),[search,setSearch]=useState('');
+ const qs=qsOf({entity:entity?.id,status,search});
+ const r=useQuery({queryKey:['asset-verifications',qs],queryFn:()=>api(`/asset-verifications?${qs}`)}),rows=r.data?.items??[];
+ const ch=useQuery({queryKey:['asset-ver-choices'],queryFn:()=>api('/asset-verifications/choices')});
+ const closed=rows.filter((v:any)=>v.status==='closed');
+ return <Space direction="vertical" className="full-width"><PageHeader title="Physical verification" sub="Annual / surprise stock-take of fixed assets by location. Scan each QR label (or type the tag); anything not traced is recorded missing with a remark; finance accepts the result and missing assets go to write-off." crumbs={[CRUMB,{label:'Physical verification'}]} actions={ch.data?.canCreate&&<Button type="primary" icon={<AuditOutlined/>} onClick={()=>nav('/assets/verification/new')}>Start verification</Button>}/>
+ {r.error&&<Alert type="error" message={errorText(r.error)}/>}
+ <RegisterOverview loading={r.isLoading} metrics={[{label:'Verifications',value:rows.length,hint:entity?.name??''},{label:'Counting',value:rows.filter((v:any)=>['draft','returned'].includes(v.status)).length,tone:'amber',hint:'Open lists'},{label:'Accepted',value:closed.length,tone:'green',hint:'Finance'},{label:'Missing (accepted)',value:closed.reduce((s:number,v:any)=>s+v.summary.missing,0),hint:'Write-off candidates'}]}/>
+ <Card className="card register-card"><RegisterToolbar title="Verification register" count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching}><div className="register-filters"><Select aria-label="Status" allowClear placeholder="All statuses" value={status} onChange={setStatus} options={opt(['draft','in_review','returned','closed','cancelled'])}/></div></RegisterToolbar>
+ <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x:900}} columns={[{title:'Verification',render:(_:any,v:any)=><DocCell to={`/assets/verification/${v.id}`} d={v} sub={day(v.asOf)}/>},{title:'Location',render:(_:any,v:any)=>`${v.projectCode??'All locations'}${v.site?` · ${v.site}`:''}`},{title:'Counted',render:(_:any,v:any)=>`${v.summary.listed+v.summary.extra-v.summary.pending} / ${v.summary.listed+v.summary.extra}`},{title:'Missing',render:(_:any,v:any)=>v.summary.missing?<Tag color="red">{v.summary.missing}</Tag>:'0'},{title:'Found elsewhere',render:(_:any,v:any)=>v.summary.relocated||'0'},{title:'Damaged',render:(_:any,v:any)=>v.summary.damaged||'0'},{title:'State',dataIndex:'status',render:tag}]}/></Card></Space>;
+}
+
+export function VerificationForm(){
+ const {entity,project,site}=useCtx(),nav=useNavigate(),[form]=Form.useForm(),[key]=useState(newKey),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const ch=useQuery({queryKey:['asset-ver-choices'],queryFn:()=>api('/asset-verifications/choices')}),c=ch.data,pid=Form.useWatch('projectId',form);
+ useEffect(()=>{if(c&&!form.getFieldValue('entityId')){const e=c.entities.find((x:any)=>x.id===entity?.id)??c.entities[0];form.setFieldsValue({entityId:e?.id});if(project&&c.projects.some((p:any)=>p.id===project.id))form.setFieldsValue({projectId:project.id,siteId:site?.id??null});}},[c,entity?.id,project,site,form]);
+ const save=async(v:any)=>{setBusy(true);setError('');try{const d=await api('/asset-verifications',{method:'POST',body:nullify({...v},['projectId','siteId']),idempotencyKey:key});nav(`/assets/verification/${d.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ const sites=(c?.projects??[]).find((p:any)=>p.id===pid)?.sites??[];
+ return <Space direction="vertical" className="full-width"><PageHeader title="Start physical verification" sub="The list of verified assets at the chosen location is frozen now; count it by scanning labels." crumbs={[CRUMB,{label:'Physical verification',to:'/assets/verification'}]}/>{error&&<Alert type="error" showIcon message={error}/>}
+ <Card className="card"><Form form={form} layout="vertical" onFinish={save} initialValues={{asOf:TODAY()}}><div className="wo-form-grid">
+ <Form.Item name="entityId" label="Company" rules={[{required:true}]}><Select options={(c?.entities??[]).map((e:any)=>({value:e.id,label:e.name}))}/></Form.Item>
+ <Form.Item name="projectId" label="Project" extra="Blank = all assets of the company"><Select allowClear options={(c?.projects??[]).map((p:any)=>({value:p.id,label:`${p.code} · ${p.name}`}))} onChange={()=>form.setFieldValue('siteId',null)}/></Form.Item>
+ <Form.Item name="siteId" label="Site"><Select allowClear disabled={!pid} options={sites.map((s:any)=>({value:s.id,label:`${s.code} · ${s.name}`}))}/></Form.Item>
+ <Form.Item name="asOf" label="Verification date" rules={[{required:true}]}><Input type="date" max={TODAY()}/></Form.Item>
+ <Form.Item name="team" label="Verification team"><Input maxLength={300} placeholder="Store keeper, accounts representative, site engineer"/></Form.Item></div>
+ <Form.Item name="note" label="Note"><Input maxLength={500} placeholder="Annual verification FY 2026-27"/></Form.Item>
+ <Space><Button type="primary" htmlType="submit" loading={busy}>Create count list</Button><Button onClick={()=>nav('/assets/verification')}>Cancel</Button></Space></Form></Card></Space>;
+}
+
+export function VerificationDetail(){
+ const {id}=useParams(),qc=useQueryClient(),{message}=App.useApp(),exp=useExport(),[code,setCode]=useState(''),[cond,setCond]=useState('good'),[edits,setEdits]=useState<Record<number,any>>({}),[filter,setFilter]=useState<string>(),[busy,setBusy]=useState(false),[last,setLast]=useState<any>();
+ const r=useQuery({queryKey:['asset-ver',id],queryFn:()=>api(`/asset-verifications/${id}`)}),d=r.data;useRecordContext(id,d?.projectId,undefined,d?.entityId);
+ if(!d)return <Loading r={r} what="verification"/>;
+ const scan=async()=>{if(!code.trim())return;setBusy(true);try{const res=await api(`/asset-verifications/${id}/scan`,{method:'POST',body:{code,condition:cond}});setLast({ok:true,...res});setCode('');qc.invalidateQueries({queryKey:['asset-ver',id]});}catch(e){setLast({ok:false,error:errorText(e)});}finally{setBusy(false);}};
+ const edit=(l:any,patch:any)=>setEdits(x=>({...x,[l.id]:{id:l.id,result:l.result,condition:l.condition,foundLocation:l.foundLocation,note:l.note,...x[l.id],...patch}}));
+ const saveCounts=async()=>{setBusy(true);try{await api(`/asset-verifications/${id}/lines`,{method:'POST',body:{expectedVersion:d.version,lines:Object.values(edits)}});setEdits({});await qc.invalidateQueries();message.success('Counts saved');}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const val=(l:any,k:string)=>edits[l.id]?.[k]??l[k];
+ const sm=d.summary,lines=d.lines.filter((l:any)=>!filter||l.outcome===filter);
+ return <Space direction="vertical" className="full-width"><PageHeader title={`${d.documentNo} · ${d.projectCode??'All locations'}${d.site?` · ${d.site}`:''}`} sub={`As of ${day(d.asOf)}${d.team?` · team: ${d.team}`:''}`} crumbs={[CRUMB,{label:'Physical verification',to:'/assets/verification'},{label:d.documentNo}]}
+  actions={<Space wrap><Button icon={<DownloadOutlined/>} onClick={()=>exp(`/asset-verifications/${id}/export`,`physical-verification-${d.documentNo}.csv`)}>CSV</Button><PrintButton to={`/print/asset-verification/${id}`} label="Verification report PDF"/><Transition path={`/asset-verifications/${id}`} record={d} label={{submit:'Submit count',approve:'Accept result'}}/></Space>}/>
+ <DocSteps steps={[{key:'draft',label:'Counting'},{key:'in_review',label:'Finance review'},{key:'closed',label:'Accepted'}]} status={['returned','rejected'].includes(d.status)?'draft':d.status}/>
+ <RegisterOverview metrics={[{label:'Counted',value:`${sm.listed+sm.extra-sm.pending} / ${sm.listed+sm.extra}`,tone:sm.pending?'amber':'green',hint:`${sm.pending} not counted`},{label:'Found',value:sm.found,tone:'green',hint:`${sm.relocated} found elsewhere · ${sm.extra} not on list`},{label:'Missing',value:sm.missing,tone:sm.missing?'amber':undefined,hint:`Book value ${inr(sm.bookValueMissing,0)}`},{label:'Damaged',value:sm.damaged,hint:'Raise maintenance / disposal'}]}/>
+ {d.canCount&&<Card className="card" title={<Space><ScanOutlined/>Scan QR label or type tag</Space>}><Space wrap className="full-width"><Input autoFocus aria-label="Scan code" style={{minWidth:280}} placeholder="Scan label (URL) or type tag e.g. TS-01" value={code} onChange={e=>setCode(e.target.value)} onPressEnter={scan}/>
+  <Select aria-label="Condition" value={cond} onChange={setCond} style={{width:150}} options={opt(['new','good','fair','damaged','unserviceable'])}/><Button type="primary" loading={busy} onClick={scan}>Mark found</Button></Space>
+  {last&&<Alert style={{marginTop:12}} showIcon type={last.ok?(last.added?'warning':'success'):'error'} message={last.ok?`${last.line.tag} · ${last.line.name} — ${last.added?'found here but listed at '+last.line.expectedLocation:'found'}`:last.error}/>}</Card>}
+ <Card className="card" title="Count list" extra={<Space wrap><Select aria-label="Outcome" allowClear placeholder="All outcomes" value={filter} onChange={setFilter} style={{width:170}} options={['pending','found','relocated','damaged','missing'].map(k=>({value:k,label:FLAG[k]?.[1]??label(k)}))}/>{d.canCount&&<Button type="primary" disabled={!Object.keys(edits).length} loading={busy} onClick={saveCounts}>Save counts ({Object.keys(edits).length})</Button>}</Space>}>
+ <Table rowKey="id" size="small" dataSource={lines} pagination={{pageSize:100}} scroll={{x:1100}} columns={[{title:'Asset',render:(_:any,l:any)=><div className="vd-name"><Link to={`/assets/register/${l.assetId}`}>{l.tag}</Link><small>{l.name}</small>{!l.listed&&<Tag color="gold">Not on list</Tag>}</div>},{title:'Expected at',render:(_:any,l:any)=><div className="vd-name"><span>{l.expectedLocation}</span>{l.expectedHolder&&<small>With {l.expectedHolder}</small>}</div>},
+  {title:'Result',render:(_:any,l:any)=>d.canCount?<Radio.Group size="small" value={val(l,'result')} onChange={e=>edit(l,{result:e.target.value})} optionType="button" options={[{value:'found',label:'Found'},{value:'missing',label:'Missing'}]}/>:flags([l.outcome])},
+  {title:'Condition',render:(_:any,l:any)=>d.canCount&&val(l,'result')==='found'?<Select size="small" style={{width:130}} value={val(l,'condition')||undefined} placeholder="Condition" onChange={v=>edit(l,{condition:v})} options={opt(['new','good','fair','damaged','unserviceable'])}/>:(l.condition?label(l.condition):'—')},
+  {title:'Found at / remarks',render:(_:any,l:any)=>d.canCount?<Space direction="vertical" size={4}>{val(l,'result')==='found'&&<Input size="small" placeholder="Found at (if different)" value={val(l,'foundLocation')} onChange={e=>edit(l,{foundLocation:e.target.value})}/>}<Input size="small" placeholder={val(l,'result')==='missing'?'Where last seen / why missing (required)':'Remarks'} value={val(l,'note')} onChange={e=>edit(l,{note:e.target.value})}/></Space>:<div className="vd-name"><span>{l.foundLocation||'—'}</span><small>{l.note}</small></div>},
+  {title:'Checked',render:(_:any,l:any)=>l.checkedAt?<div className="vd-name"><span>{label(l.method)}</span><small>{l.checkedBy}</small></div>:'—'},{title:'Outcome',dataIndex:'outcome',render:(o:string)=>flags([o])}]}/></Card>
+ <Tabs items={[{key:'f',label:'Signed count sheets',children:<RecordAttachments record={d.id} entity={d.entityId} ownerType="assets.assetverification" editable={d.canCount} basePath={`/assets/verification/${id}`} backLabel="Back to verification" title="Signed count sheets, photos"/>},{key:'a',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/></Space>;
+}
+
+export function VerificationPrint(){
+ const {id}=useParams(),r=useQuery({queryKey:['asset-ver',id],queryFn:()=>api(`/asset-verifications/${id}`)}),d=r.data;
+ if(!d)return <PrintState query={r} ready={false}/>;
+ const sm=d.summary;
+ return <PrintDoc landscape back={{to:`/assets/verification/${id}`,label:'Back to verification'}} docTitle={`Physical verification ${d.documentNo}`} title="PHYSICAL VERIFICATION OF FIXED ASSETS" entityId={d.entityId} projectId={d.projectId} watermark={d.status!=='closed'?label(d.status):undefined}
+  meta={[['Verification',d.documentNo],['As of',day(d.asOf)],['Location',`${d.projectCode??'All locations'}${d.site?` · ${d.site}`:''}`],['Team',d.team||'—'],['Status',label(d.status)],['Note',d.note||'—']]}
+  tables={[{cols:[{title:'#',render:(_,i)=>i+1},{title:'Tag',render:l=>l.tag},{title:'Asset',render:l=>l.name},{title:'Expected at',render:l=>`${l.expectedLocation}${l.expectedHolder?` (with ${l.expectedHolder})`:''}`},{title:'Outcome',render:l=>FLAG[l.outcome]?.[1]??label(l.outcome)},{title:'Condition',render:l=>l.condition?label(l.condition):'—'},{title:'Found at / remarks',render:l=>[l.foundLocation,l.note].filter(Boolean).join(' — ')||'—'},{title:'Book value',right:true,render:l=>inr(l.bookValue)}],rows:d.lines}]}
+  totals={[['Listed assets',sm.listed],['Found (incl. elsewhere)',sm.found+sm.relocated+sm.damaged],['Not on list (found here)',sm.extra],['Missing',sm.missing],['Book value of missing assets',inr(sm.bookValueMissing),true]]}
+  signs={[{role:'Counted by',name:d.createdBy},{role:'Verification team'},{role:'Accepted by (finance)',name:approverOf(d)}]}/>;
 }

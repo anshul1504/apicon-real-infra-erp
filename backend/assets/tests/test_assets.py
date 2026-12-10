@@ -224,3 +224,82 @@ def test_assistant_search_assets_is_scoped_and_lists_due_items(client_for):
     assert run(User.objects.get(username='pm.sky'), 'search_assets', {'kind': 'register', 'text': 'TS-9'})[0]['tag'] == 'TS-9'
     assert run(User.objects.get(username='labour.sky'), 'search_assets', {'kind': 'register'}) == []
     assert run(User.objects.get(username='asset.sky'), 'search_assets', {'kind': 'disposals'}) == []
+
+
+def _csv(rows):
+    import csv, io
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from assets.services import IMPORT_COLUMNS
+    buf = io.StringIO(); w = csv.DictWriter(buf, fieldnames=IMPORT_COLUMNS); w.writeheader()
+    for r in rows: w.writerow(r)
+    return SimpleUploadedFile('register.csv', buf.getvalue().encode('utf-8-sig'), content_type='text/csv')
+
+
+def test_import_is_all_or_nothing_and_migrated_assets_continue_depreciation_after_opening(client_for):
+    c = client_for('asset.sky'); ent = str(sky().entity_id)
+    acq, opening = TODAY - timedelta(days=800), TODAY - timedelta(days=40)
+    good = {'tag': 'MIG-1', 'name': 'Old auto level', 'category': 'survey_instrument', 'project_code': 'SKY', 'site_code': 'S1', 'custodian_username': 'asset.sky',
+            'acquisition_date': str(acq), 'cost': '120000', 'opening_accumulated': '24000', 'opening_as_of': str(opening), 'put_to_use_on': str(acq),
+            'calibration_valid_to': str(TODAY + timedelta(days=100)), 'calibration_cert_no': 'NABL/77'}
+    lap = {'tag': 'MIG-2', 'name': 'Site laptop', 'category': 'computer_it', 'acquisition_date': (acq).strftime('%d-%m-%Y'), 'cost': '65,000', 'put_to_use_on': str(acq)}
+    bad = {'tag': 'MIG-3', 'name': 'Bad row', 'category': 'spaceship', 'acquisition_date': str(acq), 'cost': '10'}
+    assert c.get('/api/v1/assets/import-template').status_code == 200
+    r = c.post('/api/v1/assets/import', {'entityId': ent, 'dryRun': 'false', 'file': _csv([good, lap, {**good, 'tag': 'mig-1'}, bad])}, format='multipart')
+    assert r.status_code == 200 and not r.data['committed'] and r.data['errors'] == 2, r.data
+    assert [x['row'] for x in r.data['results'] if not x['ok']] == [4, 5] and 'already exists' in r.data['results'][2]['error']
+    assert not Asset.objects.filter(tag__startswith='MIG').exists()
+    dry = c.post('/api/v1/assets/import', {'entityId': ent, 'file': _csv([good, lap])}, format='multipart').data
+    assert dry['errors'] == 0 and not dry['committed'] and not Asset.objects.filter(tag__startswith='MIG').exists()
+    r = c.post('/api/v1/assets/import', {'entityId': ent, 'dryRun': 'false', 'file': _csv([good, lap])}, format='multipart')
+    assert r.status_code == 201 and r.data['committed'] and len(r.data['ids']) == 2
+    ids = r.data['ids']
+    # Bulk submit (custodian) → bulk verify (finance) → bulk commission on the imported put-to-use dates.
+    assert c.post('/api/v1/assets/bulk', {'action': 'submit', 'ids': ids}, format='json').data['done'] == 2
+    fin = client_for('finance.checker')
+    assert fin.post('/api/v1/assets/bulk', {'action': 'approve', 'ids': ids, 'note': 'Migrated register tallied with FAR'}, format='json').data['done'] == 2
+    assert c.post('/api/v1/assets/bulk', {'action': 'approve', 'ids': ids}, format='json').data['failed'] == 2  # custodian cannot verify
+    res = c.post('/api/v1/assets/bulk', {'action': 'commission', 'ids': ids}, format='json').data
+    assert res['done'] == 2, res
+    mig = Asset.objects.get(tag='MIG-1')
+    assert mig.status == 'active' and mig.accumulated == Decimal('24000') and mig.dep_posted_to == opening and mig.put_to_use_on == acq
+    # Next run charges only the days after the opening date.
+    acc = client_for('accounts')
+    run = acc.post('/api/v1/asset-depreciation', {'entityId': ent, 'periodStart': str(TODAY - timedelta(days=60)), 'periodEnd': str(TODAY)}, format='json', **key()).data
+    line = next(l for l in acc.get(f"/api/v1/asset-depreciation/{run['id']}").data['lines'] if l['tag'] == 'MIG-1')
+    assert line['days'] == 40 and str(line['from']) == str(opening + timedelta(days=1))
+
+
+def test_physical_verification_scan_missing_extra_and_acceptance(client_for):
+    a1 = asset(client_for, tag='PV-1'); a2 = asset(client_for, tag='PV-2'); a3 = asset(client_for, tag='PV-3')
+    Asset.objects.filter(pk=a3['id']).update(site=sky().sites.get(code='S2'))
+    c = client_for('asset.sky'); p = sky()
+    v = c.post('/api/v1/asset-verifications', {'entityId': str(p.entity_id), 'projectId': str(p.pk), 'siteId': str(p.sites.get(code='S1').pk),
+                                                'asOf': str(TODAY), 'team': 'Store keeper, accounts rep'}, format='json', **key())
+    assert v.status_code == 201, v.data
+    v = v.data
+    tags = {l['tag'] for l in v['lines']}
+    assert {'PV-1', 'PV-2'} <= tags and 'PV-3' not in tags
+    # Scan by label URL, and by tag; an asset listed elsewhere is added as "not on list".
+    r = c.post(f"/api/v1/asset-verifications/{v['id']}/scan", {'code': f"https://erp.example/assets/register/{a1['id']}"}, format='json')
+    assert r.status_code == 200 and r.data['line']['result'] == 'found' and not r.data['added']
+    r = c.post(f"/api/v1/asset-verifications/{v['id']}/scan", {'code': 'pv-3', 'condition': 'damaged'}, format='json')
+    assert r.data['added'] and r.data['line']['outcome'] == 'damaged' and not r.data['line']['listed']
+    assert c.post(f"/api/v1/asset-verifications/{v['id']}/scan", {'code': 'NOPE-9'}, format='json').status_code == 404
+    # Pending lines block submission; missing needs a remark.
+    assert go(c, 'asset-verifications', v, 'submit', expect=409)['code'] == 'PENDING_LINES'
+    cur = c.get(f"/api/v1/asset-verifications/{v['id']}").data
+    others = [l for l in cur['lines'] if l['result'] == 'pending' and l['tag'] != 'PV-2']
+    pv2 = next(l for l in cur['lines'] if l['tag'] == 'PV-2')
+    r = c.post(f"/api/v1/asset-verifications/{v['id']}/lines", {'expectedVersion': cur['version'], 'lines': [{'id': pv2['id'], 'result': 'missing'}]}, format='json')
+    assert r.status_code == 422
+    body = [{'id': pv2['id'], 'result': 'missing', 'note': 'Not traced at S1 store; last issued to survey team'}] + [{'id': l['id'], 'result': 'found'} for l in others]
+    r = c.post(f"/api/v1/asset-verifications/{v['id']}/lines", {'expectedVersion': cur['version'], 'lines': body}, format='json')
+    assert r.status_code == 200 and r.data['summary']['pending'] == 0 and r.data['summary']['missing'] == 1 and r.data['summary']['extra'] == 1
+    go(c, 'asset-verifications', v, 'submit')
+    assert client_for('pm.sky').get(f"/api/v1/asset-verifications/{v['id']}").data['permittedTransitions'] == []
+    done = go(client_for('finance.checker'), 'asset-verifications', v, 'approve')
+    assert done['status'] == 'closed'
+    a2 = c.get(f"/api/v1/assets/{a2['id']}").data
+    assert a2['lastVerification'] == 'missing' and 'verification_missing' in a2['flags'] and str(a2['lastVerifiedOn']) == str(TODAY)
+    assert c.get(f"/api/v1/assets/{a3['id']}").data['lastVerification'] == 'damaged'
+    assert client_for('finance.checker').get(f"/api/v1/asset-verifications/{v['id']}/export").status_code == 200

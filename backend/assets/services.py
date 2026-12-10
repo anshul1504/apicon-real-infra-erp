@@ -14,7 +14,7 @@ from django.utils import timezone
 from core.services import DomainError, Forbidden, audit, bump, business_date, check_version, emit, next_document_no
 from iam.models import User
 from workflow import engine
-from .models import (Asset, AssetIssue, AssetDisposal, DepreciationRun, DepreciationLine, MaintenanceJob, CATEGORY_POLICY, METHODS, CONDITIONS,
+from .models import (AssetVerification, VerificationLine, Asset, AssetIssue, AssetDisposal, DepreciationRun, DepreciationLine, MaintenanceJob, CATEGORY_POLICY, METHODS, CONDITIONS,
                      RECIPIENT_TYPES, DISPOSAL_TYPES, JOB_KINDS, JOB_STAGES, PRIORITIES, OPEN_CUSTODY, OPEN_JOB)
 
 Z = Decimal('0')
@@ -153,6 +153,10 @@ def flags(a, today=None):
         c = a.issues.filter(status='issued').first()
         if c and c.due_return and c.due_return < today: out.append('return_overdue')
     if a.availability == 'maintenance': out.append('under_maintenance')
+    if a.status == 'active':
+        if a.last_verification == 'missing': out.append('verification_missing')
+        elif (not a.last_verified_on or a.last_verified_on < today - timedelta(days=365)) and a.put_to_use_on and a.put_to_use_on < today - timedelta(days=365):
+            out.append('verification_due')
     return out
 
 
@@ -172,7 +176,7 @@ def policy_defaults(category, cost):
 
 
 FIELDS = ['tag', 'name', 'category', 'make', 'model_no', 'serial_no', 'location', 'invoice_no', 'po_ref', 'acquisition_date', 'cost', 'method',
-          'life_months', 'wdv_rate', 'residual_value', 'policy_basis', 'opening_accumulated', 'critical', 'calibration_required', 'calibration_valid_to',
+          'life_months', 'wdv_rate', 'residual_value', 'policy_basis', 'opening_accumulated', 'opening_as_of', 'critical', 'calibration_required', 'calibration_valid_to',
           'calibration_cert_no', 'insurance_policy', 'insurance_valid_to', 'service_interval_days', 'next_service_due', 'notes', 'custodian', 'vendor',
           'project', 'site']
 DETAIL_FIELDS = ['location', 'custodian', 'project', 'site', 'critical', 'calibration_valid_to', 'calibration_cert_no', 'insurance_policy',
@@ -205,6 +209,12 @@ def _asset_fields(a, d, allowed=FIELDS):
     a.opening_accumulated = r2(a.opening_accumulated)
     if a.opening_accumulated < 0 or a.opening_accumulated > Decimal(a.cost) - a.residual_value:
         raise DomainError('Opening accumulated depreciation cannot exceed cost less residual', field_errors={'openingAccumulated': ['Invalid']})
+    if a.opening_accumulated > 0:
+        if not a.opening_as_of: raise DomainError('Give the date the opening depreciation is computed up to', field_errors={'openingAsOf': ['Required']})
+        if a.opening_as_of < a.acquisition_date or a.opening_as_of > business_date():
+            raise DomainError('Opening depreciation date must be between acquisition and today', field_errors={'openingAsOf': ['Invalid']})
+    else:
+        a.opening_as_of = None
     if not a.policy_basis:
         a.policy_basis = pol['policy_basis'] if a.life_months == pol['life_months'] else f'Management estimate: {a.life_months} months'
     if a.service_interval_days and not a.next_service_due and a.acquisition_date:
@@ -248,6 +258,7 @@ def asset_transition(user, authz, a, version, action, note):
 
     def approved(o):
         o.accumulated = o.opening_accumulated
+        if o.opening_accumulated > 0: o.dep_posted_to = o.opening_as_of  # migrated asset: next run continues after the opening date
     return flow(user, authz, a, action, note, on_submit=lambda o: _asset_fields(o, {}), on_approve=approved)
 
 
@@ -261,6 +272,8 @@ def asset_commission(user, authz, a, version, put_to_use_on, note=''):
     if not put_to_use_on: raise DomainError('Put-to-use date is required', field_errors={'putToUseOn': ['Required']})
     if put_to_use_on < a.acquisition_date or put_to_use_on > business_date():
         raise DomainError('Put-to-use date must be between acquisition and today', field_errors={'putToUseOn': ['Invalid']})
+    if a.opening_accumulated > 0 and a.opening_as_of and put_to_use_on > a.opening_as_of:
+        raise DomainError('A migrated asset must have been in use by its opening depreciation date', field_errors={'putToUseOn': ['Invalid']})
     if a.calibration_required and (not a.calibration_valid_to or a.calibration_valid_to < put_to_use_on):
         raise DomainError('Record a valid calibration certificate before commissioning this instrument', code='CALIBRATION_REQUIRED', status=409,
                           field_errors={'calibrationValidTo': ['Required']})
@@ -782,3 +795,264 @@ def register_summary(qs):
     return {'count': len(rows), 'cost': s(sum((a.cost for a in rows), Z)), 'accumulated': s(sum((a.accumulated for a in rows), Z)),
             'book': s(sum((a.cost - a.accumulated for a in rows), Z)), 'availability': avail,
             'byCategory': [{**c, 'cost': s(c['cost']), 'accumulated': s(c['accumulated']), 'book': s(c['book'])} for c in sorted(by.values(), key=lambda x: x['category'])]}
+
+
+# ---- ⭐ bulk import of an existing register ------------------------------------------------------------------------------
+IMPORT_COLUMNS = ['tag', 'name', 'category', 'make', 'model', 'serial', 'project_code', 'site_code', 'location', 'custodian_username', 'supplier',
+                  'invoice_no', 'po_ref', 'acquisition_date', 'cost', 'method', 'life_months', 'residual_value', 'wdv_rate', 'opening_accumulated',
+                  'opening_as_of', 'put_to_use_on', 'critical', 'calibration_required', 'calibration_cert_no', 'calibration_valid_to',
+                  'insurance_policy', 'insurance_valid_to', 'service_interval_days', 'notes']
+IMPORT_SAMPLE = ['TS-01', 'Leica TS07 total station', 'survey_instrument', 'Leica', 'TS07', 'SN12345', 'SKY', 'S1', 'Site store rack B', 'asset.sky', '',
+                 'INV-778', 'PO-221', '2024-04-15', '450000', 'slm', '', '', '', '62000', '2026-03-31', '2024-04-20', 'no', 'yes', 'NABL/CAL/2291',
+                 '2027-03-31', '', '', '180', 'Migrated from old register']
+MAX_IMPORT = 2000
+
+
+class _Rollback(Exception): pass
+
+
+def _date(v, col):
+    from datetime import date
+    v = (v or '').strip()
+    if not v: return None
+    for fmt in ('%Y-%m-%d', '%d-%m-%Y', '%d/%m/%Y', '%d.%m.%Y'):
+        try:
+            from datetime import datetime
+            return datetime.strptime(v, fmt).date()
+        except ValueError: continue
+    raise DomainError(f'{col}: use YYYY-MM-DD or DD-MM-YYYY', field_errors={col: ['Invalid date']})
+
+
+def _dec(v, col):
+    v = (v or '').replace(',', '').replace('₹', '').strip()
+    if not v: return None
+    try: return Decimal(v)
+    except Exception: raise DomainError(f'{col}: not a number', field_errors={col: ['Invalid']})
+
+
+def _bool(v): return (v or '').strip().lower() in ('y', 'yes', 'true', '1')
+
+
+def _import_row(org, entity, row, users, projects, vendors):
+    from core.models import Site
+    g = lambda k: (row.get(k) or '').strip()
+    d = {'tag': g('tag'), 'name': g('name'), 'category': g('category').lower().replace(' ', '_') or 'other', 'make': g('make'), 'model_no': g('model'),
+         'serial_no': g('serial'), 'location': g('location'), 'invoice_no': g('invoice_no'), 'po_ref': g('po_ref'), 'notes': g('notes'),
+         'acquisition_date': _date(g('acquisition_date'), 'acquisition_date'), 'cost': _dec(g('cost'), 'cost'), 'method': (g('method') or 'slm').lower(),
+         'life_months': int(_dec(g('life_months'), 'life_months')) if g('life_months') else None, 'residual_value': _dec(g('residual_value'), 'residual_value'),
+         'wdv_rate': _dec(g('wdv_rate'), 'wdv_rate'), 'opening_accumulated': _dec(g('opening_accumulated'), 'opening_accumulated') or Z,
+         'opening_as_of': _date(g('opening_as_of'), 'opening_as_of'), 'critical': _bool(g('critical')), 'calibration_cert_no': g('calibration_cert_no'),
+         'calibration_valid_to': _date(g('calibration_valid_to'), 'calibration_valid_to'), 'insurance_policy': g('insurance_policy'),
+         'insurance_valid_to': _date(g('insurance_valid_to'), 'insurance_valid_to'),
+         'service_interval_days': int(_dec(g('service_interval_days'), 'service_interval_days')) if g('service_interval_days') else None}
+    if g('calibration_required'): d['calibration_required'] = _bool(g('calibration_required'))
+    if d['category'] not in CATEGORY_POLICY: raise DomainError(f"Unknown category '{d['category']}'", field_errors={'category': ['Invalid']})
+    if g('project_code'):
+        p = projects.get(g('project_code').upper())
+        if not p: raise DomainError(f"Unknown project code {g('project_code')} for this company", field_errors={'project_code': ['Invalid']})
+        d['project'] = p
+        if g('site_code'):
+            st = Site.objects.filter(project=p, code__iexact=g('site_code')).first()
+            if not st: raise DomainError(f"Unknown site {g('site_code')} in {p.code}", field_errors={'site_code': ['Invalid']})
+            d['site'] = st
+    elif g('site_code'): raise DomainError('site_code needs a project_code', field_errors={'site_code': ['Invalid']})
+    if g('custodian_username'):
+        u = users.get(g('custodian_username').lower())
+        if not u: raise DomainError(f"Unknown user {g('custodian_username')}", field_errors={'custodian_username': ['Invalid']})
+        d['custodian'] = u
+    if g('supplier'):
+        v = vendors.get(g('supplier').lower())
+        if not v: raise DomainError(f"Unknown supplier {g('supplier')} (use the exact vendor name)", field_errors={'supplier': ['Invalid']})
+        d['vendor'] = v
+    put = _date(g('put_to_use_on'), 'put_to_use_on')
+    if put and d['acquisition_date'] and (put < d['acquisition_date'] or put > business_date()):
+        raise DomainError('put_to_use_on must be between acquisition and today', field_errors={'put_to_use_on': ['Invalid']})
+    if put and d['opening_accumulated'] and d['opening_as_of'] and put > d['opening_as_of']:
+        raise DomainError('put_to_use_on is after opening_as_of', field_errors={'put_to_use_on': ['Invalid']})
+    return d, put
+
+
+def import_assets(user, authz, entity, rows, commit=False):
+    """All-or-nothing import of an existing register as drafts. Dry run validates every row with the same rules as the form."""
+    from core.models import Project
+    from vendors.models import Vendor
+    if not rows: raise DomainError('The file has no data rows', code='EMPTY_IMPORT')
+    if len(rows) > MAX_IMPORT: raise DomainError(f'At most {MAX_IMPORT} rows per file', code='IMPORT_TOO_LARGE')
+    probe = Asset(org=entity.org, entity=entity, created_by=user, updated_by=user)
+    need(authz, probe, 'create_draft')
+    users = {u.username.lower(): u for u in User.objects.filter(org=entity.org, is_active=True)}
+    projects = {p.code.upper(): p for p in Project.objects.filter(entity=entity)}
+    vendors = {v.legal_name.lower(): v for v in Vendor.objects.filter(entity=entity, status='active')}
+    out, errors, created = [], 0, []
+    try:
+        with transaction.atomic():
+            for n, row in enumerate(rows, start=2):  # row 1 is the header
+                try:
+                    with transaction.atomic():
+                        d, put = _import_row(entity.org, entity, row, users, projects, vendors)
+                        a = asset_create(user, authz, entity, d)
+                        if put: Asset.objects.filter(pk=a.pk).update(put_to_use_on=put)
+                        out.append({'row': n, 'tag': a.tag, 'ok': True, 'lifeMonths': a.life_months, 'residualValue': s(a.residual_value),
+                                    'bookValue': s(a.cost - a.opening_accumulated)})
+                        created.append(a.pk)
+                except DomainError as e:
+                    errors += 1
+                    fe = getattr(e, 'field_errors', None) or {}
+                    out.append({'row': n, 'tag': (row.get('tag') or '').strip(), 'ok': False, 'error': str(getattr(e, 'detail', None) or e),
+                                'fields': list(fe.keys())})
+            if errors or not commit: raise _Rollback()
+    except _Rollback:
+        created = []
+    return {'rows': len(rows), 'valid': len(rows) - errors, 'errors': errors, 'committed': bool(commit and not errors), 'results': out,
+            'ids': [str(x) for x in created]}
+
+
+# ---- bulk actions on the register ---------------------------------------------------------------------------------------
+@transaction.atomic
+def _one(user, authz, a, action, note):
+    a = Asset.objects.get(pk=a.pk)
+    if action == 'commission':
+        return asset_commission(user, authz, a, a.version, a.put_to_use_on or a.acquisition_date, note or 'Bulk commissioning of migrated asset')
+    return asset_transition(user, authz, a, a.version, action, note)
+
+
+def bulk(user, authz, assets, action, note=''):
+    if action not in ('submit', 'approve', 'commission'): raise DomainError('Unknown bulk action', field_errors={'action': ['Invalid']})
+    if len(assets) > 500: raise DomainError('At most 500 assets per bulk action', code='BULK_TOO_LARGE')
+    out = []
+    for a in assets:
+        try:
+            r = _one(user, authz, a, action, note)
+            out.append({'id': str(a.pk), 'tag': a.tag, 'ok': True, 'status': r.status})
+        except (DomainError, Forbidden) as e:
+            out.append({'id': str(a.pk), 'tag': a.tag, 'ok': False, 'error': str(getattr(e, 'detail', None) or e)})
+    return {'done': sum(1 for x in out if x['ok']), 'failed': sum(1 for x in out if not x['ok']), 'results': out}
+
+
+# ---- ⭐ physical verification -------------------------------------------------------------------------------------------
+def _expected(a):
+    c = open_custody(a)
+    loc = f"{a.project.code if a.project_id else 'Head office'}{' · ' + a.site.code if a.site_id else ''}{' — ' + a.location if a.location else ''}"
+    return loc, (c.recipient_name if c and c.status == 'issued' else '')
+
+
+@transaction.atomic
+def verification_create(user, authz, entity, d):
+    v = AssetVerification(org=entity.org, entity=entity, project=d.get('project'), site=d.get('site'), created_by=user, updated_by=user,
+                          effective_date=business_date(), as_of=d.get('as_of') or business_date(), note=(d.get('note') or '').strip(),
+                          team=(d.get('team') or '').strip())
+    need(authz, v, 'create_draft')
+    check_place(v)
+    if v.as_of > business_date(): raise DomainError('Verification date cannot be in the future', field_errors={'asOf': ['Future']})
+    qs = Asset.objects.filter(entity=entity, status__in=['approved', 'active']).select_related('project', 'site')
+    if v.project_id: qs = qs.filter(project_id=v.project_id)
+    if v.site_id: qs = qs.filter(site_id=v.site_id)
+    assets = list(qs.order_by('tag'))
+    if not assets: raise DomainError('No verified asset at this location to count', code='NOTHING_TO_VERIFY', status=409)
+    v.document_no = next_document_no(entity, v.DOC_TYPE)
+    v.save()
+    for a in assets:
+        loc, holder = _expected(a)
+        VerificationLine.objects.create(verification=v, asset=a, expected_location=loc[:300], expected_holder=holder[:160])
+    return stamp(v, user, 'create', data={'assets': len(assets)})
+
+
+def _line_update(l, user, d, method):
+    res = d.get('result', 'found')
+    if res not in ('found', 'missing', 'pending'): raise DomainError('Result is found, missing or pending', field_errors={'result': ['Invalid']})
+    cond = d.get('condition') or ''
+    if cond and cond not in CONDITIONS: raise DomainError('Invalid condition', field_errors={'condition': ['Invalid']})
+    if res == 'missing' and not (d.get('note') or '').strip(): raise DomainError(f'{l.asset.tag}: record where it was last seen / why missing', field_errors={'note': ['Required']})
+    l.result, l.condition = res, (cond if res == 'found' else '')
+    l.found_location = (d.get('found_location') or '').strip()[:300] if res == 'found' else ''
+    l.note = (d.get('note') or '').strip()[:500]
+    l.method = method if res != 'pending' else ''
+    l.checked_at, l.checked_by = (timezone.now(), user) if res != 'pending' else (None, None)
+    l.save()
+
+
+def _open_draft(user, authz, v, version=None):
+    need(authz, v, 'edit_draft')
+    if version is not None: check_version(v, version)
+    if v.status not in EDITABLE: raise DomainError('This verification is no longer open for counting', code='INVALID_TRANSITION', status=409)
+
+
+@transaction.atomic
+def verification_lines(user, authz, v, version, items):
+    v = AssetVerification.objects.select_for_update().get(pk=v.pk)
+    _open_draft(user, authz, v, version)
+    lines = {str(l.pk): l for l in v.lines.select_related('asset')}
+    for it in items:
+        l = lines.get(str(it.get('id')))
+        if not l: raise DomainError('Unknown verification line', field_errors={'lines': ['Invalid']})
+        _line_update(l, user, it, 'manual')
+    return stamp(v, user, 'count', data={'lines': len(items)})
+
+
+def parse_code(code):
+    """Accepts a tag, an asset id or a scanned label URL (…/assets/register/<id>)."""
+    import re as _re
+    code = (code or '').strip()
+    m = _re.search(r'/assets/register/([0-9a-fA-F-]{36})', code) or _re.fullmatch(r'([0-9a-fA-F-]{36})', code)
+    return ('id', m.group(1)) if m else ('tag', code.upper())
+
+
+@transaction.atomic
+def verification_scan(user, authz, v, d):
+    """QR / tag scan: marks the listed line found; an asset of the company found here but listed elsewhere is added as 'not on list'."""
+    v = AssetVerification.objects.select_for_update().get(pk=v.pk)
+    _open_draft(user, authz, v)
+    kind, val = parse_code(d.get('code'))
+    if not val: raise DomainError('Scan a QR label or type the tag', field_errors={'code': ['Required']})
+    q = Asset.objects.filter(entity_id=v.entity_id).exclude(status__in=['cancelled', 'rejected'])
+    a = q.filter(pk=val).first() if kind == 'id' else q.filter(tag=val).first()
+    if not a: raise DomainError(f'No asset {val} in this company', code='UNKNOWN_ASSET', status=404)
+    l = v.lines.filter(asset=a).first()
+    added = False
+    if not l:
+        if a.status not in ('approved', 'active'): raise DomainError(f'{a.tag} is {a.status} — not a countable asset', code='ASSET_NOT_ACTIVE', status=409)
+        loc, holder = _expected(a)
+        l = VerificationLine.objects.create(verification=v, asset=a, expected_location=loc[:300], expected_holder=holder[:160], listed=False)
+        added = True
+    _line_update(l, user, {'result': 'found', 'condition': d.get('condition') or 'good', 'found_location': d.get('found_location') or '',
+                           'note': d.get('note') or ('Not on this list — expected at ' + l.expected_location if added else '')}, 'scan')
+    stamp(v, user, 'scan', data={'assetId': str(a.pk), 'added': added})
+    return v, l, added
+
+
+def line_outcome(l):
+    if l.result == 'missing': return 'missing'
+    if l.result != 'found': return 'pending'
+    if l.condition in ('damaged', 'unserviceable'): return 'damaged'
+    if not l.listed or l.found_location: return 'relocated'
+    return 'found'
+
+
+def verification_summary(v):
+    out = {'listed': 0, 'pending': 0, 'found': 0, 'missing': 0, 'damaged': 0, 'relocated': 0, 'extra': 0, 'bookValueMissing': Z}
+    for l in v.lines.select_related('asset'):
+        if l.listed: out['listed'] += 1
+        else: out['extra'] += 1
+        o = line_outcome(l)
+        out[o] += 1
+        if o == 'missing': out['bookValueMissing'] += l.asset.cost - l.asset.accumulated
+    out['bookValueMissing'] = s(out['bookValueMissing'])
+    return out
+
+
+@transaction.atomic
+def verification_transition(user, authz, v, version, action, note):
+    v = AssetVerification.objects.select_for_update().get(pk=v.pk)
+    check_version(v, version)
+
+    def ready(o):
+        n = o.lines.filter(result='pending').count()
+        if n: raise DomainError(f'{n} asset(s) still not counted — mark each found or missing', code='PENDING_LINES', status=409)
+
+    def approved(o):
+        o.status = 'closed'
+        for l in o.lines.select_related('asset'):
+            Asset.objects.filter(pk=l.asset_id).update(last_verified_on=o.as_of, last_verification=line_outcome(l))
+        sm = verification_summary(o)
+        emit('asset.verification_closed', f'asset_verification:{o.pk}:closed', {'id': str(o.pk), 'entityId': str(o.entity_id), **sm})
+    return flow(user, authz, v, action, note, on_submit=ready, on_approve=with_precheck(approved, ready), maker_only=False)

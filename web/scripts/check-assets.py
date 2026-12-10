@@ -89,18 +89,47 @@ with sync_playwright() as pw:
  login('finance.checker');page.goto(U+'/assets/disposal/'+xid);act('Approve & retire asset','DEMO committee approval verified')
  a=req('/assets/'+aid);assert a['status']=='disposed' and a['availability']=='disposed',a
  assert page.request.get(U+'/api/v1/assets/'+aid,headers={'Authorization':'Bearer '+ids['labour.sky']['token']}).status==404
+ # ⭐ Import existing register (UI) → bulk submit / verify / commission (UI) → QR labels → physical verification with scans (UI).
+ MIG='DEMO-MIG-'+uuid.uuid4().hex[:4].upper();acq=str(date.today()-timedelta(days=700));opening=str(date.today()-timedelta(days=20))
+ cols='tag,name,category,project_code,site_code,custodian_username,acquisition_date,cost,opening_accumulated,opening_as_of,put_to_use_on,calibration_required\n'
+ (OUT/'import.csv').write_text(cols+f'{MIG}-1,DEMO old auto level,survey_instrument,SKY,S1,asset.sky,{acq},90000,15000,{opening},{acq},no\n{MIG}-2,DEMO site laptop,computer_it,SKY,S1,asset.sky,{acq},62000,,,{acq},no\n')
+ login('asset.sky');page.goto(U+'/assets/import');page.locator('input[type=file]').set_input_files(str(OUT/'import.csv'));button('Validate');page.get_by_text('Ready').first.wait_for()
+ button('Import 2 assets');page.get_by_role('button',name='Open register').wait_for()
+ mig=[a for a in req(f'/assets?search={MIG}')['items']];assert len(mig)==2 and all(a['status']=='draft' for a in mig),mig
+ def bulk_ui(who,item):
+  login(who);page.goto(U+'/assets/register');page.get_by_placeholder('Search this register…').fill(MIG);page.wait_for_timeout(1200)
+  page.locator('.ant-table-thead .ant-checkbox-input').check();page.get_by_role('button',name='Bulk action').click();page.get_by_role('menuitem',name=item).click();page.wait_for_timeout(1500)
+ bulk_ui('asset.sky','Submit for verification');bulk_ui('finance.checker','Verify (finance)');bulk_ui('asset.sky','Commission on put-to-use date')
+ mig=req(f'/assets?search={MIG}')['items'];assert all(a['status']=='active' for a in mig),[(a['tag'],a['status']) for a in mig]
+ m1=next(a for a in mig if a['tag'].endswith('-1'));m2=next(a for a in mig if a['tag'].endswith('-2'))
+ assert m1['accumulated']=='15000.00' and str(m1['depPostedTo'])==opening,m1
+ page.goto(U+f"/print/asset-labels?ids={m1['id']},{m2['id']}");page.locator('.asset-label svg').first.wait_for();assert page.locator('.asset-label').count()==2
+ page.pdf(path=str(OUT/'asset-labels.pdf'),format='A4',print_background=True);assert MIG.replace(' ','') in ''.join(p.extract_text() for p in PdfReader(str(OUT/'asset-labels.pdf')).pages).replace(' ','').replace('\n','')
+ page.goto(U+'/assets/verification/new');page.wait_for_timeout(1000);choose('Site','S1');fill('Verification team','DEMO store keeper + accounts');save('Create count list');saved('/assets/verification/');vid=rid()
+ ver=req('/asset-verifications/'+vid);pend=[l for l in ver['lines'] if l['result']=='pending']
+ page.get_by_label('Scan code').fill(f"{U}/assets/register/{m1['id']}");page.keyboard.press('Enter');page.get_by_text(f"{m1['tag']} · ").first.wait_for()
+ for l in pend:
+  if l['tag'] in (m1['tag'],m2['tag']):continue
+  page.get_by_label('Scan code').fill(l['tag']);page.keyboard.press('Enter');page.wait_for_timeout(700)
+ page.reload();row=page.locator('tr').filter(has_text=m2['tag']).first;row.get_by_text('Missing',exact=True).click();row.get_by_placeholder('Where last seen / why missing (required)').fill('DEMO not traced at S1 store')
+ page.get_by_role('button',name='Save counts (1)').click();page.wait_for_timeout(1000)
+ sm=req('/asset-verifications/'+vid)['summary'];assert sm['pending']==0 and sm['missing']==1,sm
+ act('Submit count')
+ login('finance.checker');page.goto(U+'/assets/verification/'+vid);act('Accept result','DEMO verified with FAR')
+ assert req('/assets/'+m2['id'])['lastVerification']=='missing'
+ page.goto(U+'/assets/register/'+m2['id']);page.get_by_text('Missing in verification').first.wait_for()
  # PDFs
  for path,who,expect in [(f'/print/asset-card/{aid}','asset.sky','FIXED ASSET RECORD CARD'),(f'/print/asset-issue/{iid}','asset.sky','ASSET ISSUE / RETURN SLIP'),(f'/print/asset-disposal/{xid}','finance.checker','ASSET SALE NOTE'),
-                         (f'/print/asset-depreciation/{did}','accounts','DEPRECIATION SCHEDULE'),(f'/print/asset-job/{jid}','asset.sky','MAINTENANCE JOB CARD')]:
+                         (f'/print/asset-depreciation/{did}','accounts','DEPRECIATION SCHEDULE'),(f'/print/asset-job/{jid}','asset.sky','MAINTENANCE JOB CARD'),(f'/print/asset-verification/{vid}','finance.checker','PHYSICAL VERIFICATION OF FIXED ASSETS')]:
   login(who);page.goto(U+path);page.locator('.print-doc').wait_for();page.wait_for_timeout(800)
-  name=path.split('/')[2];page.pdf(path=str(OUT/f'{name}.pdf'),format='A4',landscape='depreciation' in path,print_background=True)
+  name=path.split('/')[2];page.pdf(path=str(OUT/f'{name}.pdf'),format='A4',landscape='depreciation' in path or 'verification' in path,print_background=True)
   txt=''.join(p.extract_text() for p in PdfReader(str(OUT/f'{name}.pdf')).pages).replace(' ','').replace('\n','')
   assert expect.replace(' ','') in txt,(path,txt[:300])
  # Responsive: no horizontal overflow on registers.
  login('finance.checker')
  for vw in [360,1440]:
   page.set_viewport_size({'width':vw,'height':900})
-  for path in ['/assets/register','/assets/issue','/assets/return','/assets/maintenance','/assets/depreciation','/assets/disposal',f'/assets/register/{aid}',f'/assets/depreciation/{did}']:
+  for path in ['/assets/import','/assets/verification',f'/assets/verification/{vid}','/assets/register','/assets/issue','/assets/return','/assets/maintenance','/assets/depreciation','/assets/disposal',f'/assets/register/{aid}',f'/assets/depreciation/{did}']:
    page.goto(U+path);page.wait_for_timeout(900);ov=page.evaluate('document.documentElement.scrollWidth-window.innerWidth');assert ov<=1,(vw,path,ov)
    page.screenshot(path=str(OUT/f"{vw}{path.replace('/','_')}.png"),full_page=True)
  b.close()

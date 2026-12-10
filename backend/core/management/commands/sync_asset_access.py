@@ -3,7 +3,7 @@ from django.core.management.base import BaseCommand
 
 
 class Command(BaseCommand):
-    help = 'Sync AS-01–06 grants and missing approval routes (AST, AIS, ADS, ADR, AMJ).'
+    help = 'Sync AS-01–06 grants and missing approval routes (AST, AIS, ADS, ADR, AMJ, AVF).'
 
     def handle(self, *args, **options):
         from assets.integration import sync

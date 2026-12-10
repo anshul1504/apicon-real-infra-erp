@@ -15,7 +15,7 @@ from sales.api import csv_response, files as file_list
 from vendors.models import Vendor
 from workflow import engine
 from . import services as svc
-from .models import (Asset, AssetIssue, AssetDisposal, DepreciationRun, MaintenanceJob, CATEGORY_POLICY, METHODS, CONDITIONS, RECIPIENT_TYPES,
+from .models import (AssetVerification, VerificationLine, Asset, AssetIssue, AssetDisposal, DepreciationRun, MaintenanceJob, CATEGORY_POLICY, METHODS, CONDITIONS, RECIPIENT_TYPES,
                      DISPOSAL_TYPES, JOB_KINDS, JOB_STAGES, PRIORITIES, AVAILABILITY)
 
 s = svc.s
@@ -135,6 +135,7 @@ class AssetIn(serializers.Serializer):
     residualValue = serializers.DecimalField(**M, source='residual_value', required=False, allow_null=True)
     policyBasis = serializers.CharField(max_length=300, source='policy_basis', required=False, allow_blank=True)
     openingAccumulated = serializers.DecimalField(**M, source='opening_accumulated', required=False)
+    openingAsOf = serializers.DateField(source='opening_as_of', required=False, allow_null=True)
     critical = serializers.BooleanField(required=False)
     calibrationRequired = serializers.BooleanField(source='calibration_required', required=False)
     calibrationValidTo = serializers.DateField(source='calibration_valid_to', required=False, allow_null=True)
@@ -161,7 +162,8 @@ class AssetViewSet(Base):
              'make': a.make, 'modelNo': a.model_no, 'serialNo': a.serial_no, 'location': a.location, 'custodian': user_ref(a.custodian),
              'vendor': vendor_ref(a.vendor), 'invoiceNo': a.invoice_no, 'poRef': a.po_ref, 'acquisitionDate': a.acquisition_date, 'cost': s(a.cost),
              'method': a.method, 'lifeMonths': a.life_months, 'wdvRate': s(a.wdv_rate), 'residualValue': s(a.residual_value), 'policyBasis': a.policy_basis,
-             'openingAccumulated': s(a.opening_accumulated), 'accumulated': s(a.accumulated), 'bookValue': s(a.book_value), 'depPostedTo': a.dep_posted_to,
+             'openingAccumulated': s(a.opening_accumulated), 'openingAsOf': a.opening_as_of, 'lastVerifiedOn': a.last_verified_on,
+             'lastVerification': a.last_verification, 'accumulated': s(a.accumulated), 'bookValue': s(a.book_value), 'depPostedTo': a.dep_posted_to,
              'putToUseOn': a.put_to_use_on, 'availability': a.availability, 'critical': a.critical, 'calibrationRequired': a.calibration_required,
              'calibrationValidTo': a.calibration_valid_to, 'calibrationCertNo': a.calibration_cert_no, 'insurancePolicy': a.insurance_policy,
              'insuranceValidTo': a.insurance_valid_to, 'serviceIntervalDays': a.service_interval_days, 'nextServiceDue': a.next_service_due,
@@ -198,6 +200,7 @@ class AssetViewSet(Base):
         if q.get('category'): qs = qs.filter(category=q['category'])
         if q.get('custodian'): qs = qs.filter(custodian_id=q['custodian'])
         if q.get('due'): qs = svc.due_list(qs=qs)
+        if q.get('ids'): qs = qs.filter(pk__in=[x for x in q['ids'].split(',') if len(x) == 36][:500])
         if not q.get('status') and not q.get('all'): qs = qs.exclude(status__in=['cancelled', 'archived'])
         items = [self.out(a) for a in qs.order_by('tag')[:2000]]
         if q.get('flag'): items = [i for i in items if any(f.startswith(q['flag']) for f in i['flags'])]
@@ -265,6 +268,35 @@ class AssetViewSet(Base):
     def archive(self, request, pk=None):
         ser = Versioned(data=request.data); ser.is_valid(raise_exception=True)
         return Response(self.out(svc.asset_archive(request.user, self.authz, self._get(pk), ser.validated_data['expectedVersion'], ser.validated_data['reason']), True))
+
+    @action(detail=False, methods=['get'], url_path='import-template')
+    def import_template(self, request):
+        return csv_response('asset-import-template', svc.IMPORT_COLUMNS, [svc.IMPORT_SAMPLE])
+
+    @action(detail=False, methods=['post'], url_path='import')
+    def import_register(self, request):
+        """⭐ Bulk import of an existing register (CSV). dryRun=true validates only; commit is all-or-nothing."""
+        import csv, io
+        e = self.entity(request.data.get('entityId'), 'create_draft')
+        f = request.FILES.get('file')
+        if not f: raise DomainError('Attach the CSV file', field_errors={'file': ['Required']})
+        if f.size > 5 * 1024 * 1024: raise DomainError('File is larger than 5 MB', field_errors={'file': ['Too large']})
+        try: text = f.read().decode('utf-8-sig')
+        except UnicodeDecodeError: raise DomainError('Save the sheet as CSV UTF-8', field_errors={'file': ['Encoding']})
+        reader = csv.DictReader(io.StringIO(text))
+        cols = [c.strip().lower() for c in (reader.fieldnames or [])]
+        missing = [c for c in ('tag', 'name', 'acquisition_date', 'cost') if c not in cols]
+        if missing: raise DomainError(f'Missing column(s): {", ".join(missing)} — download the template', code='BAD_TEMPLATE')
+        rows = [{(k or '').strip().lower(): v for k, v in r.items()} for r in reader if any((v or '').strip() for v in r.values())]
+        commit = str(request.data.get('dryRun', 'true')).lower() in ('false', '0', 'no')
+        out = svc.import_assets(request.user, self.authz, e, rows, commit=commit)
+        return Response(out, status=201 if out['committed'] else 200)
+
+    @action(detail=False, methods=['post'])
+    def bulk(self, request):
+        ids = [str(x) for x in (request.data.get('ids') or [])][:500]
+        assets = list(self.scope_filter(self.qs()).filter(pk__in=ids))
+        return Response(svc.bulk(request.user, self.authz, assets, str(request.data.get('action', '')), str(request.data.get('note', ''))[:4000]))
 
     @action(detail=False, methods=['get'])
     def due(self, request):
@@ -626,3 +658,90 @@ class MaintenanceViewSet(Base):
                 for j in self.filtered('export').exclude(status='cancelled')]
         return csv_response('asset-maintenance', ['Job no', 'Tag', 'Asset', 'Kind', 'Priority', 'Task', 'Due', 'Vendor', 'Completed', 'Parts', 'Labour', 'Total',
                                                   'Calibration cert', 'Calibration valid to', 'Stage', 'Status'], rows)
+
+
+# ---- ⭐ Physical verification -----------------------------------------------------------------------------------------
+class VerificationIn(serializers.Serializer):
+    entityId = serializers.UUIDField(required=False)
+    projectId = serializers.UUIDField(required=False, allow_null=True)
+    siteId = serializers.UUIDField(required=False, allow_null=True)
+    asOf = serializers.DateField(source='as_of', required=False)
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    team = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
+class LineIn(serializers.Serializer):
+    id = serializers.IntegerField()
+    result = serializers.ChoiceField(choices=['found', 'missing', 'pending'])
+    condition = serializers.ChoiceField(choices=CONDITIONS, required=False, allow_blank=True)
+    foundLocation = serializers.CharField(max_length=300, source='found_location', required=False, allow_blank=True)
+    note = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class VerificationViewSet(Base):
+    resource = 'asset_verification'
+    model = AssetVerification
+    maker_only = False
+
+    def line(self, l):
+        return {'id': l.pk, 'assetId': str(l.asset_id), 'tag': l.asset.tag, 'name': l.asset.name, 'category': l.asset.category,
+                'expectedLocation': l.expected_location, 'expectedHolder': l.expected_holder, 'listed': l.listed, 'result': l.result,
+                'outcome': svc.line_outcome(l), 'condition': l.condition, 'foundLocation': l.found_location, 'note': l.note, 'method': l.method,
+                'checkedAt': l.checked_at, 'checkedBy': svc.who(l.checked_by), 'bookValue': s(l.asset.book_value)}
+
+    def out(self, v, detail=False):
+        d = {**self.common(v), 'asOf': v.as_of, 'note': v.note, 'team': v.team, 'approvedAt': v.approved_at, 'summary': svc.verification_summary(v),
+             'canCount': v.status in svc.EDITABLE and self.can(v, 'edit_draft')}
+        if detail:
+            d.update({'lines': [self.line(l) for l in v.lines.select_related('asset', 'checked_by')], 'approvals': engine.history(v), 'files': file_list(v)})
+        return d
+
+    def list(self, request):
+        return Response({'items': [self.out(v) for v in self.filtered()[:500]], 'nextCursor': None})
+
+    def retrieve(self, request, pk=None): return Response(self.out(self._get(pk), True))
+
+    @action(detail=False, methods=['get'])
+    def choices(self, request):
+        ents = self.creatable_entities()
+        eids = [e.pk for e in ents]
+        return Response({'entities': [{'id': str(e.pk), 'name': e.name} for e in ents], 'canCreate': bool(ents),
+                         'projects': [{'id': str(p.pk), 'code': p.code, 'name': p.name, 'entityId': str(p.entity_id),
+                                       'sites': [{'id': str(x.pk), 'code': x.code, 'name': x.name} for x in p.sites.filter(is_active=True)]}
+                                      for p in Project.objects.filter(org=request.user.org, entity_id__in=eids).exclude(status='closed').order_by('code')
+                                      if self.authz.check(self.resource, 'create_draft', entity_id=p.entity_id, project_id=p.pk).allowed]})
+
+    @transaction.atomic
+    def create(self, request):
+        r = self._create(request); self._get(r.data['id']); return r
+
+    @idempotent
+    def _create(self, request):
+        ser = VerificationIn(data=request.data); ser.is_valid(raise_exception=True); d = self.place(dict(ser.validated_data))
+        e = self.entity(d.pop('entityId', None), 'create_draft')
+        return Response(self.out(svc.verification_create(request.user, self.authz, e, d), True), status=201)
+
+    @action(detail=True, methods=['post'])
+    def lines(self, request, pk=None):
+        items = LineIn(data=request.data.get('lines') or [], many=True); items.is_valid(raise_exception=True)
+        ver = serializers.IntegerField(min_value=1).to_internal_value(request.data.get('expectedVersion'))
+        return Response(self.out(svc.verification_lines(request.user, self.authz, self._get(pk), ver, [dict(x) for x in items.validated_data]), True))
+
+    @action(detail=True, methods=['post'])
+    def scan(self, request, pk=None):
+        d = {'code': str(request.data.get('code', ''))[:200], 'condition': request.data.get('condition') or 'good',
+             'found_location': str(request.data.get('foundLocation', ''))[:300], 'note': str(request.data.get('note', ''))[:500]}
+        v, l, added = svc.verification_scan(request.user, self.authz, self._get(pk), d)
+        return Response({'line': self.line(l), 'added': added, 'version': AssetVerification.objects.get(pk=v.pk).version,
+                         'summary': svc.verification_summary(v)})
+
+    @action(detail=True, methods=['post'])
+    def transitions(self, request, pk=None): return self.act(request, svc.verification_transition, pk)
+
+    @action(detail=True, methods=['get'])
+    def export(self, request, pk=None):
+        v = self._get(pk)
+        rows = [[l.asset.tag, l.asset.name, l.expected_location, l.expected_holder, 'Yes' if l.listed else 'No (found here)', svc.line_outcome(l), l.condition,
+                 l.found_location, l.note, l.method, svc.who(l.checked_by) or '', s(l.asset.book_value)] for l in v.lines.select_related('asset', 'checked_by')]
+        return csv_response(f'physical-verification-{v.document_no}', ['Tag', 'Asset', 'Expected location', 'Expected holder', 'On list', 'Outcome', 'Condition',
+                                                                       'Found at', 'Remarks', 'Method', 'Checked by', 'Book value'], rows)

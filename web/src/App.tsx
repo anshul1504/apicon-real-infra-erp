@@ -2,6 +2,7 @@ import {QualityRegister,QualityForm,QualityDetail,QualityVersions,QualityEscalat
 import {Snags,SnagForm,SnagDetail,SnagWaiverDetail,SnagPrint} from './pages/quality/Snags';
 import {BridgeQuality,BridgeQualityForm,BridgeQualityDetail,BridgeQualityPrint} from './pages/quality/BridgeQuality';
 import {LabourTypes,LabourTypeForm,LabourTypeDetail,LabourMaster,WorkerForm,WorkerDetail,LabourRates,LabourRateForm,LabourRateDetail,LabourAttendance,AttendanceForm,AttendanceDetail,WageRuns,WageRunForm,WageRunDetail,LabourPayments,PaymentForm,PaymentDetail,ContractorCount,WageRegisterPrint,MusterRollPrint,WagePaymentPrint,LabourCardPrint} from './pages/labour/Labour';
+import {AssetRegister,AssetForm,AssetDetail,AssetIssues,IssueForm as AssetIssueForm,IssueDetail as AssetIssueDetail,Disposals,DisposalForm,DisposalDetail,DepreciationRuns,DepreciationForm,DepreciationDetail,MaintenanceJobs,JobForm,JobDetail,AssetCardPrint,IssueSlipPrint as AssetIssueSlipPrint,DisposalPrint,DepreciationPrint,JobCardPrint} from './pages/assets/Assets';
 import {SalesOrders,SalesOrderForm,SalesOrderDetail,JointMeasurements,MeasurementForm,MeasurementDetail,RunningBills,AbstractSheets,SubmittedBills,RaBillForm,RaBillDetail,RaBillPrint,SalesOrderPrint,MeasurementPrint,CertificatePrint as ClientCertificatePrint,ReceiptPrint as MoneyReceiptPrint,CertifiedBills,CertificateForm as ClientCertificateForm,CertificateDetail as ClientCertificateDetail,Collections,ReceiptForm as ClientReceiptForm,ReceiptDetail as ClientReceiptDetail,SalesMis} from './pages/sales/Sales';
 import ContractReports,{ContractReportPrint,ContractReportSnapshot,ContractReportSnapshotPrint} from './pages/contracts/Reports';
 import {VendorGovernanceList,VendorGovernanceForm,VendorGovernanceDetail,VendorGovernancePrint} from './pages/vendors/VendorGovernance';
@@ -142,6 +143,11 @@ export default function App() {
       <Route path="/print/muster-roll/:id" element={<Private><MusterRollPrint/></Private>}/>
       <Route path="/print/wage-payment/:id" element={<Private><WagePaymentPrint/></Private>}/>
       <Route path="/print/labour-card/:id" element={<Private><LabourCardPrint/></Private>}/>
+      <Route path="/print/asset-card/:id" element={<Private><AssetCardPrint/></Private>}/>
+      <Route path="/print/asset-issue/:id" element={<Private><AssetIssueSlipPrint/></Private>}/>
+      <Route path="/print/asset-disposal/:id" element={<Private><DisposalPrint/></Private>}/>
+      <Route path="/print/asset-depreciation/:id" element={<Private><DepreciationPrint/></Private>}/>
+      <Route path="/print/asset-job/:id" element={<Private><JobCardPrint/></Private>}/>
       <Route path="/*" element={
         <Private>
           <ContextProvider>
@@ -273,6 +279,28 @@ export default function App() {
                 <Route path="/labour/payments/new" element={<PaymentForm/>}/>
                 <Route path="/labour/payments/:id/*" element={<PaymentDetail/>}/>
                 <Route path="/labour/contractor-count" element={<ContractorCount/>}/>
+                <Route path="/assets" element={<Navigate to="/assets/register" replace/>}/>
+                <Route path="/assets/register" element={<AssetRegister/>}/>
+                <Route path="/assets/register/new" element={<AssetForm/>}/>
+                <Route path="/assets/register/:id/edit" element={<AssetForm/>}/>
+                <Route path="/assets/register/:id/*" element={<AssetDetail/>}/>
+                <Route path="/assets/issue" element={<AssetIssues/>}/>
+                <Route path="/assets/issue/new" element={<AssetIssueForm/>}/>
+                <Route path="/assets/issue/:id/edit" element={<AssetIssueForm/>}/>
+                <Route path="/assets/issue/:id/*" element={<AssetIssueDetail/>}/>
+                <Route path="/assets/return" element={<AssetIssues mode="return"/>}/>
+                <Route path="/assets/disposal" element={<Disposals/>}/>
+                <Route path="/assets/disposal/new" element={<DisposalForm/>}/>
+                <Route path="/assets/disposal/:id/edit" element={<DisposalForm/>}/>
+                <Route path="/assets/disposal/:id/*" element={<DisposalDetail/>}/>
+                <Route path="/assets/depreciation" element={<DepreciationRuns/>}/>
+                <Route path="/assets/depreciation/new" element={<DepreciationForm/>}/>
+                <Route path="/assets/depreciation/:id/edit" element={<DepreciationForm/>}/>
+                <Route path="/assets/depreciation/:id/*" element={<DepreciationDetail/>}/>
+                <Route path="/assets/maintenance" element={<MaintenanceJobs/>}/>
+                <Route path="/assets/maintenance/new" element={<JobForm/>}/>
+                <Route path="/assets/maintenance/:id/edit" element={<JobForm/>}/>
+                <Route path="/assets/maintenance/:id/*" element={<JobDetail/>}/>
                 <Route path="/contracts/labour-report" element={<ExecutionList kind="labour"/>}/>
                 <Route path="/contracts/labour-report/new" element={<ExecutionForm kind="labour"/>}/>
                 <Route path="/contracts/labour-report/attendance" element={<Attendance/>}/>

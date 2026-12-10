@@ -32,6 +32,8 @@ from sales.integration import register as register_sales
 register_sales(router)
 from labour.integration import register as register_labour
 register_labour(router)
+from assets.integration import register as register_assets
+register_assets(router)
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")

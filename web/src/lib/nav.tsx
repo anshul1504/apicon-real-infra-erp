@@ -143,10 +143,14 @@ export const NAV: NavSection[] = [
       {key:"/labour/payments",label:"Payments",ready:true,group:"Operations",srs:"LB-06"},
       {key:"/labour/contractor-count",label:"Site-wise Contractor Count",ready:true,group:"Operations",srs:"LB-07"},
     ] },
-    { key: "/assets", module: "assets", label: "Assets", icon: <AppstoreOutlined />, phase: "Phase D", color: "#2B8A3E",
-      desc: "Asset register, issue, transfer and audit", children: [
-      ...g("Assets", "/assets", [["register", "Asset Master", "AS-01"], ["issue", "Asset Issue", "AS-02"], ["return", "Asset Return", "AS-03"],
-        ["disposal", "Sale / Scrap", "AS-04"], ["depreciation", "Depreciation", "AS-05"], ["maintenance", "Maintenance", "AS-06"]]),
+    { key: "/assets", module: "assets", label: "Assets", icon: <AppstoreOutlined />, phase: "Live", color: "#2B8A3E",
+      desc: "Fixed-asset register, custody issue / return, calibration, maintenance, depreciation and disposal", children: [
+      {key:"/assets/register",label:"Asset Master",ready:true,group:"Register",srs:"AS-01"},
+      {key:"/assets/issue",label:"Asset Issue",ready:true,group:"Custody",srs:"AS-02"},
+      {key:"/assets/return",label:"Asset Return",ready:true,group:"Custody",srs:"AS-03"},
+      {key:"/assets/maintenance",label:"Maintenance",ready:true,group:"Upkeep",srs:"AS-06"},
+      {key:"/assets/depreciation",label:"Depreciation",ready:true,group:"Finance",srs:"AS-05"},
+      {key:"/assets/disposal",label:"Sale / Scrap",ready:true,group:"Finance",srs:"AS-04"},
     ] },
     { key: "/plant", module: "plant", label: "Plant & Machinery", icon: <CarOutlined />, phase: "Phase D", color: "#E67700",
       desc: "Machine dispatch, meter, fuel and maintenance", children: [

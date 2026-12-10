@@ -21,6 +21,8 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['orders','measurements','bills','certificates','receipts']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'outstandingOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_labour','description':'Labour management (LB-01–07) in the user scope: workers (masked ID, trade, contractor, site, BOCW / induction compliance flags), labour types, rate cards (scope precedence, validity), attendance rosters (date, shift, headcount, hours), wage runs (period, responsibility direct / contractor-memo, gross / net, blocked exception lines) and payment batches (paid vs total). complianceOnly lists active workers with BOCW / induction / payment-detail gaps; exceptionsOnly lists wage runs with blocked lines. Identity numbers are never returned.',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['workers','types','rates','attendance','wages','payments']},'projectCode':{'type':'string'},'status':{'type':'string'},'text':{'type':'string'},'complianceOnly':{'type':'boolean'},'exceptionsOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_assets','description':'Asset management (AS-01–06) in the user scope: fixed-asset register (tag, category, availability available / reserved / issued / maintenance / disposed, current holder, cost, accumulated depreciation, book value, calibration / insurance / service due flags), custody issues (recipient, due return, overdue / late / damaged exceptions), maintenance jobs (kind, stage, blocking, cost), depreciation runs (period, total, posted / reversed) and disposals (type, proceeds, book value, gain / loss). dueOnly lists assets with calibration, insurance or service due within 30 days or overdue custody.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['register','issues','maintenance','depreciation','disposals']},'projectCode':{'type':'string'},'status':{'type':'string'},'availability':{'type':'string'},'text':{'type':'string'},'dueOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -280,6 +282,39 @@ def run(user, name: str, args: dict):
             elif kind=='attendance':row.update(date=str(o.work_date),shift=o.shift,site=o.site.code if o.site_id else None,contractor=o.contractor.legal_name if o.contractor_id else 'Departmental',**{k:v for k,v in lsvc.sheet_totals(o).items() if k in ('named','crew','headcount','hours','otHours')})
             elif kind=='wages':row.update(period=f'{o.period_from} → {o.period_to}',contractor=o.contractor.legal_name if o.contractor_id else 'Departmental',responsibility=o.responsibility,grossINR=str(o.gross),netINR=str(o.net),blockedLines=o.blocked_lines)
             else:row.update(run=o.run.document_no,mode=o.mode,payDate=str(o.pay_date),totalINR=str(o.total),paidINR=str(o.paid_total))
+            out.append(row)
+            if len(out)>=30:break
+        return out
+    if name == 'search_assets':
+        from django.db.models import Q
+        from assets.models import Asset, AssetIssue, MaintenanceJob, DepreciationRun, AssetDisposal
+        from assets import services as asvc
+        authz=Authz(user);kind=args['kind']
+        model,res,path={'register':(Asset,'asset','/assets/register/'),'issues':(AssetIssue,'asset_issue','/assets/issue/'),'maintenance':(MaintenanceJob,'asset_maintenance','/assets/maintenance/'),
+                         'depreciation':(DepreciationRun,'asset_depreciation','/assets/depreciation/'),'disposals':(AssetDisposal,'asset_disposal','/assets/disposal/')}[kind]
+        qs=model.objects.filter(org=user.org).filter(authz.scope_q(res,'view')).select_related('project')
+        if args.get('projectCode'):qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        if kind=='register':
+            qs=qs.exclude(status='cancelled')
+            if args.get('availability'):qs=qs.filter(availability=str(args['availability'])[:20])
+            if args.get('dueOnly'):qs=asvc.due_list(qs=qs)|qs.filter(issues__status='issued',issues__due_return__lt=asvc.business_date())
+        if args.get('text'):
+            t=str(args['text'])[:200];q=Q(document_no__icontains=t)
+            if kind=='register':q|=Q(tag__icontains=t)|Q(name__icontains=t)|Q(serial_no__icontains=t)|Q(make__icontains=t)
+            elif kind in ('issues','maintenance','disposals'):q|=Q(asset__tag__icontains=t)|Q(asset__name__icontains=t)
+            qs=qs.filter(q)
+        out=[]
+        for o in qs.distinct().order_by('-created_at')[:60]:
+            row={'documentNo':o.document_no,'project':o.project.code if o.project_id else 'Head office','status':o.status,'link':path+str(o.pk)}
+            if kind=='register':
+                c=asvc.open_custody(o)
+                row.update(tag=o.tag,name=o.name,category=o.category,availability=o.availability,holder=c.recipient_name if c else None,dueReturn=str(c.due_return or '') if c else None,
+                           costINR=str(o.cost),accumulatedINR=str(o.accumulated),bookValueINR=str(o.book_value),calibrationValidTo=str(o.calibration_valid_to or ''),flags=asvc.flags(o))
+            elif kind=='issues':row.update(asset=o.asset.tag,recipient=o.recipient_name,issueDate=str(o.issue_date),dueReturn=str(o.due_return or ''),returnedOn=str(o.returned_on or ''),conditionIn=o.condition_in,exceptions=asvc.issue_exceptions(o))
+            elif kind=='maintenance':row.update(asset=o.asset.tag,kind=o.kind,task=o.task,stage=o.stage,priority=o.priority,blocksIssue=o.blocks_issue,dueDate=str(o.due_date or ''),totalCostINR=str(o.total_cost))
+            elif kind=='depreciation':row.update(period=f'{o.period_start} → {o.period_end}',totalINR=str(o.total),assets=o.lines.count())
+            else:row.update(asset=o.asset.tag,type=o.disposal_type,effectiveDate=str(o.effective_date),proceedsINR=str(o.value),bookValueINR=str(o.book_value_at),gainLossINR=str(o.gain_loss))
             out.append(row)
             if len(out)>=30:break
         return out

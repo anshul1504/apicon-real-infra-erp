@@ -30,9 +30,10 @@ def _owner_models():
     from bridge_quality.integration import OWNERS as BRIDGE_QA_OWNERS
     from sales.integration import OWNERS as SALES_OWNERS
     from labour.integration import OWNERS as LABOUR_OWNERS
+    from assets.integration import OWNERS as ASSET_OWNERS
     from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport, CompletionCertificate, SnagWaiver, ContractDocument, ContractorBill, ContractorSettlement
     return {
-        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS,
+        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS, **ASSET_OWNERS,
         'contracts.contractorbill': (ContractorBill, {'draft','returned','rejected'}),
         'contracts.contractorsettlement': (ContractorSettlement, {'draft','returned','rejected'}),
         'contracts.contractdocument': (ContractDocument, {'draft'}),

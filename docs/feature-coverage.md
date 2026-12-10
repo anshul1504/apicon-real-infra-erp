@@ -171,12 +171,12 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| AS-01 | Asset Master | | | | | Todo |
-| AS-02 | Asset Issue | | | | | Todo |
-| AS-03 | Asset Return | | | | | Todo |
-| AS-04 | Asset Sale / Scrap | | | | | Todo |
-| AS-05 | Asset Depreciation | | | | | Todo |
-| AS-06 | Asset Maintenance | | | | | Todo |
+| AS-01 | Asset Master | `/assets/register` (+`/new`, `/:id`), print `/print/asset-card/:id` | `assets` (+`commission`, `details`, `archive`, `policy`, `due`, `export`) | Asset custodian draft / commission; finance checker verifies cost | `assets/tests/test_assets.py::test_tag_unique_finance_verification_and_calibration_before_commissioning`, `web/scripts/check-assets.py` | Done |
+| AS-02 | Asset Issue | `/assets/issue` (+`/new`, `/:id`), print `/print/asset-issue/:id` | `asset-issues` (+`handover`) | Custodian / store keeper / site engineer draft; PM approves custody; custodian hands over | `assets/tests/test_assets.py::test_one_active_custody_idempotent_return_and_damage_routes_to_maintenance` | Done |
+| AS-03 | Asset Return | `/assets/return`, `/assets/issue/:id` | `asset-issues/:id/return` | Custodian / store keeper receive | `assets/tests/test_assets.py::test_one_active_custody_idempotent_return_and_damage_routes_to_maintenance` | Done |
+| AS-04 | Asset Sale / Scrap | `/assets/disposal` (+`/new`, `/:id`), print `/print/asset-disposal/:id` | `asset-disposals` | Custodian initiates; finance checker approves | `assets/tests/test_assets.py::test_disposal_freezes_book_value_once_and_retires_asset` | Done |
+| AS-05 | Asset Depreciation | `/assets/depreciation` (+`/new`, `/:id`), print `/print/asset-depreciation/:id` | `asset-depreciation` (+`reverse`, `export`) | AP/AR maker / accountant preview; finance checker posts / reverses | `assets/tests/test_assets.py::test_depreciation_posts_once_per_asset_and_period_with_reversal` | Done |
+| AS-06 | Asset Maintenance | `/assets/maintenance` (+`/new`, `/:id`), print `/print/asset-job/:id` | `asset-maintenance`, `assets/due` | Custodian / store keeper / site engineer log; maintenance checker verifies | `assets/tests/test_assets.py::test_calibration_expiry_blocks_issue_and_calibration_job_renews`, `::test_one_active_custody_idempotent_return_and_damage_routes_to_maintenance` | Done |
 
 ## Plant & Machinery — Phase D
 

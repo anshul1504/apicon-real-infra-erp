@@ -183,6 +183,7 @@ class Command(BaseCommand):
         call_command("sync_quality_access",verbosity=0)
         call_command("sync_sales_access",verbosity=0)
         call_command("sync_labour_access",verbosity=0)
+        call_command("sync_asset_access",verbosity=0)
 
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
@@ -250,6 +251,8 @@ class Command(BaseCommand):
         assign(user("payroll", "Payroll", "Maker"), "PAYROLL_MAKER", e1, all_projects=True)
         assign(user("rate.checker", "Labour", "Rate Checker"), "LABOUR_RATE_CHECKER", e1, all_projects=True)
         assign(user("hr.admin", "HR", "Admin"), "HR_ADMIN", e1, all_projects=True)
+        assign(user("asset.sky", "Asset", "Custodian"), "ASSET_CUSTODIAN", e1, [pa])
+        assign(user("maint.checker", "Maintenance", "Checker"), "MAINTENANCE_CHECKER", e1, all_projects=True)
         assign(user("mgmt", "Anil", "Kapoor"), "MANAGEMENT_VIEWER", e1, all_projects=True)
         assign(user("auditor", "Kiran", "Rao"), "AUDITOR", e1, all_projects=True)
 

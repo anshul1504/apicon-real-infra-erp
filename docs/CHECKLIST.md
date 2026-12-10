@@ -14,7 +14,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 | A | Foundation — login, roles, settings, masters, workflow, QR, shell | 🟡 Web lagbhag poora · Android baad mein |
 | B | Procurement, Vendors, Stores | 🟡 Chal raha hai |
 | C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ✅ Web/backend complete |
-| D | HR, Labour, Assets, Plant & Machinery | ⬜ |
+| D | HR, Labour, Assets, Plant & Machinery | 🟡 Labour ✅ · Assets ✅ · Plant & HR baaki |
 | E | Accounts & Tally | ⬜ |
 | F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 Ask Span preview chal raha hai |
 
@@ -162,7 +162,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~⭐ Wage register / muster roll / payment advice / worker ID card PDFs~~ ✅
 
 ### Assets
-- ⬜ AS-01 Asset Master · ⬜ AS-02 Issue · ⬜ AS-03 Return · ⬜ AS-04 Sale / Scrap · ⬜ AS-05 Depreciation · ⬜ AS-06 Maintenance
+- ~~AS-01 Asset Master~~ ✅ · ~~AS-02 Issue~~ ✅ · ~~AS-03 Return~~ ✅ · ~~AS-04 Sale / Scrap~~ ✅ · ~~AS-05 Depreciation~~ ✅ · ~~AS-06 Maintenance~~ ✅
+- ~~⭐ Survey / QC instrument NABL calibration (commission + issue blocked when expired), insurance & service due list~~ ✅
+- ~~⭐ Companies Act Schedule II default life, SLM / WDV, posting once per period with reversal~~ ✅
+- ~~⭐ Asset card / issue slip / sale-scrap note / depreciation schedule / job card PDFs~~ ✅
 
 ### Plant & Machinery
 - ⬜ MC-01 Machine Master · ⬜ MC-02 Specification · ⬜ MC-03 Rent / Owned · ⬜ MC-04 Scheduling
@@ -192,4 +195,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
 
 ---
-*Last updated: 2026-12-09 — Labour Management (LB-01–07) complete: worker master with masked identity + BOCW / induction compliance, labour types, versioned rate cards with precedence, QR / manual shift rosters, wage runs with exception queue (no double accrual for contractor-paid labour), payment batches with retryable bank outcomes, site-wise contractor count vs DPR, and wage register / muster / payment / ID-card PDFs. Next: Assets, Plant & Machinery, HR.*
+*Last updated: 2026-12-10 — Asset Management (AS-01–06) complete: fixed-asset register with finance verification and commissioning, one-custody issue / return with damage → maintenance, maintenance verification, Schedule II depreciation (post once, reversal), sale / scrap with frozen book value and gain / loss, calibration / insurance / service due list, and 5 PDFs. Next: Plant & Machinery, HR.*

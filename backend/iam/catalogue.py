@@ -477,3 +477,7 @@ _sales_roles(ROLES)
 # LB-01–07 labour: supervisor rosters → site engineer / PM confirm; payroll → rate checker / finance; AP disburses.
 from labour.integration import extend_roles as _labour_roles
 _labour_roles(ROLES)
+
+# AS-01–06 assets: custodian registers / issues; PM approves custody; finance verifies cost, disposals, depreciation; maintenance checker verifies jobs.
+from assets.integration import extend_roles as _asset_roles
+_asset_roles(ROLES)

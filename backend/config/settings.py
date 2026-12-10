@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "bridge_quality.apps.BridgeQualityConfig",
     "sales.apps.SalesConfig",
     "labour.apps.LabourConfig",
+    "assets.apps.AssetsConfig",
 ]
 
 MIDDLEWARE = [

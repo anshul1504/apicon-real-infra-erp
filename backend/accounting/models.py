@@ -194,3 +194,165 @@ class SourceEvent(models.Model):
         ordering = ['-on', '-discovered_at']
         indexes = [models.Index(fields=['entity', 'status'], name='acct_source_entity_status')]
 
+
+# ---- AC-04 vendor payment -------------------------------------------------------------------------------------------------
+class VendorPayment(Envelope):
+    """AP payment against approved supplier (material) or contractor bills. Cash = allocations − adjustments + on-account.
+    Posted to the ledger only when the bank confirms the transfer (outcome 'paid'); a failed transfer keeps its attempt."""
+    DOC_TYPE = 'VPY'
+    RESOURCE = 'vendor_payment'
+    party = models.CharField(max_length=10)  # supplier / contractor
+    vendor = models.ForeignKey('vendors.Vendor', on_delete=models.PROTECT, related_name='+')
+    bank_account = models.ForeignKey(GlAccount, on_delete=models.PROTECT, related_name='+')
+    pay_date = models.DateField()
+    mode = models.CharField(max_length=10, default='NEFT')
+    amount = models.DecimalField(max_digits=18, decimal_places=2, default=Z)  # cash leaving the bank
+    allocated = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    adjustments = models.JSONField(default=list, blank=True)  # [{accountId, accountCode, amount, note}]
+    adjustments_total = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    on_account = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    on_account_reason = models.CharField(max_length=500, blank=True)
+    remarks = models.TextField(blank=True)
+    clearing_ref = models.CharField(max_length=100, blank=True)
+    released_at = models.DateTimeField(null=True, blank=True)
+    released_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    cleared_on = models.DateField(null=True, blank=True)
+    failure_reason = models.CharField(max_length=500, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    posted_at = models.DateTimeField(null=True, blank=True)
+    voucher = models.OneToOneField(Voucher, on_delete=models.PROTECT, null=True, blank=True, related_name='vendor_payment')
+    reconciled_on = models.DateField(null=True, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.CheckConstraint(condition=Q(amount__gte=0), name='vendor_payment_non_negative')]
+
+
+class VendorPaymentLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    payment = models.ForeignKey(VendorPayment, on_delete=models.CASCADE, related_name='lines')
+    material_bill = models.ForeignKey('procurement.MaterialBill', on_delete=models.PROTECT, null=True, blank=True, related_name='vendor_payment_lines')
+    contractor_bill = models.ForeignKey('contracts.ContractorBill', on_delete=models.PROTECT, null=True, blank=True, related_name='vendor_payment_lines')
+    project = models.ForeignKey('core.Project', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    active = models.BooleanField(default=True)  # reserves the bill's open amount while the payment is live
+    effective = models.BooleanField(default=False)  # counts as paid once the bank confirms
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=Q(amount__gt=0), name='vendor_payment_line_positive'),
+                       models.CheckConstraint(condition=Q(material_bill__isnull=False) ^ Q(contractor_bill__isnull=False), name='vendor_payment_line_one_bill')]
+
+
+class VendorPaymentAttempt(models.Model):
+    """Every bank release; the reference is unique per company for ever (a failed UTR is never reused)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    payment = models.ForeignKey(VendorPayment, on_delete=models.CASCADE, related_name='attempts')
+    reference = models.CharField(max_length=100)
+    reference_key = models.CharField(max_length=100)
+    released_on = models.DateField()
+    outcome = models.CharField(max_length=10, default='pending')  # pending / paid / failed
+    reason = models.CharField(max_length=500, blank=True)
+    released_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    at = models.DateTimeField(auto_now_add=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['at']
+        constraints = [models.UniqueConstraint(fields=['entity', 'reference_key'], name='unique_vendor_clearing_ref')]
+
+
+# ---- AC-05 bank reconciliation --------------------------------------------------------------------------------------------
+class BankStatement(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    org = models.ForeignKey('core.Organisation', on_delete=models.PROTECT, related_name='+')
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    account = models.ForeignKey(GlAccount, on_delete=models.PROTECT, related_name='statements')
+    file_name = models.CharField(max_length=200)
+    rows_total = models.PositiveIntegerField(default=0)
+    rows_new = models.PositiveIntegerField(default=0)
+    rows_duplicate = models.PositiveIntegerField(default=0)
+    date_from = models.DateField(null=True, blank=True)
+    date_to = models.DateField(null=True, blank=True)
+    imported_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-at']
+
+
+class BankMatch(models.Model):
+    """Statement line(s) ↔ ledger line(s) on one bank account; proposed by the clerk, accepted by a checker, reversed with a reason."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    org = models.ForeignKey('core.Organisation', on_delete=models.PROTECT, related_name='+')
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    account = models.ForeignKey(GlAccount, on_delete=models.PROTECT, related_name='bank_matches')
+    kind = models.CharField(max_length=10, default='one')  # one / split
+    status = models.CharField(max_length=10, default='proposed', db_index=True)  # proposed / accepted / reversed
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    cleared_on = models.DateField()
+    note = models.CharField(max_length=500, blank=True)
+    proposed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    accepted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    reversed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    reversed_at = models.DateTimeField(null=True, blank=True)
+    reverse_reason = models.CharField(max_length=500, blank=True)
+    at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-at']
+
+
+class BankStatementLine(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    account = models.ForeignKey(GlAccount, on_delete=models.PROTECT, related_name='statement_lines')
+    statement = models.ForeignKey(BankStatement, on_delete=models.PROTECT, related_name='lines')
+    txn_date = models.DateField()
+    value_date = models.DateField(null=True, blank=True)
+    description = models.CharField(max_length=300, blank=True)
+    reference = models.CharField(max_length=100, blank=True)
+    withdrawal = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    deposit = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    balance = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    fingerprint = models.CharField(max_length=64)
+    match = models.ForeignKey(BankMatch, on_delete=models.PROTECT, null=True, blank=True, related_name='statement_lines')
+
+    class Meta:
+        ordering = ['txn_date', 'id']
+        constraints = [models.UniqueConstraint(fields=['account', 'fingerprint'], name='unique_statement_line_fingerprint'),
+                       models.CheckConstraint(condition=(Q(withdrawal=0) & Q(deposit__gt=0)) | (Q(deposit=0) & Q(withdrawal__gt=0)), name='statement_line_one_side')]
+
+
+class BankMatchItem(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    match = models.ForeignKey(BankMatch, on_delete=models.CASCADE, related_name='items')
+    voucher_line = models.ForeignKey(VoucherLine, on_delete=models.PROTECT, related_name='bank_items')
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['voucher_line'], condition=Q(active=True), name='one_live_match_per_ledger_line')]
+
+
+class BankReconciliation(Envelope):
+    """Monthly BRS for one bank account — submitted when it ties to the statement, locked by the checker."""
+    DOC_TYPE = 'BRS'
+    RESOURCE = 'bank_reconciliation'
+    account = models.ForeignKey(GlAccount, on_delete=models.PROTECT, related_name='reconciliations')
+    period_start = models.DateField()
+    period_end = models.DateField()
+    statement_balance = models.DecimalField(max_digits=18, decimal_places=2)
+    book_balance = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    cleared_total = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    difference = models.DecimalField(max_digits=18, decimal_places=2, default=Z)
+    snapshot = models.JSONField(default=dict, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    reopen_reason = models.CharField(max_length=500, blank=True)
+
+    class Meta(Envelope.Meta):
+        constraints = [models.UniqueConstraint(fields=['account', 'period_start'], condition=~Q(status__in=['cancelled', 'rejected', 'reopened']),
+                                               name='one_live_brs_per_account_month')]
+
+
+from .report_models import *  # noqa: E402,F401,F403  AC-06/07/09..12, TL-01

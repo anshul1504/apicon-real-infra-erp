@@ -2,13 +2,23 @@
 VIEW = ['list', 'view', 'export']
 DRAFT = VIEW + ['create_draft', 'edit_draft', 'submit']
 OWNERS = {}
-PATHS = {'gl_account': '/accounts/coa/{}', 'posting_policy': '/accounts/policy/{}', 'journal': '/accounts/journals/{}'}
+PATHS = {'gl_account': '/accounts/coa/{}', 'posting_policy': '/accounts/policy/{}', 'journal': '/accounts/journals/{}',
+         'vendor_payment': '/accounts/vendor-payments/{}', 'bank_reconciliation': '/accounts/brs/{}',
+         'financial_statement': '/accounts/statements/{}', 'tax_working': '/accounts/tax/{}', 'cash_forecast': '/accounts/forecasts/{}', 'tally_export': '/accounts/tally/{}'}
 NON_RECORD = {'fiscal_period', 'ledger'}
 RESOURCES = set(PATHS) | NON_RECORD
+SHARED = {'client_receipt'}  # AC-03 reuses the SL-07 receipt resource; accounts roles get it here too
 # doc type: (name, [(stage name, roles, action)])
 TEMPLATES = {'GLA': ('Ledger account', [('Finance checker', ['FINANCE_CHECKER'], 'approve')]),
              'PPM': ('Posting policy sign-off', [('Finance checker', ['FINANCE_CHECKER'], 'approve')]),
-             'JV': ('Journal voucher', [('Finance checker', ['FINANCE_CHECKER'], 'approve')])}
+             'JV': ('Journal voucher', [('Finance checker', ['FINANCE_CHECKER'], 'approve')]),
+             # second stage only when cash goes beyond the approved open payable (amount = on-account part)
+             'VPY': ('Vendor payment', [('Finance checker', ['FINANCE_CHECKER'], 'approve'), ('On-account approval', ['ORG_ADMIN'], 'approve_on_account', '0.01')]),
+             'BRS': ('Bank reconciliation', [('Finance checker', ['FINANCE_CHECKER'], 'approve')]),
+             'FST': ('Financial statement sign-off', [('Finance checker', ['FINANCE_CHECKER'], 'approve')]),
+             'TXW': ('Tax working paper', [('Finance checker', ['FINANCE_CHECKER'], 'approve')]),
+             'FCS': ('Cash forecast scenario', [('Finance checker', ['FINANCE_CHECKER'], 'approve')]),
+             'TLX': ('Tally export batch', [('Finance checker', ['FINANCE_CHECKER'], 'approve')])}
 
 
 def extend_roles(roles):
@@ -27,9 +37,25 @@ def extend_roles(roles):
     grant('FINANCE_CHECKER', 'journal', 'entity', VIEW + ['approve', 'reverse'])
     grant('FINANCE_CHECKER', 'ledger', 'entity', VIEW + ['sync'])
     grant('FINANCE_CHECKER', 'fiscal_period', 'entity', VIEW + ['lock', 'unlock'])
-    for r in ['gl_account', 'journal', 'ledger', 'fiscal_period']: grant('AP_AR_MAKER', r, 'entity', VIEW)
+    for r in ['gl_account', 'journal', 'ledger', 'fiscal_period', 'bank_reconciliation']: grant('AP_AR_MAKER', r, 'entity', VIEW)
+    # AC-03 / 04 / 05: AP / AR clerk and accountant prepare, finance checker approves; treasury release + bank result by accountant / checker.
+    grant('AP_AR_MAKER', 'vendor_payment', 'entity', DRAFT)
+    grant('ACCOUNTANT', 'vendor_payment', 'entity', DRAFT + ['release', 'outcome'])
+    grant('FINANCE_CHECKER', 'vendor_payment', 'entity', VIEW + ['approve', 'release', 'outcome'])
+    grant('ORG_ADMIN', 'vendor_payment', 'entity', VIEW + ['approve_on_account'])
+    grant('ACCOUNTANT', 'bank_reconciliation', 'entity', DRAFT + ['match'])
+    grant('FINANCE_CHECKER', 'bank_reconciliation', 'entity', VIEW + ['approve', 'match'])
+    grant('ACCOUNTANT', 'client_receipt', 'entity', DRAFT)
+    # AC-06/07/09..12, TL-01: accountant prepares statements, tax papers, forecasts and Tally batches; finance checker signs / freezes.
+    for r in ['financial_statement', 'tax_working', 'cash_forecast']:
+        grant('ACCOUNTANT', r, 'entity', DRAFT)
+        grant('FINANCE_CHECKER', r, 'entity', VIEW + ['approve'])
+        grant('AP_AR_MAKER', r, 'entity', VIEW)
+    grant('ACCOUNTANT', 'tally_export', 'entity', DRAFT + ['acknowledge'])
+    grant('FINANCE_CHECKER', 'tally_export', 'entity', VIEW + ['approve', 'acknowledge'])
     for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
-        for r in RESOURCES: grant(code, r, 'entity', VIEW)
+        for r in RESOURCES - {'tally_export'}: grant(code, r, 'entity', VIEW)
+        grant(code, 'tally_export', 'entity', ['list', 'view'])  # downloading a frozen batch is a controlled hand-off
 
 
 def register(router):
@@ -40,6 +66,17 @@ def register(router):
     router.register('journals', JournalViewSet, basename='journal')
     router.register('fiscal-periods', PeriodViewSet, basename='fiscal-period')
     router.register('ledger', LedgerViewSet, basename='ledger')
+    from .payment_api import CustomerPaymentViewSet, VendorPaymentViewSet, BankRecoViewSet, BrsViewSet
+    router.register('customer-payments', CustomerPaymentViewSet, basename='customer-payment')
+    router.register('vendor-payments', VendorPaymentViewSet, basename='vendor-payment')
+    router.register('bank-reco', BankRecoViewSet, basename='bank-reco')
+    router.register('bank-reconciliations', BrsViewSet, basename='bank-reconciliation')
+    from .reports_api import ReportViewSet, StatementViewSet, TaxViewSet, ForecastViewSet, TallyViewSet
+    router.register('reports', ReportViewSet, basename='finance-report')
+    router.register('financial-statements', StatementViewSet, basename='financial-statement')
+    router.register('tax-working', TaxViewSet, basename='tax-working')
+    router.register('cash-forecasts', ForecastViewSet, basename='cash-forecast')
+    router.register('tally-exports', TallyViewSet, basename='tally-export')
 
 
 def sync():
@@ -52,7 +89,7 @@ def sync():
     with transaction.atomic():
         for code, (_, _, _, _, grants) in ROLES.items():
             for resource, (scope, actions) in grants.items():
-                if resource not in RESOURCES: continue
+                if resource not in RESOURCES | SHARED: continue
                 for act in actions: RoleGrant.objects.update_or_create(role_id=code, resource=resource, action=act, defaults={'scope': scope})
         for r, a in RoleGrant.objects.filter(resource__in=RESOURCES).values_list('resource', 'action').distinct():
             RoleGrant.objects.update_or_create(role_id='SUPER_ADMIN', resource=r, action=a, defaults={'scope': 'entity'})

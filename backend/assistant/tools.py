@@ -35,8 +35,8 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['claims','insurance','evaluations']},'me':{'type':'boolean'},'employeeCode':{'type':'string'},'status':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_hr_property','description':'HR-15 / 17 / 18 in the user scope. tenant_cases: R&R (resettlement & rehabilitation) cases of households / shops affected by the alignment — case no, survey / PAH no, structure, chainage, usage, occupancy, eligibility, entitlement area, status and milestones; the head-of-household name is masked unless the user may see tenant PII (members, contact and ID are never returned). allotments: rehab unit allotments (provisional / final, override of an earlier allotment, approved / handed over / superseded). parking: bay allocations (bay, building, party, vehicle no, dates, status; employees see only their own). mis: HR MIS headcount / joiners / leavers / attrition % with denominator, attendance %, leave and OT for a month (HR / management only; payroll totals only for payroll-authorised roles and suppressed for small groups).',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['tenant_cases','allotments','parking','mis']},'status':{'type':'string'},'month':{'type':'string','description':'YYYY-MM (mis)'},'search':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
-    {'name':'search_accounts','description':'Accounts books (AC-01 / 02 / 08 / 13) per legal entity the user may view. trial_balance: opening / period Dr-Cr / closing per GL account for a date range (default financial year to date), totals, balanced flag, module postings not yet in the books and journals awaiting approval. journals: journal vouchers (manual / opening / system from module postings / reversal) with date, totals, status, source and reversal link. postings: module source events (procurement bills, contractor bills, client receivables, payroll) waiting or in exception (NO_POLICY, UNMAPPED_KEY, PERIOD_LOCKED, ACCOUNT_CLOSED, PROJECT_REQUIRED) and the missing posting keys. accounts: chart of accounts with group, nature and status. periods: monthly periods and lock status.',
-     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['trial_balance','journals','postings','accounts','periods']},'entity':{'type':'string','description':'Legal entity code (optional)'},'from':{'type':'string','description':'YYYY-MM-DD'},'to':{'type':'string','description':'YYYY-MM-DD'},'status':{'type':'string'},'search':{'type':'string'}},'required':['kind']}},
+    {'name':'search_accounts','description':'Accounts books (AC-01 / 02 / 08 / 13) per legal entity the user may view. trial_balance: opening / period Dr-Cr / closing per GL account for a date range (default financial year to date), totals, balanced flag, module postings not yet in the books and journals awaiting approval. journals: journal vouchers (manual / opening / system from module postings / reversal) with date, totals, status, source and reversal link. postings: module source events (procurement bills, contractor bills, client receivables, payroll) waiting or in exception (NO_POLICY, UNMAPPED_KEY, PERIOD_LOCKED, ACCOUNT_CLOSED, PROJECT_REQUIRED) and the missing posting keys. accounts: chart of accounts with group, nature and status. periods: monthly periods and lock status. vendor_payments: AC-04 supplier / sub-contractor payments with bills, on-account part, UTR, status. bank_reco: AC-05 monthly BRS per bank account (book vs statement, difference, status) and proposed matches. pnl / balance_sheet / cash_flow / project_pnl / expenses: AC-07 / 09 / 10 / ⭐ project-wise P&L / AC-12 statements live from posted vouchers (reconciled / balanced / ties flags). gst / tds: AC-06 GSTR-1/2/3B working and ⭐ TDS (192 / 194C / 194Q) + GST-TDS for a month (use from=YYYY-MM-01) with ledger reconciliation and unresolved items. forecasts: AC-11 cash forecast scenarios with month-wise closing and lowest balance. tally: TL-01 Tally export batches with dry-run, control totals and Tally acknowledgement.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['trial_balance','journals','postings','accounts','periods','vendor_payments','bank_reco','pnl','balance_sheet','cash_flow','project_pnl','expenses','gst','tds','forecasts','tally']},'entity':{'type':'string','description':'Legal entity code (optional)'},'from':{'type':'string','description':'YYYY-MM-DD'},'to':{'type':'string','description':'YYYY-MM-DD'},'status':{'type':'string'},'search':{'type':'string'}},'required':['kind']}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -586,7 +586,9 @@ def run(user, name: str, args: dict):
         from accounting import services as asv
         from accounting.models import Voucher, SourceEvent, GlAccount, FiscalPeriod
         authz=Authz(user);kind=args['kind'];st=str(args.get('status') or '')[:30];term=str(args.get('search') or '')[:60].strip()
-        res={'trial_balance':'ledger','postings':'ledger','periods':'fiscal_period','journals':'journal','accounts':'gl_account'}[kind]
+        res={'trial_balance':'ledger','postings':'ledger','periods':'fiscal_period','journals':'journal','accounts':'gl_account','vendor_payments':'vendor_payment',
+             'bank_reco':'bank_reconciliation','pnl':'financial_statement','balance_sheet':'financial_statement','cash_flow':'financial_statement','project_pnl':'financial_statement',
+             'expenses':'financial_statement','gst':'tax_working','tds':'tax_working','forecasts':'cash_forecast','tally':'tally_export'}[kind]
         ents=[e for e in LegalEntity.objects.filter(org=user.org,is_active=True).order_by('code') if authz.check(res,'view',entity_id=e.pk).allowed]
         if args.get('entity'):ents=[e for e in ents if e.code.lower()==str(args['entity']).lower()]
         if not ents:return {'error':'No legal entity whose books you may view'}
@@ -614,6 +616,49 @@ def run(user, name: str, args: dict):
                     'missingKeys':ev.missing_keys or [],'voucher':ev.voucher.document_no if ev.voucher_id else None} for ev in qs.select_related('voucher').order_by('-on')[:40]],'link':'/accounts/postings'}
         if kind=='periods':
             return [{'period':f'{p.start} → {p.end}','status':p.status} for p in FiscalPeriod.objects.filter(entity=e).order_by('-start')[:24]]
+        from accounting import statements as ast, tax as atx, forecast as afc
+        from accounting.models import VendorPayment, BankReconciliation, ForecastScenario, TallyBatch
+        if kind=='vendor_payments':
+            qs=VendorPayment.objects.filter(entity=e).select_related('vendor').prefetch_related('lines')
+            if st:qs=qs.filter(status=st)
+            if term:qs=qs.filter(Q(document_no__icontains=term)|Q(vendor__legal_name__icontains=term)|Q(clearing_ref__icontains=term))
+            return [{'documentNo':p.document_no,'party':p.party,'vendor':p.vendor.legal_name,'payDate':str(p.pay_date),'amountINR':str(p.amount),'againstBillsINR':str(p.allocated),
+                     'onAccountINR':str(p.on_account),'utr':p.clearing_ref or None,'status':p.status,'failure':p.failure_reason or None,'link':f'/accounts/vendor-payments/{p.pk}'} for p in qs.order_by('-pay_date','-created_at')[:30]]
+        if kind=='bank_reco':
+            return [{'documentNo':o.document_no,'account':f'{o.account.code} {o.account.name}','month':f'{o.period_start:%b %Y}','bookINR':str(o.book_balance),'statementINR':str(o.statement_balance),
+                     'differenceINR':str(o.difference),'proposedMatches':(o.snapshot or {}).get('proposedMatches'),'status':o.status,'link':f'/accounts/brs/{o.pk}'}
+                    for o in BankReconciliation.objects.filter(entity=e).select_related('account').order_by('-period_start')[:24]]
+        if kind=='pnl':
+            d=ast.pnl(e,start,end);return {'entity':e.code,'from':str(start),'to':str(end),'incomeINR':d['income'],'expensesINR':d['expenses'],'profitBeforeTaxINR':d['profitBeforeTax'],'profitINR':d['profit'],
+                    'reconciledToTB':d['reconciled'],'lines':[{'line':l['label'],'amountINR':l['amount']} for l in d['lines'] if l['amount']!='0.00'],'unclassified':len(d['unclassified']),'link':'/accounts/pnl'}
+        if kind=='balance_sheet':
+            d=ast.balance_sheet(e,end);return {'entity':e.code,'asOf':str(end),'balanced':d['balanced'],'totalAssetsINR':d['totalAssets'],'equityAndLiabilitiesINR':d['totalEquityLiabilities'],
+                    'profitForPeriodINR':d['profitForPeriod'],'sections':[{'section':x['label'],'totalINR':x['total']} for x in d['sections']],'unclassified':len(d['unclassified']),'link':'/accounts/balance-sheet'}
+        if kind=='cash_flow':
+            d=ast.cash_flow(e,start,end);return {'entity':e.code,'from':str(start),'to':str(end),'openingINR':d['opening'],'closingINR':d['closing'],'ties':d['ties'],
+                    'activities':[{'activity':a['key'],'netINR':a['total']} for a in d['activities']],'internalTransfersExcluded':len(d['internalTransfers']),'link':'/accounts/cash-flow'}
+        if kind=='project_pnl':
+            d=ast.project_pnl(e,start,end);return {'entity':e.code,'from':str(start),'to':str(end),'rows':[{k:r[k] for k in ('project','revenue','cost','profit','marginPct')} for r in d['rows']],'totals':d['totals'],'link':'/accounts/project-pnl'}
+        if kind=='expenses':
+            d=ast.expenses(e,start,end);return {'entity':e.code,'from':str(start),'to':str(end),'totalINR':d['total'],'withoutProject':d['withoutProject'],'byProject':d['byProject'],'bySource':d['bySource'],
+                    'duplicateSourcePaths':[x['message'] for x in d['duplicates']],'link':'/accounts/expenses'}
+        if kind in ('gst','tds'):
+            m=start.replace(day=1) if args.get('from') else end.replace(day=1)
+            d=atx.gst(e,m) if kind=='gst' else atx.tds(e,m)
+            base={'entity':e.code,'month':f'{m:%b %Y}','reconciled':d['reconciled'],'reconciliation':[{k:r[k] for k in ('item','schedule','ledger','difference')} for r in d['reconciliation']],
+                  'unresolved':[u['issue'] for u in d['unresolved']][:10],'link':f'/accounts/{kind}'}
+            if kind=='gst':return {**base,'gstr3b':d['gstr3b'],'outwardDocs':len(d['gstr1']),'inwardDocs':len(d['gstr2']),'ledgerOnly':len(d['ledgerOnly'])}
+            return {**base,'bySection':d['bySection'],'totalTdsINR':d['total'],'challanDue':str(d['challanDue']),'returnForms':d['returnForms'],'deductedFromUs':len(d['deductedFromUs'])}
+        if kind=='forecasts':
+            out=[]
+            for s in ForecastScenario.objects.filter(entity=e).exclude(status='cancelled').order_by('-created_at')[:10]:
+                v=afc.view(s);out.append({'documentNo':s.document_no,'name':s.name,'scenario':s.kind,'status':s.status,'baseline':s.is_baseline,'cutoff':str(s.actual_cutoff),
+                    'openingINR':v['opening'],'months':[{'month':r['label'],'netINR':r['forecastNet'],'closingINR':r['closing']} for r in v['months']],'lowest':v['lowest'] and {'month':v['lowest']['label'],'closingINR':v['lowest']['closing']},'link':f'/accounts/forecasts/{s.pk}'})
+            return out
+        if kind=='tally':
+            return [{'documentNo':b.document_no,'period':f'{b.period_start} → {b.period_end}','kind':b.kind,'status':b.status,'dryRunOk':(b.dry_run or {}).get('ok'),
+                     'dryRunErrors':[x['message'] for x in (b.dry_run or {}).get('errors',[])],'control':b.control or None,'downloads':b.export_count,'tallyRef':b.ack_ref or None,
+                     'reconciliation':b.reconciliation or None,'link':f'/accounts/tally/{b.pk}'} for b in TallyBatch.objects.filter(entity=e).order_by('-created_at')[:20]]
         qs=GlAccount.objects.filter(entity=e).exclude(status='cancelled').select_related('group')
         if st:qs=qs.filter(status=st)
         if term:qs=qs.filter(Q(code__icontains=term)|Q(name__icontains=term))

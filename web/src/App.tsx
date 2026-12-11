@@ -96,6 +96,8 @@ import PermissionMatrix from "./pages/settings/PermissionMatrix";
 import SettingsPage from "./pages/settings/SettingsPage";
 import ComingSoon from "./pages/ComingSoon";
 import {AccountsHome,ChartOfAccounts,AccountForm,AccountDetail,Groups as AccountGroups,Policies as PostingPolicies,PolicyDetail as PostingPolicyDetail,Journals,JournalForm,JournalDetail,TrialBalance,AccountLedger,Periods as FiscalPeriods,ModulePostings} from "./pages/accounts/Books";
+import {CustomerPayments,CustomerPaymentForm,VendorPayments,VendorPaymentForm,VendorPaymentDetail,BankReco,BrsDetail} from "./pages/accounts/Payments";
+import {ProfitLoss,ProjectPnl,BalanceSheet,CashFlow,Expenses,Statements as FinStatements,StatementDetail as FinStatementDetail,TaxWorking,TaxPaperDetail,Forecasts as CashForecasts,ForecastDetail as CashForecastDetail,TallyBatches,TallyMappings,TallyBatchDetail} from "./pages/accounts/Reports";
 
 function Private({ children }: { children: JSX.Element }) {
   return auth.token ? children : <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
@@ -395,6 +397,30 @@ export default function App() {
                 <Route path="/accounts/ledger/:id" element={<AccountLedger/>}/>
                 <Route path="/accounts/periods" element={<FiscalPeriods/>}/>
                 <Route path="/accounts/postings" element={<ModulePostings/>}/>
+                <Route path="/accounts/customer-payments" element={<CustomerPayments/>}/>
+                <Route path="/accounts/customer-payments/new" element={<CustomerPaymentForm/>}/>
+                <Route path="/accounts/vendor-payments" element={<VendorPayments/>}/>
+                <Route path="/accounts/vendor-payments/new" element={<VendorPaymentForm/>}/>
+                <Route path="/accounts/vendor-payments/:id/edit" element={<VendorPaymentForm/>}/>
+                <Route path="/accounts/vendor-payments/:id" element={<VendorPaymentDetail/>}/>
+                <Route path="/accounts/bank-reco" element={<BankReco/>}/>
+                <Route path="/accounts/brs/:id" element={<BrsDetail/>}/>
+                <Route path="/accounts/pnl" element={<ProfitLoss/>}/>
+                <Route path="/accounts/project-pnl" element={<ProjectPnl/>}/>
+                <Route path="/accounts/balance-sheet" element={<BalanceSheet/>}/>
+                <Route path="/accounts/cash-flow" element={<CashFlow/>}/>
+                <Route path="/accounts/expenses" element={<Expenses/>}/>
+                <Route path="/accounts/statements" element={<FinStatements/>}/>
+                <Route path="/accounts/statements/:id" element={<FinStatementDetail/>}/>
+                <Route path="/accounts/gst" element={<TaxWorking kind="gst"/>}/>
+                <Route path="/accounts/tds" element={<TaxWorking kind="tds"/>}/>
+                <Route path="/accounts/tax/:id" element={<TaxPaperDetail/>}/>
+                <Route path="/accounts/forecasts" element={<CashForecasts/>}/>
+                <Route path="/accounts/forecasts/:id" element={<CashForecastDetail/>}/>
+                <Route path="/accounts/forecast" element={<Navigate to="/accounts/forecasts" replace/>}/>
+                <Route path="/accounts/tally" element={<TallyBatches/>}/>
+                <Route path="/accounts/tally/mappings" element={<TallyMappings/>}/>
+                <Route path="/accounts/tally/:id" element={<TallyBatchDetail/>}/>
                 <Route path="/hr/recruitment" element={<Recruitment/>}/>
                 <Route path="/hr/vacancies/new" element={<VacancyForm/>}/>
                 <Route path="/hr/vacancies/:id/edit" element={<VacancyForm/>}/>

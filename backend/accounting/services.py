@@ -534,7 +534,7 @@ def _collect_payroll(seen):
 
 
 COLLECTORS = {'procurement_ap': _collect_procurement, 'contractor_ap': _collect_contractor, 'receivable': _collect_receivable, 'payroll': _collect_payroll}
-SOURCE_LABELS = {'procurement_ap': 'Material bills (AP)', 'contractor_ap': 'Contractor bills & payments', 'receivable': 'Client certificates & receipts',
+SOURCE_LABELS = {'vendor_payment': 'Vendor payments (AC-04)', 'procurement_ap': 'Material bills (AP)', 'contractor_ap': 'Contractor bills & payments', 'receivable': 'Client certificates & receipts',
                  'payroll': 'Payroll, loans & claims'}
 
 
@@ -572,8 +572,16 @@ def post_event(ev, user=None):
         missing, lines = [], []
         accounts = {str(a.pk): a for a in GlAccount.objects.filter(entity_id=ev.entity_id)}
         projects = {}
+        banks = {}
+        for a in accounts.values():
+            if a.kind in ('bank', 'cash'):
+                for lbl in (a.code, a.name, f'{a.code} · {a.name}'): banks.setdefault(lbl.strip().lower(), a)
         for i, e in enumerate(ev.entries):
-            r = resolve(pol.rules, e['key'])
+            # A line may name its account directly (bank / adjustment chosen on an accounting document), or a module
+            # receipt may name an approved bank account ("Bank · 3400 · SBI CC"); everything else goes through the policy.
+            direct = accounts.get(str(e.get('accountId'))) if e.get('accountId') else None
+            if not direct and e['key'].startswith('Bank · '): direct = banks.get(e['key'][7:].strip().lower())
+            r = {'accountId': str(direct.pk), 'accountCode': direct.code} if direct else resolve(pol.rules, e['key'])
             if not r:
                 if e['key'] not in missing: missing.append(e['key'])
                 continue

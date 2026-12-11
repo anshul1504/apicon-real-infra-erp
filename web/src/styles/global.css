@@ -1659,3 +1659,25 @@ button.overview-card:focus-visible { outline: 3px solid #B7C6EF; outline-offset:
 .board-chip{display:block;margin-bottom:3px;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;color:#fff;background:#367A3F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .board-chip.dispatched{background:#465AA3}.board-chip.in_review{background:#FFB539;color:#0E121D}.board-chip.closed{background:#8A92A3}
 .board-down{display:inline-block;padding:1px 6px;border-radius:4px;font-size:11px;font-weight:600;color:#DC3545;background:#fff;border:1px solid #DC3545}
+
+/* HR-10 attendance: punch panel + month calendar */
+.punch-panel{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:16px;align-items:center}
+.punch-clock{font-size:32px;font-weight:600;color:#0E121D;line-height:1.1}
+.punch-clock .anticon{color:#465AA3;font-size:26px}
+.punch-panel .ant-btn-lg{min-width:150px;height:52px;font-size:16px}
+.att-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.att-cal-head{font-size:12px;font-weight:600;color:#4D5765;text-align:center;padding:2px 0}
+.att-cal-cell{border:1px solid #E9EDF5;border-radius:8px;min-height:64px;padding:6px;display:flex;flex-direction:column;gap:4px;align-items:flex-start;background:#fff}
+.att-cal-cell.has{cursor:pointer}
+.att-cal-cell.has:hover{border-color:#465AA3;background:#F3F4F6}
+.att-cal-cell b{font-size:12px;color:#0E121D}
+.att-exc{font-size:11px;color:#B7791F}
+.att-exc-dot{position:relative;display:inline-block}
+.att-exc-dot::after{content:'';position:absolute;top:-2px;right:-3px;width:6px;height:6px;border-radius:50%;background:#FFB539}
+@media (max-width:720px){
+ .punch-panel{grid-template-columns:1fr}
+ .punch-panel .ant-btn-lg{width:100%}
+ .att-cal{gap:3px}
+ .att-cal-cell{min-height:52px;padding:4px}
+ .att-cal-cell .ant-tag{min-width:0!important;padding:0 3px;font-size:11px}
+}

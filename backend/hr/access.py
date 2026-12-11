@@ -10,7 +10,9 @@ from iam.models import RoleGrant
 
 # resource → path from the record to the employee's login user
 SELF_PATH = {'employee': 'user', 'employee_change': 'employee__user', 'employee_document': 'employee__user',
-             'employee_transfer': 'employee__user', 'employee_separation': 'employee__user'}
+             'employee_transfer': 'employee__user', 'employee_separation': 'employee__user', 'attendance': 'employee__user',
+             'attendance_regularization': 'employee__user', 'leave_request': 'employee__user', 'overtime': 'employee__user',
+             'employee_loan': 'employee__user', 'loan_revision': 'employee__user', 'expense_claim': 'employee__user', 'parking_allocation': 'employee__user'}
 
 
 def _self_entities(authz, resource, action):

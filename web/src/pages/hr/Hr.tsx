@@ -505,3 +505,6 @@ export function CandidateDetail(){
  <Modal open={!!stage} title={stage==='screening'?'Shortlist candidate':label(stage)} onCancel={()=>setStage(undefined)} onOk={move} okButtonProps={{disabled:['rejected','withdrawn'].includes(stage??'')&&!note.trim()}}>
   {stage==='joined'&&!d.joiningDate&&<Alert type="warning" showIcon message="Set the joining date in the offer first" style={{marginBottom:12}}/>}<Input.TextArea aria-label="Note" rows={3} value={note} onChange={e=>setNote(e.target.value)} placeholder={['rejected','withdrawn'].includes(stage??'')?'Reason (required)':'Note (optional)'}/></Modal></Space>;
 }
+
+// shared with Time.tsx (HR-10 / 11 / 13)
+export {CRUMB,label,inr,day,dt,TODAY,tag,opt,nullify,qsOf,Loading,useExport,DocCell,Actions,useSave,empOptions,Register};

@@ -27,6 +27,14 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['machines','bookings','logs','downtime','fuel','repairs','services','work_orders']},'projectCode':{'type':'string'},'status':{'type':'string'},'availability':{'type':'string'},'text':{'type':'string'},'dueOnly':{'type':'boolean'},'fuelReconcile':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_hr','description':'HR (HR-01 / 02 / 04 / 14) in the user scope, field sections enforced: employees (code, designation, department, grade, employment type, project / site, reports-to, joined, status active / notice / separated, last working day; salary and PF / ESI flags only when the user may see pay — employees see only their own record), changes (effective-dated promotion / pay / bank / manager changes, approved vs applied), exits (resignation / termination, last working day, notice shortfall), transfers (from → to project, effective date, releasing / receiving / HR approval, applied), documents (type incl. ⭐ site licences — crane operator, rigger, welder, height-work fitness, HMV licence — validity and expiring / expired state; expiringOnly lists the next 30 days), vacancies (positions, filled, pipeline) and candidates (stage applied → screening → interview → offer → joined; interviewers see only assigned candidates, no pay). me=true returns the signed-in employee record.',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['employees','changes','exits','transfers','documents','vacancies','candidates']},'projectCode':{'type':'string'},'status':{'type':'string'},'department':{'type':'string'},'text':{'type':'string'},'expiringOnly':{'type':'boolean'},'me':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_hr_time','description':'HR time (HR-10 / 11 / 13) in the user scope: attendance (employee-days with status present / half day / absent / leave / holiday / weekly off / missing punch, first in, last out, worked and beyond-shift minutes, exceptions late / early out / outside site boundary / location denied / supervisor marked / missing out-punch; date or month filter; me=true for the signed-in employee), regularizations (missing punch / on duty / location / correction requests and their supervisor review), leaves (type, dates, days from balance, LOP days, advance needing HR approval, status), balances (per leave type: credited, used, reserved, lapsed, available, comp-off expiry — me=true or employeeCode), overtime (eligible minutes from attendance, paid minutes at the policy rate, comp-off credit and expiry) and freezes (monthly attendance freeze: paid days, LOP days, OT hours; approved = locked).',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['attendance','regularizations','leaves','balances','overtime','freezes']},'me':{'type':'boolean'},'employeeCode':{'type':'string'},'projectCode':{'type':'string'},'status':{'type':'string'},'date':{'type':'string','description':'YYYY-MM-DD'},'month':{'type':'string','description':'YYYY-MM'},'exceptionsOnly':{'type':'boolean'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_hr_payroll','description':'HR payroll (HR-05 / 08 / 12) in the user scope: runs (monthly regular / supplementary payroll: month, status draft preview / in_review locked / approved / posted journal / published slips / reversed, employees, held, gross, deductions, net, employer cost, PF / ESI / PT / TDS / loan recovery / OT totals, blocking exceptions), payslips (published slips only — employees see only their own; paid and LOP days, gross, deductions, net and components; me=true for the signed-in employee), loans (staff loan / salary / festival / site advance: amount, EMI, instalments, first recovery, outstanding, paused, status; me=true for own) and rules (statutory PF / EPS / EDLI / ESI / PT configuration versions: effective month, rates, ceilings, signed-off status).',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['runs','payslips','loans','rules']},'me':{'type':'boolean'},'employeeCode':{'type':'string'},'month':{'type':'string','description':'YYYY-MM'},'status':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_hr_benefits','description':'HR claims, insurance and evaluation (HR-03 / 06 / 07 / 09) in the user scope. claims: travel / general expense claims (purpose, trip, dates, claimed vs approved amount, payout channel payroll or bank, status draft / in_review / approved / settled, settlement ref, duplicate and over-limit flags; employees see only their own; me=true for own). insurance: group health / accident / term life / Employees\' Compensation policies (insurer, policy no, coverage period and state active / expiring / expired, sum insured, member count, members flagged for review) — dependants and insurance claims are never returned; me=true lists only the signed-in employee\'s own cover. evaluations: performance reviews the user may see (own, the ones they review now, or all for HR): cycle, status self_review / manager_review / calibration / published, reviewer, final rating only after publication (HR sees it during calibration).',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['claims','insurance','evaluations']},'me':{'type':'boolean'},'employeeCode':{'type':'string'},'status':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_hr_property','description':'HR-15 / 17 / 18 in the user scope. tenant_cases: R&R (resettlement & rehabilitation) cases of households / shops affected by the alignment — case no, survey / PAH no, structure, chainage, usage, occupancy, eligibility, entitlement area, status and milestones; the head-of-household name is masked unless the user may see tenant PII (members, contact and ID are never returned). allotments: rehab unit allotments (provisional / final, override of an earlier allotment, approved / handed over / superseded). parking: bay allocations (bay, building, party, vehicle no, dates, status; employees see only their own). mis: HR MIS headcount / joiners / leavers / attrition % with denominator, attendance %, leave and OT for a month (HR / management only; payroll totals only for payroll-authorised roles and suppressed for small groups).',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['tenant_cases','allotments','parking','mis']},'status':{'type':'string'},'month':{'type':'string','description':'YYYY-MM (mis)'},'search':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -418,6 +426,156 @@ def run(user, name: str, args: dict):
             out.append(row)
             if len(out)>=30:break
         return out
+    if name == 'search_hr_time':
+        from datetime import date as _date, datetime as _dt
+        from hr import access as hacc, time_services as tsv
+        from hr.models import Employee, AttendanceDay, Regularization, LeaveRequest, OvertimeClaim, AttendancePeriod, LeaveType
+        authz=Authz(user);kind=args['kind']
+        def emp_of():
+            if args.get('me') or not args.get('employeeCode'):return tsv.my_employee(user) if args.get('me') or kind=='balances' else None
+            e=Employee.objects.filter(org=user.org,code__iexact=str(args['employeeCode'])[:30]).first()
+            return e if e and (e.user_id==user.pk or authz.check('leave_request' if kind=='balances' else 'attendance','list',entity_id=e.entity_id,project_id=e.project_id,site_id=e.site_id).allowed) else None
+        if kind=='balances':
+            e=emp_of()
+            if not e:return {'error':'No employee in your scope (or your login is not linked to an employee record).'}
+            return {'employee':f'{e.code} · {e.name}','balances':[{k:b[k] for k in ('code','name','credited','used','reserved','lapsed','available','nextExpiry')} for b in tsv.balances(e)],'link':f'/hr/leave-balances?employee={e.pk}'}
+        res={'attendance':'attendance','regularizations':'attendance_regularization','leaves':'leave_request','overtime':'overtime','freezes':'attendance_period'}[kind]
+        model={'attendance':AttendanceDay,'regularizations':Regularization,'leaves':LeaveRequest,'overtime':OvertimeClaim,'freezes':AttendancePeriod}[kind]
+        qs=model.objects.filter(org=user.org).filter(hacc.visible_q(authz,res,'view')).distinct()
+        e=emp_of() if (args.get('me') or args.get('employeeCode')) else None
+        if (args.get('me') or args.get('employeeCode')) and not e:return []
+        if e and kind!='freezes':qs=qs.filter(employee=e)
+        if args.get('projectCode') and kind!='freezes':qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        try:
+            d=_date.fromisoformat(args['date']) if args.get('date') else None
+            m=_dt.strptime(args['month'],'%Y-%m').date() if args.get('month') else None
+        except ValueError:return {'error':'Use date YYYY-MM-DD and month YYYY-MM'}
+        field={'attendance':'date','regularizations':'date','overtime':'work_date','leaves':'from_date','freezes':'period_start'}[kind]
+        if d:qs=qs.filter(from_date__lte=d,to_date__gte=d) if kind=='leaves' else qs.filter(**{field:d})
+        if m:
+            a,b=tsv.month_bounds(m);qs=qs.filter(from_date__lte=b,to_date__gte=a) if kind=='leaves' else qs.filter(**{f'{field}__range':(a,b)})
+        if kind=='attendance' and args.get('exceptionsOnly'):qs=qs.exclude(exceptions=[])
+        out=[]
+        for o in qs.order_by(f'-{field}')[:40]:
+            if kind=='attendance':
+                out.append({'employee':f'{o.employee.code} · {o.employee.name}','date':str(o.date),'status':o.status,'code':tsv.day_code(o),'project':o.project.code if o.project_id else 'Head office',
+                            'firstIn':tsv.local(o.first_in).strftime('%H:%M') if o.first_in else None,'lastOut':tsv.local(o.last_out).strftime('%H:%M') if o.last_out else None,
+                            'workedMinutes':o.worked_minutes,'beyondShiftMinutes':o.extra_minutes,'exceptions':o.exceptions,'leave':o.leave_code or None,'frozen':bool(o.period_id),'link':f'/hr/attendance/{o.pk}'})
+            elif kind=='freezes':
+                out.append({'documentNo':o.document_no,'month':f'{o.period_start:%b %Y}','status':o.status,'locked':bool(o.locked_at),'totals':o.totals,'link':f'/hr/attendance-periods/{o.pk}'})
+            else:
+                row={'documentNo':o.document_no,'employee':f'{o.employee.code} · {o.employee.name}','status':o.status}
+                if kind=='regularizations':row.update(date=str(o.date),kind=o.kind,inTime=str(o.in_time or ''),outTime=str(o.out_time or ''),reason=o.reason,link=f'/hr/regularizations/{o.pk}')
+                elif kind=='leaves':row.update(type=o.leave_type.code,fromDate=str(o.from_date),toDate=str(o.to_date),days=str(o.units),lopDays=str(o.lop_units),advanceDays=str(o.shortfall),hours=str(o.hours or ''),link=f'/hr/leaves/{o.pk}')
+                else:row.update(workDate=str(o.work_date),eligibleMinutes=o.eligible_minutes,compensation=o.compensation,paidMinutes=o.pay_minutes,rate=str(o.rate_multiplier),compOffDays=str(o.credit_units),compOffExpires=str(o.credit_expires or ''),link=f'/hr/overtime/{o.pk}')
+                out.append(row)
+        return out
+    if name == 'search_hr_payroll':
+        from datetime import datetime as _dt
+        from django.db.models import Q
+        from hr import access as hacc, payroll_services as psv
+        from hr.models import PayrollRun, PayrollLine, EmployeeLoan, PayrollConfig
+        authz=Authz(user);kind=args['kind']
+        try:m=_dt.strptime(args['month'],'%Y-%m').date() if args.get('month') else None
+        except ValueError:return {'error':'Use month YYYY-MM'}
+        code=str(args.get('employeeCode') or '')[:30]
+        if kind=='payslips':
+            runs=PayrollRun.objects.filter(org=user.org).filter(authz.scope_q('payroll_run','view'))
+            qs=PayrollLine.objects.filter(run__org=user.org,run__status='published').exclude(status='hold').filter(Q(run__in=runs)|Q(employee__user=user)).select_related('employee','run')
+            if args.get('me'):qs=qs.filter(employee__user=user)
+            if code:qs=qs.filter(employee__code__iexact=code)
+            if m:qs=qs.filter(run__period_start=m.replace(day=1))
+            return [{'month':f'{L.run.period_start:%b %Y}','slipNo':L.slip_no,'kind':L.run.kind,'employee':f'{L.employee.code} · {L.employee.name}','paidDays':str(L.paid_days),'lopDays':str(L.lop_days),
+                     'grossINR':psv.s2(L.gross),'deductionsINR':psv.s2(L.total_deductions),'netINR':psv.s2(L.net),'earnings':[{x['label']:x['amount']} for x in L.earnings],
+                     'deductions':[{x['label']:x['amount']} for x in L.deductions],'link':f'/hr/payslips/{L.pk}'} for L in qs.order_by('-run__period_start','employee__code')[:30]]
+        res={'runs':'payroll_run','loans':'employee_loan','rules':'payroll_config'}[kind]
+        model={'runs':PayrollRun,'loans':EmployeeLoan,'rules':PayrollConfig}[kind]
+        qs=model.objects.filter(org=user.org).filter(hacc.visible_q(authz,res,'view')).distinct()
+        if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
+        if kind=='runs':
+            if m:qs=qs.filter(period_start=m.replace(day=1))
+            return [{'documentNo':r.document_no,'month':f'{r.period_start:%b %Y}','kind':r.kind,'status':r.status,'totals':r.totals,'postedAt':r.posted_at.isoformat() if r.posted_at else None,
+                     'publishedAt':r.published_at.isoformat() if r.published_at else None,'link':f'/hr/payroll/{r.pk}'} for r in qs.order_by('-period_start','-created_at')[:24]]
+        if kind=='loans':
+            if args.get('me'):qs=qs.filter(employee__user=user)
+            if code:qs=qs.filter(employee__code__iexact=code)
+            return [{'documentNo':l.document_no,'employee':f'{l.employee.code} · {l.employee.name}','type':l.kind,'amountINR':psv.s2(l.principal),'emiINR':psv.s2(l.emi),'instalments':l.installments,
+                     'firstRecovery':f'{l.first_recovery:%b %Y}','outstandingINR':psv.s2(psv.outstanding(l)),'paused':l.paused,'status':l.status,'link':f'/hr/loans/{l.pk}'} for l in qs.select_related('employee').order_by('-created_at')[:30]]
+        return [{'documentNo':c.document_no,'effectiveFrom':str(c.effective_date),'status':c.status,**{k:v for k,v in psv.config_snapshot(c).items() if k not in ('id','documentNo')},'link':f'/hr/pf/{c.pk}'}
+                for c in qs.order_by('-effective_date')[:10]]
+    if name == 'search_hr_benefits':
+        from django.db.models import Q
+        from hr import access as hacc, benefits_services as bsv
+        from hr.models import ExpenseClaim, InsurancePolicy, InsuranceEnrollment, Evaluation
+        authz=Authz(user);kind=args['kind'];code=str(args.get('employeeCode') or '')[:30];st=str(args.get('status') or '')[:30]
+        if kind=='claims':
+            qs=ExpenseClaim.objects.filter(org=user.org).filter(hacc.visible_q(authz,'expense_claim','view')).distinct().exclude(status='cancelled').select_related('employee')
+            if args.get('me'):qs=qs.filter(employee__user=user)
+            if code:qs=qs.filter(employee__code__iexact=code)
+            if st:qs=qs.filter(status=st)
+            return [{'documentNo':c.document_no,'employee':f'{c.employee.code} · {c.employee.name}','type':c.kind,'purpose':c.purpose[:120],'trip':f'{c.trip_from} → {c.trip_to}' if c.kind=='travel' else '',
+                     'from':str(c.start_date),'to':str(c.end_date),'claimedINR':bsv.s2(c.claimed_total),'approvedINR':bsv.s2(c.approved_total),'channel':c.channel,'status':c.status,
+                     'settlementRef':c.settlement_ref,'duplicates':c.lines.exclude(duplicate_of='').count(),'exceptions':c.lines.exclude(exception_reason='').count(),'link':f'/hr/claims/{c.pk}'}
+                    for c in qs.order_by('-created_at')[:30]]
+        if kind=='insurance':
+            if args.get('me'):
+                return [{'policyNo':e.policy.policy_no,'type':e.policy.kind,'insurer':e.policy.insurer,'tpa':e.policy.tpa,'coverage':f'{e.policy.coverage_start} → {e.policy.coverage_end}',
+                         'sumInsuredINR':bsv.s2(e.sum_insured),'memberId':e.member_id,'dependantsCovered':len(e.dependants),'link':'/hr/my-cover'}
+                        for e in InsuranceEnrollment.objects.filter(employee__user=user,status='enrolled',policy__status='approved').select_related('policy')]
+            qs=InsurancePolicy.objects.filter(org=user.org).filter(hacc.visible_q(authz,'insurance_policy','view')).distinct().exclude(status='cancelled')
+            if st:qs=qs.filter(status=st)
+            from core.services import business_date as _bd
+            t=_bd();out=[]
+            for p in qs.order_by('-coverage_end')[:30]:
+                en=p.enrollments.filter(status='enrolled')
+                out.append({'documentNo':p.document_no,'type':p.kind,'insurer':p.insurer,'policyNo':p.policy_no,'coverage':f'{p.coverage_start} → {p.coverage_end}',
+                            'state':'expired' if p.coverage_end<t else 'expiring' if (p.coverage_end-t).days<=30 else 'active','status':p.status,'sumInsuredINR':bsv.s2(p.sum_insured),
+                            'members':en.count(),'flaggedForReview':en.exclude(review_flag='').count(),'link':f'/hr/insurance/{p.pk}'})
+            return out
+        hr_e=[g.entity_id for g in authz.grantables if authz.check('review_cycle','approve',entity_id=g.entity_id).allowed]
+        qs=Evaluation.objects.filter(cycle__org=user.org).filter(Q(employee__user=user)|Q(reviewer=user)|Q(cycle__entity_id__in=hr_e)).exclude(cycle__status='cancelled').select_related('cycle','employee','reviewer')
+        if args.get('me'):qs=qs.filter(employee__user=user)
+        if code:qs=qs.filter(employee__code__iexact=code)
+        if st:qs=qs.filter(status=st)
+        return [{'cycle':e.cycle.name,'employee':f'{e.employee.code} · {e.employee.name}','status':e.status,'reviewer':(e.reviewer.get_full_name() or e.reviewer.username) if e.reviewer else None,
+                 'finalRating':str(e.final_rating) if e.final_rating is not None and (e.status=='published' or e.cycle.entity_id in hr_e) else None,
+                 'selfDue':str(e.cycle.self_due),'managerDue':str(e.cycle.manager_due),'link':f'/hr/evaluations/{e.pk}'} for e in qs.order_by('-cycle__period_end','employee__code')[:40]]
+    if name == 'search_hr_property':
+        from django.db.models import Q
+        from hr import access as hacc
+        from hr.models import TenantCase, TenantAllotment, ParkingAllocation
+        authz=Authz(user);kind=args['kind'];st=str(args.get('status') or '')[:30];term=str(args.get('search') or '')[:60].strip()
+        if kind=='mis':
+            from datetime import datetime as _dt
+            from core.models import LegalEntity
+            from hr import insights
+            try:m=_dt.strptime(args['month'],'%Y-%m').date() if args.get('month') else None
+            except ValueError:return {'error':'Use month YYYY-MM'}
+            from core.services import business_date as _bd
+            m=m or _bd().replace(day=1)
+            ent=next((e for e in LegalEntity.objects.filter(org=user.org,is_active=True) if authz.check('hr_mis','view',entity_id=e.pk).allowed),None)
+            if not ent:return {'error':'HR MIS is restricted to HR managers and management'}
+            d=insights.mis(user,authz,ent,m,m)
+            return {'asOf':d['asOf'],'entity':d['entity']['name'],'population':d['population'],'month':d['months'][0],'notes':d['notes'],'link':'/hr/mis'}
+        if kind=='tenant_cases':
+            qs=TenantCase.objects.filter(org=user.org).filter(hacc.visible_q(authz,'tenant_case','view')).distinct().exclude(status='cancelled').select_related('project')
+            if term:qs=qs.filter(Q(document_no__icontains=term)|Q(survey_ref__icontains=term)|Q(origin_structure__icontains=term)|Q(chainage__icontains=term))
+            if st:qs=qs.filter(status=st)
+            mask=lambda s:(s[:1]+'•'*max(len(s)-2,1)+s[-1:]) if s else ''
+            return [{'documentNo':c.document_no,'project':c.project.code if c.project_id else '','surveyRef':c.survey_ref,'headName':c.head_name if hacc.can(authz,'tenant_case','view_pii',c) else mask(c.head_name),
+                     'structure':c.origin_structure,'chainage':c.chainage,'usage':c.usage,'occupancy':c.occupancy,'eligibility':c.eligibility,'entitledAreaSqm':str(c.entitled_area),
+                     'status':c.status,'milestones':sorted(c.milestones),'link':f'/hr/tenants/{c.pk}'} for c in qs.order_by('-created_at')[:30]]
+        if kind=='allotments':
+            qs=TenantAllotment.objects.filter(org=user.org).filter(hacc.visible_q(authz,'tenant_allotment','view')).distinct().select_related('case','unit','override_of')
+            if st:qs=qs.filter(status=st)
+            return [{'documentNo':a.document_no,'case':a.case.document_no,'surveyRef':a.case.survey_ref,'unit':str(a.unit),'kind':a.kind,'status':a.status,
+                     'overrideOf':a.override_of.document_no if a.override_of_id else None,'handedOver':a.handed_over_at.isoformat() if a.handed_over_at else None,'link':f'/hr/allotments/{a.pk}'} for a in qs.order_by('-created_at')[:30]]
+        qs=ParkingAllocation.objects.filter(org=user.org).filter(hacc.visible_q(authz,'parking_allocation','view')).distinct().exclude(status='cancelled').select_related('bay')
+        if term:qs=qs.filter(Q(vehicle_no__icontains=term.replace(' ','').upper())|Q(party_name__icontains=term)|Q(bay__code__icontains=term))
+        if st:qs=qs.filter(status=st)
+        return [{'documentNo':a.document_no,'bay':a.bay.code,'building':a.bay.building,'party':a.party_name,'vehicleNo':a.vehicle_no,'from':str(a.start_date),'to':str(a.end_date),
+                 'status':a.status,'link':f'/hr/parking/{a.pk}'} for a in qs.order_by('-start_date')[:30]]
     if name == 'project_master':
         from core.models import Project
         from projects import project_master as pmx

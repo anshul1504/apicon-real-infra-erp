@@ -13,5 +13,8 @@ app.conf.beat_schedule = {
     "security-expiry-alerts": {"task":"projects.tasks.security_expiry_alerts","schedule":3600.0},
     "approval-reminders": {"task": "workflow.tasks.remind_overdue", "schedule": 60.0},
     "hr-dated-changes": {"task": "hr.tasks.apply_dated_hr_changes", "schedule": 3600.0},
+    "hr-attendance-exceptions": {"task": "hr.tasks.close_attendance_exceptions", "schedule": 3600.0},
+    "hr-insurance-expiry": {"task": "hr.tasks.flag_expired_insurance", "schedule": 21600.0},
+    "hr-parking-expiry": {"task": "hr.tasks.expire_parking_allocations", "schedule": 21600.0},
     "dispatch-outbox": {"task": "core.tasks.dispatch_outbox", "schedule": 10.0},
 }

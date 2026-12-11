@@ -261,6 +261,9 @@ class Command(BaseCommand):
         assign(user("line.sky", "Suresh", "Nair"), "LINE_MANAGER", e1, [pa])
         assign(user("line.met", "Farhan", "Ali"), "LINE_MANAGER", e1, [pb])
         assign(user("payroll.checker", "Payroll", "Checker"), "PAYROLL_CHECKER", e1, all_projects=True)
+        assign(user("benefits", "Benefits", "Admin"), "BENEFITS_ADMIN", e1, all_projects=True)
+        assign(user("redev.sky", "Rehab", "Officer"), "REDEVELOPMENT_OFFICER", e1, [pa])
+        assign(user("parking", "Parking", "Operator"), "PARKING_OPERATOR", e1, all_projects=True)
         user("emp.sky", "Ravi", "Kumar")  # login only — HR activation grants employee self-service
         assign(user("mgmt", "Anil", "Kapoor"), "MANAGEMENT_VIEWER", e1, all_projects=True)
         assign(user("auditor", "Kiran", "Rao"), "AUDITOR", e1, all_projects=True)

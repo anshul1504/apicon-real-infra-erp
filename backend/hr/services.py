@@ -92,12 +92,12 @@ def stamp(obj, user, action, note='', data=None):
     return obj
 
 
-def flow(user, authz, obj, action, note='', on_submit=None, on_approve=None, on_close=None, pre_approve=None):
+def flow(user, authz, obj, action, note='', on_submit=None, on_approve=None, on_close=None, pre_approve=None, amount=None):
     if action == 'submit' and obj.status in EDITABLE:
         acc.need(authz, obj, 'submit')
         if obj.created_by_id != user.pk and not acc.can(authz, obj.RESOURCE, 'approve', obj): raise Forbidden('Only the maker can submit this draft')
         if on_submit: on_submit(obj)
-        engine.submit(obj, user)
+        engine.submit(obj, user, amount=amount(obj) if callable(amount) else amount)
         obj.status = 'in_review'
     elif action in ('approve', 'return', 'reject') and obj.status == 'in_review':
         if action != 'approve' and not (note or '').strip(): raise DomainError('Record the reason', field_errors={'note': ['Required']})

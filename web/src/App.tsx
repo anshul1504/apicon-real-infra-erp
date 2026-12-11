@@ -3,6 +3,11 @@ import {Snags,SnagForm,SnagDetail,SnagWaiverDetail,SnagPrint} from './pages/qual
 import {BridgeQuality,BridgeQualityForm,BridgeQualityDetail,BridgeQualityPrint} from './pages/quality/BridgeQuality';
 import {LabourTypes,LabourTypeForm,LabourTypeDetail,LabourMaster,WorkerForm,WorkerDetail,LabourRates,LabourRateForm,LabourRateDetail,LabourAttendance,AttendanceForm,AttendanceDetail,WageRuns,WageRunForm,WageRunDetail,LabourPayments,PaymentForm,PaymentDetail,ContractorCount,WageRegisterPrint,MusterRollPrint,WagePaymentPrint,LabourCardPrint} from './pages/labour/Labour';
 import {Employees,EmployeeForm,EmployeeDetail,MyProfile as HrMyProfile,Changes,ChangeForm,ChangeDetail,Exits,ExitForm,ExitDetail,Documents as HrDocuments,DocumentForm as HrDocumentForm,DocumentDetail as HrDocumentDetail,Transfers as EmployeeTransfers,TransferForm as EmployeeTransferForm,TransferDetail as EmployeeTransferDetail,Recruitment,VacancyForm,VacancyDetail,CandidateForm,CandidateImport,CandidateDetail} from './pages/hr/Hr';
+import {MyAttendance,TeamAttendance,AttendanceDay as HrAttendanceDay,AttendanceRegister,AttendancePeriods,AttendancePeriodDetail,Regularizations,RegularizationForm,RegularizationDetail,Leaves,LeaveForm,LeaveDetail,LeaveBalances,Overtime,OvertimeForm,OvertimeDetail,TimeSetup} from './pages/hr/Time';
+import {PayrollRuns,PayrollRunDetail,Payslips,PayslipDetail,PayslipPrint,Loans,LoanForm,LoanDetail,LoanRevisionDetail,PayrollConfigs,PayrollConfigForm,PayrollConfigDetail} from './pages/hr/Payroll';
+import {Tenants,TenantForm,TenantDetail,AllotmentDetail,Parking,ParkingForm,ParkingDetail} from './pages/hr/Property';
+import {HrDashboard,HrMis} from './pages/hr/Insights';
+import {Claims,TravelClaims,ClaimForm,ClaimDetail,ExpensePolicy,Insurance,PolicyForm,PolicyDetail,MyCover,Evaluation,CycleForm,CycleDetail,EvaluationDetail} from './pages/hr/Benefits';
 import {Machines,MachineForm,MachineDetail,Specs,SpecForm,SpecDetail,Schedule,BookingForm,BookingDetail,WorkOrders as MachineWorkOrders,WorkOrderForm as MachineWorkOrderForm,WorkOrderDetail as MachineWorkOrderDetail,Logs,LogForm,LogDetail,ResetForm,ResetDetail,Downtimes,DowntimeForm,DowntimeDetail,FuelIssues,FuelForm,FuelDetail,Repairs,RepairForm,RepairDetail,Services,ServiceForm,ServiceDetail,MachineCardPrint,LogbookPrint,FuelSlipPrint,RepairCardPrint,ServiceReportPrint,WorkOrderPrint as MachineWorkOrderPrint} from './pages/plant/Plant';
 import {AssetRegister,AssetForm,AssetDetail,AssetIssues,IssueForm as AssetIssueForm,IssueDetail as AssetIssueDetail,Disposals,DisposalForm,DisposalDetail,DepreciationRuns,DepreciationForm,DepreciationDetail,MaintenanceJobs,JobForm,JobDetail,AssetCardPrint,IssueSlipPrint as AssetIssueSlipPrint,DisposalPrint,DepreciationPrint,JobCardPrint,AssetImport,AssetLabelsPrint,Verifications,VerificationForm,VerificationDetail,VerificationPrint} from './pages/assets/Assets';
 import {SalesOrders,SalesOrderForm,SalesOrderDetail,JointMeasurements,MeasurementForm,MeasurementDetail,RunningBills,AbstractSheets,SubmittedBills,RaBillForm,RaBillDetail,RaBillPrint,SalesOrderPrint,MeasurementPrint,CertificatePrint as ClientCertificatePrint,ReceiptPrint as MoneyReceiptPrint,CertifiedBills,CertificateForm as ClientCertificateForm,CertificateDetail as ClientCertificateDetail,Collections,ReceiptForm as ClientReceiptForm,ReceiptDetail as ClientReceiptDetail,SalesMis} from './pages/sales/Sales';
@@ -142,6 +147,7 @@ export default function App() {
       <Route path="/print/eot/:id" element={<Private><EotPrint/></Private>}/>
       <Route path="/print/price-variation/:id" element={<Private><PvcPrint/></Private>}/>
       <Route path="/print/wage-register/:id" element={<Private><WageRegisterPrint/></Private>}/>
+      <Route path="/print/payslip/:id" element={<Private><PayslipPrint/></Private>}/>
       <Route path="/print/muster-roll/:id" element={<Private><MusterRollPrint/></Private>}/>
       <Route path="/print/wage-payment/:id" element={<Private><WagePaymentPrint/></Private>}/>
       <Route path="/print/labour-card/:id" element={<Private><LabourCardPrint/></Private>}/>
@@ -311,6 +317,66 @@ export default function App() {
                 <Route path="/hr/transfers/new" element={<EmployeeTransferForm/>}/>
                 <Route path="/hr/transfers/:id/edit" element={<EmployeeTransferForm/>}/>
                 <Route path="/hr/transfers/:id/*" element={<EmployeeTransferDetail/>}/>
+                <Route path="/hr/attendance" element={<TeamAttendance/>}/>
+                <Route path="/hr/attendance/punch" element={<MyAttendance/>}/>
+                <Route path="/hr/attendance/register" element={<AttendanceRegister/>}/>
+                <Route path="/hr/attendance/:id" element={<HrAttendanceDay/>}/>
+                <Route path="/hr/attendance-periods" element={<AttendancePeriods/>}/>
+                <Route path="/hr/attendance-periods/:id" element={<AttendancePeriodDetail/>}/>
+                <Route path="/hr/regularizations" element={<Regularizations/>}/>
+                <Route path="/hr/regularizations/new" element={<RegularizationForm/>}/>
+                <Route path="/hr/regularizations/:id/edit" element={<RegularizationForm/>}/>
+                <Route path="/hr/regularizations/:id/*" element={<RegularizationDetail/>}/>
+                <Route path="/hr/leaves" element={<Leaves/>}/>
+                <Route path="/hr/leaves/new" element={<LeaveForm/>}/>
+                <Route path="/hr/leaves/:id/edit" element={<LeaveForm/>}/>
+                <Route path="/hr/leaves/:id/*" element={<LeaveDetail/>}/>
+                <Route path="/hr/leave-balances" element={<LeaveBalances/>}/>
+                <Route path="/hr/overtime" element={<Overtime/>}/>
+                <Route path="/hr/overtime/new" element={<OvertimeForm/>}/>
+                <Route path="/hr/overtime/:id/edit" element={<OvertimeForm/>}/>
+                <Route path="/hr/overtime/:id/*" element={<OvertimeDetail/>}/>
+                <Route path="/hr/time-setup" element={<TimeSetup/>}/>
+                <Route path="/hr/payroll" element={<PayrollRuns/>}/>
+                <Route path="/hr/payroll/:id" element={<PayrollRunDetail/>}/>
+                <Route path="/hr/payslips" element={<Payslips/>}/>
+                <Route path="/hr/payslips/:id" element={<PayslipDetail/>}/>
+                <Route path="/hr/loans" element={<Loans/>}/>
+                <Route path="/hr/loans/new" element={<LoanForm/>}/>
+                <Route path="/hr/loans/:id" element={<LoanDetail/>}/>
+                <Route path="/hr/loans/:id/edit" element={<LoanForm/>}/>
+                <Route path="/hr/loan-revisions/:id" element={<LoanRevisionDetail/>}/>
+                <Route path="/hr/pf" element={<PayrollConfigs/>}/>
+                <Route path="/hr/pf/new" element={<PayrollConfigForm/>}/>
+                <Route path="/hr/pf/:id" element={<PayrollConfigDetail/>}/>
+                <Route path="/hr/pf/:id/edit" element={<PayrollConfigForm/>}/>
+                <Route path="/hr/claims" element={<Claims/>}/>
+                <Route path="/hr/claims/new" element={<ClaimForm/>}/>
+                <Route path="/hr/claims/policy" element={<ExpensePolicy/>}/>
+                <Route path="/hr/claims/:id" element={<ClaimDetail/>}/>
+                <Route path="/hr/claims/:id/edit" element={<ClaimForm/>}/>
+                <Route path="/hr/travel" element={<TravelClaims/>}/>
+                <Route path="/hr/insurance" element={<Insurance/>}/>
+                <Route path="/hr/insurance/new" element={<PolicyForm/>}/>
+                <Route path="/hr/insurance/:id" element={<PolicyDetail/>}/>
+                <Route path="/hr/insurance/:id/edit" element={<PolicyForm/>}/>
+                <Route path="/hr/my-cover" element={<MyCover/>}/>
+                <Route path="/hr/evaluation" element={<Evaluation/>}/>
+                <Route path="/hr/reviews/new" element={<CycleForm/>}/>
+                <Route path="/hr/reviews/:id" element={<CycleDetail/>}/>
+                <Route path="/hr/reviews/:id/edit" element={<CycleForm/>}/>
+                <Route path="/hr/evaluations/:id" element={<EvaluationDetail/>}/>
+                <Route path="/hr/tenants" element={<Tenants/>}/>
+                <Route path="/hr/tenants/new" element={<TenantForm/>}/>
+                <Route path="/hr/tenants/:id" element={<TenantDetail/>}/>
+                <Route path="/hr/tenants/:id/edit" element={<TenantForm/>}/>
+                <Route path="/hr/allotments/:id" element={<AllotmentDetail/>}/>
+                <Route path="/hr/parking" element={<Parking/>}/>
+                <Route path="/hr/parking/new" element={<ParkingForm/>}/>
+                <Route path="/hr/parking/:id" element={<ParkingDetail/>}/>
+                <Route path="/hr/parking/:id/edit" element={<ParkingForm/>}/>
+                <Route path="/hr/dashboard" element={<HrDashboard/>}/>
+                <Route path="/hr/mis" element={<HrMis/>}/>
                 <Route path="/hr/recruitment" element={<Recruitment/>}/>
                 <Route path="/hr/vacancies/new" element={<VacancyForm/>}/>
                 <Route path="/hr/vacancies/:id/edit" element={<VacancyForm/>}/>

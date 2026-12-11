@@ -14,7 +14,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 | A | Foundation — login, roles, settings, masters, workflow, QR, shell | 🟡 Web lagbhag poora · Android baad mein |
 | B | Procurement, Vendors, Stores | 🟡 Chal raha hai |
 | C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ✅ Web/backend complete |
-| D | HR, Labour, Assets, Plant & Machinery | 🟡 Labour ✅ · Assets ✅ · Plant ✅ · HR 🟡 (People: HR-01/02/04/14 ✅; time, payroll, benefits, property baaki) |
+| D | HR, Labour, Assets, Plant & Machinery | 🟡 Labour ✅ · Assets ✅ · Plant ✅ · HR 🟡 (People: HR-01/02/04/14 ✅; Time: HR-10/11/13 ✅; Payroll: HR-05/08/12 ✅; claims, travel, insurance, evaluation, MIS, property baaki) |
 | E | Accounts & Tally | ⬜ |
 | F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 Ask Span preview chal raha hai |
 
@@ -149,11 +149,11 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ## Phase D — HR, Labour, Assets, Plant
 
 ### HR, Tenant & Parking
-- ~~HR-01 Employee Database~~ ✅ · ~~HR-02 Recruitment~~ ✅ · ⬜ HR-03 Travel Reimbursement · ~~HR-04 Transfers~~ ✅
-- ⬜ HR-05 Loans & Advances · ⬜ HR-06 Claims · ⬜ HR-07 Insurance · ⬜ HR-08 PF
-- ⬜ HR-09 Evaluation · ⬜ HR-10 Attendance · ⬜ HR-11 Leaves · ⬜ HR-12 Payroll & accounts update
-- ⬜ HR-13 Comp Off & OT · ~~HR-14 Documents~~ ✅ · ⬜ HR-15 MIS · ⬜ HR-16 Reports & Dashboard
-- ⬜ HR-17 Tenant Management · ⬜ HR-18 Parking Management
+- ~~HR-01 Employee Database~~ ✅ · ~~HR-02 Recruitment~~ ✅ · ~~HR-03 Travel Reimbursement~~ ✅ · ~~HR-04 Transfers~~ ✅
+- ~~HR-05 Loans & Advances~~ ✅ · ~~HR-06 Claims~~ ✅ · ~~HR-07 Insurance~~ ✅ · ~~HR-08 PF~~ ✅
+- ~~HR-09 Evaluation~~ ✅ · ~~HR-10 Attendance~~ ✅ · ~~HR-11 Leaves~~ ✅ · ~~HR-12 Payroll & accounts update~~ ✅
+- ~~HR-13 Comp Off & OT~~ ✅ · ~~HR-14 Documents~~ ✅ · ~~HR-15 MIS~~ ✅ · ~~HR-16 Reports & Dashboard~~ ✅
+- ~~HR-17 Tenant Management~~ ✅ · ~~HR-18 Parking Management~~ ✅
 - ✅ ⭐ Employee master field sections (roster / personal / pay / self), Aadhaar masked (last 4 + keyed hash), effective-dated changes, exit blocked by unreturned assets and access closing at the last working day
 - ✅ ⭐ Site licences & fitness (crane operator, rigger, welder, height-work medical, HMV) with validity and 30-day expiry tab
 
@@ -202,4 +202,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
 
 ---
-*Last updated: 2026-12-10 — HR People batch (HR-01, HR-02, HR-04, HR-14) complete: employee master with role-separated sections and self-service, masked Aadhaar, effective-dated changes, exits that wait for asset return and close access at the last working day, transfers with releasing / receiving / HR approval that move site access on the effective date, recruitment with dedupe, assigned-interviewer access and single conversion, verified + versioned HR documents with ⭐ site-licence expiry. Earlier today: Plant & Machinery (MC-01–10), Asset Management (AS-01–06). Next: HR time (attendance, leave, comp-off/OT).*
+*Last updated: 2026-12-11 — HR Payroll batch (HR-05, HR-08, HR-12) complete: payroll-checker signed statutory rules (PF 12/12, EPS 8.33 % on ₹15,000, EDLI, ESI 0.75/3.25 up to ₹21,000, PT slabs, OT basis, 50 % deduction cap); loans & advances (HR → finance → UTR disbursement, recovery capped at balance and deduction limit, pause / reschedule / early settlement only by approved revision); payroll run from the frozen attendance month and approved OT — exceptions block or hold, lock → checker → finance posts one balanced project-wise journal (never twice), slips published, reversal or supplementary run for corrections; PF ECR, ESI, bank advice and salary register files; A4 payslip. Earlier: HR Time batch (HR-10, HR-11, HR-13) complete: site-QR / web check-in with geofence (flag or block) and one open punch (repeated check-in returns the same punch), old-site punches refused after transfer, supervisor fallback marked as an exception, missing out-punches auto-flagged and regularised by the site supervisor, monthly register + freeze (blocked by unresolved exceptions, locked once submitted, project split kept for payroll); leave with live calendar preview, ledger balances (reserve / release / consume / withdraw), overlap block and short-balance routing (block · LOP · HR advance stage), default Indian leave types; OT checked against attendance with daily / monthly caps at 2×, comp-off credited once with 90-day expiry and no hour both paid and credited; ⭐ night-pour shift. Earlier: HR People batch (HR-01/02/04/14), Plant & Machinery, Assets. Next: HR payroll (HR-05 / 08 / 12).*

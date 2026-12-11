@@ -68,6 +68,8 @@ def actions(request, code):
             permitted=authz.check(r.resource,r.action,entity_id=e['id'],project_id=p['id'],site_id=site['id']).allowed
         else:
             permitted=any((g.role,r.resource,r.action) in authz.grants for g in authz.grantables)
+        if not permitted:  # self-service actions (e.g. attendance check-in) are re-checked by the owning module
+            permitted=any(getattr(authz.grants.get((g.role,r.resource,r.action)),'scope',None)=='self' for g in authz.grantables)
         if permitted:
             if not r.web_route.startswith('/') or r.web_route.startswith('//') or '\\' in r.web_route: continue
             allowed.append({"key": r.key, "label": r.label, "labelHi": r.label_hi, "icon": r.icon,

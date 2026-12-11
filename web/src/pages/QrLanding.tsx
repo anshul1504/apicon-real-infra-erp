@@ -44,7 +44,7 @@ export default function QrLanding() {
   const go = (a: Action) => {
     if(site.length!==3||err)return;
     localStorage.setItem("bs.context", JSON.stringify({ e: site[0], p: site[1], s: site[2] }));
-    location.href = a.webRoute;
+    location.href = a.webRoute.replace('{qr}', encodeURIComponent(code ?? ''));
   };
   const options = (data?.contexts ?? []).map((e: any) => ({ value: e.id, label: e.code, children: e.projects.map((p: any) => ({
     value: p.id, label: `${p.code} · ${p.name}`, children: p.sites.map((s: any) => ({ value: s.id, label: s.code })) })) }));

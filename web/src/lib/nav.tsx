@@ -112,7 +112,7 @@ export const NAV: NavSection[] = [
       {key:"/sales/submitted",label:"Submitted Bills",ready:true,group:"Client billing",srs:"SL-04"},
       {key:"/sales/certified",label:"Client Certified Bills",ready:true,group:"Client billing",srs:"SL-05"},
     ] },
-    { key: "/accounts", module: "accounts", label: "Accounts & Tally", icon: <BankOutlined />, phase: "Phase E", color: "#1F6FB2",
+    { key: "/accounts", module: "accounts", label: "Accounts & Tally", icon: <BankOutlined />, phase: "Live", color: "#1F6FB2",
       desc: "Payables, receivables, journals and Tally export", children: [
       {key:"/accounts/books",label:"Books overview",ready:true,group:"Masters"},
       {key:"/accounts/coa",label:"Chart of Accounts",ready:true,group:"Masters",srs:"AC-01"},
@@ -138,7 +138,7 @@ export const NAV: NavSection[] = [
     ] },
   ] },
   { title: "Resources", items: [
-    { key: "/hr", module: "hr", label: "HR, Tenant & Parking", icon: <TeamOutlined />, phase: "Phase D", color: "#C2255C",
+    { key: "/hr", module: "hr", label: "HR, Tenant & Parking", icon: <TeamOutlined />, phase: "Live", color: "#C2255C",
       desc: "Employees, attendance, leave, payroll, tenants and parking", children: [
       {key:"/hr/employees",label:"Employees",ready:true,group:"People",srs:"HR-01"},
       {key:"/hr/me",label:"My profile",ready:true,group:"People"},
@@ -204,8 +204,8 @@ export const NAV: NavSection[] = [
     ] },
   ] },
   { title: "System", items: [
-    { key: "/reports", module: "reports", label: "Reports", icon: <AuditOutlined />, phase: "Phase F", color: "#495057",
-      desc: "Cross-module MIS, exports and audit trail", children: [
+    { key: "/reports", module: "reports", label: "Reports", icon: <AuditOutlined />, phase: "Live", color: "#495057",
+      desc: "Every MIS and register in one place, export log and audit trail", children: [
       ...g("Reports", "/reports", [["center", "Report Center"], ["exports", "Exports"], ["audit", "Audit Trail"]]),
     ] },
     { key: "/helpdesk", module: "helpdesk", label: "IT Helpdesk", icon: <CustomerServiceOutlined />, phase: "Live", color: "#0B7285",
@@ -248,5 +248,5 @@ export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => 
 
 // Delivered screens share one readiness catalogue for sidebar, launcher and command search.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/contracts/completion", "/contracts/labour-report", "/contracts/measurements", "/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/data-entry", "/settings/qr"].includes(leaf.key)) leaf.ready = true;
+  if (["/contracts/completion", "/contracts/labour-report", "/contracts/measurements", "/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/data-entry", "/settings/qr", "/reports/center", "/reports/exports", "/reports/audit"].includes(leaf.key)) leaf.ready = true;
 }

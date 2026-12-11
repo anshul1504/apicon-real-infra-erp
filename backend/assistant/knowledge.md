@@ -229,6 +229,16 @@ PO print/PDF uses an A4 layout with side-by-side addresses and totals; browser-a
 - Ask Span `search_store_records` supports `transfers`, `transfer_receipts` and `transfer_discrepancies`, using the same two-party read scope.
 
 ## Live dashboard and module launcher
+- **Role dashboard (11 Dec 2026):** `/dashboard` is now different for every role (`/dashboard/role`). The modules of your role come first, tagged **Your role**, and other modules you can open follow. The **My focus / module / All** switch filters the sections. Every section has KPI tiles and charts (trend lines, monthly bars, donuts, ranked bars), and a click opens the register. Examples:
+  - Site engineer: DPR and manpower trend, hindrance hours, QC results and snags, labour on site, machine hours.
+  - Accountant: payments released, payables ageing, vouchers.
+  - Billing: billed vs certified vs received.
+  - HR: headcount by department, leave.
+  - Plant: fleet availability, working vs idle hours, diesel.
+  - IT: tickets by priority.
+  - Each employee also gets **My workspace**: own attendance this month, leave and claims.
+  - Approvals waiting on you are shown by due date and by register.
+- Every figure counts only records your role can open, in the selected company / project. Pay and CTC are never added up on the dashboard; HR MIS has its own payroll permission.
 - Dashboard (`/dashboard`) summarises the selected entity/project using `/workspace/overview`: full database register/status totals, pending/overdue approvals, recent authorised documents, permitted creation shortcuts and posted stock by condition and UOM. Mixed UOMs are never added together. No data is fabricated from planned modules or inferred from a limited register page.
 - Every count, recent record and stock group uses the same RBAC resolver as operational APIs; shared transfers appear for either party without revealing source inventory. Creation shortcuts use actual resource/action grants in the active context. Project/site approval links include both transfer parties.
 - The All modules page retains the client-approved original tile-grid layout. Availability badges follow delivered navigation screens, including PR-09; planned modules remain clearly marked. The New request shortcut appears only with material-request creation authority. Dashboard refreshes each minute and supports explicit retry/refresh.
@@ -776,6 +786,8 @@ Flow: payroll checker signs off the statutory rules → attendance month frozen 
   - Procurement & stores: Material Request (PDF), Purchase Indent (PDF), RFQ / enquiry to vendors (RFQ PDF), Comparative Statement with award recommendation (Comparative PDF on the award workspace, landscape), Purchase Order, Goods Receipt Note (GRN PDF), Material Issue Slip (Issue slip PDF), Supplier Bill Passing with 3-way match and net payable (Bill passing PDF), gate / transfer / return passes.
   - Projects: Daily Progress Report (DPR PDF, landscape: work done, resources, hindrances), Bar Bending Schedule (BBS PDF, weight by diameter), EOT claim and Price Variation claim (PDF buttons in Contract administration rows).
   - Contracts, QC and Sales: work order, contractor bill / settlement, WCC, QC / snag / bridge QA reports, RA abstract, sales order, JMR, client certificate, money receipt.
+  - Accounts: Journal voucher (Voucher PDF on a JV), Payment voucher (on a vendor / contractor payment), Bank reconciliation statement (BRS PDF).
+  - HR: Offer letter (on a candidate once offer terms are set, HR only), Relieving & experience letter (on an approved / completed exit), salary slip.
 
 ## Module overview pages — Live 11 Dec 2026
 Clicking a module on the launcher, or "Open overview" at the top of its sidebar flyout, opens that module's overview page. It shows the number of screens and sections, approvals waiting for you in that module and the current project, and items you are working on, followed by searchable tiles for every available screen grouped like the sidebar. A module with no screens yet shows "Coming soon". Use "Approvals" to jump to your queue and "Open …" for the main screen. You only see modules your role is granted. Accounts' old home is now under Accounts → Books (`/accounts/books`).
@@ -815,3 +827,44 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
 - **Import from Excel**: Labour → Labour master → Import workers, or Settings → Items → Import items (super admin). Download the template, fill it, upload → the dry run shows each row's errors and saves nothing → "Import N valid rows". Fix the red rows and upload again — rows already created are skipped, never duplicated. Only the last 4 digits of ID numbers are kept.
 - **Read a document (OCR)**: on any attachment that is a PDF or photo press the scan icon → choose Delivery challan, Supplier invoice, Receipt, E-way bill or Weighbridge slip → "Read document". BridgeLink shows what it read with page and confidence, suggests the supplier and catalogue items, and you must confirm supplier, document number, tax and quantities. Every re-read is a new revision; your corrections are kept with the original scan. If OCR is unavailable, enter the values manually.
 - **Data-entry metrics**: Settings → Data-entry Metrics (company admin, management) shows median completion time against the targets (material request under 60 s, DPR under 90 s), how much was prefilled, how often prefilled values were corrected, failed saves and duplicates blocked.
+
+## Reports module — Live 11 Dec 2026
+- Reports › Report Center: every report / register / MIS screen you can open, grouped by module, with search. Open it from the launcher tile "Reports".
+- Reports › Exports log: every file you downloaded (CSV, Excel, PDF, Tally XML) and every document you printed / saved as PDF, with date filter. Auditors and company admins can switch to "Everyone".
+- Reports › Audit trail (auditor / company admin): who did what and when — filter by date, person, action, record type or text; open an event to see the changed data and jump to the record; export CSV. Read-only.
+
+## Notifications, email reminders, search and approvals — Live 11 Dec 2026
+- **Bell (header):** the notification centre, with tabs All / Approvals / Alerts / Unread, mark all read, **View all** (`/notifications`) and the gear for settings. It shows:
+  - approvals waiting on you;
+  - reminders while an approval stays pending;
+  - alerts: QC escalations, snag notices, BG / EMD expiry within 30 days (PM, contracts, finance), vendor documents expiring within 15 days (vendor admin, procurement approver);
+  - your IT ticket being resolved.
+- **Notification settings** (`/me/notifications`, also under Help):
+  - switch emails on or off for approvals, reminders, alerts and the daily summary;
+  - reminder interval: 2, 4, 8, 12, 24 or 48 hours, counted from submission;
+  - daily summary time and days;
+  - quiet hours: emails wait until they end;
+  - **Send test** mails you your summary now.
+- Emails go only to real inboxes. Demo or reserved domains (.demo, .local, .test, example.com) get in-app notifications only. Sweeps run every 5 minutes. Nothing is approved or changed by a reminder.
+- **Search (⌘K / Ctrl K):**
+  - finds records by document number, name, code, summary, invoice or certificate number, across every register your role can view (MR, PO, GRN, bills, RA bills, DPRs, snags, employees, machines, tickets…);
+  - each word must match;
+  - recently opened records are listed first;
+  - screens and actions are also searchable.
+- **Approvals (`/inbox`):**
+  - tabs: Waiting on me, Submitted by me (with the stage it is at and who it waits for), Decided by me (your decision and note);
+  - tiles: overdue and due in 24 h;
+  - filters by register and due date, plus search;
+  - a Review button on each row.
+- **Report an issue (bug icon):** choose urgency (IT reply time shown) and paste a screenshot with Ctrl/⌘ + V. Page, device and the last real error are attached.
+- **Ask Span:** opens from the chat button or Help. It shows role-based starter cards, can expand to a wide panel, and has copy and follow-up buttons on each answer.
+- **Ask Span guided menu:** click **Show menu** (or **Main menu** under any answer) and pick a button:
+  - Approvals: what is waiting, inbox, reminder timing;
+  - Create something: only the forms your modules allow;
+  - Find a record: type a number or name, then tap a result to open it;
+  - Reports & dashboards;
+  - How do I…: step-by-step guides;
+  - Report an issue to IT;
+  - Notification settings.
+  You can also just type a question.
+- **Long registers load in pages:** DPRs, customer receipts and contractor attendance show **Load more · x of total** at the bottom. CSV exports and the summary tiles always cover the whole filtered register, never just the loaded page.

@@ -7,9 +7,11 @@ import {Link,useNavigate,useParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx} from '../../lib/context';
+import {PrintButton} from '../../components/PrintDoc';
 import PageHeader from '../../components/PageHeader';
 import RegisterOverview,{RegisterToolbar} from '../../components/RegisterOverview';
 import {downloadCsv} from '../contracts/WorkOrders';
+import {LoadMore,usePagedList} from '../../lib/paged';
 import {label,day,dt,tag,opt,qsOf,Loading,Actions} from '../hr/Hr';
 
 const CRUMB={label:'Accounts & Tally',to:'/accounts'};
@@ -27,7 +29,7 @@ const Ledger=({l}:{l:any})=>!l?<span className="muted">Not yet in books</span>:l
 // ---- AC-03 customer payments (SL-07 receipts — one record) -----------------------------------------------------------------
 export function CustomerPayments(){
  const entity=useEntity(),nav=useNavigate(),{message}=App.useApp(),[search,setSearch]=useState(''),[status,setStatus]=useState<string>(),[unrec,setUnrec]=useState(false);
- const qs=qsOf({entity,search,status,reconciled:unrec?'0':''}),r=useQuery({queryKey:['customer-payments',qs],queryFn:()=>api(`/customer-payments?${qs}`)}),d=r.data,rows=d?.items??[];
+ const qs=qsOf({entity,search,status,reconciled:unrec?'0':''}),r=usePagedList(['customer-payments',qs],`/customer-payments?${qs}`),d=r.first,rows=r.items;
  return <Shell title="Customer payments" crumb="Customer Payment" sub="Client receipts (RTGS / NEFT / PFMS) are one record shared with Sales › Payment collection: record it here or there, it is checked once by finance, posts one ledger voucher on the chosen bank account and is reconciled against the bank statement."
   actions={<Space>{d?.canCreate&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/accounts/customer-payments/new')}>Record receipt</Button>}
    <Button icon={<DownloadOutlined/>} onClick={()=>downloadCsv(`/customer-payments?${qs}&export=csv`,'customer-payments.csv').catch(e=>message.error(errorText(e)))}>CSV</Button></Space>}>
@@ -35,12 +37,12 @@ export function CustomerPayments(){
   <RegisterOverview loading={r.isLoading} metrics={[{label:'Posted receipts',value:`₹${money(d?.summary.posted)}`,hint:'finance-confirmed',tone:'green'},{label:'On-account credit',value:`₹${money(d?.summary.onAccount)}`,hint:'not yet applied to bills'},
    {label:'Awaiting finance',value:d?.summary.inReview??0,hint:'finance checker posts',tone:'amber'},{label:'Not bank-reconciled',value:d?.summary.unreconciled??0,hint:'match in Bank reconciliation',tone:d?.summary.unreconciled?'amber':'slate',onClick:()=>nav('/accounts/bank-reco')}]}/>
   {!!d?.summary.notInBooks&&<Alert type="warning" showIcon message={`${d.summary.notInBooks} posted receipt(s) are not in the ledger yet`} description="Run Sync on Module postings, or map the bank label in the posting policy." action={<Button onClick={()=>nav('/accounts/postings?source=receivable')}>Module postings</Button>}/>}
-  <Card className="card register-card"><RegisterToolbar title="Receipt register" count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching}>
+  <Card className="card register-card"><RegisterToolbar title="Receipt register" count={r.total} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching}>
    <div className="register-filters"><Space wrap><Select allowClear placeholder="Any state" style={{width:150}} value={status} onChange={setStatus} options={opt(['draft','in_review','returned','posted','reversed','rejected','cancelled'])}/>
     <Checkbox checked={unrec} onChange={e=>setUnrec(e.target.checked)}>Only unreconciled</Checkbox></Space></div></RegisterToolbar>
    <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x:1100}} columns={[{title:'Receipt',render:(_:any,x:any)=><div className="vd-name"><Link to={`/sales/collections/${x.id}`}>{x.documentNo}</Link><b>{x.bankRef}</b><small>{x.project} · {x.agreementNo}</small></div>},
     {title:'Credited',dataIndex:'receivedOn',render:day,width:110},{title:'Bank account',dataIndex:'bankAccount',ellipsis:true},{title:'Amount',dataIndex:'amount',align:'right' as const,render:money},{title:'On account',dataIndex:'onAccount',align:'right' as const,render:amt},
-    {title:'Ledger',render:(_:any,x:any)=>x.status==='posted'||x.status==='reversed'?<Ledger l={x.ledger}/>:'—'},{title:'Bank reconciled',render:(_:any,x:any)=>x.reconciledOn?<Tooltip title={x.statementRef}>{day(x.reconciledOn)}</Tooltip>:x.status==='posted'?<Tag color="gold">Pending</Tag>:'—'},{title:'State',dataIndex:'status',render:tag}]}/></Card>
+    {title:'Ledger',render:(_:any,x:any)=>x.status==='posted'||x.status==='reversed'?<Ledger l={x.ledger}/>:'—'},{title:'Bank reconciled',render:(_:any,x:any)=>x.reconciledOn?<Tooltip title={x.statementRef}>{day(x.reconciledOn)}</Tooltip>:x.status==='posted'?<Tag color="gold">Pending</Tag>:'—'},{title:'State',dataIndex:'status',render:tag}]}/><LoadMore q={r}/></Card>
  </Shell>;
 }
 
@@ -151,7 +153,7 @@ export function VendorPaymentDetail(){
  const steps=['draft','in_review','approved','released','paid'];
  return <Shell title={`${d.documentNo} · ${d.vendor}`} crumb="Vendor Payment" sub={`${label(d.party)} · ${d.mode} from ${d.bankAccount?.code} ${d.bankAccount?.name} · ${day(d.payDate)}`}
   actions={<Space wrap><Actions path={`/vendor-payments/${id}`} record={{...d,permittedTransitions:std}} cfg={{approve:{label:d.stage?.roles?.includes('ORG_ADMIN')?'Approve on-account':'Approve payment',hint:'Bill balances are re-checked; the payment is then released by treasury.'}}}/>
-   {d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/accounts/vendor-payments/${id}/edit`)}>Edit</Button>}
+   <PrintButton to={`/print/payment-voucher/${id}`} label="Payment voucher PDF"/>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/accounts/vendor-payments/${id}/edit`)}>Edit</Button>}
    {has('release')&&<Button type="primary" icon={<SendOutlined/>} onClick={()=>open('release')}>{d.status==='failed'?'Retry release':'Record bank release'}</Button>}
    {has('paid')&&<Button type="primary" icon={<CheckOutlined/>} onClick={()=>open('paid')}>Bank confirmed paid</Button>}{has('failed')&&<Button danger icon={<WarningOutlined/>} onClick={()=>open('failed')}>Transfer failed</Button>}
    {has('void')&&<Button danger onClick={()=>open('void')}>Void</Button>}</Space>}>
@@ -168,7 +170,7 @@ export function VendorPaymentDetail(){
    {key:'attempts',label:`Bank attempts · ${d.attempts.length}`,children:<Card className="card"><Table size="small" rowKey="at" pagination={false} dataSource={d.attempts} locale={{emptyText:'Not released yet'}} columns={[{title:'UTR / cheque',dataIndex:'reference'},{title:'Released',render:(_:any,a:any)=>`${day(a.releasedOn)} · ${a.releasedBy}`},
     {title:'Result',render:(_:any,a:any)=>a.outcome==='paid'?<Tag color="green">Paid</Tag>:a.outcome==='failed'?<Tooltip title={a.reason}><Tag color="red">Failed</Tag></Tooltip>:<Tag color="gold">Awaiting bank</Tag>},{title:'Reason',dataIndex:'reason'},{title:'Recorded by',dataIndex:'decidedBy'}]}/></Card>},
    {key:'history',label:'History',children:<Card className="card"><History items={d.history}/></Card>}]}/>
-  <Modal open={!!modal} title={modal==='release'?'Record bank release':modal==='paid'?'Bank confirmed — mark paid':modal==='failed'?'Transfer failed':'Void payment'} onCancel={()=>setModal(undefined)} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Modal open={!!modal} title={modal==='release'?'Record bank release':modal==='paid'?'Bank confirmed — mark paid':modal==='failed'?'Transfer failed':'Void payment'} onCancel={()=>setModal(undefined)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" onFinish={run}>
     {modal==='release'&&<><Form.Item name="reference" label="UTR / cheque / instruction no." rules={[{required:true}]} extra="Never reused in this company — not even a failed one"><Input maxLength={100}/></Form.Item><Form.Item name="on" label="Released on"><DatePicker format="DD MMM YYYY"/></Form.Item></>}
     {modal==='paid'&&<><Alert type="info" showIcon style={{marginBottom:12}} message="Bills are settled and one voucher posts: Dr payable / Cr bank (and adjustment accounts)."/><Form.Item name="on" label="Debited by bank on" extra="Default today"><DatePicker format="DD MMM YYYY"/></Form.Item></>}
@@ -228,18 +230,18 @@ export function BankReco(){
      {title:'Statement balance',dataIndex:'statementBalance',align:'right' as const,render:money},{title:'Book balance',dataIndex:'bookBalance',align:'right' as const,render:money},{title:'Difference',dataIndex:'difference',align:'right' as const,render:(v:any)=>Number(v)?<span className="text-danger">{money(v)}</span>:'0.00'},
      {title:'State',dataIndex:'status',render:(v:string)=>v==='approved'?<Tag color="green">Locked</Tag>:tag(v)}]}/></Card>},
    {key:'imports',label:'Imports',children:<Card className="card"><Table size="small" rowKey="id" pagination={false} dataSource={w.statements} locale={{emptyText:'No statement imported'}} columns={[{title:'File',dataIndex:'fileName'},{title:'Period',render:(_:any,s:any)=>`${day(s.from)} – ${day(s.to)}`},{title:'Rows',dataIndex:'rows'},{title:'New',dataIndex:'new'},{title:'Already imported',dataIndex:'duplicates'},{title:'By',render:(_:any,s:any)=>`${s.by} · ${dt(s.at)}`}]}/></Card>}]}/>}
-  <Modal open={imp} title="Import bank statement (CSV)" onCancel={()=>setImp(false)} footer={null} destroyOnClose>{err&&<Alert type="error" showIcon message={<pre className="pre-wrap">{err}</pre>} style={{marginBottom:12}}/>}
+  <Modal open={imp} title="Import bank statement (CSV)" onCancel={()=>setImp(false)} footer={null} destroyOnHidden>{err&&<Alert type="error" showIcon message={<pre className="pre-wrap">{err}</pre>} style={{marginBottom:12}}/>}
    <Alert type="info" showIcon style={{marginBottom:12}} message="Columns: Date, Narration / Description, Ref / Chq no., Withdrawal (Debit), Deposit (Credit), Balance. Dates dd-mm-yyyy, dd/mm/yyyy or yyyy-mm-dd. Rows already imported are skipped and keep their match."/>
    <Upload accept=".csv,text/csv" maxCount={1} beforeUpload={f=>{setFile(f);return false;}} onRemove={()=>setFile(undefined)}><Button icon={<UploadOutlined/>}>Choose CSV</Button></Upload>
    <div style={{marginTop:12}}><Button type="primary" disabled={!file} loading={busy} onClick={doImport}>Import</Button></div></Modal>
-  <Modal open={!!rev} title="Unmatch" onCancel={()=>setRev(undefined)} footer={null} destroyOnClose>{err&&<Alert type="error" showIcon message={err} style={{marginBottom:12}}/>}
+  <Modal open={!!rev} title="Unmatch" onCancel={()=>setRev(undefined)} footer={null} destroyOnHidden>{err&&<Alert type="error" showIcon message={err} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" onFinish={async(v:any)=>{if(await call(()=>api(`/bank-reco/matches/${rev.id}/reverse`,{method:'POST',body:{reason:v.reason}}),'Match reversed'))setRev(undefined);}}><Form.Item name="reason" label="Why is the match wrong?" rules={[{required:true}]}><Input.TextArea rows={3} maxLength={500}/></Form.Item><Button danger type="primary" htmlType="submit" loading={busy}>Unmatch</Button></Form></Modal>
-  <Modal open={!!fee} title="Journal for bank charge / interest" onCancel={()=>setFee(undefined)} footer={null} destroyOnClose>{err&&<Alert type="error" showIcon message={err} style={{marginBottom:12}}/>}
+  <Modal open={!!fee} title="Journal for bank charge / interest" onCancel={()=>setFee(undefined)} footer={null} destroyOnHidden>{err&&<Alert type="error" showIcon message={err} style={{marginBottom:12}}/>}
    {fee&&<Alert type="info" showIcon style={{marginBottom:12}} message={`${day(fee.date)} · ${fee.description} · ₹${money(Number(fee.withdrawal)||Number(fee.deposit))}`} description="A draft journal is created; submit it for the finance checker, then match it here."/>}
    <Form form={form} layout="vertical" initialValues={{accountId:(b.chargeAccounts??[]).find((a:any)=>a.code==='5400')?.id}} onFinish={async(v:any)=>{setBusy(true);setErr('');try{const x=await api('/bank-reco/charge-journal',{method:'POST',body:{statementId:fee.id,accountId:v.accountId,narrative:v.narrative??''}});setFee(undefined);message.success(`Draft ${x.documentNo} created`);nav(`/accounts/journals/${x.id}`);}catch(e){setErr(errorText(e));}finally{setBusy(false);}}}>
     <Form.Item name="accountId" label={Number(fee?.withdrawal)?'Charge to (debit)':'Income account (credit)'} rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={(b.chargeAccounts??[]).map((a:any)=>({value:a.id,label:`${a.code} · ${a.name}`}))}/></Form.Item>
     <Form.Item name="narrative" label="Narration"><Input maxLength={300}/></Form.Item><Button type="primary" htmlType="submit" loading={busy}>Create draft journal</Button></Form></Modal>
-  <Modal open={brs} title="New monthly bank reconciliation" onCancel={()=>setBrs(false)} footer={null} destroyOnClose>{err&&<Alert type="error" showIcon message={err} style={{marginBottom:12}}/>}
+  <Modal open={brs} title="New monthly bank reconciliation" onCancel={()=>setBrs(false)} footer={null} destroyOnHidden>{err&&<Alert type="error" showIcon message={err} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" initialValues={{month:dayjs().subtract(1,'month')}} onFinish={async(v:any)=>{setBusy(true);setErr('');try{const x=await api('/bank-reconciliations',{method:'POST',idempotencyKey:brsKey,body:{entityId:ent,accountId:account,month:v.month.startOf('month').format('YYYY-MM-DD'),statementBalance:v.statementBalance!=null?String(v.statementBalance):null}});setBrs(false);nav(`/accounts/brs/${x.id}`);}catch(e){setErr(errorText(e));}finally{setBusy(false);}}}>
     <Form.Item name="month" label="Month" rules={[{required:true}]}><DatePicker picker="month" format="MMM YYYY" disabledDate={c=>!c.endOf('month').isBefore(dayjs(),'day')}/></Form.Item>
     <Form.Item name="statementBalance" label="Statement closing balance (₹)" extra="Leave blank to read it from the imported statement"><InputNumber className="full-width"/></Form.Item><Button type="primary" htmlType="submit" loading={busy}>Prepare BRS</Button></Form></Modal>
@@ -256,7 +258,7 @@ export function BrsDetail(){
  const row=(k:string,v:any,b?:boolean)=><tr><td>{k}</td><td className="num">{b?<b>{money(v)}</b>:money(v)}</td></tr>;
  const lt=(xs:any[]=[],side:'debit'|'credit')=><Table size="small" rowKey="id" pagination={false} dataSource={xs} locale={{emptyText:'None'}} columns={[{title:'Date',dataIndex:'date',render:day,width:100},{title:'Voucher',render:(_:any,x:any)=><Link to={`/accounts/journals/${x.voucherId}`}>{x.voucherNo}</Link>},{title:'Narration',dataIndex:'narrative',ellipsis:true},{title:'Amount',dataIndex:side,align:'right' as const,render:money}]}/>;
  return <Shell title={`${d.documentNo} · ${d.label}`} crumb="Bank Reconciliation" sub={`${d.account.code} ${d.account.name} · ${day(d.periodStart)} – ${day(d.periodEnd)}`}
-  actions={<Space wrap>{d.permittedTransitions?.includes('refresh')&&<Button loading={busy} onClick={()=>act('refresh')}>Refresh figures</Button>}<Actions path={`/bank-reconciliations/${id}`} record={{...d,permittedTransitions:std}} cfg={{submit:{label:'Submit BRS',hint:'Needs nil difference and every match accepted.'},approve:{label:'Approve & lock',hint:'Matches inside this month are frozen until reopened.'}}}/>
+  actions={<Space wrap><PrintButton to={`/print/brs/${id}`} label="BRS PDF"/>{d.permittedTransitions?.includes('refresh')&&<Button loading={busy} onClick={()=>act('refresh')}>Refresh figures</Button>}<Actions path={`/bank-reconciliations/${id}`} record={{...d,permittedTransitions:std}} cfg={{submit:{label:'Submit BRS',hint:'Needs nil difference and every match accepted.'},approve:{label:'Approve & lock',hint:'Matches inside this month are frozen until reopened.'}}}/>
    {d.permittedTransitions?.includes('reopen')&&<Button danger onClick={()=>{setReopen(true);form.resetFields();}}>Reopen</Button>}</Space>}>
   {err&&<Alert type="error" showIcon message={err}/>}
   {d.status==='approved'&&<Alert type="success" showIcon message={`Locked ${dt(d.approvedAt)} — matches dated in this month cannot be changed until it is reopened.`}/>}
@@ -271,6 +273,6 @@ export function BrsDetail(){
   <Tabs items={[{key:'u',label:`Issued, not presented · ${it.unpresented?.length??0}`,children:<Card className="card">{lt(it.unpresented,'credit')}</Card>},{key:'c',label:`Deposited, not credited · ${it.uncredited?.length??0}`,children:<Card className="card">{lt(it.uncredited,'debit')}</Card>},
    {key:'s',label:`On statement, not in books · ${it.statementOnly?.length??0}`,children:<Card className="card"><Table size="small" rowKey="id" pagination={false} dataSource={it.statementOnly??[]} locale={{emptyText:'None'}} columns={[{title:'Date',dataIndex:'date',render:day},{title:'Narration',dataIndex:'description'},{title:'Withdrawal',dataIndex:'withdrawal',align:'right' as const,render:amt},{title:'Deposit',dataIndex:'deposit',align:'right' as const,render:amt}]}/></Card>},
    {key:'h',label:'History',children:<Card className="card"><History items={d.history}/></Card>}]}/>
-  <Modal open={reopen} title="Reopen reconciliation" onCancel={()=>setReopen(false)} footer={null} destroyOnClose><Form form={form} layout="vertical" onFinish={(v:any)=>act('reopen',v.note)}><Form.Item name="note" label="Reason" rules={[{required:true}]}><Input.TextArea rows={3}/></Form.Item><Button danger type="primary" htmlType="submit" loading={busy}>Reopen</Button></Form></Modal>
+  <Modal open={reopen} title="Reopen reconciliation" onCancel={()=>setReopen(false)} footer={null} destroyOnHidden><Form form={form} layout="vertical" onFinish={(v:any)=>act('reopen',v.note)}><Form.Item name="note" label="Reason" rules={[{required:true}]}><Input.TextArea rows={3}/></Form.Item><Button danger type="primary" htmlType="submit" loading={busy}>Reopen</Button></Form></Modal>
  </Shell>;
 }

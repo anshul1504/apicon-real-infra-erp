@@ -19,4 +19,5 @@ app.conf.beat_schedule = {
     "hr-parking-expiry": {"task": "hr.tasks.expire_parking_allocations", "schedule": 21600.0},
     "accounting-ledger-sync": {"task": "accounting.tasks.sync_ledger", "schedule": 900.0},
     "dispatch-outbox": {"task": "core.tasks.dispatch_outbox", "schedule": 10.0},
+    "notify-sweep": {"task": "notify.tasks.notify_sweep", "schedule": 300.0},
 }

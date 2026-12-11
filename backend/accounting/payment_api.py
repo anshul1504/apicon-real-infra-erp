@@ -45,21 +45,27 @@ class CustomerPaymentViewSet(Base):
         if q.get('reconciled') == '0': qs = qs.filter(status='posted', reconciled_on__isnull=True)
         t = q.get('search', '').strip()
         if t: qs = qs.filter(Q(document_no__icontains=t) | Q(bank_ref__icontains=t) | Q(payer__icontains=t) | Q(agreement__agreement_no__icontains=t))
-        rows = []
-        for r in qs.order_by('-received_on', '-created_at')[:500]:
-            rows.append({'id': str(r.pk), 'documentNo': r.document_no, 'status': r.status, 'project': r.project.code if r.project_id else '', 'projectId': str(r.project_id) if r.project_id else None,
-                         'agreementNo': r.agreement.agreement_no, 'client': getattr(r.agreement, 'client_name', '') or '', 'bankRef': r.bank_ref, 'receivedOn': r.received_on,
-                         'amount': svc.s2(r.amount), 'allocated': svc.s2(r.allocated), 'onAccount': svc.s2(r.on_account), 'mode': r.mode, 'bankAccount': r.bank_account,
-                         'reconciledOn': r.reconciled_on, 'statementRef': r.statement_ref, 'ledger': _voucher_of(f'receipt:{r.pk}:post') if r.status in ('posted', 'reversed') else None})
-        if q.get('export') == 'csv':
+        def row(r):
+            return {'id': str(r.pk), 'documentNo': r.document_no, 'status': r.status, 'project': r.project.code if r.project_id else '', 'projectId': str(r.project_id) if r.project_id else None,
+                    'agreementNo': r.agreement.agreement_no, 'client': getattr(r.agreement, 'client_name', '') or '', 'bankRef': r.bank_ref, 'receivedOn': r.received_on,
+                    'amount': svc.s2(r.amount), 'allocated': svc.s2(r.allocated), 'onAccount': svc.s2(r.on_account), 'mode': r.mode, 'bankAccount': r.bank_account,
+                    'reconciledOn': r.reconciled_on, 'statementRef': r.statement_ref, 'ledger': _voucher_of(f'receipt:{r.pk}:post') if r.status in ('posted', 'reversed') else None}
+        qs = qs.order_by('-received_on', '-created_at')
+        if q.get('export') == 'csv':  # the whole filtered register, never a page
+            rows = [row(r) for r in qs]
             return csv_response(f'customer-payments-{e.code}', ['Receipt', 'Project', 'Agreement', 'Bank ref', 'Received', 'Amount', 'Allocated', 'On account', 'Status', 'Voucher', 'Reconciled'],
                                 [[x['documentNo'], x['project'], x['agreementNo'], x['bankRef'], x['receivedOn'], x['amount'], x['allocated'], x['onAccount'], x['status'],
                                   ((x['ledger'] or {}).get('voucher') or {}).get('documentNo', ''), x['reconciledOn'] or ''] for x in rows])
-        posted = [x for x in rows if x['status'] == 'posted']
-        return Response({'entity': {'id': str(e.pk), 'code': e.code, 'name': e.name}, 'entities': self.entities(), 'items': rows,
-                         'summary': {'posted': svc.s2(sum((svc.r2(x['amount']) for x in posted), Z)), 'onAccount': svc.s2(sum((svc.r2(x['onAccount']) for x in posted), Z)),
-                                     'inReview': sum(1 for x in rows if x['status'] == 'in_review'), 'unreconciled': sum(1 for x in posted if not x['reconciledOn']),
-                                     'notInBooks': sum(1 for x in posted if not (x['ledger'] or {}).get('voucher'))},
+        from django.db.models import Sum
+        from core.api.paging import window
+        page, nxt = window(request, qs)
+        rows = [row(r) for r in page]
+        posted = qs.filter(status='posted')
+        agg = posted.aggregate(a=Sum('amount'), o=Sum('on_account'))
+        return Response({'entity': {'id': str(e.pk), 'code': e.code, 'name': e.name}, 'entities': self.entities(), 'items': rows, 'nextCursor': nxt, 'total': qs.count(),
+                         'summary': {'posted': svc.s2(svc.r2(agg['a'] or Z)), 'onAccount': svc.s2(svc.r2(agg['o'] or Z)),
+                                     'inReview': qs.filter(status='in_review').count(), 'unreconciled': posted.filter(reconciled_on__isnull=True).count(),
+                                     'notInBooks': sum(1 for pk in posted.values_list('pk', flat=True) if not (_voucher_of(f'receipt:{pk}:post') or {}).get('voucher'))},
                          'canCreate': self.authz.check('client_receipt', 'create_draft', entity_id=e.pk).allowed})
 
     @action(detail=False, methods=['get'])

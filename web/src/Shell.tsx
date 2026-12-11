@@ -1,10 +1,10 @@
 import ReportIssue from "./components/ReportIssue";
+import NotificationCenter from "./components/NotificationCenter";
 import { useEffect, useState, type ReactNode } from "react";
-import { Badge, Button, Drawer, Dropdown, Grid, Result, Tooltip } from "antd";
-import { BellOutlined, DownOutlined, LockOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, PlusOutlined, QuestionCircleOutlined, SearchOutlined } from "@ant-design/icons";
+import { Button, Drawer, Dropdown, Grid, Result, Tooltip } from "antd";
+import { DownOutlined, LockOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, PlusOutlined, QuestionCircleOutlined, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "react-router-dom";
-import dayjs from "dayjs";
 import UserAvatar from "./components/UserAvatar";
 import Sidebar from "./components/Sidebar";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -30,8 +30,6 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [cmdk, setCmdk] = useState(false);
   const inbox = useQuery({ queryKey: ["inbox"], queryFn: () => api<any>("/me/approvals"), refetchInterval: 60_000 });
   const tasks: any[] = inbox.data?.items ?? [];
-  const qualityAlerts = useQuery({queryKey:["quality-alerts"],queryFn:()=>api<any>("/me/quality-alerts"),refetchInterval:60_000});
-  const notices:any[]=qualityAlerts.data?.items??[];
 
   const toggle = () => setCollapsed((c) => { localStorage.setItem("bs.sbCollapsed", c ? "0" : "1"); return !c; });
 
@@ -64,24 +62,6 @@ export default function Shell({ children }: { children: ReactNode }) {
     <Sidebar collapsed={!mobile && collapsed} onNavigate={() => setDrawer(false)} pending={tasks.length} />
   );
 
-  const notifications = (
-    <div className="notif">
-      <div className="notif-head"><b>Approvals & alerts</b>{tasks.length+notices.length > 0 && <span>{tasks.length+notices.length} waiting</span>}</div>
-      {tasks.length+notices.length === 0 ? <div className="notif-empty"><BellOutlined /><span>You’re all caught up</span></div> : (
-        <div className="notif-list">
-          {notices.slice(0,4).map(n=><button key={n.id} onClick={()=>nav(n.link)}><b>{n.documentNo} · {n.title}</b><span>{n.note}</span><small>{dayjs(n.createdAt).format("DD MMM, h:mm A")}</small></button>)}
-          {tasks.slice(0, 6).map((t) => (
-            <button key={t.id ?? t.recordId} onClick={() => nav(t.link)}>
-              <b>{t.documentNo}</b><span>{t.stage} · from {t.submittedBy}</span>
-              <small className={dayjs(t.dueAt).isBefore(dayjs()) ? "late" : ""}>due {dayjs(t.dueAt).format("DD MMM, h:mm A")}</small>
-            </button>
-          ))}
-        </div>
-      )}
-      <button className="notif-all" onClick={() => nav("/inbox")}>Open approvals inbox</button>
-    </div>
-  );
-
   return (
     <div className={`app ${!mobile && collapsed ? "sb-collapsed" : ""}`}>
       {mobile ? (
@@ -111,13 +91,13 @@ export default function Shell({ children }: { children: ReactNode }) {
               <Button type="primary" icon={<PlusOutlined />}>Create</Button>
             </Dropdown>
           )}
-          <Dropdown trigger={["click"]} placement="bottomRight" popupRender={() => notifications}>
-            <Tooltip title="Approvals & quality alerts"><Badge count={tasks.length+notices.length} size="small" offset={[-6, 6]}>
-              <Button className="hdr-btn" type="text" icon={<BellOutlined />} />
-            </Badge></Tooltip>
-          </Dropdown>
+          <NotificationCenter />
           {me && !(me.modules ?? []).every((m: string) => m === "portal") && <ReportIssue />}
-          {screens.md && <Tooltip title="Help"><Button className="hdr-btn" type="text" icon={<QuestionCircleOutlined />} /></Tooltip>}
+          {screens.md && <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [
+            { key: "ask", label: "Ask Span — chat help" }, { key: "search", label: `Search records (${/Mac/i.test(navigator.platform) ? "⌘" : "Ctrl"} K)` },
+            { key: "/me/notifications", label: "Email & reminder settings" }, { key: "/helpdesk/tickets", label: "My IT tickets" }, { key: "/reports/center", label: "Report Center" },
+          ], onClick: ({ key }) => key === "ask" ? window.dispatchEvent(new Event("bs:assistant-open")) : key === "search" ? setCmdk(true) : nav(key) }}>
+            <Tooltip title="Help"><Button className="hdr-btn" type="text" icon={<QuestionCircleOutlined />} aria-label="Help" /></Tooltip></Dropdown>}
           <span className="hdr-divider" />
           <ProfileMenu placement="bottomRight">
             <button className="hdr-user">

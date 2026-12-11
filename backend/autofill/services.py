@@ -73,7 +73,9 @@ def provenance_record(user, resource, record_id, fields):
         if f.get('reason'): row.reason = f['reason'][:500]
         row.save()
         out.append(row)
-    audit('provenance.recorded', obj, actor=user, data={'fields': len(out), 'overridden': sum(1 for r in out if r.source == 'user' and r.origin != 'user')})
+    changed = [r.field for r in out if r.source == 'user' and r.origin != 'user']
+    if changed:  # only a user overriding an auto-filled value is an audit fact; plain autofill stays in FieldProvenance
+        audit('autofill.override', obj, actor=user, reason='; '.join(r.reason for r in out if r.reason)[:500], data={'fields': changed[:50]})
     return out
 
 

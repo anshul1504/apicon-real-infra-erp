@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "accounting.apps.AccountingConfig",
     "helpdesk.apps.HelpdeskConfig",
     "autofill.apps.AutofillConfig",
+    "notify.apps.NotifyConfig",
 ]
 
 MIDDLEWARE = [
@@ -74,7 +75,8 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.TraceIdMiddleware",
-    "helpdesk.middleware.HealthMiddleware",  # IT-04: inside the trace id, records abnormal API requests
+    "helpdesk.middleware.HealthMiddleware",
+    "core.audit_api.ExportAuditMiddleware",  # Reports → Exports: logs every API file download  # IT-04: inside the trace id, records abnormal API requests
 ]
 
 ROOT_URLCONF = "config.urls"

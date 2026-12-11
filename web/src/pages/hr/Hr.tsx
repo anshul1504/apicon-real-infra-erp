@@ -7,6 +7,7 @@ import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx,useRecordContext} from '../../lib/context';
+import {PrintButton} from '../../components/PrintDoc';
 import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/RegisterOverview';
@@ -46,7 +47,7 @@ function Actions({path,record,cfg={}}:{path:string;record:any;cfg?:Record<string
  const run=async(v:any)=>{setBusy(true);setError('');try{await api(`${path}/transitions`,{method:'POST',body:{expectedVersion:record.version,action:act,note:v.note??''}});await qc.invalidateQueries();setAct(undefined);message.success(`${c(act!).label??label(act)} recorded`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const cur=act?c(act):undefined;
  return <>{(record.permittedTransitions??[]).map((a:string)=>{const k=c(a);return <Button key={a} icon={a==='submit'?<SendOutlined/>:undefined} type={k.primary?'primary':'default'} danger={k.danger} onClick={()=>{setAct(a);setError('');form.resetFields();}}>{k.label??label(a)}</Button>;})}
- <Modal open={!!act} title={cur?.label??label(act)} onCancel={()=>setAct(undefined)} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}{cur?.hint&&<Alert type="info" showIcon message={cur.hint} style={{marginBottom:12}}/>}
+ <Modal open={!!act} title={cur?.label??label(act)} onCancel={()=>setAct(undefined)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}{cur?.hint&&<Alert type="info" showIcon message={cur.hint} style={{marginBottom:12}}/>}
  <Form form={form} layout="vertical" onFinish={run}>{cur?.note!=='none'&&<Form.Item name="note" label="Note / reason" rules={cur?.note==='required'?[{required:true,message:'Record the reason'}]:[]}><Input.TextArea rows={3} maxLength={4000}/></Form.Item>}
  <Button type="primary" htmlType="submit" loading={busy}>Confirm</Button></Form></Modal></>;
 }
@@ -268,7 +269,7 @@ export function ExitDetail(){
  const {id}=useParams(),nav=useNavigate(),r=useQuery({queryKey:['employee-exit',id],queryFn:()=>api(`/employee-exits/${id}`)}),d=r.data;useRecordContext(id,d?.projectId,undefined,d?.entityId);
  if(!d)return <Loading r={r} what="exit"/>;
  return <Space direction="vertical" className="full-width"><PageHeader title={`${d.documentNo} · ${EXIT[d.exitType]}`} sub={`${d.employee.code} · ${d.employee.name} · last working day ${day(d.effectiveDate)}`} crumbs={[CRUMB,{label:'Exits',to:'/hr/exits'},{label:d.documentNo}]}
-  actions={<Space wrap>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/exits/${id}/edit`)}>Edit draft</Button>}<Actions path={`/employee-exits/${id}`} record={d} cfg={{submit:{label:'Submit for approval'}}}/></Space>}/>
+  actions={<Space wrap>{['approved','completed'].includes(d.status)&&<PrintButton to={`/print/relieving-letter/${id}`} label="Relieving letter PDF"/>}{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/exits/${id}/edit`)}>Edit draft</Button>}<Actions path={`/employee-exits/${id}`} record={d} cfg={{submit:{label:'Submit for approval'}}}/></Space>}/>
  <DocSteps steps={[{key:'draft',label:'Draft'},{key:'in_review',label:'Manager → HR'},{key:'approved',label:'Serving notice'},{key:'completed',label:'Separated'}]} status={d.status}/>
  {d.openCustody?.length>0&&!['approved','completed'].includes(d.status)&&<Alert type="warning" showIcon message="Company assets still issued — return them before approval" description={d.openCustody.map((a:any)=>`${a.tag} · ${a.name} (${a.documentNo})`).join(', ')}/>}
  <Card className="card"><Descriptions bordered size="small" column={{xs:1,md:2}} items={[{label:'Employee',children:<EmpCell e={d.employee}/>},{label:'Exit type',children:EXIT[d.exitType]},{label:'Resignation date',children:day(d.resignationDate)},{label:'Last working day',children:day(d.effectiveDate)},
@@ -490,7 +491,7 @@ export function CandidateDetail(){
   actions={<Space wrap>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/candidates/${id}/edit`)}>{['interview','offer'].includes(d.stage)?'Edit / offer terms':'Edit'}</Button>}
   {d.canManage&&['screening','interview'].includes(d.stage)&&<Button onClick={()=>setModal('round')}>Schedule interview</Button>}
   {(d.nextStages??[]).map((s:string)=><Button key={s} danger={['rejected','withdrawn'].includes(s)} onClick={()=>setStage(s)}>{s==='screening'?'Shortlist':s==='offer_accepted'?'Offer accepted':s==='joined'?'Mark joined':label(s)}</Button>)}
-  {d.canConvert&&<Button type="primary" icon={<UserAddOutlined/>} onClick={convert}>Create employee</Button>}{d.employee&&<Button onClick={()=>nav(`/hr/employees/${d.employee.id}`)}>Employee {d.employee.code}</Button>}
+  {d.canManage&&d.offerCtc&&<PrintButton to={`/print/offer-letter/${id}`} label="Offer letter PDF"/>}{d.canConvert&&<Button type="primary" icon={<UserAddOutlined/>} onClick={convert}>Create employee</Button>}{d.employee&&<Button onClick={()=>nav(`/hr/employees/${d.employee.id}`)}>Employee {d.employee.code}</Button>}
   <Actions path={`/candidates/${id}`} record={d} cfg={{submit:{label:'Send offer for approval'},approve:{label:'Approve offer'}}}/></Space>}/>
  <DocSteps steps={[{key:'applied',label:'Applied'},{key:'screening',label:'Shortlisted'},{key:'interview',label:'Interview'},{key:'offer',label:'Offer'},{key:'offer_accepted',label:'Accepted'},{key:'joined',label:'Joined'}]} status={['rejected','withdrawn'].includes(d.stage)?'rejected':d.stage}/>
  {d.duplicateOf&&<Alert type="warning" showIcon message={<>Linked duplicate of <Link to={`/hr/candidates/${d.duplicateOf.id}`}>{d.duplicateOf.documentNo} · {d.duplicateOf.name}</Link></>}/>}

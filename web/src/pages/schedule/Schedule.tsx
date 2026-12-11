@@ -149,7 +149,7 @@ export function GanttPage(){
     <Segmented value={view} onChange={(v)=>setView(v as any)} options={[{label:'Bars',value:'bars'},{label:'List',value:'list'}]}/>
    </Space>
    {g.data&&<p className="muted" style={{marginTop:0}}>{g.data.schedule.documentNo} · calendar v{g.data.schedule.calendarVersion} · {fmt(g.data.schedule.start)} → {fmt(g.data.schedule.finish)}{g.data.schedule.dataDate?` · data date ${fmt(g.data.schedule.dataDate)}`:''}{!g.data.hasBaseline?' · no approved baseline yet':''}</p>}
-   {g.isError?<Alert type="error" message={errorText(g.error)}/>:g.isLoading?<Card loading bordered={false}/>:<Gantt data={g.data} mode={view}/>}
+   {g.isError?<Alert type="error" message={errorText(g.error)}/>:g.isLoading?<Card loading variant="borderless"/>:<Gantt data={g.data} mode={view}/>}
   </Card>}
  </Space>;
 }

@@ -26,7 +26,7 @@ MODULES: dict[str, set[str]] = {
                "AP_AR_MAKER", *MGMT},
     "plant": {"PLANT_DISPATCHER", "MACHINE_OPERATOR", "MAINTENANCE_CHECKER", "PROJECT_MANAGER", "SITE_ENGINEER", "STORE_KEEPER", "STORE_CHECKER",
               "FINANCE_CHECKER", "ACCOUNTANT", "AP_AR_MAKER", *MGMT},
-    "reports": {"ORG_ADMIN", "PROJECT_MANAGER", "ACCOUNTANT", "FINANCE_CHECKER", *MGMT},
+    "reports": set(),  # every internal user: Report Center lists only their modules; exports are personal; audit trail needs a grant
     "helpdesk": set(),  # ⭐ IT helpdesk: every internal user (report issues, own tickets, access requests); see for_roles
     "settings": {"ORG_ADMIN"},
     "portal": {"VENDOR_EXTERNAL"},  # external vendor principals see only their portal
@@ -38,5 +38,5 @@ def for_roles(roles) -> list[str]:
     if "SUPER_ADMIN" in roles:
         return [m for m in MODULES if m != "portal"]  # includes helpdesk
     out = [m for m, allowed in MODULES.items() if roles & allowed]
-    if roles - EXTERNAL: out.append("helpdesk")  # internal staff only; external parties use their own portal / contacts
+    if roles - EXTERNAL: out += ["reports", "helpdesk"]  # internal staff only; external parties use their own portal / contacts
     return out

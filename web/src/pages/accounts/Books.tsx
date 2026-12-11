@@ -7,6 +7,7 @@ import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx} from '../../lib/context';
+import {PrintButton} from '../../components/PrintDoc';
 import PageHeader from '../../components/PageHeader';
 import RegisterOverview,{RegisterToolbar} from '../../components/RegisterOverview';
 import {downloadCsv} from '../contracts/WorkOrders';
@@ -128,7 +129,7 @@ export function AccountDetail(){
    {label:'Description',children:d.description||'—'}]}/></Card>
   {d.hasPostings&&!d.canDelete&&<Alert type="info" showIcon message="This account has journal lines — it can only be closed, never deleted."/>}
   <Card className="card" title="History"><History items={d.history}/></Card>
-  <Modal open={!!open} title={open==='close'?'Close account':'Reopen account'} onCancel={()=>setOpen(undefined)} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Modal open={!!open} title={open==='close'?'Close account':'Reopen account'} onCancel={()=>setOpen(undefined)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" onFinish={act}>{open==='close'&&<Form.Item name="closedFrom" label="Closed from" rules={[{required:true}]} extra="Must be after the last posting; history stays"><DatePicker format="DD MMM YYYY" disabledDate={c=>c.isBefore(dayjs(),'day')}/></Form.Item>}
     <Form.Item name="reason" label="Reason" rules={[{required:true}]}><Input.TextArea rows={3} maxLength={300}/></Form.Item><Button type="primary" htmlType="submit" loading={busy}>Confirm</Button></Form></Modal>
  </Shell>;
@@ -155,7 +156,7 @@ export function Groups(){
   <Card className="card" title="Group master"><Table rowKey="id" size="small" pagination={false} dataSource={d.items} columns={[{title:'Code',dataIndex:'code'},{title:'Name',dataIndex:'name'},{title:'Parent',render:(_:any,x:any)=>byId[x.parentId]?.name??'—'},
    {title:'Nature',dataIndex:'nature',render:(v:string)=>NATURE[v]},{title:'Statement line',dataIndex:'line',render:(v:string)=>v?LINES[v]??label(v):'—'},{title:'Accounts',dataIndex:'accounts'},{title:'',render:(_:any,x:any)=>x.isActive?null:<Tag>Inactive</Tag>},
    ...(d.canConfigure?[{title:'',render:(_:any,x:any)=><Button size="small" icon={<EditOutlined/>} onClick={()=>{setEdit(x);setError('');form.setFieldsValue(x);}}/>}]:[])]}/></Card>
-  <Modal open={!!edit} title={edit?.id?`Edit ${edit.code}`:'New group'} onCancel={()=>setEdit(undefined)} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Modal open={!!edit} title={edit?.id?`Edit ${edit.code}`:'New group'} onCancel={()=>setEdit(undefined)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" onFinish={save}><Form.Item name="code" label="Code" rules={[{required:true}]}><Input maxLength={30} disabled={!!edit?.id}/></Form.Item><Form.Item name="name" label="Name" rules={[{required:true}]}><Input maxLength={160}/></Form.Item>
     <Form.Item name="parentId" label="Parent group" extra="A group that already holds accounts cannot take sub-groups; loops are refused"><Select allowClear showSearch optionFilterProp="label" options={d.items.filter((g:any)=>g.id!==edit?.id).map((g:any)=>({value:g.id,label:`${g.code} · ${g.name}`}))}/></Form.Item>
     {!parent&&<Form.Item name="nature" label="Nature" rules={[{required:true}]}><Select options={opt(Object.keys(NATURE),NATURE)}/></Form.Item>}
@@ -261,7 +262,7 @@ export function JournalDetail(){
  const acts=(d.permittedTransitions??[]).filter((a:string)=>a!=='reverse');
  return <Shell title={d.documentNo} crumb="JV Entry" sub={`${VKIND[d.kind]} · ${day(d.voucherDate)} · ${d.narrative}`}
   actions={<Space wrap><Actions path={`/journals/${id}`} record={{...d,permittedTransitions:acts}} cfg={{approve:{label:'Approve & post',hint:'Re-checks balance, open period and open accounts; all lines post together or none.'}}}/>
-   {d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/accounts/journals/${id}/edit`)}>Edit</Button>}
+   <PrintButton to={`/print/journal/${id}`} label="Voucher PDF"/>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/accounts/journals/${id}/edit`)}>Edit</Button>}
    {d.permittedTransitions?.includes('reverse')&&<Button danger icon={<RollbackOutlined/>} onClick={()=>{setRev(true);setError('');form.resetFields();}}>Reverse</Button>}</Space>}>
   {d.kind==='system'&&<Alert type="info" showIcon message={<>Module posting from {d.sourceLink?<Link to={d.sourceLink}>{d.sourceRef}</Link>:d.sourceRef} — correct it in its source module (e.g. bill reversal, payroll reversal).</>}/>}
   {d.reversedBy&&<Alert type="warning" showIcon message={<>Reversed by <Link to={`/accounts/journals/${d.reversedBy.id}`}>{d.reversedBy.documentNo}</Link> on {day(d.reversedBy.on)}</>}/>}
@@ -272,7 +273,7 @@ export function JournalDetail(){
    {title:'Project',dataIndex:'project',render:(v:string)=>v??'—'},{title:'Narration',render:(_:any,x:any)=>x.narration||(x.sourceKey?<code>{x.sourceKey}</code>:'—')},{title:'Debit',dataIndex:'debit',align:'right' as const,render:amt},{title:'Credit',dataIndex:'credit',align:'right' as const,render:amt}]}
    summary={()=><Table.Summary.Row><Table.Summary.Cell index={0} colSpan={3}><b>Total</b></Table.Summary.Cell><Table.Summary.Cell index={3} align="right"><b>{money(d.debitTotal)}</b></Table.Summary.Cell><Table.Summary.Cell index={4} align="right"><b>{money(d.creditTotal)}</b></Table.Summary.Cell></Table.Summary.Row>}/></Card>
   <Card className="card" title="History"><History items={d.history}/></Card>
-  <Modal open={rev} title={`Reverse ${d.documentNo}`} onCancel={()=>setRev(false)} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Modal open={rev} title={`Reverse ${d.documentNo}`} onCancel={()=>setRev(false)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Alert type="info" showIcon style={{marginBottom:12}} message="A new posted voucher with debits and credits swapped is created in an open period. The original stays, linked to it."/>
    <Form form={form} layout="vertical" onFinish={reverse}><Form.Item name="on" label="Reversal date" extra="Default today; must be in an open period"><DatePicker format="DD MMM YYYY" disabledDate={c=>c.isBefore(dayjs(d.voucherDate),'day')}/></Form.Item>
     <Form.Item name="reason" label="Reason" rules={[{required:true}]}><Input.TextArea rows={3} maxLength={400}/></Form.Item><Button type="primary" danger htmlType="submit" loading={busy}>Reverse</Button></Form></Modal>
@@ -330,7 +331,7 @@ export function Periods(){
    {title:'Posted vouchers',dataIndex:'posted'},{title:'Journals in review',dataIndex:'inReview',render:(v:number)=>v?<Tag color="gold">{v}</Tag>:0},{title:'Module postings waiting',dataIndex:'exceptions',render:(v:number)=>v?<Link to="/accounts/postings?status=exception"><Tag color="red">{v}</Tag></Link>:0},
    {title:'Locked',render:(_:any,x:any)=>x.lockedAt?`${dt(x.lockedAt)} · ${x.lockedBy}`:'—'},
    {title:'',render:(_:any,x:any)=>x.status==='open'?(d.canLock&&x.ended&&<Button size="small" icon={<LockOutlined/>} onClick={()=>{setAct({p:x,a:'lock'});setError('');form.resetFields();}}>Lock</Button>):(d.canUnlock&&<Button size="small" icon={<UnlockOutlined/>} onClick={()=>{setAct({p:x,a:'unlock'});setError('');form.resetFields();}}>Reopen</Button>)}]}/></Card>
-  <Modal open={!!act} title={act?`${act.a==='lock'?'Lock':'Reopen'} ${act.p.label}`:''} onCancel={()=>setAct(undefined)} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Modal open={!!act} title={act?`${act.a==='lock'?'Lock':'Reopen'} ${act.p.label}`:''} onCancel={()=>setAct(undefined)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" onFinish={run}><Form.Item name="reason" label={act?.a==='lock'?'Note':'Reason'} rules={act?.a==='unlock'?[{required:true}]:[]}><Input.TextArea rows={3}/></Form.Item><Button type="primary" htmlType="submit" loading={busy}>Confirm</Button></Form></Modal>
  </Shell>;
 }
@@ -352,7 +353,7 @@ export function ModulePostings(){
      {title:'Amount',dataIndex:'total',align:'right' as const,render:money},{title:'Status',render:(_:any,x:any)=><Tag color={SRC[x.status]}>{x.status==='exception'?(ERR[x.errorCode]??x.errorCode):label(x.status)}</Tag>},
      {title:'Detail',render:(_:any,x:any)=>x.voucher?<Link to={`/accounts/journals/${x.voucher.id}`}>{x.voucher.documentNo}</Link>:<span className="muted">{x.error}</span>},
      {title:'',render:(_:any,x:any)=>x.errorCode==='PERIOD_LOCKED'&&sm.data?.canRedate&&<Button size="small" onClick={()=>{setRedate(x);setError('');form.resetFields();}}>Post in open month</Button>}]}/></Card>
-  <Modal open={!!redate} title={`Post ${redate?.docRef} in an open month`} onCancel={()=>setRedate(undefined)} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Modal open={!!redate} title={`Post ${redate?.docRef} in an open month`} onCancel={()=>setRedate(undefined)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" onFinish={run}><Form.Item name="postOn" label="Posting date" rules={[{required:true}]} extra="The source date stays on record"><DatePicker format="DD MMM YYYY"/></Form.Item>
     <Form.Item name="reason" label="Reason" rules={[{required:true}]}><Input.TextArea rows={3}/></Form.Item><Button type="primary" htmlType="submit" loading={busy}>Confirm</Button></Form></Modal>
  </Shell>;

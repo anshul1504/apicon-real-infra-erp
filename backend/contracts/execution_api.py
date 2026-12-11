@@ -139,7 +139,9 @@ class AttendanceViewSet(ScopedViewSetMixin,viewsets.ViewSet):
         qs=self.scope_filter(self.qs())
         for k,f in [('date','date'),('shift','shift'),('vendor','worker__vendor_id')]:
             if request.query_params.get(k):qs=qs.filter(**{f:request.query_params[k]})
-        return Response({'items':[self.out(a) for a in qs.order_by('-date','worker__name')[:500]],'nextCursor':None})
+        from core.api.paging import window
+        page,nxt=window(request,qs.order_by('-date','worker__name'),default=200)
+        return Response({'items':[self.out(a) for a in page],'nextCursor':nxt,'total':qs.count()})
     @transaction.atomic
     def create(self,request):
         r=self._create(request);self._get(r.data['id']);return r

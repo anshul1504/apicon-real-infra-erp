@@ -129,7 +129,9 @@ class ProjectDprViewSet(Base):
             qs = qs.filter(status=prm['status'])
         sites = [s for s in Site.objects.filter(project=p, is_active=True).order_by('code')
                  if self.authz.check('dpr', 'create_draft', entity_id=p.entity_id, project_id=p.pk, site_id=s.pk).allowed]
-        return Response({'items': [head(d) for d in qs.order_by('-report_date', '-created_at')[:200]],
+        from core.api.paging import window
+        page, nxt = window(request, qs.order_by('-report_date', '-created_at'))
+        return Response({'items': [head(d) for d in page], 'nextCursor': nxt, 'total': qs.count(),
                          'sites': [{'id': str(s.pk), 'code': s.code, 'name': s.name} for s in sites],
                          'delayCategories': DELAY_CATEGORIES, 'permissions': {'create': bool(sites) and p.status == 'active'}})
 

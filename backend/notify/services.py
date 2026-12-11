@@ -1,0 +1,178 @@
+"""Notification centre sync + email delivery.
+
+`sync(user)` turns what the user can act on right now into idempotent Notification rows: approval tasks
+(engine.inbox, so only tasks the user is eligible to decide), repeat reminders every `reminder_every_hours`
+while a task stays pending, and alerts (QC escalations / snag notices addressed to them, security and vendor
+document expiries in their scope, their own helpdesk tickets). Tasks no longer pending are marked resolved.
+`deliver(user)` emails what the user's preferences allow, outside quiet hours; `digest(user)` sends one daily
+summary at the chosen time. Nothing here decides or changes a business record.
+"""
+import datetime as dt
+import logging
+from html import escape
+
+from django.conf import settings
+from django.core.mail import EmailMultiAlternatives
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+
+from .models import Notification, Preference
+
+log = logging.getLogger(__name__)
+SECURITY_ROLES = {'PROJECT_MANAGER', 'CONTRACTS_MAKER', 'FINANCE_CHECKER', 'ACCOUNTANT', 'SUPER_ADMIN'}
+VENDOR_DOC_ROLES = {'VENDOR_ADMIN', 'PROCUREMENT_APPROVER', 'SUPER_ADMIN'}
+EMAIL_FLAG = {'approval': 'email_approvals', 'reminder': 'email_reminders', 'alert': 'email_alerts', 'helpdesk': 'email_alerts'}
+
+
+NO_MAIL_DOMAINS = ('.demo', '.local', '.test', '.invalid', '.example', 'example.com', 'example.org')
+
+
+def mailable(user):
+    """Real inboxes only: demo / reserved domains get in-app notifications but never SMTP mail (no bounces from the live sender)."""
+    e = (user.email or '').strip().lower()
+    return bool(e) and '@' in e and not e.endswith(NO_MAIL_DOMAINS)
+
+
+def prefs(user):
+    p, _ = Preference.objects.get_or_create(user=user)
+    return p
+
+
+def _add(user, key, category, title, body='', link='', severity='info'):
+    if Notification.objects.filter(user=user, source_key=key).exists():
+        return None
+    try:
+        with transaction.atomic():
+            return Notification.objects.create(user=user, source_key=key[:200], category=category, title=title[:200], body=body[:500], link=link[:300], severity=severity)
+    except IntegrityError:  # a concurrent sweep created it first
+        return None
+
+
+def _task_start(task):
+    inst = task.instance
+    if inst.submitted_at: return inst.submitted_at
+    if task.due_at and task.sla_hours: return task.due_at - dt.timedelta(hours=task.sla_hours)
+    return timezone.now()
+
+
+def sync(user):
+    """Create / resolve this user's notifications. Returns the number created."""
+    from workflow import engine
+    from iam.authz import Authz
+    if not user.is_active or getattr(user, 'party_id', None): return 0
+    p, now, made = prefs(user), timezone.now(), 0
+    live = set()
+    for task, doc in engine.inbox(user):
+        key = f'task:{task.pk}'
+        live.add(key)
+        label = doc._meta.verbose_name.title()
+        no = getattr(doc, 'document_no', '') or 'Draft'
+        link = engine.record_link(task.instance.resource, doc.pk)
+        by = getattr(task.instance.submitted_by, 'get_full_name', lambda: '')() if task.instance.submitted_by_id else ''
+        overdue = bool(task.due_at and task.due_at < now)
+        made += bool(_add(user, key, 'approval', f'{no} needs your approval', f'{label} · {task.stage_name}' + (f' · from {by}' if by else '') + (f' · due {timezone.localtime(task.due_at):%d %b %H:%M}' if task.due_at else ''), link, 'warning' if overdue else 'info'))
+        age_h = (now - _task_start(task)).total_seconds() / 3600
+        n = int(age_h // max(1, p.reminder_every_hours))
+        if n >= 1:
+            rk = f'remind:{task.pk}:{n}'
+            live.add(rk)
+            made += bool(_add(user, rk, 'reminder', f'Reminder: {no} is still waiting for you', f'{label} · {task.stage_name} · pending {int(age_h)} h' + (' · OVERDUE' if overdue else ''), link, 'danger' if overdue else 'warning'))
+    # decided / withdrawn tasks: their approval + reminder notifications are resolved (kept for history)
+    Notification.objects.filter(user=user, category__in=['approval', 'reminder'], resolved_at__isnull=True).exclude(source_key__in=live).update(resolved_at=now)
+
+    from core.api.quality_alerts import alerts_for
+    for a in alerts_for(user):
+        sev = 'danger' if any(w in a['title'].lower() for w in ('overdue', 'critical', 'escalation')) else 'warning'
+        made += bool(_add(user, f"qc:{a['id']}", 'alert', f"{a['documentNo']} · {a['title']}", a.get('note') or '', a['link'], sev))
+    authz = Authz(user)
+    roles = authz.roles()
+    today = timezone.localdate()
+    if roles & SECURITY_ROLES:
+        from projects.models import ContractSecurity
+        for s in ContractSecurity.objects.filter(authz.scope_q('contract_security', 'view'), status='active', expiry_date__lte=today + dt.timedelta(days=30)).order_by('expiry_date')[:20]:
+            days = (s.expiry_date - today).days
+            made += bool(_add(user, f'sec:{s.pk}:{s.expiry_date}', 'alert', f'{s.document_no} · {s.kind.upper()} {"expired" if days < 0 else f"expires in {days} days"}',
+                              f'{s.bank} · ₹{s.amount:,.0f} · expiry {s.expiry_date:%d %b %Y}', f'/projects/securities/{s.pk}', 'danger' if days <= 7 else 'warning'))
+    if roles & VENDOR_DOC_ROLES:
+        from vendors.models import VendorComplianceDocument
+        for d in VendorComplianceDocument.objects.filter(authz.scope_q('vendor_document', 'view'), status='approved', expires_on__lte=today + dt.timedelta(days=15)).select_related('vendor')[:20]:
+            made += bool(_add(user, f'vdoc:{d.pk}:{d.expires_on}', 'alert', f'Vendor document expiring · {d.vendor}', f'{str(d.document_type).replace("_", " ").title()} · expires {d.expires_on:%d %b %Y}', f'/vendors/documents', 'warning'))
+    from helpdesk.models import Ticket
+    for t in Ticket.objects.filter(created_by=user, status='resolved', resolved_at__gte=now - dt.timedelta(days=7))[:10]:
+        made += bool(_add(user, f'ticket:{t.pk}:resolved:{t.reopen_count}', 'helpdesk', f'{t.document_no} resolved — please confirm', t.summary, f'/helpdesk/tickets/{t.pk}', 'info'))
+    return made
+
+
+def in_quiet(p, now=None):
+    if not (p.quiet_start and p.quiet_end): return False
+    t = timezone.localtime(now or timezone.now()).time()
+    a, b = p.quiet_start, p.quiet_end
+    return (a <= t < b) if a < b else (t >= a or t < b)
+
+
+def _url(link):
+    return settings.WEB_APP_URL.rstrip('/') + (link or '/inbox')
+
+
+def _mail(user, subject, intro, rows, footer=''):
+    """Branded HTML email (Poppins / BridgeLink palette) with a plain-text twin."""
+    items = ''.join(f'<tr><td style="padding:12px 0;border-top:1px solid #E9EDF5"><a href="{escape(_url(r[2]))}" style="color:#465AA3;font-weight:600;text-decoration:none">{escape(r[0])}</a>'
+                    f'<div style="color:#4D5765;font-size:13px;margin-top:3px">{escape(r[1])}</div></td></tr>' for r in rows)
+    html = (f'<div style="background:#F3F4F6;padding:24px;font-family:Poppins,Arial,sans-serif"><div style="max-width:560px;margin:auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #E9EDF5">'
+            f'<div style="background:#080E1C;color:#fff;padding:16px 22px;font-weight:600">BridgeLink <span style="color:#FFB539">·</span> Apicon</div>'
+            f'<div style="padding:22px"><p style="margin:0 0 12px;color:#0E121D">Namaste {escape(user.first_name or user.username)},</p><p style="color:#4D5765;margin:0 0 8px">{escape(intro)}</p>'
+            f'<table style="width:100%;border-collapse:collapse">{items}</table>'
+            f'<a href="{escape(_url("/inbox"))}" style="display:inline-block;margin-top:16px;background:#465AA3;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open BridgeLink</a>'
+            f'<p style="color:#9AA5C9;font-size:11px;margin-top:20px">{escape(footer or "You get this because of your BridgeLink notification settings.")} Change them at {escape(_url("/me/notifications"))}</p></div></div></div>')
+    text = f'Namaste {user.first_name or user.username},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}\n  {_url(r[2])}' for r in rows) + f'\n\nSettings: {_url("/me/notifications")}\n'
+    msg = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [user.email])
+    msg.attach_alternative(html, 'text/html')
+    msg.send()
+
+
+def deliver(user, now=None):
+    """Email pending (un-emailed, < 24 h old, unresolved) notifications the preferences allow. Returns mails sent."""
+    p, now = prefs(user), now or timezone.now()
+    if not (p.email_enabled and mailable(user)) or in_quiet(p, now): return 0
+    cats = [c for c, flag in EMAIL_FLAG.items() if getattr(p, flag)]
+    due = list(Notification.objects.filter(user=user, emailed_at__isnull=True, resolved_at__isnull=True, read_at__isnull=True, category__in=cats,
+                                           created_at__gte=now - dt.timedelta(hours=24)).order_by('created_at')[:25])
+    if not due: return 0
+    n = len(due)
+    subject = due[0].title if n == 1 else f'{n} BridgeLink updates need your attention'
+    _mail(user, f'[BridgeLink] {subject}', 'This needs your attention:' if n == 1 else f'{n} items need your attention:', [(x.title, x.body, x.link) for x in due])
+    Notification.objects.filter(pk__in=[x.pk for x in due]).update(emailed_at=now)
+    return 1
+
+
+def digest(user, now=None, force=False):
+    """One daily summary at the user's digest time on their chosen days."""
+    p, now = prefs(user), now or timezone.now()
+    local = timezone.localtime(now)
+    if not force:
+        if not (p.email_enabled and p.email_digest and mailable(user)): return 0
+        if str(local.weekday()) not in p.digest_days or local.time() < p.digest_time or p.last_digest_on == local.date(): return 0
+    pending = list(Notification.objects.filter(user=user, category='approval', resolved_at__isnull=True).order_by('created_at')[:15])
+    alerts = list(Notification.objects.filter(user=user, category__in=['alert', 'helpdesk'], read_at__isnull=True, created_at__gte=now - dt.timedelta(days=7))[:10])
+    if not (pending or alerts) and not force:
+        p.last_digest_on = local.date(); p.save(update_fields=['last_digest_on']); return 0
+    rows = [(x.title, x.body, x.link) for x in pending] + [(x.title, x.body, x.link) for x in alerts]
+    _mail(user, f'[BridgeLink] Daily summary · {len(pending)} approvals, {len(alerts)} alerts · {local:%d %b}',
+          f'Your summary for {local:%A %d %B}: {len(pending)} approvals waiting on you and {len(alerts)} unread alerts.' if rows else 'Nothing is waiting on you today.', rows,
+          f'Daily summary at {p.digest_time:%H:%M}.')
+    if not force: p.last_digest_on = local.date(); p.save(update_fields=['last_digest_on'])
+    return 1
+
+
+def sweep():
+    from iam.models import User
+    stats = {'users': 0, 'created': 0, 'mails': 0, 'digests': 0}
+    for u in User.objects.filter(is_active=True, party_id__isnull=True):
+        try:
+            stats['created'] += sync(u)
+            stats['mails'] += deliver(u)
+            stats['digests'] += digest(u)
+            stats['users'] += 1
+        except Exception:  # one user's failure (e.g. SMTP down) must not stop everyone else's reminders
+            log.exception('notify sweep failed for %s', u.pk)
+    return stats

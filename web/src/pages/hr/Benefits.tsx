@@ -80,7 +80,7 @@ export function ClaimForm(){
 function LineDecision({c,line,onClose}:{c:any;line:any;onClose:()=>void}){
  const [form]=Form.useForm(),qc=useQueryClient(),[busy,setBusy]=useState(false),[error,setError]=useState(''),dec=Form.useWatch('decision',form);
  const go=async(v:any)=>{setBusy(true);setError('');try{await api(`/expense-claims/${c.id}/review-line`,{method:'POST',body:{...v,amount:v.amount!=null?String(v.amount):null,lineId:line.id,expectedVersion:c.version}});await qc.invalidateQueries();onClose();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <Modal open onCancel={onClose} title={`${line.category} · ${inr(line.amount,2)}`} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+ return <Modal open onCancel={onClose} title={`${line.category} · ${inr(line.amount,2)}`} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Alert type="info" showIcon style={{marginBottom:12}} message={`Policy-eligible ${inr(line.eligible,2)}. The claimed amount stays on record; your decision is stored separately with your name.`}/>
  <Form form={form} layout="vertical" onFinish={go} initialValues={{decision:'approved'}}>
   <Form.Item name="decision" label="Decision"><Select options={[{value:'approved',label:`Approve eligible ${inr(line.eligible,2)}`},{value:'partial',label:'Approve part'},{value:'rejected',label:'Reject line'}]}/></Form.Item>
@@ -128,7 +128,7 @@ export function ExpensePolicy(){
   {title:'Basis',dataIndex:'capBasis',render:(v:string)=>label(v)},{title:'Default cap',dataIndex:'cap',render:(v:string)=>Number(v)?inr(v):'No cap'},{title:'City A / B / C',render:(_:any,x:any)=>['A','B','C'].map(k=>x.cityCaps?.[k]?inr(x.cityCaps[k]):'—').join(' / ')},
   {title:'Bill needed above',dataIndex:'receiptAbove',render:(v:string)=>Number(v)>=100000?'Not needed':inr(v)},{title:'v',dataIndex:'version'},
   {title:'',render:(_:any,x:any)=>can&&<Button size="small" icon={<EditOutlined/>} onClick={()=>{setEdit(x);form.setFieldsValue({capBasis:x.capBasis,cap:Number(x.cap),receiptAbove:Number(x.receiptAbove),isActive:x.isActive,cityA:x.cityCaps?.A,cityB:x.cityCaps?.B,cityC:x.cityCaps?.C});}}/>}]}/></Card>
- <Modal open={!!edit} onCancel={()=>setEdit(undefined)} title={edit?.name} onOk={()=>form.submit()} destroyOnClose><Form form={form} layout="vertical" onFinish={go}>
+ <Modal open={!!edit} onCancel={()=>setEdit(undefined)} title={edit?.name} onOk={()=>form.submit()} destroyOnHidden><Form form={form} layout="vertical" onFinish={go}>
   <Form.Item name="capBasis" label="Cap basis"><Select options={opt(['none','per_day','per_km','per_claim'])}/></Form.Item><Form.Item name="cap" label="Default cap (₹, 0 = none)"><InputNumber min={0} className="full-width"/></Form.Item>
   <Space>{['A','B','C'].map(k=><Form.Item key={k} name={`city${k}`} label={`City ${k}`}><InputNumber min={0}/></Form.Item>)}</Space>
   <Form.Item name="receiptAbove" label="Bill needed above (₹)"><InputNumber min={0} className="full-width"/></Form.Item><Form.Item name="isActive" label="Active" valuePropName="checked"><Switch/></Form.Item></Form></Modal></Space>;
@@ -181,7 +181,7 @@ function EnrollModal({p,onClose}:{p:any;onClose:()=>void}){
  const [form]=Form.useForm(),qc=useQueryClient(),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const ch=useQuery({queryKey:['insurance-choices'],queryFn:()=>api('/insurance-policies/choices')});
  const go=async(v:any)=>{setBusy(true);setError('');try{await api(`/insurance-policies/${p.id}/enroll`,{method:'POST',body:{...v,sumInsured:v.sumInsured?String(v.sumInsured):null,dependants:(v.dependants??[]).map((x:any)=>nullify({...x},['dateOfBirth']))}});await qc.invalidateQueries();onClose();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <Modal open onCancel={onClose} title="Enrol member" footer={null} width={720} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+ return <Modal open onCancel={onClose} title="Enrol member" footer={null} width={720} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Form form={form} layout="vertical" onFinish={go}><div className="wo-form-grid">
   <Form.Item name="employeeId" label="Employee" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={[...p.eligibleNotEnrolled,...p.enrollments.filter((x:any)=>x.status==='enrolled').map((x:any)=>x.employee)].map((e:any)=>({value:e.id,label:`${e.code} · ${e.name}`}))}/></Form.Item>
   <Form.Item name="sumInsured" label="Sum insured (₹)" extra={`Up to ${inr(p.sumInsured)}`}><InputNumber min={1} max={Number(p.sumInsured)} className="full-width"/></Form.Item>
@@ -197,7 +197,7 @@ function EnrollModal({p,onClose}:{p:any;onClose:()=>void}){
 function InsClaimModal({p,en,onClose}:{p:any;en:any;onClose:()=>void}){
  const [form]=Form.useForm(),qc=useQueryClient(),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const go=async(v:any)=>{setBusy(true);setError('');try{await api(`/insurance-policies/${p.id}/claim`,{method:'POST',body:{...v,amount:String(v.amount),enrollmentId:en.id}});await qc.invalidateQueries();onClose();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <Modal open onCancel={onClose} title={`Claim intimation — ${en.employee.code} · ${en.employee.name}`} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+ return <Modal open onCancel={onClose} title={`Claim intimation — ${en.employee.code} · ${en.employee.name}`} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Alert type="info" showIcon style={{marginBottom:12}} message="Record only the insurer / TPA reference — no medical details. The policy terms on the claim date are kept with it."/>
  <Form form={form} layout="vertical" onFinish={go} initialValues={{claimant:'self',claimDate:TODAY()}}>
   <Form.Item name="claimNo" label="Insurer / TPA claim no." rules={[{required:true}]}><Input maxLength={60}/></Form.Item>
@@ -344,7 +344,7 @@ export function EvaluationDetail(){
   <Form.Item name="rating" label="Final rating" rules={[{required:true}]}><InputNumber min={1} max={d.scaleMax} step={0.25}/></Form.Item><Form.Item name="note" label="Note"><Input style={{width:360}} maxLength={500} placeholder="Needed when more than 0.5 from the reviewer score"/></Form.Item>
   <Button type="primary" htmlType="submit">Save</Button></Form>{d.finalRating&&<Alert style={{marginTop:12}} type="info" showIcon message={`Calibrated ${d.finalRating}${d.calibratedBy?` by ${d.calibratedBy.name}`:''} — published with the cycle.`}/>}</Card>}
  {d.reviewerHistory&&<Card className="card" title="Reviewer history"><Table rowKey={(x:any,i)=>`${i}`} size="small" pagination={false} dataSource={d.reviewerHistory} columns={[{title:'Reviewer',dataIndex:'name'},{title:'From',dataIndex:'from',render:day},{title:'To',dataIndex:'to',render:day},{title:'Reason',dataIndex:'reason'}]}/></Card>}
- <Modal open={ra} onCancel={()=>setRa(false)} title="Reassign reviewer" onOk={()=>raF.submit()} destroyOnClose><Form form={raF} layout="vertical" onFinish={(v)=>post('reassign',v,'Reviewer changed')}>
+ <Modal open={ra} onCancel={()=>setRa(false)} title="Reassign reviewer" onOk={()=>raF.submit()} destroyOnHidden><Form form={raF} layout="vertical" onFinish={(v)=>post('reassign',v,'Reviewer changed')}>
   <Form.Item name="reviewerId" label="New reviewer" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={(users.data?.users??[]).map((u:any)=>({value:u.id,label:u.name}))}/></Form.Item>
   <Form.Item name="reason" label="Reason" rules={[{required:true}]}><Input maxLength={200} placeholder="Moved to the Metro package"/></Form.Item></Form></Modal></Space>;
 }

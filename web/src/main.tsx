@@ -10,6 +10,15 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { installFlash, FLASH_SECONDS } from "./lib/flash";
 
 installFlash();
+// Reports → Exports: every printed / saved-as-PDF screen is recorded (server downloads are logged by the API itself).
+let lastPrint = 0;
+window.addEventListener("beforeprint", () => {
+  const token = localStorage.getItem("bs.access");
+  if (!token || Date.now() - lastPrint < 3000) return;
+  lastPrint = Date.now();
+  fetch("/api/v1/export-log/printed", { method: "POST", keepalive: true, headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+    body: JSON.stringify({ title: (document.title || location.pathname).slice(0, 200), path: (location.pathname + location.search).slice(0, 300) }) }).catch(() => undefined);
+});
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
 

@@ -505,3 +505,7 @@ _helpdesk_roles(ROLES)
 # AUTO-05 data-entry metrics (completion time, prefill, corrections): company admin and management read.
 from autofill.integration import extend_roles as _autofill_roles
 _autofill_roles(ROLES)
+
+# Reports → Audit trail (NFR-03 viewer): auditor and company admin, entity-scoped, read + export.
+from core.audit_api import extend_roles as _audit_roles
+_audit_roles(ROLES)

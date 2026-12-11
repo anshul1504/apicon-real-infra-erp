@@ -33,8 +33,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Document numbering (PREFIX/ENTITY/FY/#####)~~ ✅
 - ~~Approval workflow engine (templates, stages, SLA, self-approval block)~~ ✅
 - ~~Audit trail, outbox, idempotency, stale-version protection~~ ✅
+- ~~Reports module: Report Center (all module reports in one searchable place), Exports log (every CSV / Excel / PDF download and print, mine / everyone), Audit trail viewer (NFR-03: filters, detail, CSV) for auditor / company admin~~ ✅
+- ~~System-wide UI consistency pass: launcher hover, Live labels, mobile overflow on grids (bank reco, helpdesk health), deprecated props, React key warnings; all 191 pages crawled with no API errors~~ ✅
 - ~~File attachments (private, scope-checked, PDF/images)~~ ✅
-- ~~Formal A4 print / PDF (PO-style letterhead, amount in words, signatures, DRAFT watermark, page x of y) — PO, MR, indent, RFQ, comparative statement, GRN, issue slip, supplier bill, DPR, BBS, EOT, PVC, work order, contractor bills, QC/snag reports, RA abstract, sales order, JMR, client certificate, money receipt~~ ✅
+- ~~Formal A4 print / PDF (PO-style letterhead, amount in words, signatures, DRAFT watermark, page x of y) — PO, MR, indent, RFQ, comparative statement, GRN, issue slip, supplier bill, DPR, BBS, EOT, PVC, work order, contractor bills, QC/snag reports, RA abstract, sales order, JMR, client certificate, money receipt, journal voucher, payment voucher, bank reconciliation statement, offer letter, relieving & experience letter~~ ✅
 - ~~Branded top-right flash messages (success / error / warning / info, auto-hide 3 s)~~ ✅
 - ~~Company QR (/q/APICON-MAIN), site picker, role-wise actions~~ ✅
 - ~~ERP shell: dark sidebar + flyout menus, header switcher, ⌘K search, launcher, dashboard, footer~~ ✅
@@ -63,6 +65,12 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-05 Purchase Order — approved award se vendor-wise PO, lot-wise delivery schedule, CGST+SGST / IGST place of supply se, retention, LD clause, inspection (RITES/third-party), test certificate, warranty; signatory sign & release (award qty atomic lock — overcommit nahi), commitment ledger, revision snapshots + amendment (award se zyada nahi), cancel reversal, dispatch record, A4 print/PDF (amount in words), vendor portal par PO + acknowledge~~ ✅
 - ~~System spacing refinement — compact shared numeric summaries, consistent headers/cards/tables/forms, duplicate margins/category/helper lines removed, filter gaps and unnecessary single-page pagination fixed; original module layout and A4 print preserved~~ ✅
 - ~~Dashboard & module update — live scoped register totals, project approval work, authorised actions, recent documents and per-UOM stock; original module tile layout retained with delivered-feature status~~ ✅
+- ~~Role dashboards for every role — focus modules first, scoped KPIs + charts (trend, monthly, donut, ranked bars) per module, approvals by due date / register, My workspace (own attendance, leave, claims), mobile-safe~~ ✅
+- ~~Notification centre + email reminders — approvals, repeat reminders (user interval), alerts, daily summary at user time/days, quiet hours, test email; real-inbox guard~~ ✅
+- ~~Global record search (⌘K) across every viewable register, role-scoped~~ ✅
+- ~~Approvals inbox — waiting / submitted by me / decided by me, overdue & due-today, filters~~ ✅
+- ~~Header polish — report-issue dialog, help menu, Ask Span redesign + guided button menus, Report Center compact layout~~ ✅
+- ~~Pagination audit — no register silently capped; Load more on DPR / receipts / attendance; exports & totals over full data~~ ✅
 - ~~Document UI consistency — shared summary cards, register search/status filters, professional record sections, responsive tables, record/project header alignment and inline PO print preview~~ ✅
 - ~~PR-05 print refinement — A4 columns, one-page standard PO, long-order pagination; browser date/title/URL/page-number removed~~ ✅
 - ~~PR-06 MIN / GRN / DC — vehicle/challan/photos, schedule/batch/heat receipts, reasoned partials, duplicate/invoice/unexpected/excess flags, reviewed local OCR proposals, store-checker posting, quarantine/QA tasks, PO balances and reasoned close/short-close commitment reversal; vendor receipt status~~ ✅

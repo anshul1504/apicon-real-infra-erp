@@ -1,12 +1,46 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Input, Tooltip } from "antd";
-import { CloseOutlined, DeleteOutlined, MessageOutlined, RobotOutlined, SendOutlined } from "@ant-design/icons";
+import { AuditOutlined, BulbOutlined, CheckOutlined, CloseOutlined, CopyOutlined, DeleteOutlined, ExpandAltOutlined, FileSearchOutlined, MessageOutlined, PlusCircleOutlined, RobotOutlined, SendOutlined, ShrinkOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { api, errorText } from "../lib/api";
 import { useCtx } from "../lib/context";
 
-type Msg = { role: "user" | "assistant"; content: string };
+type Opt = { label: string; next?: string; go?: string; ask?: string; event?: string; mod?: string };
+type Msg = { role: "user" | "assistant"; content: string; at?: number; options?: Opt[] };
+
+/** Guided chat flow: button menus that open screens, ask Span or search records. Options are filtered by the user's modules. */
+const FLOW: Record<string, { text: string; options: Opt[] }> = {
+  menu: { text: "What would you like to do?", options: [
+    { label: "Approvals", next: "approvals" }, { label: "Create something", next: "create" }, { label: "Find a record", next: "find" },
+    { label: "Reports & dashboards", next: "reports" }, { label: "How do I…", next: "howto" }, { label: "Report an issue to IT", event: "bs:report-issue" }, { label: "Notification settings", go: "/me/notifications" }] },
+  approvals: { text: "Approvals:", options: [
+    { label: "What is waiting on me?", ask: "What is waiting for my approval?" }, { label: "Open approvals inbox", go: "/inbox" },
+    { label: "Notifications", go: "/notifications" }, { label: "Change reminder timing", go: "/me/notifications" }] },
+  create: { text: "What do you want to create?", options: [
+    { label: "Material request", go: "/procurement/material-requests/new", mod: "procurement" }, { label: "Indent", go: "/procurement/indents/new", mod: "procurement" },
+    { label: "Goods receipt (GRN)", go: "/procurement/grn/new", mod: "procurement" }, { label: "Daily progress report", go: "/projects/dpr/new", mod: "projects" },
+    { label: "Snag", go: "/quality/snags/new", mod: "quality" }, { label: "Inspection checklist", go: "/quality/checklists/new", mod: "quality" },
+    { label: "Measurement", go: "/contracts/measurements/new", mod: "contracts" }, { label: "RA bill", go: "/sales/running-bills/new", mod: "sales" },
+    { label: "Journal voucher", go: "/accounts/journals/new", mod: "accounts" }, { label: "Vendor payment", go: "/accounts/vendor-payments/new", mod: "accounts" },
+    { label: "Labour attendance", go: "/labour/attendance/new", mod: "labour" }, { label: "Machine log", go: "/plant/fuel/new", mod: "plant" }, { label: "Diesel issue", go: "/plant/fuel-issue/new", mod: "plant" },
+    { label: "Leave request", go: "/hr/leaves/new", mod: "hr" }, { label: "Expense claim", go: "/hr/claims/new", mod: "hr" }, { label: "IT ticket", event: "bs:report-issue" }] },
+  find: { text: "Type a document number, name or code (e.g. MR/APC/2026-27/00004, a vendor or an employee).", options: [] },
+  reports: { text: "Reports:", options: [
+    { label: "My dashboard", go: "/dashboard" }, { label: "Report Center", go: "/reports/center" }, { label: "Procurement MIS", go: "/procurement/mis", mod: "procurement" },
+    { label: "Projects MIS", go: "/projects/mis", mod: "projects" }, { label: "Sales MIS", go: "/sales/mis", mod: "sales" }, { label: "Trial balance", go: "/accounts/trial-balance", mod: "accounts" },
+    { label: "HR MIS", go: "/hr/mis", mod: "hr" }, { label: "My exports", go: "/reports/exports" }] },
+  howto: { text: "Pick a topic:", options: [
+    { label: "Raise and track a material request", ask: "Material request kaise banate hain aur track kaise karte hain?", mod: "procurement" },
+    { label: "File today's DPR", ask: "How do I file a daily progress report (DPR)?", mod: "projects" },
+    { label: "Close a snag", ask: "How do I close a snag with evidence?", mod: "quality" },
+    { label: "RA bill → certificate → receipt", ask: "Explain the RA bill → client certificate → receipt flow", mod: "sales" },
+    { label: "Vendor payment & bank reco", ask: "How do vendor payments, release and bank reconciliation work?", mod: "accounts" },
+    { label: "Labour attendance & wages", ask: "How do labour attendance and wage runs work?", mod: "labour" },
+    { label: "Machine log & diesel", ask: "How do I record a machine daily log and diesel issue?", mod: "plant" },
+    { label: "Apply for leave", ask: "Leave kaise apply karte hain?", mod: "hr" },
+    { label: "Which modules can I use?", ask: "Which modules are live for my role?" }] },
+};
 const KEY = "bs.chat";
 function readHistory(key: string): Msg[] {
   try {
@@ -16,8 +50,21 @@ function readHistory(key: string): Msg[] {
     ).slice(-40) : [];
   } catch { return []; }
 }
-const SUGGESTIONS = ["What is waiting for my approval?", "Material request kaise banate hain?", "Show my latest material requests",
-  "Which modules are live?"];
+/** Starter cards: shown by the role's modules so a storekeeper and an accountant see different, relevant starters. */
+const STARTERS: { mod?: string; icon: ReactNode; title: string; q: string }[] = [
+  { icon: <AuditOutlined />, title: "What is waiting on me?", q: "What is waiting for my approval?" },
+  { mod: "procurement", icon: <PlusCircleOutlined />, title: "Raise a material request", q: "Material request kaise banate hain?" },
+  { mod: "procurement", icon: <FileSearchOutlined />, title: "My latest material requests", q: "Show my latest material requests" },
+  { mod: "projects", icon: <ThunderboltOutlined />, title: "How do I file today's DPR?", q: "How do I file a daily progress report (DPR)?" },
+  { mod: "quality", icon: <FileSearchOutlined />, title: "Open snags on my project", q: "Show open snags on my project" },
+  { mod: "sales", icon: <FileSearchOutlined />, title: "RA bill to certificate flow", q: "Explain the RA bill → client certificate → receipt flow" },
+  { mod: "accounts", icon: <BulbOutlined />, title: "How do vendor payments work?", q: "How do vendor payments, release and bank reconciliation work?" },
+  { mod: "hr", icon: <PlusCircleOutlined />, title: "Apply for leave", q: "Leave kaise apply karte hain?" },
+  { mod: "labour", icon: <BulbOutlined />, title: "Labour attendance & wages", q: "How do labour attendance and wage runs work?" },
+  { mod: "plant", icon: <BulbOutlined />, title: "Machine log & diesel", q: "How do I record a machine daily log and diesel issue?" },
+  { icon: <BulbOutlined />, title: "Which modules can I use?", q: "Which modules are live for my role?" },
+];
+const FOLLOW = ["Show me step by step", "Where is this screen?", "Hindi mein samjhao"];
 
 const AUTH_SUGGESTIONS = ["How do I sign in?", "OTP not received", "Forgot password", "Code expired or invalid"];
 function authHelp(question: string): string {
@@ -84,7 +131,36 @@ export default function Assistant({ authOnly = false }: { authOnly?: boolean }) 
 function UserAssistant({ storageKey, authOnly = false }: { storageKey: string; authOnly?: boolean }) {
   const nav = useNavigate();
   const { me, entity, project, site } = useCtx();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), [wide, setWide] = useState(() => localStorage.getItem("bs.botWide") === "1"), [copied, setCopied] = useState<number>();
+  useEffect(() => { const f = () => setOpen(true); window.addEventListener("bs:assistant-open", f); return () => window.removeEventListener("bs:assistant-open", f); }, []);
+  const [mode, setMode] = useState<"chat" | "find">("chat");
+  const allowed = (o: Opt) => !o.mod || (me?.modules ?? []).includes(o.mod);
+  const flow = (id: string, userLabel?: string) => {
+    const node = FLOW[id];
+    const opts = node.options.filter(allowed);
+    setMode(id === "find" ? "find" : "chat");
+    setMsgs(m => [...m, ...(userLabel ? [{ role: "user" as const, content: userLabel, at: Date.now() }] : []),
+      { role: "assistant" as const, content: node.text, at: Date.now(), options: id === "menu" ? opts : [...opts, { label: "Main menu", next: "menu" }] }]);
+  };
+  const pick = (o: Opt) => {
+    if (o.next) return flow(o.next, o.label);
+    if (o.ask) return send(o.ask);
+    if (o.event) { window.dispatchEvent(new Event(o.event)); return; }
+    if (o.go) go(o.go);
+  };
+  const find = async (content: string) => {
+    setMsgs(m => [...m, { role: "user", content, at: Date.now() }]); setText(""); setBusy(true);
+    try {
+      const r = await api<any>(`/search?${new URLSearchParams({ q: content, ...(entity ? { entity: entity.id } : {}) })}`);
+      const items = (r.items ?? []).slice(0, 8);
+      setMsgs(m => [...m, { role: "assistant", at: Date.now(), content: items.length ? `Found ${r.total} record${r.total === 1 ? "" : "s"}${r.total > 8 ? " — top 8" : ""}:` : `No record matches “${content}” in your access. Try another number or name.`,
+        options: [...items.map((x: any) => ({ label: `${x.documentNo} · ${x.register}${x.status ? ` · ${x.status.replace(/_/g, " ")}` : ""}`, go: x.link })), { label: "Search again", next: "find" }, { label: "Main menu", next: "menu" }] }]);
+    } catch (e) { setMsgs(m => [...m, { role: "assistant", content: `Search failed — ${errorText(e)}`, at: Date.now(), options: [{ label: "Main menu", next: "menu" }] }]); }
+    finally { setBusy(false); setMode("chat"); }
+  };
+  const starters = STARTERS.filter(x => !x.mod || (me?.modules ?? []).includes(x.mod)).slice(0, 6);
+  const copy = (t: string, i: number) => { navigator.clipboard?.writeText(t).then(() => { setCopied(i); setTimeout(() => setCopied(undefined), 1500); }).catch(() => undefined); };
+  const time = (at?: number) => at ? new Date(at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
   const [msgs, setMsgs] = useState<Msg[]>(() => authOnly ? [] : readHistory(storageKey));
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -112,20 +188,21 @@ function UserAssistant({ storageKey, authOnly = false }: { storageKey: string; a
   const send = async (q: string) => {
     const content = q.trim();
     if (!content || busy) return;
+    if (!authOnly && mode === "find") return find(content);
     if (authOnly) {
       // Local guidance only: no account lookup, ERP tools, provider call or saved transcript.
-      setMsgs([...msgs, { role: "user", content }, { role: "assistant", content: authHelp(content) }]);
+      setMsgs([...msgs, { role: "user", content, at: Date.now() }, { role: "assistant", content: authHelp(content), at: Date.now() }]);
       setText("");
       return;
     }
-    const next = [...msgs, { role: "user" as const, content }];
+    const next = [...msgs, { role: "user" as const, content, at: Date.now() }];
     setMsgs(next); setText(""); setBusy(true);
     try {
       const where = [entity?.code, project && `${project.code} ${project.name}`, site?.name].filter(Boolean).join(" / ");
-      const r = await api<{ reply: string }>("/assistant/chat", { method: "POST", body: { messages: next.slice(-20), where } });
-      setMsgs([...next, { role: "assistant", content: r.reply }]);
+      const r = await api<{ reply: string }>("/assistant/chat", { method: "POST", body: { messages: next.slice(-20).filter(m => !m.options?.length || m.role === "user").map(({ role, content }) => ({ role, content })), where } });
+      setMsgs([...next, { role: "assistant", content: r.reply, at: Date.now() }]);
     } catch (e) {
-      setMsgs([...next, { role: "assistant", content: `Sorry — ${errorText(e)}` }]);
+      setMsgs([...next, { role: "assistant", content: `Sorry — ${errorText(e)}`, at: Date.now() }]);
     } finally { setBusy(false); }
   };
   const go = (href: string) => { nav(href); if (window.innerWidth < 768) setOpen(false); };
@@ -133,42 +210,54 @@ function UserAssistant({ storageKey, authOnly = false }: { storageKey: string; a
   return (
     <div className="assistant-host" style={{ "--assistant-bottom": `${bottom}px` } as CSSProperties}>
       {open && (
-        <section className={`bot ${msgs.length === 0 ? "bot-idle" : "bot-active"}`} role="dialog" aria-label="Ask Span">
+        <section className={`bot ${wide ? "bot-wide" : ""} ${msgs.length === 0 ? "bot-idle" : "bot-active"}`} role="dialog" aria-label="Ask Span">
           <header>
             <span className="av"><RobotOutlined /></span>
             <div className="t"><b>Ask Span</b>
-              <small><i className={status.data?.ai ? "on" : ""} />{authOnly ? "Sign-in & account help" : status.data?.ai ? "AI · Your ERP assistant" : "BridgeLink help guide"}</small>
+              <small><i className={status.data?.ai ? "on" : ""} />{authOnly ? "Sign-in & account help" : `${status.data?.ai ? "AI assistant" : "Help guide"}${project ? ` · ${project.code}` : ""}`}</small>
             </div>
-            {msgs.length > 0 && <Tooltip title="Clear chat"><button aria-label="Clear chat" disabled={busy} onClick={() => setMsgs([])}><DeleteOutlined /></button></Tooltip>}
+            {!authOnly && <Tooltip title={wide ? "Smaller" : "Expand"}><button aria-label={wide ? "Smaller" : "Expand"} className="bot-hide-m" onClick={() => setWide(w => { localStorage.setItem("bs.botWide", w ? "0" : "1"); return !w; })}>{wide ? <ShrinkOutlined /> : <ExpandAltOutlined />}</button></Tooltip>}
+            {msgs.length > 0 && <Tooltip title="New chat"><button aria-label="Clear chat" disabled={busy} onClick={() => setMsgs([])}><DeleteOutlined /></button></Tooltip>}
             <Tooltip title="Close"><button aria-label="Close assistant" onClick={() => setOpen(false)}><CloseOutlined /></button></Tooltip>
           </header>
           <div className="bot-body">
             {msgs.length === 0 && (
               <div className="bot-hello">
-                
+                <span className="bot-orb"><RobotOutlined /></span>
                 <b>Namaste {me?.name?.split(" ")[0] ?? ""} 👋</b>
-                <p>{authOnly ? "Need help signing in? I can guide you through OTP and password reset." : "How can I help? Ask in English, Hindi or Hinglish."}</p>
-                <div className="sugg">{(authOnly ? AUTH_SUGGESTIONS : SUGGESTIONS).map((s) => <button key={s} onClick={() => send(s)}>{authOnly ? s : ["Pending approvals", "Create a request", "My requests", "Live modules"][SUGGESTIONS.indexOf(s)]}</button>)}</div>
+                <p>{authOnly ? "Need help signing in? I can guide you through OTP and password reset." : "Ask in English, Hindi or Hinglish."}</p>
+                {authOnly ? <div className="sugg">{AUTH_SUGGESTIONS.map(s => <button key={s} onClick={() => send(s)}>{s}</button>)}</div>
+                  : <div className="bot-cards">{starters.map(x => <button key={x.title} onClick={() => send(x.q)}><span>{x.icon}</span><b>{x.title}</b></button>)}</div>}
+                {!authOnly && <button className="bot-menu-btn" onClick={() => flow("menu")}>Show menu</button>}
+                {!authOnly && <small className="bot-note">Read-only · limited to your role’s data</small>}
               </div>
             )}
             {msgs.map((m, i) => (
               <Fragment key={i}>
-                <div className={`bubble ${m.role}`}>{m.role === "assistant" ? <Md text={m.content} onLink={go} /> : m.content}</div>
+                <div className={`bot-row ${m.role}`}>
+                  {m.role === "assistant" && <span className="bot-mini"><RobotOutlined /></span>}
+                  <div className={`bubble ${m.role}`}>{m.role === "assistant" ? <Md text={m.content} onLink={go} /> : m.content}
+                    {m.options && m.options.length > 0 && <div className="bot-opts">{m.options.map(o => <button key={o.label} className={o.next === "menu" ? "ghost" : ""} disabled={busy || i !== msgs.length - 1 && !o.go} onClick={() => pick(o)}>{o.label}</button>)}</div>}
+                    <div className="bubble-meta">{time(m.at)}{m.role === "assistant" && <button aria-label="Copy answer" onClick={() => copy(m.content, i)}>{copied === i ? <CheckOutlined /> : <CopyOutlined />}</button>}</div>
+                  </div>
+                </div>
               </Fragment>
             ))}
-            {busy && <div className="bubble assistant typing"><span /><span /><span /></div>}
+            {busy && <div className="bot-row assistant"><span className="bot-mini"><RobotOutlined /></span><div className="bubble assistant typing"><span /><span /><span /></div></div>}
+            {!busy && !authOnly && msgs.length > 0 && msgs[msgs.length - 1].role === "assistant" && <div className="bot-follow">{(msgs[msgs.length - 1].options?.length ? [] : FOLLOW).map(f => <button key={f} onClick={() => send(f)}>{f}</button>)}<button onClick={() => flow("menu")}>Main menu</button></div>}
             <div ref={end} />
           </div>
           <form className="bot-input" onSubmit={(e) => { e.preventDefault(); send(text); }}>
-            <Input.TextArea value={text} onChange={(e) => setText(e.target.value)} autoSize={{ minRows: 1, maxRows: 4 }} maxLength={2000}
-              placeholder={authOnly ? "Ask about sign-in or OTP…" : "Ask anything…"} onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); send(text); } }} autoFocus />
+            <Input.TextArea value={text} onChange={(e) => setText(e.target.value)} autoSize={{ minRows: 1, maxRows: 5 }} maxLength={2000}
+              placeholder={authOnly ? "Ask about sign-in or OTP…" : mode === "find" ? "Document number, name or code…" : "Ask about a record, a process or a screen…"} onPressEnter={(e) => { if (!e.shiftKey) { e.preventDefault(); send(text); } }} autoFocus />
             <button type="submit" disabled={!text.trim() || busy} aria-label="Send"><SendOutlined /></button>
           </form>
+          <div className="bot-hint">Enter to send · Shift + Enter for a new line</div>
         </section>
       )}
       <Tooltip title={open ? "" : "Ask Span"} placement="left">
         <button className={`bot-fab ${open ? "open" : ""}`} onClick={() => setOpen((o) => !o)} aria-label="Open assistant">
-          {open ? <CloseOutlined /> : <MessageOutlined />}
+          {open ? <CloseOutlined /> : <><MessageOutlined /><span className="bot-fab-ring" /></>}
         </button>
       </Tooltip>
     </div>

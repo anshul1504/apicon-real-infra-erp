@@ -39,7 +39,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (!res.ok) {
     const err: ApiError = { code: "ERROR", message: res.statusText, fieldErrors: {}, traceId: "", retryable: false, ...(data || {}), status: res.status };
     // IT-01: the last failed request is offered to "Report issue" so IT gets the server trace id without asking the user
-    if (res.status >= 500 || res.status === 403 || err.traceId) try { sessionStorage.setItem("bs.lastError", JSON.stringify({ traceId: err.traceId || res.headers.get("X-Trace-Id") || "", path, status: res.status, message: err.message, at: Date.now() })); } catch { /* storage full / private mode */ }
+    if (res.status >= 500 || res.status === 403 || (err.traceId && ![400, 401, 404, 409, 422].includes(res.status))) try { sessionStorage.setItem("bs.lastError", JSON.stringify({ traceId: err.traceId || res.headers.get("X-Trace-Id") || "", path, status: res.status, message: err.message, at: Date.now() })); } catch { /* storage full / private mode */ }
     if (res.status === 401 && !opts.anon) { auth.clear(); location.href = `/login?expired=1&next=${encodeURIComponent(location.pathname + location.search)}`; }
     throw err;
   }
@@ -119,6 +119,9 @@ export const newKey = () => uuid();
 export function errorText(e: unknown): string {
   const er = e as ApiError;
   if (!er || !er.message) return String(e);
+  // Records outside the user's role / project scope come back as a bare 404 (existence is not revealed) — say why in plain words
+  if (er.status === 404 && /^not found\.?$/i.test(er.message.trim())) return "Not available — this record or report is outside your role or project access. Ask your administrator if you need it.";
+  if (er.status === 403 && /^(forbidden|you do not have permission to perform this action)\.?$/i.test(er.message.trim())) return "You don’t have permission for this in your current role.";
   const fe = Object.entries(er.fieldErrors || {}).map(([k, v]) => `${k}: ${([] as string[]).concat(v as any).join(", ")}`);
   return [er.message, ...fe].join(" — ");
 }

@@ -5,6 +5,8 @@ from rest_framework.routers import DefaultRouter
 from iam.session import BoundedRefreshView
 
 from core.api import views as core_views, workspace, quality_alerts
+from core import dashboard_api, search_api
+from notify import api as notify_api
 from files import api as files_api, company_api, documents as files_documents
 from assistant import api as assistant_api
 from iam import auth_api, settings_api, profile_api, foundation_api
@@ -44,6 +46,9 @@ from helpdesk.integration import register as register_helpdesk
 register_helpdesk(router)
 from autofill.integration import register as register_autofill
 register_autofill(router)
+from core.audit_api import AuditViewSet, ExportLogViewSet
+router.register("audit-events", AuditViewSet, basename="audit-event")
+router.register("export-log", ExportLogViewSet, basename="export-log")
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")
@@ -160,8 +165,15 @@ api = [
     path("me/avatar", profile_api.my_avatar),
     path("users/<uuid:pk>/avatar", profile_api.avatar),
     path("workspace/overview", workspace.overview),
+    path("dashboard/role", dashboard_api.role_dashboard),
+    path("search", search_api.search),
+    path("notifications", notify_api.listing),
+    path("notifications/read", notify_api.mark_read),
+    path("notifications/preferences", notify_api.preferences),
+    path("notifications/test-email", notify_api.test_email),
     path("me", core_views.me),
     path("me/approvals", core_views.my_approvals),
+    path("me/approvals/history", core_views.my_approval_history),
     path("contexts", core_views.contexts),
     path("letterhead", core_views.letterhead),
     path("qr/resume", qr_api.resume),

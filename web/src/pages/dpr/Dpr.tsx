@@ -12,6 +12,7 @@ import DocSteps from '../../components/DocSteps';
 import RecordAttachments from '../../components/RecordAttachments';
 import RegisterOverview,{RegisterToolbar,searchRows,titleStatus} from '../../components/RegisterOverview';
 import { PrintButton } from '../../components/PrintDoc';
+import {LoadMore,usePagedList} from '../../lib/paged';
 
 const BASE='/projects/dpr';
 const fmt=(v?:string|null)=>v?new Date(v+'T00:00:00').toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}):'—';
@@ -20,12 +21,12 @@ const today=()=>new Date(Date.now()+330*60000).toISOString().slice(0,10);
 
 export function DprList(){
  const {project}=useCtx();const [text,setText]=useState(''),[status,setStatus]=useState('all');
- const q=useQuery({queryKey:['project-dprs',project?.id],enabled:!!project,queryFn:()=>api(`/project-dprs/${project!.id}`)});
+ const q=usePagedList(['project-dprs',project?.id,'list',status],`/project-dprs/${project?.id}${status==='all'?'':`?status=${status}`}`,!!project);
  const sum=useQuery({queryKey:['project-dprs',project?.id,'summary'],enabled:!!project,queryFn:()=>api(`/project-dprs/${project!.id}/summary`)});
  if(!project)return <Card className="card"><Empty description="Select a project in the context switcher"/></Card>;
- const rows:any[]=q.data?.items??[];const visible=searchRows(status==='all'?rows:rows.filter(r=>r.status===status),text);
+ const rows:any[]=q.items;const visible=searchRows(rows,text);
  return <Space direction="vertical" size="middle" className="receiving-workspace">
-  <PageHeader title="Activities & DPR" sub={`${project.code} · Daily progress against the current plan: quantities, manpower, equipment, hindrances and photos; PM review updates actual progress.`} actions={q.data?.permissions.create&&<Link to={`${BASE}/new`}><Button type="primary" icon={<PlusOutlined/>}>New DPR</Button></Link>}/>
+  <PageHeader title="Activities & DPR" sub={`${project.code} · Daily progress against the current plan: quantities, manpower, equipment, hindrances and photos; PM review updates actual progress.`} actions={q.first?.permissions?.create&&<Link to={`${BASE}/new`}><Button type="primary" icon={<PlusOutlined/>}>New DPR</Button></Link>}/>
   {q.isError&&<Alert type="error" message={errorText(q.error)}/>}
   <RegisterOverview loading={q.isLoading||sum.isLoading} metrics={[
    {label:'Approved DPRs (30 days)',value:sum.data?.reports??0,hint:'Feeding schedule progress',tone:'green'},
@@ -33,12 +34,12 @@ export function DprList(){
    {label:'Man-days (30 days)',value:sum.data?.manDays??0,hint:'Approved manpower counts',tone:'blue'},
    {label:'Hours lost to delays',value:(sum.data?.delayHours??[]).reduce((n:number,d:any)=>n+Number(d.hours),0),hint:(sum.data?.delayHours??[])[0]?`Top: ${titleStatus(sum.data.delayHours[0].category)}`:'No delays recorded',tone:'slate'},
   ]}/>
-  <Card className="card register-card"><RegisterToolbar title="DPR register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="DPR status" value={status} onChange={setStatus} style={{minWidth:160}} options={[{value:'all',label:'All statuses'},...[...new Set(rows.map(r=>r.status))].map(s=>({value:s,label:titleStatus(s)}))]}/></RegisterToolbar>
+  <Card className="card register-card"><RegisterToolbar title="DPR register" count={q.total} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="DPR status" value={status} onChange={setStatus} style={{minWidth:160}} options={[{value:'all',label:'All statuses'},...[...new Set(rows.map(r=>r.status))].map(s=>({value:s,label:titleStatus(s)}))]}/></RegisterToolbar>
    <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:900}} pagination={{pageSize:20,hideOnSinglePage:true}} columns={[
     {title:'DPR',render:(_,r:any)=><div className="vd-name"><Link to={`${BASE}/${r.id}`}><b>{r.documentNo}</b></Link><small>{r.createdBy}</small></div>},
     {title:'Date / shift',render:(_,r:any)=>`${fmt(r.reportDate)} · ${titleStatus(r.shift)}`},{title:'Site',dataIndex:'site'},
     {title:'Activities',dataIndex:'activities',align:'right'},{title:'Manpower',dataIndex:'manpower',align:'right'},{title:'Hours lost',dataIndex:'hoursLost',align:'right'},
-    {title:'Status',render:(_,r:any)=><State value={r.status}/>}]}/></Card>
+    {title:'Status',render:(_,r:any)=><State value={r.status}/>}]}/><LoadMore q={q}/></Card>
  </Space>;
 }
 

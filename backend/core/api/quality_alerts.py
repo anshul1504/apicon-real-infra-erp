@@ -7,8 +7,15 @@ from iam.authz import Authz
 
 @api_view(['GET'])
 def listing(request):
+    return Response({'items':alerts_for(request.user),'nextCursor':None})
+
+
+def alerts_for(user):
+    """QC escalations + snag notices addressed to this user that they can still open (also feeds notify.sweep)."""
     from quality.models import EscalationNotice,Inspection
     from snags.models import SnagNotice,Snag
+    class R: pass
+    request=R();request.user=user
     authz=Authz(request.user);items=[]
     inspections=Inspection.objects.filter(org=request.user.org).filter(authz.scope_q('qc_inspection','view'))
     for n in EscalationNotice.objects.filter(org=request.user.org,recipient=request.user,acknowledged_at__isnull=True,inspection__in=inspections).select_related('inspection').order_by('-queued_at')[:20]:
@@ -23,4 +30,4 @@ def listing(request):
         items.append({'id':str(n.pk),'documentNo':n.snag.document_no,'title':'Snag '+n.trigger.replace('_',' '),
             'note':n.snag.summary,'link':f'/quality/snags/{n.snag_id}','createdAt':n.queued_at,'deliveryState':n.delivery_state})
     items.sort(key=lambda x:x['createdAt'],reverse=True)
-    return Response({'items':items[:20],'nextCursor':None})
+    return items[:20]

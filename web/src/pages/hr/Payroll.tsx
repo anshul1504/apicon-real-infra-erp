@@ -28,7 +28,7 @@ function NewRun({open,onClose}:{open:boolean;onClose:()=>void}){
  const ch=useQuery({queryKey:['payroll-run-choices'],queryFn:()=>api('/payroll-runs/choices'),enabled:open});
  useEffect(()=>{if(ch.data&&!form.getFieldValue('entityId'))form.setFieldValue('entityId',(ch.data.entities.find((e:any)=>e.id===entity?.id)??ch.data.entities[0])?.id);},[ch.data]);
  const go=async(v:any)=>{setBusy(true);setError('');try{const d=await api('/payroll-runs',{method:'POST',body:v,idempotencyKey:key});nav(`/hr/payroll/${d.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <Modal open={open} onCancel={onClose} title="Generate payroll run" footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+ return <Modal open={open} onCancel={onClose} title="Generate payroll run" footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Alert type="info" showIcon style={{marginBottom:12}} message="A regular run reads the frozen attendance month, approved OT and active loans. Use a supplementary run for arrears / corrections after the regular run is posted."/>
  <Form form={form} layout="vertical" onFinish={go} initialValues={{month:dayjs().subtract(1,'month').format('YYYY-MM'),kind:'regular'}}>
   <Form.Item name="entityId" label="Company" rules={[{required:true}]}><Select options={(ch.data?.entities??[]).map((e:any)=>({value:e.id,label:e.name}))}/></Form.Item>
@@ -71,7 +71,7 @@ function AdjustModal({run,open,onClose}:{run:any;open:boolean;onClose:()=>void})
  const staff=run.kind==='regular'?run.lines.map((L:any)=>L.employee):undefined;
  const all=useQuery({queryKey:['employee-choices'],queryFn:()=>api('/employees/choices'),enabled:open&&!staff});
  const people=staff??(all.data?.staff??[]);
- return <Modal open={open} onCancel={onClose} title="Add earning / deduction" footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+ return <Modal open={open} onCancel={onClose} title="Add earning / deduction" footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Form form={form} layout="vertical" onFinish={go} initialValues={{kind:'earning',code:'arrear',pfWage:false}}>
   <Form.Item name="employeeId" label="Employee" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={people.map((e:any)=>({value:e.id,label:`${e.code} · ${e.name}`}))}/></Form.Item>
   <Form.Item name="kind" label="Type"><Select options={[{value:'earning',label:'Earning'},{value:'deduction',label:'Deduction'}]} onChange={(k)=>form.setFieldValue('code',k==='earning'?'arrear':'tds')}/></Form.Item>
@@ -197,7 +197,7 @@ function RevisionModal({loan,open,onClose}:{loan:any;open:boolean;onClose:()=>vo
  const [form]=Form.useForm(),nav=useNavigate(),[key]=useState(newKey),[busy,setBusy]=useState(false),[error,setError]=useState(''),kind=Form.useWatch('kind',form);
  const go=async(v:any)=>{setBusy(true);setError('');try{const b={...v,loanId:loan.id,newEmi:v.newEmi?String(v.newEmi):null,settleAmount:v.settleAmount?String(v.settleAmount):null};const d=await api('/loan-revisions',{method:'POST',body:b,idempotencyKey:key});
   await api(`/loan-revisions/${d.id}/transitions`,{method:'POST',body:{expectedVersion:d.version,action:'submit',note:''}});onClose();nav(`/hr/loan-revisions/${d.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <Modal open={open} onCancel={onClose} title={`Revise ${loan.documentNo}`} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+ return <Modal open={open} onCancel={onClose} title={`Revise ${loan.documentNo}`} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Form form={form} layout="vertical" onFinish={go} initialValues={{kind:loan.paused?'resume':'pause'}}>
   <Form.Item name="kind" label="Revision" rules={[{required:true}]}><Select options={Object.entries(REV).map(([value,l])=>({value,label:l,disabled:(value==='pause'&&loan.paused)||(value==='resume'&&!loan.paused)}))}/></Form.Item>
   {kind==='reschedule'&&<Form.Item name="newEmi" label="New instalment (₹)" rules={[{required:true}]}><InputNumber min={1} max={Number(loan.outstanding)} className="full-width"/></Form.Item>}

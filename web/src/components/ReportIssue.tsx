@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Checkbox, Form, Input, Modal, Select, Tooltip, Upload } from "antd";
+import { Alert, App, Button, Checkbox, Form, Input, Modal, Radio, Select, Tooltip, Upload } from "antd";
 import { BugOutlined, PaperClipOutlined } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
@@ -54,29 +54,41 @@ export default function ReportIssue({ compact = false }: { compact?: boolean }) 
     } catch (e) { setError(errorText(e)); } finally { setBusy(false); }
   };
 
+  const pri = Form.useWatch("priority", form) ?? "medium", sla = (c.data?.sla ?? []).find((x: any) => x.priority === pri);
+  const mod = moduleOfPath(loc.pathname);
+  // Paste a screenshot straight from the clipboard (Ctrl/⌘+V) while the dialog is open.
+  useEffect(() => {
+    if (!open) return;
+    const h = (e: ClipboardEvent) => { const it = [...(e.clipboardData?.items ?? [])].find(i => i.type.startsWith("image/")); const f = it?.getAsFile(); if (f) { setFile(new File([f], `screenshot-${Date.now()}.png`, { type: f.type })); message.success("Screenshot pasted"); } };
+    window.addEventListener("paste", h); return () => window.removeEventListener("paste", h);
+  }, [open, message]);
   return <>
     <Tooltip title="Report an issue to IT"><Button className="hdr-btn" type="text" icon={<BugOutlined />} onClick={() => setOpen(true)} aria-label="Report issue">{compact ? null : undefined}</Button></Tooltip>
-    <Modal open={open} onCancel={() => setOpen(false)} title="Report an issue to IT" footer={null} width={560} destroyOnHidden>
-      {error && <Alert type="error" message={error} style={{ marginBottom: 12 }} />}
-      <Form form={form} layout="vertical" onFinish={submit} initialValues={{ category: err ? "bug" : "bug", priority: "medium" }}>
-        <Form.Item name="summary" label="What went wrong?" rules={[{ required: true, message: "Describe the issue in a line" }]}><Input maxLength={200} placeholder="e.g. GRN save shows an error" /></Form.Item>
-        <Form.Item name="description" label="Details (what you did, what you expected)"><Input.TextArea rows={3} maxLength={8000} /></Form.Item>
-        <div className="wo-form-grid">
+    <Modal open={open} onCancel={() => setOpen(false)} footer={null} width={620} destroyOnHidden className="ri-modal" title={null}>
+      <div className="ri-head"><span className="ri-icon"><BugOutlined /></span><div><h3>Report an issue to IT</h3><p>Page, device and recent error are attached automatically.</p></div></div>
+      {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 12 }} />}
+      <Form form={form} layout="vertical" onFinish={submit} initialValues={{ category: "bug", priority: "medium" }} requiredMark={false}>
+        <Form.Item name="summary" label="What went wrong?" rules={[{ required: true, message: "Describe the issue in a line" }]}><Input size="large" maxLength={200} placeholder="e.g. GRN save shows an error" showCount /></Form.Item>
+        <Form.Item name="description" label="Details" ><Input.TextArea rows={3} maxLength={8000} placeholder="Steps, document number, any message you saw…" /></Form.Item>
+        <div className="ri-grid">
           <Form.Item name="category" label="Type"><Select options={c.data?.categories ?? []} /></Form.Item>
-          <Form.Item name="priority" label="How urgent?" extra={(() => { const s = (c.data?.sla ?? []).find((x: any) => x.priority === form.getFieldValue("priority")); return s ? `IT replies within ${s.responseHours} h` : undefined; })()}>
-            <Select options={[{ value: "low", label: "Low — can wait" }, { value: "medium", label: "Medium — slows my work" }, { value: "high", label: "High — blocks my work" }, { value: "critical", label: "Critical — site / many users stopped" }]} />
-          </Form.Item>
+          {(c.data?.assets?.length ?? 0) > 0 ? <Form.Item name="assetId" label="Related equipment"><Select allowClear options={(c.data?.assets ?? []).map((a: any) => ({ value: a.id, label: a.label }))} placeholder="Laptop, printer, network…" /></Form.Item> : <div />}
         </div>
-        {(c.data?.assets?.length ?? 0) > 0 && <Form.Item name="assetId" label="Related equipment (optional)"><Select allowClear options={(c.data?.assets ?? []).map((a: any) => ({ value: a.id, label: a.label }))} placeholder="Laptop, printer, network device in your custody" /></Form.Item>}
-        <Form.Item label="Screenshot (optional)">
-          <Upload accept=".png,.jpg,.jpeg,.webp,.pdf" maxCount={1} beforeUpload={(f) => { if (f.size > 25 * 1024 * 1024) { message.error("Choose a file up to 25 MB."); return Upload.LIST_IGNORE; } setFile(f); return false; }} onRemove={() => setFile(undefined)}>
-            <Button icon={<PaperClipOutlined />}>Attach screenshot</Button>
-          </Upload>
+        <Form.Item name="priority" label="How urgent?" extra={sla ? `IT replies within ${sla.responseHours} h${sla.resolveHours ? ` · fix target ${sla.resolveHours} h` : ""}` : undefined}>
+          <Radio.Group className="ri-pri">{[["low", "Low", "Can wait"], ["medium", "Medium", "Slows my work"], ["high", "High", "Blocks my work"], ["critical", "Critical", "Site / many users stopped"]].map(([v, l, d]) =>
+            <Radio.Button key={v} value={v} className={v}><b>{l}</b><small>{d}</small></Radio.Button>)}</Radio.Group>
         </Form.Item>
-        {err && <Checkbox checked={attachErr} onChange={(e) => setAttachErr(e.target.checked)} style={{ marginBottom: 12 }}>
-          Attach the last error ({err.status} on {err.path.split("?")[0]}{err.traceId ? `, trace ${err.traceId.slice(0, 8)}…` : ""})</Checkbox>}
-        <p className="muted" style={{ fontSize: 12 }}>Sent with this page ({loc.pathname}), your browser / screen and the selected project, so IT can reproduce it.</p>
-        <Button type="primary" htmlType="submit" loading={busy} icon={<BugOutlined />}>Send to IT</Button>
+        <Form.Item label="Screenshot">
+          <Upload.Dragger className="ri-drop" accept=".png,.jpg,.jpeg,.webp,.pdf" maxCount={1} showUploadList={false} beforeUpload={(f) => { if (f.size > 25 * 1024 * 1024) { message.error("Choose a file up to 25 MB."); return Upload.LIST_IGNORE; } setFile(f); return false; }}>
+            {file ? <span className="ri-file"><PaperClipOutlined /> {file.name} <a onClick={e => { e.stopPropagation(); setFile(undefined); }}>Remove</a></span>
+              : <span><PaperClipOutlined /> Drop, click to choose, or paste (Ctrl/⌘ + V) a screenshot</span>}
+          </Upload.Dragger>
+        </Form.Item>
+        <div className="ri-context"><span>Attached automatically</span>
+          <i className="ri-chip">{mod?.label ?? "Page"} · {loc.pathname}</i><i className="ri-chip">{device().split(" · ").slice(0, 2).join(" · ")}</i>{project && <i className="ri-chip">{project.code}</i>}
+          {err && <Checkbox checked={attachErr} onChange={(e) => setAttachErr(e.target.checked)}>Last error: {err.status} on {err.path.split("?")[0]}{err.traceId ? ` (trace ${err.traceId.slice(0, 8)}…)` : ""}</Checkbox>}
+        </div>
+        <div className="ri-foot"><a onClick={() => { setOpen(false); nav("/helpdesk/tickets"); }}>My tickets</a><span><Button onClick={() => setOpen(false)}>Cancel</Button><Button type="primary" htmlType="submit" loading={busy} icon={<BugOutlined />}>Send to IT</Button></span></div>
       </Form>
     </Modal>
   </>;

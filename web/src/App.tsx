@@ -72,6 +72,7 @@ import Dashboard from "./pages/Dashboard";
 import MyProfile from "./pages/MyProfile";
 import Launcher from "./pages/Launcher";
 import Inbox from "./pages/Inbox";
+import {NotificationsPage,NotificationSettings} from "./pages/notify/Notifications";
 import MrList from "./pages/MrList";
 import MrForm from "./pages/MrForm";
 import MrDetail from "./pages/MrDetail";
@@ -81,6 +82,8 @@ import RfqList from "./pages/rfqs/RfqList";
 import RfqForm from "./pages/rfqs/RfqForm";
 import RfqDetail from "./pages/rfqs/RfqDetail";
 import {MrPrint,IndentPrint,RfqPrint,ComparativePrint,GrnPrint,IssueSlipPrint,VendorBillPrint,DprPrint,BbsPrint,EotPrint,PvcPrint} from "./pages/print/ModulePrints";
+import {JournalVoucherPrint,PaymentVoucherPrint,BrsPrint} from "./pages/print/AccountsPrints";
+import {OfferLetterPrint,RelievingLetterPrint} from "./pages/print/HrLetters";
 import AwardWorkspace from "./pages/awards/AwardWorkspace";
 import AwardList, { AwardRedirect } from "./pages/awards/AwardList";
 import { PortalHome, PortalPo, PortalPoList, PortalRfq } from "./pages/portal/Portal";
@@ -98,6 +101,7 @@ import DataEntryMetrics from "./pages/settings/DataEntryMetrics";
 import ModuleHome from "./pages/ModuleHome";
 import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
 import ComingSoon from "./pages/ComingSoon";
+import {ReportCenter,ExportsLog,AuditTrail} from "./pages/reports/Reports";
 import {AccountsHome,ChartOfAccounts,AccountForm,AccountDetail,Groups as AccountGroups,Policies as PostingPolicies,PolicyDetail as PostingPolicyDetail,Journals,JournalForm,JournalDetail,TrialBalance,AccountLedger,Periods as FiscalPeriods,ModulePostings} from "./pages/accounts/Books";
 import {CustomerPayments,CustomerPaymentForm,VendorPayments,VendorPaymentForm,VendorPaymentDetail,BankReco,BrsDetail} from "./pages/accounts/Payments";
 import {ProfitLoss,ProjectPnl,BalanceSheet,CashFlow,Expenses,Statements as FinStatements,StatementDetail as FinStatementDetail,TaxWorking,TaxPaperDetail,Forecasts as CashForecasts,ForecastDetail as CashForecastDetail,TallyBatches,TallyMappings,TallyBatchDetail} from "./pages/accounts/Reports";
@@ -141,6 +145,11 @@ export default function App() {
       <Route path="/print/contract-execution/:kind/:id" element={<Private><ExecutionPrint/></Private>}/>
       <Route path="/print/work-order/:id" element={<Private><WorkOrderPrint/></Private>}/>
       <Route path="/print/po/:id" element={<Private><PoPrint /></Private>} />
+      <Route path="/print/offer-letter/:id" element={<Private><OfferLetterPrint/></Private>}/>
+      <Route path="/print/relieving-letter/:id" element={<Private><RelievingLetterPrint/></Private>}/>
+      <Route path="/print/journal/:id" element={<Private><JournalVoucherPrint/></Private>}/>
+      <Route path="/print/payment-voucher/:id" element={<Private><PaymentVoucherPrint/></Private>}/>
+      <Route path="/print/brs/:id" element={<Private><BrsPrint/></Private>}/>
       <Route path="/print/material-request/:id" element={<Private><MrPrint/></Private>}/>
       <Route path="/print/indent/:id" element={<Private><IndentPrint/></Private>}/>
       <Route path="/print/rfq/:id" element={<Private><RfqPrint/></Private>}/>
@@ -576,6 +585,8 @@ export default function App() {
                 <Route path="/dashboard" element={<Dashboard />} />
                 <Route path="/profile/*" element={<MyProfile />} />
                 <Route path="/inbox" element={<Inbox />} />
+                <Route path="/notifications" element={<NotificationsPage />} />
+                <Route path="/me/notifications" element={<NotificationSettings />} />
                 <Route path="/procurement/material-requests" element={<MrList />} />
                 <Route path="/procurement/material-requests/new" element={<MrForm />} />
                 <Route path="/procurement/material-requests/:id/attachments/*" element={<MrDetail />} />
@@ -664,6 +675,9 @@ export default function App() {
                 <Route path="/settings/accounts" element={<Navigate to="/accounts/coa" replace />} />
                 <Route path="/settings/*" element={<SettingsPage />} />
                 {["/procurement","/projects","/contracts","/quality","/sales","/labour","/reports","/helpdesk"].map(p=><Route key={p} path={p} element={<ModuleHome/>}/>)}
+                <Route path="/reports/center" element={<ReportCenter/>}/>
+                <Route path="/reports/exports" element={<ExportsLog/>}/>
+                <Route path="/reports/audit" element={<AuditTrail/>}/>
                 <Route path="/helpdesk/tickets" element={<ItTickets/>}/>
                 <Route path="/helpdesk/tickets/:id/*" element={<ItTicketDetail/>}/>
                 <Route path="/helpdesk/access" element={<AccessRequests/>}/>

@@ -25,6 +25,8 @@ export default function ModuleNavigation() {
   const crumbs: NonNullable<BreadcrumbProps["items"]> = [{ title: <Link to="/" aria-label="All modules"><HomeOutlined /></Link> }];
   if (pathname.startsWith("/profile")) crumbs.push({ title: <Link to="/profile">My profile</Link> });
   if (pathname === "/profile/edit") crumbs.push({ title: <span aria-current="page">Edit</span> });
+  const WORKSPACE: Record<string, string> = { "/dashboard": "Dashboard", "/inbox": "Approvals", "/notifications": "Notifications", "/me/notifications": "Notification settings" };
+  if (WORKSPACE[pathname]) { if (pathname === "/me/notifications") crumbs.push({ title: <Link to="/profile">My profile</Link> }); crumbs.push({ title: <span aria-current="page">{WORKSPACE[pathname]}</span> }); }
   if (mod) crumbs.push({ title: <Link to={mod.key === "/settings" ? "/settings/company" : mod.children?.find(l => l.ready)?.key || mod.key}>{mod.label}</Link> });
   if (leaf) crumbs.push({ title: <Link to={leaf.key} aria-current={!tab && pathname === leaf.key ? "page" : undefined}>{leaf.label}</Link> });
   if (pathname.startsWith("/settings/company/documents")) crumbs.push({title:<Link to="/settings/company?tab=documents">Documents</Link>});

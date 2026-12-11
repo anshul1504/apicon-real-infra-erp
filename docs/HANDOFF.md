@@ -366,3 +366,50 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Dockerfile adds `tesseract-ocr-hin` (OCR runs `eng+hin` when present; installed in the running container too).
 - New dependency `openpyxl==3.1.*` for .xlsx import (pip-installed in the running container; rebuild image picks it up).
 - Check: `web/scripts/check-autofill.py`; tests `backend/autofill/tests/test_autofill.py` (9).
+
+## Reports module, PDFs and UI consistency pass (2026-12-11)
+- `core/audit_api.py`: `AuditViewSet` (`/audit-events`, facets, CSV export; `audit_trail` grant, entity scope + null-entity events), `ExportLogViewSet` (`/export-log`, `printed`), and `ExportAuditMiddleware` (logs API file downloads as `data.export`). Web `main.tsx` posts `beforeprint` to `/export-log/printed`. Grants sync: `manage.py sync_reports_access`.
+- Web `pages/reports/Reports.tsx`: `/reports/center`, `/reports/exports`, `/reports/audit`.
+- New A4 prints: `pages/print/AccountsPrints.tsx` (`/print/journal/:id`, `/print/payment-voucher/:id`, `/print/brs/:id`) and `pages/print/HrLetters.tsx` (`/print/offer-letter/:id`, `/print/relieving-letter/:id`). They reuse the detail APIs, so field access (offer CTC) is unchanged.
+- CSS: grid tracks use `minmax(min(Npx,100%),1fr)` so they never overflow a 360–390 px phone. Use the same pattern for new grids.
+- Tests: `core/tests/test_reports_audit.py` (3).
+- `lib/api.ts errorText`: a bare 404 "Not found" (record outside role/project scope) or generic 403 now reads as a plain "not in your role / project access" message on every page that shows `errorText`.
+- Crawl (superadmin + eng.sky, 191 routes, desktop + 390 px): no overflow, no "Coming soon", no page errors. Remaining eng.sky 403/404 are role-scope denials by design.
+
+## Role dashboards (2026-12-11)
+- API `core/dashboard_api.py` → `GET /dashboard/role?entity&project&site`:
+  - `FOCUS` (role → lead modules), `SECTIONS` (one builder per module plus `me`), and the chart helpers `by_field` / `monthly` / `daily`.
+  - A section is shown only for modules in `for_roles` with a view grant on that register.
+  - Errors in one section are logged and skipped, so the rest of the dashboard still loads.
+- Web: `pages/Dashboard.tsx` and `components/Charts.tsx` (`ColumnChart`, `TrendChart`, `DonutChart`, `BarList`, `ChartSpec`). CSS is under `.dash-*` / `.chart-*`.
+- To add a widget, append to the module builder and use links that exist in `App.tsx`. Status colours come from `STATUS` in Charts.tsx.
+- Tests: `core/tests/test_role_dashboard.py` (3).
+
+## Notifications, email reminders, search, inbox and header polish (2026-12-11)
+- `backend/notify/`:
+  - `models.py`: `Notification` is unique per (user, source_key) and keeps read, emailed and resolved state. `Preference` holds the email flags, reminder hours, digest time and days, and quiet hours.
+  - `services.py`: `sync`, `deliver`, `digest`, `sweep`, and the `mailable` guard (reserved / demo domains get no mail).
+  - `api.py`.
+  - Celery beat entry `notify-sweep` runs every 300 s. **The worker must be restarted** to load it.
+- `core/api/quality_alerts.alerts_for(user)` is now reusable (used by the sweep).
+- `core/search_api.py` → `GET /search?q=&entity=`. The `MODELS` map is resource → model; add a register there to make it searchable.
+- `core/api/views.my_approval_history` → `/me/approvals/history?kind=submitted|decided`. It re-checks view access per record.
+- Web:
+  - `components/NotificationCenter.tsx`;
+  - `pages/notify/Notifications.tsx` (list + settings rows);
+  - `components/CommandPalette.tsx` (record search + recent);
+  - `pages/Inbox.tsx`;
+  - `components/ReportIssue.tsx` (urgency cards, paste screenshot);
+  - `components/Assistant.tsx` (starter cards by module, wide mode, copy, follow-ups; opens on the `bs:assistant-open` event);
+  - the Help menu in `Shell.tsx`;
+  - Report Center masonry.
+- `lib/api.ts` no longer stores 400 / 401 / 404 / 409 / 422 as the "last error" offered to IT.
+- Tests: `notify/tests/test_notify.py` (8).
+- Ask Span guided flow: `FLOW` in `components/Assistant.tsx`. Menu nodes hold options (`next` / `go` / `ask` / `event`, filtered by `mod`). "Find a record" switches the input to `/search`.
+- Pagination audit (2026-12-11): `core/api/paging.window()` provides `?cursor=<offset>&limit=` with `nextCursor` and `total`.
+  - Applied to the DPR register, customer payments and contract worker attendance. All three were silently capped at 200 or 500 rows. Customer-payment CSV and summary totals were computed on the capped rows; they are now computed on the full queryset.
+  - Web: `lib/paged.tsx` (`usePagedList`, `LoadMore`).
+  - Monthly registers (statements, tax papers, Tally batches, forecasts) keep 200–300 caps, which equals decades of data.
+  - Other registers already use DRF cursor pagination with Next page.
+  - Test: `core/tests/test_paging.py`.
+- Dashboard: the module tab strip is replaced by a *My focus / All modules* toggle plus a *Jump to module* select (no horizontal scrollbar).

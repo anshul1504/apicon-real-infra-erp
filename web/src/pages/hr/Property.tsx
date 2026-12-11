@@ -46,7 +46,7 @@ function Units(){
   {title:'Carpet (sq m)',dataIndex:'carpetArea'},{title:'Allotments',render:(_:any,x:any)=>x.allotments.map((a:any)=><Link key={a.id} to={`/hr/allotments/${a.id}`} style={{marginRight:8}}>{a.documentNo} ({label(a.kind)}, {label(a.status)})</Link>)},
   {title:'State',render:(_:any,x:any)=><Space direction="vertical" size={2}><Tag color={UNIT[x.status]}>{label(x.status)}</Tag>{x.blockedReason&&<small>{x.blockedReason}</small>}</Space>},
   {title:'',render:(_:any,x:any)=><Button size="small" icon={<EditOutlined/>} onClick={()=>{setEdit(x);form.setFieldsValue({...x,carpetArea:Number(x.carpetArea),blocked:x.status==='blocked'});}}/>}]}/>
- <Modal open={!!edit} title={edit?.id?`Unit ${edit.label}`:'Add rehab unit'} onCancel={()=>setEdit(undefined)} onOk={()=>form.submit()} destroyOnClose><Form form={form} layout="vertical" onFinish={save} initialValues={{usage:'residential'}}>
+ <Modal open={!!edit} title={edit?.id?`Unit ${edit.label}`:'Add rehab unit'} onCancel={()=>setEdit(undefined)} onOk={()=>form.submit()} destroyOnHidden><Form form={form} layout="vertical" onFinish={save} initialValues={{usage:'residential'}}>
   {!edit?.id&&<Form.Item name="projectId" label="Project" rules={[{required:true}]}><Select options={(ch.data?.projects??[]).filter((p:any)=>!entity||p.entityId===entity.id).map((p:any)=>({value:p.id,label:`${p.code} · ${p.name}`}))}/></Form.Item>}
   <Space wrap><Form.Item name="building" label="Building / wing" rules={[{required:true}]}><Input maxLength={60} placeholder="R-1"/></Form.Item><Form.Item name="unitNo" label="Unit no." rules={[{required:true}]}><Input maxLength={30}/></Form.Item><Form.Item name="floor" label="Floor"><Input maxLength={10}/></Form.Item></Space>
   <Space wrap><Form.Item name="usage" label="Usage"><Select style={{width:160}} options={opt(ch.data?.usage)}/></Form.Item><Form.Item name="carpetArea" label="Carpet area (sq m)" rules={[{required:true}]}><InputNumber min={1}/></Form.Item></Space>
@@ -94,7 +94,7 @@ function AllotModal({c,onClose}:{c:any;onClose:()=>void}){
  const [form]=Form.useForm(),nav=useNavigate(),[key]=useState(newKey),[busy,setBusy]=useState(false),[error,setError]=useState(''),[conflict,setConflict]=useState(false);
  const units=useQuery({queryKey:['rehab-units',c.projectId],queryFn:()=>api(`/rehab-units?project=${c.projectId}`)});
  const go=async(v:any)=>{setBusy(true);setError('');try{const d=await api('/tenant-allotments',{method:'POST',body:{...v,caseId:c.id},idempotencyKey:key});nav(`/hr/allotments/${d.id}`);}catch(e:any){setError(errorText(e));if(e?.code==='ALLOTMENT_CONFLICT'||String(errorText(e)).includes('override'))setConflict(true);}finally{setBusy(false);}};
- return <Modal open onCancel={onClose} title={`Allot a unit — ${c.documentNo}`} footer={null} destroyOnClose>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+ return <Modal open onCancel={onClose} title={`Allot a unit — ${c.documentNo}`} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
  <Alert type="info" showIcon style={{marginBottom:12}} message={`Entitlement: ${label(c.entitledUsage)} ${c.entitledArea} sq m`}/>
  <Form form={form} layout="vertical" onFinish={go} initialValues={{kind:'final'}}>
   <Form.Item name="unitId" label="Rehab unit" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={(units.data?.items??[]).filter((u:any)=>u.status!=='blocked'&&u.status!=='handed_over').map((u:any)=>({value:u.id,label:`${u.label} · ${label(u.usage)} · ${u.carpetArea} sq m · ${label(u.status)}`}))}/></Form.Item>
@@ -124,7 +124,7 @@ export function TenantDetail(){
   ...(d.pii?[{key:'f',label:'Documents',children:<Card className="card"><RecordAttachments record={d.id} entity={d.entityId} ownerType="hr.tenantcase" editable={['draft','returned','rejected','in_review','approved'].includes(d.status)&&d.canManage} basePath={`/hr/tenants/${id}`} backLabel="Back to case" title="Survey form, cut-off proof, ID"/></Card>}]:[]),
   {key:'h',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/>
  {allot&&<AllotModal c={d} onClose={()=>setAllot(false)}/>}
- <Modal open={ms} title="Record milestone" onCancel={()=>setMs(false)} onOk={()=>mf.submit()} destroyOnClose><Form form={mf} layout="vertical" onFinish={mark} initialValues={{on:TODAY()}}>
+ <Modal open={ms} title="Record milestone" onCancel={()=>setMs(false)} onOk={()=>mf.submit()} destroyOnHidden><Form form={mf} layout="vertical" onFinish={mark} initialValues={{on:TODAY()}}>
   <Form.Item name="code" label="Milestone" rules={[{required:true}]}><Select options={(['survey','notice_served','vacated','transit']).map(k=>({value:k,label:MS[k]}))}/></Form.Item>
   <Form.Item name="on" label="Date"><Input type="date" max={TODAY()}/></Form.Item><Form.Item name="note" label="Note / reference"><Input maxLength={300}/></Form.Item></Form></Modal></Space>;
 }
@@ -164,7 +164,7 @@ export function Parking(){
     {b.allocations.map((a:any)=><Link key={a.id} to={`/hr/parking/${a.id}`}><small>{a.vehicleNo} · {day(a.start)}–{day(a.end)}</small></Link>)}
     <Space>{b.state==='free'&&<Button size="small" onClick={()=>nav(`/hr/parking/new?bay=${b.id}&from=${from}&to=${to}`)}>Request</Button>}{ch.data?.canManage&&<Button size="small" icon={<EditOutlined/>} onClick={()=>{setEdit(b);form.setFieldsValue(b);}}/>}</Space></Space></Card>)}</Space></Card>)}</Card>}
  {tab==='list'&&<ParkingList/>}
- <Modal open={!!edit} title={edit?.id?`Bay ${edit.code}`:'Add bay'} onCancel={()=>setEdit(undefined)} onOk={()=>form.submit()} destroyOnClose><Form form={form} layout="vertical" onFinish={save} initialValues={{category:'car',isActive:true}}>
+ <Modal open={!!edit} title={edit?.id?`Bay ${edit.code}`:'Add bay'} onCancel={()=>setEdit(undefined)} onOk={()=>form.submit()} destroyOnHidden><Form form={form} layout="vertical" onFinish={save} initialValues={{category:'car',isActive:true}}>
   {!edit?.id&&<Form.Item name="entityId" label="Company" rules={[{required:true}]} initialValue={ch.data?.entities?.[0]?.id}><Select options={(ch.data?.entities??[]).map((e:any)=>({value:e.id,label:e.name}))}/></Form.Item>}
   <Form.Item name="projectId" label="Site / project (blank = HO)"><Select allowClear options={(ch.data?.projects??[]).map((p:any)=>({value:p.id,label:`${p.code} · ${p.name}`}))}/></Form.Item>
   <Space wrap><Form.Item name="building" label="Building / yard" rules={[{required:true}]}><Input maxLength={60} placeholder="Apicon House"/></Form.Item><Form.Item name="level" label="Level"><Input maxLength={20} placeholder="B1"/></Form.Item><Form.Item name="code" label="Bay code" rules={[{required:true}]}><Input maxLength={20}/></Form.Item></Space>
@@ -217,6 +217,6 @@ export function ParkingDetail(){
   {label:'Vehicle',children:`${d.vehicleNo} · ${label(d.vehicleKind)}`},{label:'Period',children:`${day(d.startDate)} – ${day(d.endDate)}`},{label:'Purpose',span:2,children:d.purpose||'—'}]}/>
  <Card className="card" title="History"><Table rowKey={(x:any,i)=>`${i}`} size="small" pagination={false} dataSource={d.history} columns={[{title:'When',dataIndex:'at',render:dt},{title:'By',dataIndex:'by'},{title:'Action',dataIndex:'action',render:label},{title:'From',dataIndex:'from',render:day},{title:'To',dataIndex:'to',render:day},{title:'Note',dataIndex:'note'}]}/></Card>
  <Card className="card" title="Approval trail"><ApprovalHistory items={d.approvals}/></Card>
- <Modal open={ext} title="Extend allocation" onCancel={()=>setExt(false)} onOk={()=>f.submit()} destroyOnClose><Form form={f} layout="vertical" onFinish={extend}>
+ <Modal open={ext} title="Extend allocation" onCancel={()=>setExt(false)} onOk={()=>f.submit()} destroyOnHidden><Form form={f} layout="vertical" onFinish={extend}>
   <Form.Item name="endDate" label="New end date" rules={[{required:true}]}><Input type="date" min={dayjs(d.endDate).add(1,'day').format('YYYY-MM-DD')}/></Form.Item><Form.Item name="note" label="Reason"><Input maxLength={300}/></Form.Item></Form></Modal></Space>;
 }

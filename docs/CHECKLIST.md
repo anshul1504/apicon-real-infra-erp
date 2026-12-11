@@ -14,7 +14,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 | A | Foundation — login, roles, settings, masters, workflow, QR, shell | 🟡 Web lagbhag poora · Android baad mein |
 | B | Procurement, Vendors, Stores | 🟡 Chal raha hai |
 | C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ✅ Web/backend complete |
-| D | HR, Labour, Assets, Plant & Machinery | 🟡 Labour ✅ · Assets ✅ · Plant ✅ · HR 🟡 (People: HR-01/02/04/14 ✅; Time: HR-10/11/13 ✅; Payroll: HR-05/08/12 ✅; claims, travel, insurance, evaluation, MIS, property baaki) |
+| D | HR, Labour, Assets, Plant & Machinery | ✅ Web/backend complete (HR-01..18, LB, AS, MC) |
 | E | Accounts & Tally | ⬜ |
 | F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 Ask Span preview chal raha hai |
 
@@ -181,10 +181,11 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~⭐ Machine history card / logbook / fuel slip / repair job card / service report / work order PDFs~~ ✅
 
 ## Phase E — Accounts & Tally
-- ⬜ AC-01 Chart of Accounts · ⬜ AC-02 Ledgers & Groups · ⬜ AC-03 Customer Payment · ⬜ AC-04 Vendor Payment
-- ⬜ AC-05 Bank Reconciliation · ⬜ AC-06 GSTR-1 / 2 / 3B · ⬜ AC-07 Profit & Loss · ⬜ AC-08 Trial Balance
-- ⬜ AC-09 Balance Sheet · ⬜ AC-10 Cash Flow · ⬜ AC-11 Forecasting · ⬜ AC-12 Expense Tracking · ⬜ AC-13 JV Entry
+- ~~AC-01 Chart of Accounts~~ ✅ · ~~AC-02 Ledgers & Groups~~ ✅ · ⬜ AC-03 Customer Payment · ⬜ AC-04 Vendor Payment
+- ⬜ AC-05 Bank Reconciliation · ⬜ AC-06 GSTR-1 / 2 / 3B · ⬜ AC-07 Profit & Loss · ~~AC-08 Trial Balance~~ ✅
+- ⬜ AC-09 Balance Sheet · ⬜ AC-10 Cash Flow · ⬜ AC-11 Forecasting · ⬜ AC-12 Expense Tracking · ~~AC-13 JV Entry~~ ✅
 - ⬜ TL-01 Tally Excel Export
+- ~~⭐ Finance-signed posting policy, module postings into the ledger once with exception queue, monthly period lock~~ ✅
 - ⬜ ⭐ TDS (194C etc.) & GST-TDS working schedules · ⬜ ⭐ Project-wise P&L
 
 ## Phase F — AI, quality, mobile

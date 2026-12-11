@@ -201,19 +201,19 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
-| AC-01 | Chart of Accounts | | | | | Todo |
-| AC-02 | Ledger, Grouping & Subgroup Master | | | | | Todo |
+| AC-01 | Chart of Accounts | `/accounts/coa` (+`/new`, `/:id`, `/:id/edit`), `/accounts/books`, `/accounts/policy` (+`/:id`) | `gl-accounts` (+`install`, `choices`, `close`, `reopen`, transitions), `posting-policies` (+`revise`, transitions) | Accountant drafts; finance checker approves / closes / signs policy; management, auditor, AP/AR maker view | `accounting/tests/test_ledger.py::test_chart_install_acyclic_groups_unique_codes_and_account_with_postings_cannot_be_deleted`, `web/scripts/check-accounts.py` | Done |
+| AC-02 | Ledger, Grouping & Subgroup Master | `/accounts/ledgers` | `account-groups` (tree with balances, create, patch) | Accountant / finance checker configure; others view | `accounting/tests/test_ledger.py::test_chart_install_acyclic_groups_unique_codes_and_account_with_postings_cannot_be_deleted`, `web/scripts/check-accounts.py` | Done |
 | AC-03 | Customer Payment | | | | | Todo |
 | AC-04 | Vendor Payment | | | | | Todo |
 | AC-05 | Bank Reconciliation | | | | | Todo |
 | AC-06 | GSTR-1, GSTR-2 Reference & GSTR-3B | | | | | Todo |
 | AC-07 | Profit & Loss | | | | | Todo |
-| AC-08 | Trial Balance | | | | | Todo |
+| AC-08 | Trial Balance | `/accounts/trial-balance`, `/accounts/ledger/:id`, `/accounts/postings`, `/accounts/periods` | `ledger/trial-balance` (+`export=csv`), `ledger/account/<id>`, `ledger/events` (+`redate`), `ledger/sync`, `fiscal-periods` (+`lock`, `unlock`) | View: accounts, finance, management, auditor; sync: accountant / finance; lock / unlock / redate: finance checker | `accounting/tests/test_ledger.py::test_module_postings_wait_for_signed_policy_post_once_and_unmapped_keys_stay_exceptions`, `::test_books_scope_maker_checker_roles`, `web/scripts/check-accounts.py` | Done |
 | AC-09 | Balance Sheet | | | | | Todo |
 | AC-10 | Cash Flow Statement | | | | | Todo |
 | AC-11 | Forecasting | | | | | Todo |
 | AC-12 | Expense Tracking | | | | | Todo |
-| AC-13 | JV Entry | | | | | Todo |
+| AC-13 | JV Entry | `/accounts/journals` (+`/new`, `/:id`, `/:id/edit`) | `journals` (+transitions `submit` / `approve`, `reverse`) | Accountant drafts; finance checker approves & posts / reverses | `accounting/tests/test_ledger.py::test_journal_rejects_unbalanced_and_locked_period_without_posting_and_corrects_by_reversal`, `web/scripts/check-accounts.py` | Done |
 
 ## Cross-cutting (Phase A)
 

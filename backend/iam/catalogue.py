@@ -491,3 +491,8 @@ _plant_roles(ROLES)
 # managers approve transfers (releasing / receiving) and exits; employees see and request on their own record (self scope).
 from hr.integration import extend_roles as _hr_roles
 _hr_roles(ROLES)
+
+# AC-01 / 02 / 08 / 13: accountant prepares accounts, groups, posting policy and journals; finance checker approves, reverses,
+# signs the posting policy and locks periods; AP/AR maker, management and auditor read the books.
+from accounting.integration import extend_roles as _accounting_roles
+_accounting_roles(ROLES)

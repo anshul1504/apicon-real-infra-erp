@@ -95,6 +95,7 @@ import VendorDetail from "./pages/vendors/VendorDetail";
 import PermissionMatrix from "./pages/settings/PermissionMatrix";
 import SettingsPage from "./pages/settings/SettingsPage";
 import ComingSoon from "./pages/ComingSoon";
+import {AccountsHome,ChartOfAccounts,AccountForm,AccountDetail,Groups as AccountGroups,Policies as PostingPolicies,PolicyDetail as PostingPolicyDetail,Journals,JournalForm,JournalDetail,TrialBalance,AccountLedger,Periods as FiscalPeriods,ModulePostings} from "./pages/accounts/Books";
 
 function Private({ children }: { children: JSX.Element }) {
   return auth.token ? children : <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
@@ -377,6 +378,23 @@ export default function App() {
                 <Route path="/hr/parking/:id/edit" element={<ParkingForm/>}/>
                 <Route path="/hr/dashboard" element={<HrDashboard/>}/>
                 <Route path="/hr/mis" element={<HrMis/>}/>
+                <Route path="/accounts" element={<AccountsHome/>}/>
+                <Route path="/accounts/books" element={<AccountsHome/>}/>
+                <Route path="/accounts/coa" element={<ChartOfAccounts/>}/>
+                <Route path="/accounts/coa/new" element={<AccountForm/>}/>
+                <Route path="/accounts/coa/:id" element={<AccountDetail/>}/>
+                <Route path="/accounts/coa/:id/edit" element={<AccountForm/>}/>
+                <Route path="/accounts/ledgers" element={<AccountGroups/>}/>
+                <Route path="/accounts/policy" element={<PostingPolicies/>}/>
+                <Route path="/accounts/policy/:id" element={<PostingPolicyDetail/>}/>
+                <Route path="/accounts/journals" element={<Journals/>}/>
+                <Route path="/accounts/journals/new" element={<JournalForm/>}/>
+                <Route path="/accounts/journals/:id" element={<JournalDetail/>}/>
+                <Route path="/accounts/journals/:id/edit" element={<JournalForm/>}/>
+                <Route path="/accounts/trial-balance" element={<TrialBalance/>}/>
+                <Route path="/accounts/ledger/:id" element={<AccountLedger/>}/>
+                <Route path="/accounts/periods" element={<FiscalPeriods/>}/>
+                <Route path="/accounts/postings" element={<ModulePostings/>}/>
                 <Route path="/hr/recruitment" element={<Recruitment/>}/>
                 <Route path="/hr/vacancies/new" element={<VacancyForm/>}/>
                 <Route path="/hr/vacancies/:id/edit" element={<VacancyForm/>}/>
@@ -613,6 +631,7 @@ export default function App() {
                 <Route path="/vendors/list/:id/attachments/*" element={<VendorDetail />} />
                 <Route path="/vendors/list/:id" element={<VendorDetail />} />
                 <Route path="/settings/permissions" element={<PermissionMatrix />} />
+                <Route path="/settings/accounts" element={<Navigate to="/accounts/coa" replace />} />
                 <Route path="/settings/*" element={<SettingsPage />} />
                 <Route path="*" element={<ComingSoon />} />
               </Routes>

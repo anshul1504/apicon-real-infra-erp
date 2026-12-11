@@ -35,6 +35,8 @@ TOOLS = [
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['claims','insurance','evaluations']},'me':{'type':'boolean'},'employeeCode':{'type':'string'},'status':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_hr_property','description':'HR-15 / 17 / 18 in the user scope. tenant_cases: R&R (resettlement & rehabilitation) cases of households / shops affected by the alignment — case no, survey / PAH no, structure, chainage, usage, occupancy, eligibility, entitlement area, status and milestones; the head-of-household name is masked unless the user may see tenant PII (members, contact and ID are never returned). allotments: rehab unit allotments (provisional / final, override of an earlier allotment, approved / handed over / superseded). parking: bay allocations (bay, building, party, vehicle no, dates, status; employees see only their own). mis: HR MIS headcount / joiners / leavers / attrition % with denominator, attendance %, leave and OT for a month (HR / management only; payroll totals only for payroll-authorised roles and suppressed for small groups).',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['tenant_cases','allotments','parking','mis']},'status':{'type':'string'},'month':{'type':'string','description':'YYYY-MM (mis)'},'search':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
+    {'name':'search_accounts','description':'Accounts books (AC-01 / 02 / 08 / 13) per legal entity the user may view. trial_balance: opening / period Dr-Cr / closing per GL account for a date range (default financial year to date), totals, balanced flag, module postings not yet in the books and journals awaiting approval. journals: journal vouchers (manual / opening / system from module postings / reversal) with date, totals, status, source and reversal link. postings: module source events (procurement bills, contractor bills, client receivables, payroll) waiting or in exception (NO_POLICY, UNMAPPED_KEY, PERIOD_LOCKED, ACCOUNT_CLOSED, PROJECT_REQUIRED) and the missing posting keys. accounts: chart of accounts with group, nature and status. periods: monthly periods and lock status.',
+     'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['trial_balance','journals','postings','accounts','periods']},'entity':{'type':'string','description':'Legal entity code (optional)'},'from':{'type':'string','description':'YYYY-MM-DD'},'to':{'type':'string','description':'YYYY-MM-DD'},'status':{'type':'string'},'search':{'type':'string'}},'required':['kind']}},
     {'name':'project_master','description':'PL-01 project master in the user scope: client authority, work type, contract mode/value, dates, chainage, sites, stores, team, current calendar, setup readiness (mandatory checks before activation) and, for one project with close/export authority, the open-item closure review (unfinished documents, procurement pipeline, stock on hand, live securities). Status is draft → active → closed; closed projects accept entries only during an approved correction window.',
      'input_schema':{'type':'object','properties':{'projectCode':{'type':'string'},'status':{'type':'string','enum':['draft','active','closed']},'closureReview':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_work_and_boq','description':'Shared work/subwork definitions, published SOR editions, signed client BOQ revisions or frozen project WBS work copies. Every result is scoped. projectCode filters BOQs/project copies; shared library/SOR are entity-level. Prices are frozen per approved revision, never silently recalculated from a newer master.',
@@ -576,6 +578,47 @@ def run(user, name: str, args: dict):
         if st:qs=qs.filter(status=st)
         return [{'documentNo':a.document_no,'bay':a.bay.code,'building':a.bay.building,'party':a.party_name,'vehicleNo':a.vehicle_no,'from':str(a.start_date),'to':str(a.end_date),
                  'status':a.status,'link':f'/hr/parking/{a.pk}'} for a in qs.order_by('-start_date')[:30]]
+    if name == 'search_accounts':
+        from datetime import date as _d
+        from django.db.models import Q
+        from core.models import LegalEntity
+        from core.services import business_date as _bd
+        from accounting import services as asv
+        from accounting.models import Voucher, SourceEvent, GlAccount, FiscalPeriod
+        authz=Authz(user);kind=args['kind'];st=str(args.get('status') or '')[:30];term=str(args.get('search') or '')[:60].strip()
+        res={'trial_balance':'ledger','postings':'ledger','periods':'fiscal_period','journals':'journal','accounts':'gl_account'}[kind]
+        ents=[e for e in LegalEntity.objects.filter(org=user.org,is_active=True).order_by('code') if authz.check(res,'view',entity_id=e.pk).allowed]
+        if args.get('entity'):ents=[e for e in ents if e.code.lower()==str(args['entity']).lower()]
+        if not ents:return {'error':'No legal entity whose books you may view'}
+        e=ents[0]
+        if not asv.books_ready(e):return {'entity':e.code,'error':'Books are not set up yet for this entity (Accounts → Chart of accounts → Install).'}
+        try:
+            end=_d.fromisoformat(args['to']) if args.get('to') else _bd()
+            start=_d.fromisoformat(args['from']) if args.get('from') else asv.fy_start(e,end)
+        except ValueError:return {'error':'Use dates YYYY-MM-DD'}
+        if kind=='trial_balance':
+            tb=asv.trial_balance(e,start,end)
+            return {'entity':e.code,'from':str(start),'to':str(end),'balanced':tb['balanced'],'totals':tb['totals'],'unpostedModuleEvents':tb['unpostedEvents'],
+                    'journalsAwaitingApproval':tb['pendingJournals'],'rows':[{k:r[k] for k in ('code','name','group','closingDr','closingCr','debit','credit')} for r in tb['rows'][:60]],'link':'/accounts/trial-balance'}
+        if kind=='journals':
+            qs=Voucher.objects.filter(entity=e).exclude(status='cancelled').select_related('reversal_of')
+            if st:qs=qs.filter(status=st)
+            if term:qs=qs.filter(Q(document_no__icontains=term)|Q(narrative__icontains=term)|Q(source_ref__icontains=term))
+            return [{'documentNo':v.document_no,'date':str(v.voucher_date),'kind':v.kind,'status':v.status,'debitINR':str(v.debit_total),'creditINR':str(v.credit_total),
+                     'narration':v.narrative[:120],'source':f'{v.source_type} {v.source_ref}'.strip() or None,'reversalOf':v.reversal_of.document_no if v.reversal_of_id else None,
+                     'reversedBy':getattr(getattr(v,'reversed_by',None),'document_no',None),'link':f'/accounts/journals/{v.pk}'} for v in qs.order_by('-voucher_date','-created_at')[:30]]
+        if kind=='postings':
+            qs=SourceEvent.objects.filter(entity=e)
+            qs=qs.filter(status=st) if st else qs.filter(status__in=['pending','exception'])
+            return {'entity':e.code,'unmappedKeys':asv.unmapped_keys(e.pk),'events':[{'source':ev.source_type,'ref':ev.doc_ref,'on':str(ev.on),'status':ev.status,'error':ev.error_code or None,
+                    'missingKeys':ev.missing_keys or [],'voucher':ev.voucher.document_no if ev.voucher_id else None} for ev in qs.select_related('voucher').order_by('-on')[:40]],'link':'/accounts/postings'}
+        if kind=='periods':
+            return [{'period':f'{p.start} → {p.end}','status':p.status} for p in FiscalPeriod.objects.filter(entity=e).order_by('-start')[:24]]
+        qs=GlAccount.objects.filter(entity=e).exclude(status='cancelled').select_related('group')
+        if st:qs=qs.filter(status=st)
+        if term:qs=qs.filter(Q(code__icontains=term)|Q(name__icontains=term))
+        return [{'code':a.code,'name':a.name,'group':a.group.name,'nature':a.group.nature,'kind':a.kind,'status':a.status,'closedFrom':str(a.closed_from) if a.closed_from else None,
+                 'requiresProject':a.requires_project,'link':f'/accounts/coa/{a.pk}'} for a in qs.order_by('code')[:80]]
     if name == 'project_master':
         from core.models import Project
         from projects import project_master as pmx

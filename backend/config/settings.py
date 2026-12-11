@@ -40,6 +40,7 @@ INSTALLED_APPS = [
     "assets.apps.AssetsConfig",
     "plant.apps.PlantConfig",
     "hr.apps.HrConfig",
+    "accounting.apps.AccountingConfig",
 ]
 
 MIDDLEWARE = [

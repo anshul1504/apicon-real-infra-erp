@@ -42,9 +42,39 @@ def my_approvals(request):
             "submittedBy": task.instance.submitted_by.get_full_name() or task.instance.submitted_by.username,
             "submittedAt": task.instance.submitted_at,
             "register": doc._meta.verbose_name.title(), "amount": task.instance.amount,
+            "decideApi": f"{DECIDE_API[task.instance.resource]}/{doc.pk}/transitions" if task.instance.resource in DECIDE_API else None,
+            "noteRequired": sorted(engine.NOTE_REQUIRED), "stageRoles": task.roles,
             "project": getattr(getattr(doc, 'project', None), 'code', '') if getattr(doc, 'project_id', None) else '',
         })
     return Response({"items": items, "nextCursor": None})
+
+
+# MB-02: registers whose approve / return / reject run through their own `/{api}/{id}/transitions` endpoint with
+# {action, expectedVersion, note} — the phone calls exactly what the web detail page calls (same RBAC, version check and
+# domain effects). Registers with extra decision inputs are opened in the ERP instead.
+DECIDE_API = {"asset": "assets", "asset_depreciation": "asset-depreciation", "asset_disposal": "asset-disposals", "asset_issue": "asset-issues",
+              "asset_maintenance": "asset-maintenance", "asset_verification": "asset-verifications", "attendance_period": "attendance-periods",
+              "attendance_regularization": "attendance-regularizations", "candidate": "candidates", "cash_forecast": "cash-forecasts",
+              "client_certificate": "client-certificates", "client_measurement": "client-measurements", "client_receipt": "client-receipts",
+              "employee_change": "employee-changes", "employee_document": "employee-documents", "employee_separation": "employee-exits",
+              "employee_loan": "employee-loans", "employee_transfer": "employee-transfers", "employee": "employees", "expense_claim": "expense-claims",
+              "gl_account": "gl-accounts", "insurance_policy": "insurance-policies", "journal": "journals", "labour_attendance": "labour-attendance",
+              "labour_payment": "labour-payments", "labour_rate": "labour-rates", "labour_trade": "labour-trades", "labour_wage": "labour-wages",
+              "labour_worker": "labour-workers", "leave_request": "leave-requests", "machine_booking": "machine-bookings", "machine_downtime": "machine-downtime",
+              "machine_fuel": "machine-fuel", "machine_log": "machine-logs", "machine_meter": "machine-meter-resets", "machine_repair": "machine-repairs",
+              "machine_service": "machine-services", "machine_spec": "machine-specs", "machine_work_order": "machine-work-orders", "machine": "machines",
+              "overtime": "overtime-claims", "payroll_config": "payroll-configs", "payroll_run": "payroll-runs", "posting_policy": "posting-policies",
+              "ra_bill": "ra-bills", "review_cycle": "review-cycles", "sales_order": "sales-orders", "tenant_allotment": "tenant-allotments",
+              "tenant_case": "tenant-cases", "vacancy": "vacancies", "vendor_payment": "vendor-payments",
+              "award": "awards", "bank_reconciliation": "bank-reconciliations", "bbs": "bbs", "budget": "budgets",
+              "contractor_settlement": "contractor-settlements", "dpr": "dprs", "drawing": "drawing-revisions", "estimate": "estimates",
+              "financial_statement": "financial-statements", "indent": "indents", "loan_revision": "loan-revisions",
+              "material_bill": "material-bills", "material_issue": "material-returns", "material_request": "material-requests",
+              "parking_allocation": "parking", "project_correction": "project-corrections", "purchase_order": "purchase-orders",
+              "purchase_return_credit": "purchase-return-credits", "purchase_return": "purchase-returns", "schedule": "schedules",
+              "quality_snag_waiver": "snag-waivers", "stock_adjustment": "stock-adjustments", "tally_export": "tally-exports",
+              "tax_working": "tax-working", "vendor": "vendors", "wbs_change": "wbs-changes", "wo_variation": "wo-variations",
+              "work_catalogue": "work-catalogue", "work_order": "work-orders"}
 
 
 @extend_schema(responses=serializers.DictField())

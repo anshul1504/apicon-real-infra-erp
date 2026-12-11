@@ -1,6 +1,6 @@
-# BridgeLink Android — Phase A shell
+# BridgeLink Android
 
-Native Kotlin/Compose client. This is an initial shell, not completion of Phase A or MB-01..08.
+Native Kotlin/Compose client with the BridgeLink brand UI. It includes a role dashboard, MB-02 approvals on phone, notifications, record search, email settings and QR scan. Native capture forms (MB-01/03/04/05/06/07/08) and the offline queue are pending.
 
 ## Build
 

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.UUID
@@ -14,6 +15,9 @@ import java.util.UUID
 fun json(vararg fields: Pair<String, Any?>) = JSONObject().apply { fields.forEach { put(it.first, it.second) } }
 fun JSONObject.rows(key: String): List<JSONObject> = optJSONArray(key)?.let { a -> (0 until a.length()).map { a.getJSONObject(it) } } ?: emptyList()
 
+data class ChatOpt(val label: String, val ask: String? = null, val go: String? = null, val tab: String? = null, val next: String? = null, val mod: String? = null)
+/** local = guided-menu turn shown on the phone only; never sent to the assistant API. */
+data class ChatMsg(val role: String, val text: String, val options: List<ChatOpt> = emptyList(), val local: Boolean = false, val failed: Boolean = false, val provider: String = "")
 data class SiteChoice(val entityId: String, val projectId: String, val siteId: String, val label: String)
 class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     private val vault = SessionVault(app)
@@ -35,6 +39,21 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     private var pendingQr: String? = null
     private var pendingAt = 0L
     var resendAt by mutableLongStateOf(0L); private set
+    // ---- app shell (signed in) ----
+    var tab by mutableStateOf("home"); private set
+    var dashboard by mutableStateOf(JSONObject()); private set
+    var notifications by mutableStateOf(JSONObject()); private set
+    var notifyTab by mutableStateOf("all"); private set
+    var results by mutableStateOf(emptyList<JSONObject>()); private set
+    var searched by mutableStateOf(""); private set
+    var notifyPrefs by mutableStateOf(JSONObject()); private set
+    var history by mutableStateOf(emptyList<JSONObject>()); private set
+    var historyKind by mutableStateOf("waiting"); private set
+    var loadingTab by mutableStateOf(false); private set
+    // ---- Ask Span (assistant) ----
+    var chat by mutableStateOf(emptyList<ChatMsg>()); private set
+    var chatBusy by mutableStateOf(false); private set
+    var aiOn by mutableStateOf<Boolean?>(null); private set
 
     init { if (vault.read().optString("access").isNotEmpty()) run { loadHome() } }
     private fun run(block: suspend () -> Unit) {
@@ -50,6 +69,7 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun navigate(target: String) { page = target; error = ""; notice = "" }
+    fun clearMessages() { error = ""; notice = "" }
     fun select(site: SiteChoice) { selected = site }
     private fun setChallenge(data: JSONObject, purpose: String) {
         challenge = data; resendAt = System.currentTimeMillis() + data.optLong("resendIn", 60) * 1000
@@ -80,7 +100,8 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     private suspend fun loadHome() {
         val profile = api.call("me")
         val permitted = choices(api.call("contexts").rows("items"))
-        me = profile; contexts = permitted; selected = permitted.firstOrNull(); signedIn = true; page = "home"
+        me = profile; contexts = permitted; selected = selected?.let { c -> permitted.find { it.siteId == c.siteId } } ?: permitted.firstOrNull(); signedIn = true; page = "home"
+        quiet { loadDashboard() }  // the shell opens at once; tiles fill in as data arrives
         val resume = pendingQr
         if (resume != null && System.currentTimeMillis() - pendingAt < 600_000) {
             pendingQr = null
@@ -88,6 +109,94 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
     fun refreshHome() = run { loadHome() }
+
+    // ---- dashboard / approvals / notifications / search / settings ----
+    private fun ctxQuery(): String = selected?.let { "?entity=${it.entityId}&project=${it.projectId}" } ?: ""
+    private suspend fun loadDashboard() = kotlinx.coroutines.coroutineScope {
+        val d = async { api.call("dashboard/role" + ctxQuery()) }
+        val a = async { api.call("me/approvals").rows("items") }
+        val n = async { api.call("notifications?tab=$notifyTab&limit=40") }
+        approvals = a.await(); notifications = n.await(); dashboard = d.await()
+    }
+    fun open(target: String) {
+        tab = target; error = ""; notice = ""
+        when (target) {
+            "home" -> quiet { loadDashboard() }
+            "approvals" -> quiet { approvals = api.call("me/approvals").rows("items"); if (historyKind != "waiting") history = api.call("me/approvals/history?kind=$historyKind").rows("items") }
+            "alerts" -> quiet { notifications = api.call("notifications?tab=$notifyTab&limit=40") }
+            "profile" -> quiet { notifyPrefs = api.call("notifications/preferences") }
+            "span" -> if (aiOn == null) quiet { aiOn = api.call("assistant/status").optBoolean("ai") }
+        }
+    }
+    /** Background refresh: keeps the current screen, shows a slim progress bar, never blocks taps. */
+    private fun quiet(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            loadingTab = true
+            try { block() } catch (e: ApiFailure) { error = e.message ?: "Request failed"; if (e.status == 401) logout() }
+            catch (_: java.io.IOException) { error = "You are offline. Showing the last loaded data." }
+            catch (_: Exception) { error = "Could not refresh. Pull to try again." }
+            finally { loadingTab = false }
+        }
+    }
+    fun pickContext(site: SiteChoice) { selected = site; quiet { loadDashboard() } }
+    fun approvalsKind(kind: String) { historyKind = kind; quiet { if (kind != "waiting") history = api.call("me/approvals/history?kind=$kind").rows("items") } }
+    /** MB-02: decide on the phone through the record's own transitions API (same RBAC, version check, domain effects as the web). */
+    fun decide(task: JSONObject, action: String, note: String, done: () -> Unit) = run {
+        val path = task.optString("decideApi").takeIf { it.isNotEmpty() && it != "null" }
+        if (path == null) { error = "Open this document in the ERP to decide."; return@run }
+        try {
+            api.send("POST", path, json("action" to action, "expectedVersion" to task.optInt("version"), "note" to note))
+            notice = "${task.optString("documentNo")} — ${if (action == "approve") "approved" else if (action == "return") "returned" else "rejected"}"
+            done()
+        } catch (e: ApiFailure) {
+            if (e.conflict) { notice = "This document changed since you opened it. The list is refreshed — review it again."; done() } else throw e
+        } finally { approvals = api.call("me/approvals").rows("items") }
+    }
+    fun alertsTab(t: String) { notifyTab = t; quiet { notifications = api.call("notifications?tab=$t&limit=40") } }
+    fun markRead(id: String?) = quiet {
+        api.send("POST", "notifications/read", if (id == null) json("all" to true) else JSONObject().put("ids", org.json.JSONArray().put(id)))
+        notifications = api.call("notifications?tab=$notifyTab&limit=40")
+    }
+    fun search(q: String) {
+        val text = q.trim(); searched = text
+        if (text.length < 2) { results = emptyList(); return }
+        quiet { results = api.call("search?q=" + java.net.URLEncoder.encode(text, "UTF-8") + (selected?.let { "&entity=${it.entityId}" } ?: "")).rows("items") }
+    }
+    fun savePrefs(changes: Map<String, Any?>) = quiet {
+        val body = JSONObject()
+        listOf("emailEnabled", "emailApprovals", "emailReminders", "emailAlerts", "emailDigest", "reminderEveryHours", "digestTime", "digestDays", "quietStart", "quietEnd")
+            .forEach { k -> body.put(k, if (changes.containsKey(k)) (changes[k] ?: JSONObject.NULL) else notifyPrefs.opt(k) ?: JSONObject.NULL) }
+        notifyPrefs = api.send("PUT", "notifications/preferences", body)
+        notice = "Settings saved"
+    }
+    /** Ask Span: same /assistant/chat contract as the web (role-scoped tools, audit, rate limit). */
+    fun ask(text: String) {
+        val q = text.trim()
+        if (q.isEmpty() || chatBusy) return
+        chat = chat + ChatMsg("user", q)
+        chatBusy = true
+        viewModelScope.launch {
+            try {
+                val msgs = org.json.JSONArray()
+                chat.filter { !it.local && !it.failed }.takeLast(20).dropWhile { it.role != "user" }
+                    .forEach { msgs.put(json("role" to it.role, "content" to it.text.take(4000))) }
+                val out = api.call("assistant/chat", json("messages" to msgs, "where" to "android/${selected?.label ?: ""}".take(200)))
+                chat = chat + ChatMsg("assistant", out.optString("reply"), provider = out.optString("provider"))
+            } catch (e: ApiFailure) {
+                chat = chat + ChatMsg("assistant", if (e.status == 429) "Too many questions in a short time. Please wait a few minutes." else (e.message ?: "Span could not answer right now."), failed = true)
+                if (e.status == 401) logout()
+            } catch (_: java.io.IOException) { chat = chat + ChatMsg("assistant", "You are offline. Connect and ask again.", failed = true) }
+            catch (_: Exception) { chat = chat + ChatMsg("assistant", "Span could not answer right now. Try again.", failed = true) }
+            finally { chatBusy = false }
+        }
+    }
+    fun guided(userLabel: String?, reply: ChatMsg) { chat = chat + listOfNotNull(userLabel?.let { ChatMsg("user", it, local = true) }) + reply }
+    fun newChat() { chat = emptyList() }
+    fun retryLast() {
+        val i = chat.indexOfLast { it.role == "user" && !it.local }
+        if (i < 0 || chatBusy) return
+        val q = chat[i].text; chat = chat.take(i); ask(q)
+    }
     fun openQr(raw: String) {
         val safeCode = LinkPolicy.qrCode(raw, BuildConfig.WEB_BASE)
         if (safeCode == null) { error = "Use a BridgeLink QR from this server, or enter its printed code."; return }
@@ -114,6 +223,6 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         val refresh = vault.read().optString("refresh")
         // Always discard local credentials, even if the server is unavailable.
         try { if (refresh.isNotEmpty()) api.call("auth/logout", json("refresh" to refresh), false) }
-        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login" }
+        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login"; tab = "home"; dashboard = JSONObject(); notifications = JSONObject(); results = emptyList(); history = emptyList(); chat = emptyList(); aiOn = null }
     }
 }

@@ -868,3 +868,14 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
   - Notification settings.
   You can also just type a question.
 - **Long registers load in pages:** DPRs, customer receipts and contractor attendance show **Load more · x of total** at the bottom. CSV exports and the summary tiles always cover the whole filtered register, never just the loaded page.
+
+## BridgeLink Android app (11 Dec 2026)
+- Sign in with your work email. The bottom menu has Home, Approvals, **Scan QR** (the yellow centre button), Alerts and Profile.
+  - **Home:** greeting, site picker, search bar, "Waiting on you" card, KPI tiles, Ask Span card, quick actions, charts for your role.
+  - **Approvals:** Waiting / Submitted / Decided. Open a card to approve, return or reject; a note is needed to return or reject, and you confirm before it is sent. If the document changed since you opened it, the app refreshes and asks you to review again.
+  - **Search:** tap the search bar on Home; finds any record your role can open.
+  - **Alerts:** notifications, with mark-as-read.
+  - **Profile:** your roles, counts, current site, email and reminder settings, sign out.
+- **Ask Span** on the phone: the round Span button above the menu (or the Ask Span card on Home). Ask in English or Hindi, tap starter questions, or use the ☰ guided menu (Approvals, Create something, Find a record, Reports, How do I…). Record links in answers open the record; /inbox opens the Approvals tab.
+- **Scan QR** is the centre menu button and the header icon. If the camera can't scan, type the printed code on the sign-in screen.
+- Forms such as material request, DPR, snag and leave currently open in the web ERP. Native capture forms with offline sync come next.

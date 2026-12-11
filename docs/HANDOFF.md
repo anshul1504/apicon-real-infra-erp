@@ -414,3 +414,14 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
   - Test: `core/tests/test_paging.py`.
 - Dashboard: the module tab strip is replaced by a *My focus / All modules* toggle plus a *Jump to module* select (no horizontal scrollbar).
 - Emails: `notify/templates/notify/email.html` uses the same branded design as the sign-in OTP mail (inline CID logo, accent bar, category-coloured rows, Overdue badge, stat tiles on the daily summary, CTA, settings footer). Wall-clock rules (digest time, quiet hours, due times, dashboard 'today') use IST through `ist()`; server TIME_ZONE stays UTC.
+
+## Android app UI + MB-02 (2026-12-11)
+- Update: Ask Span chat (`Span.kt`: markdown replies, record links → native tabs or web, guided menu, starters, retry, typing indicator); premium pass in `Ui.kt`/`Screens.kt` (floating nav with centre Scan QR, Span floating button, hero card, skeletons, redesigned Profile). `readTimeout` raised to 75 s for AI answers.
+- `android/app/src/main/java/com/apicon/bridgelink/`:
+  - `Ui.kt`: theme, `CurvedHeader`, `SectionCard`, `KpiTile`, `Pill` and Canvas charts. `ChartSpec` renders the same `/dashboard/role` contract as the web.
+  - `Screens.kt`: Auth, AppShell (bottom nav and QR FAB), Home, Approvals and `DecisionSheet`, Search, Alerts, Profile, QR actions.
+  - `BridgeViewModel.kt`: tabs, parallel dashboard load, `decide`, notifications, search, prefs.
+  - `ErpApi.kt`: any HTTP verb, Idempotency-Key, 409 conflict, single-flight token refresh.
+- Backend: `/me/approvals` items carry `decideApi`, built from `core.api.views.DECIDE_API` (80 registers) and verified by test. Registers that need extra decision inputs are left out, so the app opens the ERP for them.
+- Build: `JAVA_HOME=/opt/homebrew/opt/openjdk@17/... ./gradlew --offline assembleDebug`. Install on AVD `Medium_Phone_API_37.0`. The emulator reaches the dev server at `10.0.2.2:8000` / `:5173`.
+- Tests: `testDebugUnitTest`, `connectedDebugAndroidTest` (ShellTest, VaultTest).

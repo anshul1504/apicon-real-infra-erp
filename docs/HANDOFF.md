@@ -357,3 +357,12 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Security: `config/settings.py` non-debug block; renamed colliding `schema` attributes (`iam/settings_api.py` → `form_schema`, `projects/rate_schedule_api.py` → `input_schema`).
 - Production server: `gunicorn config.wsgi:application -w <2×CPU+1> --threads 4` (added to requirements); never `runserver` — it times out at ~100 simultaneous requests.
 - Checks: `web/scripts/check-responsive.py`, `web/scripts/check-assistant-draft.py`, `scripts/perf-check.py` (NFR-01; run against production-like workers for acceptance).
+
+## Data-entry reduction AUTO-01..05 (2026-12-11)
+- App `backend/autofill` (models: FieldProvenance, RecentSelection, FormTemplate, ImportJob/ImportRow, DocumentExtraction, FormSession; migration 0001 applied on dev; `sync_autofill_access` run).
+- Routes: `/field-provenance`, `/recent-selections`, `/form-templates` (+ `/{id}/use`), `/import-jobs` (+ `/{id}/commit`, `/template?kind=`), `/document-extractions` (+ `/{id}/review`), `/voice-drafts`, `/form-metrics` (+ `/summary`).
+- Web: `web/src/lib/autofill.ts` (useProvenance, useFormMetrics, useRecent), `components/Autofill.tsx` (SourceTag, TemplateMenu, VoiceCapture, MissingAsk, ImportButton), `components/DocumentCapture.tsx` (OCR review drawer from RecordAttachments), page `/settings/data-entry`.
+- DPR prefill now returns `previous` (latest earlier DPR of the site) for "Copy previous DPR".
+- Dockerfile adds `tesseract-ocr-hin` (OCR runs `eng+hin` when present; installed in the running container too).
+- New dependency `openpyxl==3.1.*` for .xlsx import (pip-installed in the running container; rebuild image picks it up).
+- Check: `web/scripts/check-autofill.py`; tests `backend/autofill/tests/test_autofill.py` (9).

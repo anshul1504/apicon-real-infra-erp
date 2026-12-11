@@ -188,6 +188,7 @@ class Command(BaseCommand):
         call_command("sync_hr_access",verbosity=0)
         call_command("sync_accounting_access",verbosity=0)
         call_command("sync_helpdesk_access",verbosity=0)
+        call_command("sync_autofill_access",verbosity=0)
 
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})

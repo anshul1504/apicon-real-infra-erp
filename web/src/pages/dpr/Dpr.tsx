@@ -1,6 +1,8 @@
 import {useEffect,useState} from 'react';
 import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tag,Timeline} from 'antd';
-import {MinusCircleOutlined,PlusOutlined} from '@ant-design/icons';
+import {CopyOutlined,MinusCircleOutlined,PlusOutlined} from '@ant-design/icons';
+import {saveProvenance,useFormMetrics,useProvenance} from '../../lib/autofill';
+import {MissingAsk,SourceTag,TemplateMenu,VoiceCapture} from '../../components/Autofill';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams} from 'react-router-dom';
 import {api,errorText,newKey} from '../../lib/api';
@@ -47,21 +49,28 @@ export function DprForm(){
  const [sel,setSel]=useState<{site?:string;date:string;shift:string}>({date:today(),shift:'day'});
  const pre=useQuery({queryKey:['dpr-prefill',project?.id,sel],enabled:!!project&&!id&&!!sel.site,queryFn:()=>api(`/project-dprs/${project!.id}/prefill?site=${sel.site}&date=${sel.date}&shift=${sel.shift}`)});
  useEffect(()=>{if(!id&&reg.data?.sites?.length&&!sel.site)setSel(s=>({...s,site:reg.data.sites[0].id}));},[reg.data,id,sel.site]);
- useEffect(()=>{if(pre.data&&!id)form.setFieldsValue({lines:pre.data.activities.map((a:any)=>({activityKey:a.activityKey,qty:undefined,completed:false})),resources:pre.data.resources.map((r:any)=>({...r,hours:Number(r.hours)})),delays:[]});},[pre.data,form,id]);
+ const prov=useProvenance();const metrics=useFormMetrics('dpr',project?.id);const [missing,setMissing]=useState<any[]>([]);
+ const wl=Form.useWatch('lines',form)??[],wr=Form.useWatch('resources',form)??[],weather=Form.useWatch('weather',form);
+ useEffect(()=>{if(pre.data&&!id){const resources=pre.data.resources.map((r:any)=>({...r,hours:Number(r.hours)}));form.setFieldsValue({lines:pre.data.activities.map((a:any)=>({activityKey:a.activityKey,qty:undefined,completed:false})),resources,delays:[]});prov.forget('');if(resources.length)prov.mark({resources},'copy_previous',`last approved ${pre.data.resourcesFrom}`);}},[pre.data,form,id]);// eslint-disable-line react-hooks/exhaustive-deps
+ const setLines=(src:any[],origin:'copy_previous'|'voice',ref?:string)=>{const cur=form.getFieldValue('lines')??[];const next=cur.map((l:any)=>{const m=src.find((x:any)=>x.activityKey===l.activityKey);return m?{...l,...(m.qty!=null?{qty:Number(m.qty)}:{}),...(m.completed?{completed:true}:{}),...(m.constraintNote?{constraintNote:m.constraintNote}:{})}:l;});form.setFieldsValue({lines:next});next.forEach((l:any,i:number)=>{if(src.some((x:any)=>x.activityKey===l.activityKey&&x.qty!=null))prov.mark({qty:l.qty},origin,ref,`lines[${i}]`);});};
+ const copyPrevious=()=>{const p=pre.data?.previous;if(!p)return;setLines(p.lines,'copy_previous',p.documentNo);const resources=p.resources.map((r:any)=>({...r,hours:Number(r.hours),idleHours:Number(r.idleHours)}));const delays=p.delays.map((x:any)=>({...x,hoursLost:Number(x.hoursLost)}));form.setFieldsValue({resources,delays,weather:p.weather});prov.forget('resources');prov.mark({resources,delays,weather:p.weather},'copy_previous',p.documentNo);metrics.touched();};
+ const fromVoice=(r:any)=>{const f=r.fields;setLines(f.lines??[],'voice','voice');const v:any={};if(f.resources?.length)v.resources=[...(form.getFieldValue('resources')??[]).filter((x:any)=>!f.resources.some((y:any)=>y.category===x.category)),...f.resources.map((x:any)=>({...x,hours:8}))];if(f.delays?.length)v.delays=f.delays.map((x:any)=>({...x,hoursLost:x.hoursLost!=null?Number(x.hoursLost):undefined}));if(f.weather)v.weather=f.weather;form.setFieldsValue(v);if(v.weather)prov.mark({weather:v.weather},'voice');metrics.touched();setMissing(r.missing??[]);};
+ const fromTemplate=(payload:any,name:string)=>{const v:any={};if(payload.resources)v.resources=payload.resources.map((r:any)=>({...r,hours:r.hours!=null?Number(r.hours):undefined}));if(payload.weather)v.weather=payload.weather;if(payload.remarks)v.remarks=payload.remarks;form.setFieldsValue(v);if(v.resources)prov.forget('resources');prov.mark(v,'template',name);metrics.touched();};
  useEffect(()=>{if(d)form.setFieldsValue({weather:d.weather,remarks:d.remarks,lines:d.lines.map((l:any)=>({...l,qty:Number(l.qty)})),resources:d.resources.map((r:any)=>({...r,hours:Number(r.hours),idleHours:Number(r.idleHours)})),delays:d.delays.map((x:any)=>({...x,hoursLost:Number(x.hoursLost)}))});},[d,form]);
  if(!project&&!id)return <Card className="card"><Empty description="Select a project"/></Card>;
  if(ex.isError)return <Alert type="error" message={errorText(ex.error)}/>;if(id&&!d)return <Card loading/>;
  const acts=id?d.lines:(pre.data?.activities??[]);const byKey:Record<string,any>=Object.fromEntries(acts.map((a:any)=>[a.activityKey,a]));
  const num=(v:any)=>v==null||v===''?'0':String(v);
- const save=async(v:any)=>{setBusy(true);setError('');try{
+ const save=async(v:any)=>{setBusy(true);setError('');const built=prov.build({weather:v.weather,remarks:v.remarks,lines:v.lines,resources:v.resources});metrics.counts(built,prov.sources());try{
   const lines=(v.lines??[]).filter((l:any)=>Number(l.qty||0)>0||l.completed||l.constraintNote).map((l:any)=>({activityKey:l.activityKey,qty:num(l.qty),completed:!!l.completed,constraintNote:l.constraintNote||'',drawingRef:l.drawingRef||'',...(l.drawingRevisionId?{drawingRevisionId:l.drawingRevisionId}:{})}));
   const resources=(v.resources??[]).map((r:any)=>({kind:r.kind,category:r.category,contractor:r.contractor||'',count:r.count||0,hours:num(r.hours),idleHours:num(r.idleHours),idleReason:r.idleReason||''}));
   const delays=(v.delays??[]).map((x:any)=>({activityKey:x.activityKey||'',category:x.category,hoursLost:num(x.hoursLost),description:x.description}));
   const r=id?await api(`/dprs/${id}`,{method:'PATCH',body:{expectedVersion:d.version,weather:v.weather||'',remarks:v.remarks||'',lines,resources,delays}})
    :await api(`/project-dprs/${project!.id}/reports`,{method:'POST',body:{operationId:op,siteId:sel.site,reportDate:sel.date,shift:sel.shift,weather:v.weather||'',remarks:v.remarks||'',lines,resources,delays}});
-  nav(`${BASE}/${r.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+  await saveProvenance('dpr',r.id,built.fields);if(!id)metrics.saved(r.id);nav(`${BASE}/${r.id}`);}catch(e){setError(errorText(e));if(!id)metrics.failed(e);}finally{setBusy(false);}};
  const cats=(reg.data?.delayCategories??['weather','drawing','client_decision','material','labour','equipment','utility_shifting','row_land','traffic_block','other']).map((c:string)=>({value:c,label:titleStatus(c)}));
- return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader title={id?`Edit ${d.documentNo}`:'New daily progress report'} sub={id?`${d.site} · ${fmt(d.reportDate)} · ${titleStatus(d.shift)}`:`${project!.code} · Planned activities and the last approved manpower are prefilled.`} actions={<Link to={id?`${BASE}/${id}`:BASE}><Button>Back</Button></Link>}/>
+ return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader title={id?`Edit ${d.documentNo}`:'New daily progress report'} sub={id?`${d.site} · ${fmt(d.reportDate)} · ${titleStatus(d.shift)}`:`${project!.code} · Planned activities and the last approved manpower are prefilled.`} actions={<Space wrap>{!id&&<Button icon={<CopyOutlined/>} disabled={!pre.data?.previous} onClick={copyPrevious}>{pre.data?.previous?`Copy ${pre.data.previous.documentNo}`:'Copy previous DPR'}</Button>}{!id&&<VoiceCapture kind="dpr" projectId={project?.id} siteId={sel.site} date={sel.date} onResult={fromVoice} hint="e.g. Aaj pile concreting 12 cum hua, 8 mistri aur 20 majdoor, barish se 2 ghante kaam ruka"/>}<TemplateMenu form="dpr" projectId={id?d.projectId:project?.id} onApply={fromTemplate} getPayload={()=>{const v=form.getFieldsValue();return {weather:v.weather,remarks:v.remarks,resources:(v.resources??[]).map((r:any)=>({kind:r.kind,category:r.category,contractor:r.contractor,count:r.count,hours:r.hours!=null?String(r.hours):undefined}))};}}/><Link to={id?`${BASE}/${id}`:BASE}><Button>Back</Button></Link></Space>}/>
+  <MissingAsk items={missing} onClose={()=>setMissing([])}/>
   {error&&<Alert type="error" message={error} showIcon/>}
   {!id&&<Card className="card" title="Report"><div className="receiving-fields">
    <div><label className="field-label">Site</label><Select style={{width:'100%'}} value={sel.site} onChange={(v)=>setSel(s=>({...s,site:v}))} options={(reg.data?.sites??[]).map((s:any)=>({value:s.id,label:`${s.code} — ${s.name}`}))}/></div>
@@ -70,10 +79,10 @@ export function DprForm(){
    {pre.isError&&<Alert style={{marginTop:12}} type="warning" message={errorText(pre.error)}/>}
    {pre.data?.existing&&<Alert style={{marginTop:12}} type="info" showIcon message={<>A DPR already exists for this site, date and shift: <Link to={`${BASE}/${pre.data.existing.id}`}>{pre.data.existing.documentNo}</Link></>}/>}
    {pre.data&&<p className="muted" style={{marginTop:12,marginBottom:0}}>Plan {pre.data.schedule.documentNo} (rev {pre.data.schedule.revision}) · {pre.data.activities.length} planned activit{pre.data.activities.length===1?'y':'ies'}{pre.data.resourcesFrom?` · resources from ${pre.data.resourcesFrom}`:''}</p>}</Card>}
-  <Form form={form} layout="vertical" onFinish={save}>
+  <Form form={form} layout="vertical" onFinish={save} onValuesChange={()=>metrics.touched()}>
    <Card className="card" title="Work done today">{acts.length===0?<Empty description={id?'No lines':'No planned activities for this date'}/>:<Form.List name="lines">{(fields)=><Table rowKey="key" size="small" pagination={false} dataSource={fields} scroll={{x:900}} columns={[
     {title:'Activity',render:(_,f:any)=>{const k=form.getFieldValue(['lines',f.name,'activityKey']);const a=byKey[k]??{};return <div className="vd-name"><b>{k} {a.name}</b><small>{a.wbs?`WBS ${a.wbs} · `:''}{a.plannedQty?`planned ${a.plannedQty} ${a.uom} · done ${a.previousQty} ${a.uom}`:'No quantity target · progress by completion'}</small><Form.Item name={[f.name,'activityKey']} hidden><Input/></Form.Item></div>;}},
-    {title:'Today qty',width:140,render:(_,f:any)=><Form.Item name={[f.name,'qty']} style={{margin:0}}><InputNumber min={0} precision={3} style={{width:'100%'}}/></Form.Item>},
+    {title:'Today qty',width:160,render:(_,f:any)=><><Form.Item name={[f.name,'qty']} style={{margin:0}}><InputNumber min={0} precision={3} style={{width:'100%'}}/></Form.Item><SourceTag p={prov} field={`lines[${f.name}].qty`} value={wl[f.name]?.qty}/></>},
     {title:'Completed',width:100,render:(_,f:any)=><Form.Item name={[f.name,'completed']} valuePropName="checked" style={{margin:0}}><Checkbox/></Form.Item>},
     {title:'Drawing / revision used',width:210,render:(_,f:any)=>{const a=byKey[form.getFieldValue(['lines',f.name,'activityKey'])]??{};return (a.drawings??[]).length?<Form.Item name={[f.name,'drawingRevisionId']} style={{margin:0}}><Select allowClear placeholder="Current issue" options={a.drawings.map((x:any)=>({value:x.id,label:x.label}))}/></Form.Item>:<Form.Item name={[f.name,'drawingRef']} style={{margin:0}}><Input maxLength={120} placeholder="GAD-P1 R2"/></Form.Item>;}},
     {title:'Constraint / hindrance',render:(_,f:any)=><Form.Item name={[f.name,'constraintNote']} style={{margin:0}}><Input maxLength={1000}/></Form.Item>}]}/>}</Form.List>}</Card>
@@ -82,7 +91,7 @@ export function DprForm(){
     <Form.Item name={[f.name,'kind']} rules={[{required:true}]}><Select style={{width:130}} options={[{value:'manpower',label:'Manpower'},{value:'equipment',label:'Equipment'}]}/></Form.Item>
     <Form.Item name={[f.name,'category']} rules={[{required:true}]}><Input placeholder="Category (e.g. Skilled — bar bender / Piling rig)" maxLength={100}/></Form.Item>
     <Form.Item name={[f.name,'contractor']}><Input placeholder="Contractor" maxLength={200}/></Form.Item>
-    <Form.Item name={[f.name,'count']}><InputNumber min={0} placeholder="Count" style={{width:90}}/></Form.Item>
+    <Form.Item name={[f.name,'count']} extra={<SourceTag p={prov} field={`resources[${f.name}].count`} value={wr[f.name]?.count}/>}><InputNumber min={0} placeholder="Count" style={{width:90}}/></Form.Item>
     <Form.Item name={[f.name,'hours']}><InputNumber min={0} placeholder="Hours" style={{width:90}}/></Form.Item>
     <Form.Item name={[f.name,'idleHours']}><InputNumber min={0} placeholder="Idle h" style={{width:90}}/></Form.Item>
     <MinusCircleOutlined onClick={()=>remove(f.name)} aria-label="Remove resource"/></div>)}
@@ -94,7 +103,7 @@ export function DprForm(){
     <Form.Item name={[f.name,'description']} rules={[{required:true}]}><Input placeholder="Description" maxLength={1000}/></Form.Item>
     <MinusCircleOutlined onClick={()=>remove(f.name)} aria-label="Remove delay"/></div>)}
     <Button type="dashed" icon={<PlusOutlined/>} onClick={()=>add({})}>Add delay</Button></>}</Form.List></Card>
-   <Card className="card"><div className="receiving-fields"><Form.Item name="weather" label="Weather"><Input maxLength={60}/></Form.Item></div><Form.Item name="remarks" label="Remarks"><Input.TextArea rows={2} maxLength={5000}/></Form.Item>
+   <Card className="card"><div className="receiving-fields"><Form.Item name="weather" label={<>Weather<SourceTag p={prov} field="weather" value={weather}/></>}><Input maxLength={60}/></Form.Item></div><Form.Item name="remarks" label="Remarks"><Input.TextArea rows={2} maxLength={5000}/></Form.Item>
     <Button type="primary" htmlType="submit" loading={busy} disabled={!id&&(!pre.data||!!pre.data.existing)}>Save DPR</Button></Card>
   </Form></Space>;
 }

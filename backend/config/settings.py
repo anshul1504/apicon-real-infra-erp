@@ -61,6 +61,7 @@ INSTALLED_APPS = [
     "hr.apps.HrConfig",
     "accounting.apps.AccountingConfig",
     "helpdesk.apps.HelpdeskConfig",
+    "autofill.apps.AutofillConfig",
 ]
 
 MIDDLEWARE = [

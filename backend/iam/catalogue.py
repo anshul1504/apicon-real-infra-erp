@@ -501,3 +501,7 @@ _accounting_roles(ROLES)
 # ⭐ IT-01..06 helpdesk: IT support works tickets and health; company administrators approve access requests (IAM rules).
 from helpdesk.integration import extend_roles as _helpdesk_roles
 _helpdesk_roles(ROLES)
+
+# AUTO-05 data-entry metrics (completion time, prefill, corrections): company admin and management read.
+from autofill.integration import extend_roles as _autofill_roles
+_autofill_roles(ROLES)

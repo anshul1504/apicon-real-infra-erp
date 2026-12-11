@@ -42,6 +42,8 @@ from accounting.integration import register as register_accounting
 register_accounting(router)
 from helpdesk.integration import register as register_helpdesk
 register_helpdesk(router)
+from autofill.integration import register as register_autofill
+register_autofill(router)
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")

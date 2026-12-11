@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select } from "antd";
+import { Alert, App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -7,6 +7,8 @@ import dayjs from "dayjs";
 import PageHeader from "../components/PageHeader";
 import { api, errorText, newKey } from "../lib/api";
 import { useCtx } from "../lib/context";
+import { saveProvenance, useFormMetrics, useProvenance, useRecent, withRecent } from "../lib/autofill";
+import { MissingAsk, SourceTag, TemplateMenu, VoiceCapture } from "../components/Autofill";
 
 export default function MrForm() {
   const { id } = useParams();
@@ -31,6 +33,25 @@ export default function MrForm() {
   const wbs = useQuery({ queryKey: ["wbs", recordProject?.id], enabled: !!recordProject, queryFn: () => api<any[]>(`/wbs?project=${recordProject!.id}`) });
   const itemMap = useMemo(() => Object.fromEntries((items.data ?? []).filter(i => i.is_active).map((i) => [i.id, i])), [items.data]);
   const lines = Form.useWatch("lines", form) ?? [];
+  const needBy = Form.useWatch("needBy", form), purpose = Form.useWatch("purpose", form);
+  const prov = useProvenance(); // AUTO-01 where each value came from
+  const metrics = useFormMetrics("material_request", recordProject?.id); // AUTO-05
+  const recentItems = useRecent("item"); // AUTO-02
+  const [missing, setMissing] = useState<any[]>([]);
+  useEffect(() => { if (!id && !draftId) prov.mark({ needBy: dayjs().add(3, "day") }, "master_default", "3 days from today"); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const applyLines = (ls: any[]) => ls.map((l: any) => ({ itemId: l.itemId || undefined, wbsId: l.wbsId || undefined, qty: l.qty != null && l.qty !== "" ? Number(l.qty) : undefined, remarks: l.remarks }));
+  const fromTemplate = (payload: any, name: string, warnings: string[]) => {
+    const v: any = { purpose: payload.purpose, notes: payload.notes, lines: applyLines(payload.lines ?? []).length ? applyLines(payload.lines) : [{}] };
+    form.setFieldsValue(v); prov.forget("lines"); prov.mark({ purpose: v.purpose, notes: v.notes, lines: v.lines }, "template", name); metrics.touched();
+    setMissing(warnings.map((w, i) => ({ field: `tpl${i}`, question: w })));
+  };
+  const fromVoice = (r: any) => {
+    const f = r.fields, v: any = {};
+    if (f.needBy) v.needBy = dayjs(f.needBy);
+    if (f.purpose) v.purpose = f.purpose;
+    if (f.lines?.length) v.lines = applyLines(f.lines);
+    form.setFieldsValue(v); if (v.lines) prov.forget("lines"); prov.mark(v, "voice", r.heard?.slice(0, 100)); metrics.touched(); setMissing(r.missing ?? []);
+  };
 
   useEffect(() => {
     const d = existing.data;
@@ -39,8 +60,8 @@ export default function MrForm() {
   }, [existing.data]);
   useEffect(() => {
     const f = draft.data?.fields;
-    if (f && !initialized.current) { initialized.current = true; form.setFieldsValue({ needBy: f.needBy ? dayjs(f.needBy) : dayjs().add(3, "day"), purpose: f.purpose,
-      lines: (f.lines ?? []).map((l: any) => ({ itemId: l.itemId, wbsId: l.wbsId, qty: Number(l.qty), remarks: l.remarks })) }); }
+    if (f && !initialized.current) { initialized.current = true; const v = { needBy: f.needBy ? dayjs(f.needBy) : dayjs().add(3, "day"), purpose: f.purpose,
+      lines: (f.lines ?? []).map((l: any) => ({ itemId: l.itemId, wbsId: l.wbsId, qty: Number(l.qty), remarks: l.remarks })) }; form.setFieldsValue(v); prov.mark(v, "assistant", draft.data?.id); }
   }, [draft.data]);
 
   const save = async (v: any) => {
@@ -48,6 +69,8 @@ export default function MrForm() {
     setError("");
     if (v.lines.some((l: any) => !itemMap[l.itemId])) { setError("Reload the item catalogue before saving."); return; }
     setSaving(true);
+    const built = prov.build({ needBy: v.needBy, purpose: v.purpose, notes: v.notes, lines: v.lines });
+    metrics.counts(built, prov.sources());
     const body = {
       siteId: recordSite?.id, needBy: v.needBy.format("YYYY-MM-DD"), purpose: v.purpose || "", notes: v.notes || "",
       lines: v.lines.map((l: any) => ({ itemId: l.itemId, uomId: itemMap[l.itemId].baseUom.id, wbsId: l.wbsId,
@@ -58,33 +81,40 @@ export default function MrForm() {
         ? await api(`/material-requests/${id}`, { method: "PATCH", body: { ...body, expectedVersion: baseVersion.current } })
         : await api(`/projects/${recordProject.id}/material-requests`, { method: "POST", body, idempotencyKey: key.current });
       if (draft.data) await api(`/assistant/drafts/${draft.data.id}/used`, { method: "POST", body: { recordId: r.id } }).catch(() => undefined);
+      await saveProvenance("material_request", r.id, built.fields);
+      recentItems.push(v.lines.map((l: any) => l.itemId));
+      if (!id) metrics.saved(r.id);
       message.success("Draft saved");
       qc.invalidateQueries({ queryKey: ["mr"] });
       nav(`/procurement/material-requests/${r.id}`);
-    } catch (e) { setError(errorText(e)); } finally { setSaving(false); }
+    } catch (e) { setError(errorText(e)); if (!id) metrics.failed(e); } finally { setSaving(false); }
   };
 
   return (
     <>
       <PageHeader title={id ? `Edit ${existing.data?.documentNo || "draft request"}` : "New material request"}
         sub={`${recordProject?.code ?? ""} · ${recordProject?.name ?? ""}${recordSite ? `  /  ${recordSite.name}` : ""}`}
-        crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: id ? "Edit" : "New" }]} />
+        crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: id ? "Edit" : "New" }]}
+        actions={<Space wrap><TemplateMenu form="material_request" projectId={recordProject?.id} onApply={fromTemplate}
+          getPayload={() => { const v = form.getFieldsValue(); return { purpose: v.purpose, notes: v.notes, lines: (v.lines ?? []).filter((l: any) => l?.itemId).map((l: any) => ({ itemId: l.itemId, wbsId: l.wbsId, qty: l.qty != null ? String(l.qty) : undefined, remarks: l.remarks })) }; }} />
+          {!id && <VoiceCapture kind="material_request" projectId={recordProject?.id} onResult={fromVoice} hint="e.g. Kal 20 bag cement OPC aur 2 ton sariya 12mm 1.2 pile cap ke liye" />}</Space>} />
+      <MissingAsk items={missing} onClose={() => setMissing([])} />
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       {draft.data && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Prepared by Ask Span — nothing is saved yet"
         description="Check every field (material, quantity, WBS, date) before saving. You can still change anything." />}
       {draft.isError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={errorText(draft.error)} />}
       {existing.isError && <Alert type="error" message={errorText(existing.error)} style={{ marginBottom: 16 }} />}
-      <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} requiredMark
+      <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} requiredMark onValuesChange={() => metrics.touched()}
         initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>
         <Card className="card" title="Request details" style={{ marginBottom: 16 }}>
           <Row gutter={16}>
             <Col xs={24} md={8}>
-              <Form.Item name="needBy" label="Required by" rules={[{ required: true, message: "Select a date" }]}>
+              <Form.Item name="needBy" label={<>Required by<SourceTag p={prov} field="needBy" value={needBy} /></>} rules={[{ required: true, message: "Select a date" }]}>
                 <DatePicker format="DD MMM YYYY" style={{ width: "100%" }} disabledDate={(d) => d.isBefore(dayjs(), "day")} />
               </Form.Item>
             </Col>
             <Col xs={24} md={16}>
-              <Form.Item name="purpose" label="Purpose"><Input maxLength={200} placeholder="e.g. Slab casting, 3rd floor" /></Form.Item>
+              <Form.Item name="purpose" label={<>Purpose<SourceTag p={prov} field="purpose" value={purpose} /></>}><Input maxLength={200} placeholder="e.g. Slab casting, 3rd floor" /></Form.Item>
             </Col>
           </Row>
         </Card>
@@ -99,14 +129,14 @@ export default function MrForm() {
                   return (
                     <div className="lines-row" key={f.key}>
                       <span className="no">{idx + 1}</span>
-                      <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]}>
+                      <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]} extra={<SourceTag p={prov} field={`lines[${f.name}].itemId`} value={lines[f.name]?.itemId} />}>
                         <Select showSearch placeholder="Search item" optionFilterProp="label" loading={items.isLoading}
-                          options={(items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` }))} />
+                          options={withRecent((items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` })), recentItems.items)} />
                       </Form.Item>
                       <Form.Item name={[f.name, "wbsId"]} label="WBS" rules={[{ required: true, message: "Select WBS" }]}>
                         <Select placeholder="Select WBS" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
                       </Form.Item>
-                      <Form.Item name={[f.name, "qty"]} label="Quantity" rules={[{ required: true, message: "Enter qty" }, { type: "number", min: 0.001, message: "Must be > 0" }]}>
+                      <Form.Item name={[f.name, "qty"]} label="Quantity" extra={<SourceTag p={prov} field={`lines[${f.name}].qty`} value={lines[f.name]?.qty} />} rules={[{ required: true, message: "Enter qty" }, { type: "number", min: 0.001, message: "Must be > 0" }]}>
                         <InputNumber placeholder="0" min={0.001} precision={3} style={{ width: "100%" }} addonAfter={uom ?? "UOM"} />
                       </Form.Item>
                       <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={200} placeholder="Optional" /></Form.Item>

@@ -7,6 +7,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx,useRecordContext} from '../../lib/context';
 import PageHeader from '../../components/PageHeader';
+import {ImportButton} from '../../components/Autofill';
 import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/RegisterOverview';
 import RecordAttachments from '../../components/RecordAttachments';
@@ -92,7 +93,7 @@ export function LabourMaster(){
  const r=useQuery({queryKey:['labour-workers',qs],queryFn:()=>api(`/labour-workers?${qs}`),enabled:!!project}),rows=r.data?.items??[];
  const ch=useQuery({queryKey:['labour-worker-choices',project?.id],queryFn:()=>api(`/labour-workers/choices?project=${project?.id}`),enabled:!!project});
  const active=rows.filter((w:any)=>w.status==='active');
- return <Space direction="vertical" className="full-width"><PageHeader title="Labour master" sub="Verified worker roster with minimal identity (masked ID), BOCW registration, safety induction and effective-dated site / contractor assignment." crumbs={[CRUMB,{label:'Labour master'}]} actions={ch.data?.canCreate&&<Button type="primary" icon={<UserAddOutlined/>} onClick={()=>nav('/labour/master/new')}>Onboard worker</Button>}/>
+ return <Space direction="vertical" className="full-width"><PageHeader title="Labour master" sub="Verified worker roster with minimal identity (masked ID), BOCW registration, safety induction and effective-dated site / contractor assignment." crumbs={[CRUMB,{label:'Labour master'}]} actions={ch.data?.canCreate&&<Space wrap><ImportButton kind="labour_workers" projectId={project?.id} label="Import workers" onDone={()=>r.refetch()}/><Button type="primary" icon={<UserAddOutlined/>} onClick={()=>nav('/labour/master/new')}>Onboard worker</Button></Space>}/>
  <ProjectGate>{r.error&&<Alert type="error" message={errorText(r.error)}/>}{ch.data&&!ch.data.trades.length&&<Alert type="warning" showIcon message="No approved labour type yet — create and approve labour types before onboarding workers." action={<Button size="small" onClick={()=>nav('/labour/types')}>Labour types</Button>}/>}
  <RegisterOverview loading={r.isLoading} metrics={[{label:'Active workers',value:active.length,tone:'green',hint:project?.name??''},{label:'Pending verification',value:rows.filter((w:any)=>w.status==='in_review').length,tone:'amber',hint:'Site engineer / PM'},{label:'BOCW gaps',value:active.filter((w:any)=>w.flags.some((f:string)=>f.startsWith('BOCW'))).length,tone:'amber',hint:'Missing / expiring registration'},{label:'Induction gaps',value:active.filter((w:any)=>w.flags.some((f:string)=>f.startsWith('INDUCTION'))).length,hint:'Expired / expiring'}]}/>
  <Card className="card register-card"><RegisterToolbar title="Worker register" count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching} actions={<Button icon={<DownloadOutlined/>} onClick={()=>exp(`/labour-workers/export?${qs}`,'labour-register.csv')}>Export CSV</Button>}><div className="register-filters">

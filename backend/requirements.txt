@@ -16,3 +16,4 @@ freezegun==1.5.*
 
 Pillow>=11,<13
 gunicorn==23.*
+openpyxl==3.1.*

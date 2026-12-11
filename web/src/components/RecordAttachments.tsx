@@ -1,14 +1,16 @@
 import {useEffect,useRef,useState} from 'react';
 import {Alert,App,Button,Card,Empty,Input,Select,Space,Switch,Table,Tag,Tooltip,Typography,Upload} from 'antd';
-import {ArrowLeftOutlined,DeleteOutlined,DownloadOutlined,HistoryOutlined,SafetyCertificateOutlined,UploadOutlined} from '@ant-design/icons';
+import {ArrowLeftOutlined,DeleteOutlined,DownloadOutlined,HistoryOutlined,SafetyCertificateOutlined,ScanOutlined,UploadOutlined} from '@ant-design/icons';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {useLocation,useNavigate} from 'react-router-dom';
 import dayjs from 'dayjs';
 import {api,errorText,newKey} from '../lib/api';
 import {DOC_TYPES,DEFAULT_DOC_TYPE,downloadFile} from '../lib/documents';
-type FileRow={id:string;filename:string;size:number;version:number;revision:number;docType:string;docTypeLabel:string;isCurrent:boolean;ownerRevision:number|null;uploadedBy:string;createdAt:string;approvalLinked:boolean;retainedFor?:string|null;supersedesId:string|null;checksum:string};
+type FileRow={id:string;filename:string;size:number;version:number;revision:number;docType:string;docTypeLabel:string;isCurrent:boolean;ownerRevision:number|null;uploadedBy:string;createdAt:string;approvalLinked:boolean;retainedFor?:string|null;supersedesId:string|null;checksum:string;contentType?:string};
+import DocumentCapture from './DocumentCapture';
 /** PR-15 record documents: classified uploads, revision chain (prior revisions stay readable), approval-evidence lock. */
 export default function RecordAttachments({record,entity,editable,ownerType='procurement.materialrequest',basePath,backLabel='Back to request',title='Attachments'}:{record:string;entity:string;editable:boolean;ownerType?:string;basePath?:string;backLabel?:string;title?:string}){
+ const [reading,setReading]=useState<FileRow>();
  const nav=useNavigate(),loc=useLocation();const {message}=App.useApp();const qc=useQueryClient();
  const [file,setFile]=useState<File>(),[busy,setBusy]=useState(false),[error,setError]=useState(''),[reason,setReason]=useState(''),[docType,setDocType]=useState(DEFAULT_DOC_TYPE[ownerType]??'other'),[history,setHistory]=useState(false);
  const operation=useRef(newKey());const base=basePath??`/procurement/material-requests/${record}`;
@@ -43,7 +45,8 @@ export default function RecordAttachments({record,entity,editable,ownerType='pro
    {title:'Document',render:(_,r)=><div className="vd-name"><b>{r.filename}</b><small><Space size={4} wrap><Tag>{r.docTypeLabel}</Tag>{!r.isCurrent&&<Tag color="default">Superseded</Tag>}{r.retainedFor&&<Tag color="blue">Retained bid/result proof</Tag>}{r.approvalLinked&&<Tooltip title="Frozen on an approval — cannot be withdrawn"><Tag icon={<SafetyCertificateOutlined/>} color="blue">Approval evidence</Tag></Tooltip>}</Space></small></div>},
    {title:'Revision',width:120,render:(_,r)=><div className="vd-name"><b>Rev {r.revision}</b>{r.ownerRevision!=null&&<small>Record rev {r.ownerRevision}</small>}</div>},
    {title:'Uploaded',render:(_,r)=><div className="vd-name"><span>{r.uploadedBy}</span><small>{dayjs(r.createdAt).format('DD MMM YYYY, h:mm A')} · {Math.ceil(r.size/1024)} KB</small></div>},
-   {title:'Actions',key:'actions',width:130,render:(_,r)=><Space size={2}><Tooltip title="Download"><Button type="text" aria-label={'Download '+r.filename} icon={<DownloadOutlined/>} onClick={()=>download(r)}/></Tooltip>{editable&&r.isCurrent&&<Tooltip title="Upload new revision"><Button type="text" aria-label={'New revision of '+r.filename} icon={<HistoryOutlined/>} onClick={()=>nav(`${base}/attachments/${r.id}/revise`)}/></Tooltip>}{editable&&r.isCurrent&&!r.approvalLinked&&!r.retainedFor&&<Tooltip title="Withdraw"><Button type="text" danger aria-label={'Remove '+r.filename} icon={<DeleteOutlined/>} onClick={()=>nav(`${base}/attachments/${r.id}/delete`)}/></Tooltip>}</Space>},
+   {title:'Actions',key:'actions',width:160,render:(_,r)=><Space size={2}><Tooltip title="Download"><Button type="text" aria-label={'Download '+r.filename} icon={<DownloadOutlined/>} onClick={()=>download(r)}/></Tooltip>{r.isCurrent&&(r.contentType?.startsWith('image/')||r.contentType==='application/pdf'||/\.(pdf|png|jpe?g|webp)$/i.test(r.filename))&&<Tooltip title="Read document (OCR) and review values"><Button type="text" aria-label={'Read '+r.filename} icon={<ScanOutlined/>} onClick={()=>setReading(r)}/></Tooltip>}{editable&&r.isCurrent&&<Tooltip title="Upload new revision"><Button type="text" aria-label={'New revision of '+r.filename} icon={<HistoryOutlined/>} onClick={()=>nav(`${base}/attachments/${r.id}/revise`)}/></Tooltip>}{editable&&r.isCurrent&&!r.approvalLinked&&!r.retainedFor&&<Tooltip title="Withdraw"><Button type="text" danger aria-label={'Remove '+r.filename} icon={<DeleteOutlined/>} onClick={()=>nav(`${base}/attachments/${r.id}/delete`)}/></Tooltip>}</Space>},
   ]}/>}
+  <DocumentCapture file={reading} open={!!reading} onClose={()=>setReading(undefined)}/>
  </Card>;
 }

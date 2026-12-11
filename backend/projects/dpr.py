@@ -70,7 +70,17 @@ def prefill(project, site, on, shift='day', authz=None):
     deployments=LabourReport.objects.filter(project=project,report_date=on,shift=shift,status='approved').filter(Q(site__isnull=True)|Q(site=site)).select_related('vendor')
     if authz:deployments=deployments.filter(authz.scope_q('labour_report','view'))
     source=[{'id':str(r.pk),'documentNo':r.document_no,'contractor':r.vendor.legal_name,'workArea':r.work_area,'snapshot':r.snapshot} for r in deployments]
-    return {'labourDeployments':source, 'schedule': {'id': str(sched.pk), 'documentNo': sched.document_no, 'revision': sched.revision_no}, 'activities': acts,
+    # AUTO-02 copy previous DPR: the latest earlier report of this site (any live status) as an editable starting point
+    prev_dpr = Dpr.objects.filter(project=project, site=site, report_date__lt=on).exclude(status__in=['cancelled', 'rejected']).order_by('-report_date', '-created_at').first()
+    open_keys = {a['activityKey'] for a in acts}
+    previous = {'id': str(prev_dpr.pk), 'documentNo': prev_dpr.document_no, 'reportDate': prev_dpr.report_date, 'shift': prev_dpr.shift, 'status': prev_dpr.status,
+                'weather': prev_dpr.weather,
+                'lines': [{'activityKey': l.activity_key, 'qty': f'{l.qty.normalize():f}', 'constraintNote': l.constraint_note} for l in prev_dpr.lines.all() if l.activity_key in open_keys],
+                'resources': [{'kind': r.kind, 'category': r.category, 'contractor': r.contractor, 'count': r.count, 'hours': f'{r.hours.normalize():f}',
+                               'idleHours': f'{r.idle_hours.normalize():f}', 'idleReason': r.idle_reason} for r in prev_dpr.resources.all()],
+                'delays': [{'activityKey': x.activity_key if x.activity_key in open_keys else '', 'category': x.category, 'hoursLost': f'{x.hours_lost.normalize():f}',
+                            'description': x.description} for x in prev_dpr.delays.all()]} if prev_dpr else None
+    return {'previous': previous, 'labourDeployments':source, 'schedule': {'id': str(sched.pk), 'documentNo': sched.document_no, 'revision': sched.revision_no}, 'activities': acts,
             'resources': res, 'resourcesFrom': last.document_no if last else None,
             'existing': {'id': str(existing.pk), 'documentNo': existing.document_no, 'status': existing.status} if existing else None}
 

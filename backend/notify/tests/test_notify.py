@@ -68,7 +68,7 @@ def test_email_respects_preferences_quiet_hours_and_demo_domains(pending):
     assert services.deliver(u) == 0  # already emailed
     # quiet hours: nothing is sent
     Notification.objects.filter(user=u).update(emailed_at=None)
-    now = timezone.localtime()
+    now = services.ist()
     p.quiet_start = (now - dt.timedelta(hours=1)).time(); p.quiet_end = (now + dt.timedelta(hours=1)).time(); p.save()
     assert services.deliver(u) == 0
     # approvals switched off: approval items are not mailed
@@ -87,7 +87,7 @@ def test_daily_digest_once_per_day_at_chosen_time(pending):
     mail.outbox = []
     assert services.digest(u) == 1 and 'Daily summary' in mail.outbox[0].subject
     assert services.digest(u) == 0  # once a day
-    p.refresh_from_db(); assert p.last_digest_on == timezone.localdate()
+    p.refresh_from_db(); assert p.last_digest_on == services.ist().date()
     p.last_digest_on = None; p.digest_days = ''; p.save()
     assert services.digest(u) == 0  # not a chosen day
 

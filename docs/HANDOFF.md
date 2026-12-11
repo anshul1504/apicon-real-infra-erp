@@ -413,3 +413,4 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
   - Other registers already use DRF cursor pagination with Next page.
   - Test: `core/tests/test_paging.py`.
 - Dashboard: the module tab strip is replaced by a *My focus / All modules* toggle plus a *Jump to module* select (no horizontal scrollbar).
+- Emails: `notify/templates/notify/email.html` uses the same branded design as the sign-in OTP mail (inline CID logo, accent bar, category-coloured rows, Overdue badge, stat tiles on the daily summary, CTA, settings footer). Wall-clock rules (digest time, quiet hours, due times, dashboard 'today') use IST through `ist()`; server TIME_ZONE stays UTC.

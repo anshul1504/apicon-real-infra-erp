@@ -12,6 +12,7 @@ from decimal import Decimal
 from django.apps import apps
 from django.db.models import Count, F, Q, Sum
 from django.db.models.functions import TruncDate, TruncMonth
+from django.conf import settings
 from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.decorators import api_view
@@ -22,6 +23,12 @@ from iam.modules import for_roles
 from workflow import engine
 
 log = logging.getLogger(__name__)
+
+def ist(t=None):
+    """Display time (Asia/Kolkata): server stores UTC (TIME_ZONE='UTC'), so wall-clock rules must convert first."""
+    from zoneinfo import ZoneInfo
+    return (t or timezone.now()).astimezone(ZoneInfo(settings.DISPLAY_TIME_ZONE))
+
 
 # Primary focus per role: these modules lead the dashboard (and its headline KPIs) for that role; others follow.
 FOCUS = {
@@ -47,7 +54,7 @@ def _n(v):
 
 
 def _months(n=6):
-    today = timezone.localdate().replace(day=1)
+    today = ist().date().replace(day=1)
     out = []
     for i in range(n - 1, -1, -1):
         y, m = today.year, today.month - i
@@ -100,7 +107,7 @@ def monthly(qs, date_field, series, months=6):
 
 
 def daily(qs, date_field, series, days=14):
-    start = timezone.localdate() - dt.timedelta(days=days - 1)
+    start = ist().date() - dt.timedelta(days=days - 1)
     ds = [start + dt.timedelta(days=i) for i in range(days)]
     out = []
     for key, label, agg_expr, base in series:
@@ -117,7 +124,7 @@ def kpi(label, value, *, money=False, hint=None, tone=None, link=None):
 # ---- module sections -------------------------------------------------------------------------------------------------
 def projects(c):
     charts, kpis = [], []
-    today = timezone.localdate()
+    today = ist().date()
     if c.can('dpr'):
         dprs = c.qs('projects.Dpr', 'dpr')
         Res, Delay = apps.get_model('projects.DprResource'), apps.get_model('projects.DprDelay')
@@ -173,7 +180,7 @@ def vendors(c):
         kpis.append(kpi('Approved vendors', v.filter(status='approved').count(), link='/vendors/list'))
     if c.can('vendor_document'):
         d = c.qs('vendors.VendorComplianceDocument', 'vendor_document', project=False).filter(status='approved')
-        kpis.append(kpi('Compliance docs expiring ≤ 30 days', d.filter(expires_on__lte=timezone.localdate() + dt.timedelta(days=30)).count(), tone='amber', link='/vendors/documents'))
+        kpis.append(kpi('Compliance docs expiring ≤ 30 days', d.filter(expires_on__lte=ist().date() + dt.timedelta(days=30)).count(), tone='amber', link='/vendors/documents'))
     return kpis, charts
 
 
@@ -243,7 +250,7 @@ def sales(c):
 
 def accounts(c):
     charts, kpis = [], []
-    today = timezone.localdate()
+    today = ist().date()
     if c.can('vendor_payment'):
         vp = c.qs('accounting.VendorPayment', 'vendor_payment').exclude(status__in=CLOSED)
         charts.append({'type': 'bar', 'title': 'Payments released (₹, 6 months)', 'link': '/accounts/vendor-payments',
@@ -280,7 +287,7 @@ def hr(c):
         charts.append({'type': 'bar', 'title': 'Headcount by department', 'link': '/hr/employees', 'data': by_field(active, 'department', top=10)})
         charts.append({'type': 'donut', 'title': 'Employment type', 'link': '/hr/employees', 'data': by_field(active, 'employment_type')})
         kpis.append(kpi('Active employees', active.count(), link='/hr/employees'))
-        kpis.append(kpi('Joined this month', active.filter(date_of_joining__gte=timezone.localdate().replace(day=1)).count(), link='/hr/employees'))
+        kpis.append(kpi('Joined this month', active.filter(date_of_joining__gte=ist().date().replace(day=1)).count(), link='/hr/employees'))
     if c.can('leave_request'):
         lv = c.qs('hr.LeaveRequest', 'leave_request', project=False)
         charts.append({'type': 'bar', 'title': 'Leave requests (6 months)', 'link': '/hr/leaves',
@@ -293,7 +300,7 @@ def hr(c):
     if c.can('parking_allocation'):
         pk = c.qs('hr.ParkingAllocation', 'parking_allocation')
         charts.append({'type': 'donut', 'title': 'Parking allocations by status', 'link': '/hr/parking', 'data': by_field(pk, 'status')})
-        kpis.append(kpi('Active parking bays', pk.filter(status='approved', end_date__gte=timezone.localdate()).count(), link='/hr/parking'))
+        kpis.append(kpi('Active parking bays', pk.filter(status='approved', end_date__gte=ist().date()).count(), link='/hr/parking'))
     if c.can('expense_claim'):
         kpis.append(kpi('Claims in review', c.qs('hr.ExpenseClaim', 'expense_claim', project=False).filter(status='in_review').count(), link='/hr/claims'))
     return kpis, charts
@@ -305,10 +312,10 @@ def labour(c):
         sh = c.qs('labour.AttendanceSheet', 'labour_attendance').exclude(status__in=CLOSED)
         charts.append({'type': 'line', 'title': 'Labour on site (14 days)', 'link': '/labour/attendance',
                        **daily(sh, 'work_date', [('present', 'Present', Sum('lines__headcount', filter=Q(lines__present=True)), sh), ('ot', 'OT hours', Sum('lines__ot_hours'), sh)])})
-        today = sh.filter(work_date=timezone.localdate())
+        today = sh.filter(work_date=ist().date())
         kpis.append(kpi('Labour present today', today.aggregate(v=Sum('lines__headcount', filter=Q(lines__present=True)))['v'] or 0, link='/labour/attendance'))
         Line = apps.get_model('labour.AttendanceLine')
-        trades = Line.objects.filter(sheet__in=sh.filter(work_date__gte=timezone.localdate() - dt.timedelta(days=6)), present=True).values('trade_name').annotate(v=Sum('headcount')).order_by('-v')[:8]
+        trades = Line.objects.filter(sheet__in=sh.filter(work_date__gte=ist().date() - dt.timedelta(days=6)), present=True).values('trade_name').annotate(v=Sum('headcount')).order_by('-v')[:8]
         charts.append({'type': 'bar', 'title': 'Man-days by trade (7 days)', 'link': '/labour/attendance', 'data': [{'label': r['trade_name'] or '—', 'value': _n(r['v'])} for r in trades]})
     if c.can('labour_worker'):
         kpis.append(kpi('Registered workers', c.qs('labour.LabourWorker', 'labour_worker').filter(status='approved').count(), link='/labour/master'))
@@ -326,7 +333,7 @@ def assets(c):
         charts.append({'type': 'donut', 'title': 'Assets by category', 'link': '/assets/register', 'data': by_field(live, 'category')})
         charts.append({'type': 'bar', 'title': 'Assets by availability', 'link': '/assets/register', 'data': by_field(live, 'availability')})
         kpis.append(kpi('Assets in register', live.count(), link='/assets/register'))
-        kpis.append(kpi('Calibration due ≤ 30 days', live.filter(calibration_required=True, calibration_valid_to__lte=timezone.localdate() + dt.timedelta(days=30)).count(), tone='amber', link='/assets/register'))
+        kpis.append(kpi('Calibration due ≤ 30 days', live.filter(calibration_required=True, calibration_valid_to__lte=ist().date() + dt.timedelta(days=30)).count(), tone='amber', link='/assets/register'))
     if c.can('asset_maintenance'):
         m = c.qs('assets.MaintenanceJob', 'asset_maintenance')
         kpis.append(kpi('Open maintenance jobs', m.exclude(status__in=CLOSED | {'completed', 'closed'}).count(), link='/assets/maintenance'))
@@ -367,8 +374,8 @@ def me(c):
     E = apps.get_model('hr.Employee')
     emp = E.objects.filter(user=c.user).exclude(status__in=CLOSED).order_by('-effective_date').first()
     if not emp: return [], []
-    first = timezone.localdate().replace(day=1)
-    days = apps.get_model('hr.AttendanceDay').objects.filter(employee=emp, date__gte=first, date__lte=timezone.localdate())
+    first = ist().date().replace(day=1)
+    days = apps.get_model('hr.AttendanceDay').objects.filter(employee=emp, date__gte=first, date__lte=ist().date())
     att = by_field(days, 'status')
     lv = apps.get_model('hr.LeaveRequest').objects.filter(employee=emp)
     cl = apps.get_model('hr.ExpenseClaim').objects.filter(employee=emp) if 'employee' in {f.name for f in apps.get_model('hr.ExpenseClaim')._meta.fields} else apps.get_model('hr.ExpenseClaim').objects.none()

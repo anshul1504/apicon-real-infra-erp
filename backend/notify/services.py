@@ -19,6 +19,12 @@ from django.utils import timezone
 from .models import Notification, Preference
 
 log = logging.getLogger(__name__)
+
+def ist(t=None):
+    """Display time (Asia/Kolkata): server stores UTC (TIME_ZONE='UTC'), so wall-clock rules must convert first."""
+    from zoneinfo import ZoneInfo
+    return (t or timezone.now()).astimezone(ZoneInfo(settings.DISPLAY_TIME_ZONE))
+
 SECURITY_ROLES = {'PROJECT_MANAGER', 'CONTRACTS_MAKER', 'FINANCE_CHECKER', 'ACCOUNTANT', 'SUPER_ADMIN'}
 VENDOR_DOC_ROLES = {'VENDOR_ADMIN', 'PROCUREMENT_APPROVER', 'SUPER_ADMIN'}
 EMAIL_FLAG = {'approval': 'email_approvals', 'reminder': 'email_reminders', 'alert': 'email_alerts', 'helpdesk': 'email_alerts'}
@@ -70,7 +76,7 @@ def sync(user):
         link = engine.record_link(task.instance.resource, doc.pk)
         by = getattr(task.instance.submitted_by, 'get_full_name', lambda: '')() if task.instance.submitted_by_id else ''
         overdue = bool(task.due_at and task.due_at < now)
-        made += bool(_add(user, key, 'approval', f'{no} needs your approval', f'{label} · {task.stage_name}' + (f' · from {by}' if by else '') + (f' · due {timezone.localtime(task.due_at):%d %b %H:%M}' if task.due_at else ''), link, 'warning' if overdue else 'info'))
+        made += bool(_add(user, key, 'approval', f'{no} needs your approval', f'{label} · {task.stage_name}' + (f' · from {by}' if by else '') + (f' · due {ist(task.due_at):%d %b %H:%M}' if task.due_at else ''), link, 'warning' if overdue else 'info'))
         age_h = (now - _task_start(task)).total_seconds() / 3600
         n = int(age_h // max(1, p.reminder_every_hours))
         if n >= 1:
@@ -86,7 +92,7 @@ def sync(user):
         made += bool(_add(user, f"qc:{a['id']}", 'alert', f"{a['documentNo']} · {a['title']}", a.get('note') or '', a['link'], sev))
     authz = Authz(user)
     roles = authz.roles()
-    today = timezone.localdate()
+    today = ist().date()
     if roles & SECURITY_ROLES:
         from projects.models import ContractSecurity
         for s in ContractSecurity.objects.filter(authz.scope_q('contract_security', 'view'), status='active', expiry_date__lte=today + dt.timedelta(days=30)).order_by('expiry_date')[:20]:
@@ -105,7 +111,7 @@ def sync(user):
 
 def in_quiet(p, now=None):
     if not (p.quiet_start and p.quiet_end): return False
-    t = timezone.localtime(now or timezone.now()).time()
+    t = ist(now or timezone.now()).time()
     a, b = p.quiet_start, p.quiet_end
     return (a <= t < b) if a < b else (t >= a or t < b)
 
@@ -114,19 +120,37 @@ def _url(link):
     return settings.WEB_APP_URL.rstrip('/') + (link or '/inbox')
 
 
-def _mail(user, subject, intro, rows, footer=''):
-    """Branded HTML email (Poppins / BridgeLink palette) with a plain-text twin."""
-    items = ''.join(f'<tr><td style="padding:12px 0;border-top:1px solid #E9EDF5"><a href="{escape(_url(r[2]))}" style="color:#465AA3;font-weight:600;text-decoration:none">{escape(r[0])}</a>'
-                    f'<div style="color:#4D5765;font-size:13px;margin-top:3px">{escape(r[1])}</div></td></tr>' for r in rows)
-    html = (f'<div style="background:#F3F4F6;padding:24px;font-family:Poppins,Arial,sans-serif"><div style="max-width:560px;margin:auto;background:#fff;border-radius:12px;overflow:hidden;border:1px solid #E9EDF5">'
-            f'<div style="background:#080E1C;color:#fff;padding:16px 22px;font-weight:600">BridgeLink <span style="color:#FFB539">·</span> Apicon</div>'
-            f'<div style="padding:22px"><p style="margin:0 0 12px;color:#0E121D">Namaste {escape(user.first_name or user.username)},</p><p style="color:#4D5765;margin:0 0 8px">{escape(intro)}</p>'
-            f'<table style="width:100%;border-collapse:collapse">{items}</table>'
-            f'<a href="{escape(_url("/inbox"))}" style="display:inline-block;margin-top:16px;background:#465AA3;color:#fff;padding:10px 18px;border-radius:8px;text-decoration:none">Open BridgeLink</a>'
-            f'<p style="color:#9AA5C9;font-size:11px;margin-top:20px">{escape(footer or "You get this because of your BridgeLink notification settings.")} Change them at {escape(_url("/me/notifications"))}</p></div></div></div>')
-    text = f'Namaste {user.first_name or user.username},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}\n  {_url(r[2])}' for r in rows) + f'\n\nSettings: {_url("/me/notifications")}\n'
+STYLE = {'approval': ('#465AA3', '#EEF1FA', 'Approval'), 'reminder': ('#C98500', '#FFF6E5', 'Reminder'), 'alert': ('#DC3545', '#FDECEE', 'Alert'),
+         'helpdesk': ('#367A3F', '#E9F4EB', 'IT helpdesk'), 'system': ('#4D5765', '#F3F4F6', 'Notice')}
+
+
+def _mail(user, subject, intro, rows, footer='', *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox')):
+    """Branded HTML email (same design as the sign-in OTP mail: inline logo, accent bar, card rows) + plain-text twin.
+    rows: (title, body, link[, category[, severity]])."""
+    from email.mime.image import MIMEImage
+    from django.template.loader import render_to_string
+    from iam.otp import LOGO_PATH
+    out = []
+    for r in rows[:15]:
+        cat = r[3] if len(r) > 3 else 'approval'
+        color, soft, badge = STYLE.get(cat, STYLE['system'])
+        sev = r[4] if len(r) > 4 else 'info'
+        if (cat == 'approval' and sev == 'warning') or (cat == 'reminder' and sev == 'danger'): color, soft, badge = '#DC3545', '#FDECEE', 'Overdue'
+        elif sev == 'danger': color, soft = '#DC3545', '#FDECEE'
+        out.append({'title': r[0], 'body': r[1], 'url': _url(r[2]), 'color': color, 'soft': soft, 'badge': badge})
+    ctx = {'subject': subject, 'eyebrow': eyebrow, 'heading': heading or subject.replace('[BridgeLink] ', ''), 'name': user.first_name or user.username,
+           'intro': intro, 'rows': out, 'more': max(0, len(rows) - 15), 'stats': stats or [], 'stats_width': int(100 / max(1, len(stats or [1]))),
+           'cta_label': cta[0], 'cta_url': _url(cta[1]), 'settings_url': _url('/me/notifications'),
+           'footer': footer or 'You get this because of your BridgeLink notification settings.', 'preheader': intro[:140]}
+    text = f'Namaste {ctx["name"]},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}\n  {_url(r[2])}' for r in rows) + f'\n\n{cta[0]}: {_url(cta[1])}\nSettings: {_url("/me/notifications")}\n\n— BridgeLink · Apicon Real Infra'
     msg = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [user.email])
-    msg.attach_alternative(html, 'text/html')
+    msg.mixed_subtype = 'related'
+    msg.attach_alternative(render_to_string('notify/email.html', ctx), 'text/html')
+    with open(LOGO_PATH, 'rb') as fh:
+        img = MIMEImage(fh.read(), 'png')
+    img.add_header('Content-ID', '<apicon-logo>')
+    img.add_header('Content-Disposition', 'inline', filename='apicon-logo.png')
+    msg.attach(img)
     msg.send()
 
 
@@ -139,8 +163,10 @@ def deliver(user, now=None):
                                            created_at__gte=now - dt.timedelta(hours=24)).order_by('created_at')[:25])
     if not due: return 0
     n = len(due)
-    subject = due[0].title if n == 1 else f'{n} BridgeLink updates need your attention'
-    _mail(user, f'[BridgeLink] {subject}', 'This needs your attention:' if n == 1 else f'{n} items need your attention:', [(x.title, x.body, x.link) for x in due])
+    subject = due[0].title if n == 1 else f'{n} items need your attention'
+    _mail(user, f'[BridgeLink] {subject}', 'This needs your attention in BridgeLink.' if n == 1 else f'{n} items need your attention in BridgeLink.',
+          [(x.title, x.body, x.link, x.category, x.severity) for x in due], eyebrow='Action needed' if any(x.category in ('approval', 'reminder') for x in due) else 'Alert',
+          heading=due[0].title if n == 1 else f'{n} updates need your attention', cta=('Open approvals', '/inbox') if any(x.category in ('approval', 'reminder') for x in due) else ('Open notifications', '/notifications'))
     Notification.objects.filter(pk__in=[x.pk for x in due]).update(emailed_at=now)
     return 1
 
@@ -148,7 +174,7 @@ def deliver(user, now=None):
 def digest(user, now=None, force=False):
     """One daily summary at the user's digest time on their chosen days."""
     p, now = prefs(user), now or timezone.now()
-    local = timezone.localtime(now)
+    local = ist(now)
     if not force:
         if not (p.email_enabled and p.email_digest and mailable(user)): return 0
         if str(local.weekday()) not in p.digest_days or local.time() < p.digest_time or p.last_digest_on == local.date(): return 0
@@ -156,10 +182,13 @@ def digest(user, now=None, force=False):
     alerts = list(Notification.objects.filter(user=user, category__in=['alert', 'helpdesk'], read_at__isnull=True, created_at__gte=now - dt.timedelta(days=7))[:10])
     if not (pending or alerts) and not force:
         p.last_digest_on = local.date(); p.save(update_fields=['last_digest_on']); return 0
-    rows = [(x.title, x.body, x.link) for x in pending] + [(x.title, x.body, x.link) for x in alerts]
+    rows = [(x.title, x.body, x.link, x.category, x.severity) for x in pending] + [(x.title, x.body, x.link, x.category, x.severity) for x in alerts]
+    overdue = Notification.objects.filter(user=user, category='approval', resolved_at__isnull=True, severity='warning').count()
     _mail(user, f'[BridgeLink] Daily summary · {len(pending)} approvals, {len(alerts)} alerts · {local:%d %b}',
           f'Your summary for {local:%A %d %B}: {len(pending)} approvals waiting on you and {len(alerts)} unread alerts.' if rows else 'Nothing is waiting on you today.', rows,
-          f'Daily summary at {p.digest_time:%H:%M}.')
+          f'Daily summary at {p.digest_time:%H:%M} IST on your chosen days.', eyebrow='Daily summary', heading=f'Your day in BridgeLink · {local:%d %b %Y}',
+          stats=[{'label': 'Approvals waiting', 'value': len(pending), 'color': '#465AA3'}, {'label': 'Overdue', 'value': overdue, 'color': '#DC3545' if overdue else '#0E121D'},
+                 {'label': 'Unread alerts', 'value': len(alerts), 'color': '#C98500' if alerts else '#0E121D'}])
     if not force: p.last_digest_on = local.date(); p.save(update_fields=['last_digest_on'])
     return 1
 

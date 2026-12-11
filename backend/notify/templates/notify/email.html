@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light only"><title>{{ subject }}</title>
+</head>
+<body style="margin:0;padding:0;background:#F3F4F6;-webkit-font-smoothing:antialiased;">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#F3F4F6;">{{ preheader }}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#F3F4F6;">
+<tr><td align="center" style="padding:36px 16px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+    <tr><td align="center" style="padding:0 0 22px;"><img src="cid:apicon-logo" width="116" alt="Apicon" style="display:block;width:116px;height:auto;border:0;"></td></tr>
+    <tr><td style="background:#FFFFFF;border-radius:16px;border:1px solid #E9EDF5;overflow:hidden;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr><td style="height:4px;background:#465AA3;font-size:0;line-height:0;">&nbsp;</td></tr>
+        <tr><td style="padding:32px 36px 6px;font-family:Poppins,'Segoe UI',Helvetica,Arial,sans-serif;">
+          <p style="margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:1.5px;text-transform:uppercase;color:#465AA3;">{{ eyebrow }}</p>
+          <h1 style="margin:0 0 12px;font-size:21px;line-height:1.35;font-weight:600;color:#0E121D;">{{ heading }}</h1>
+          <p style="margin:0 0 6px;font-size:14px;line-height:1.6;color:#4D5765;">Namaste {{ name }},</p>
+          <p style="margin:0;font-size:14px;line-height:1.6;color:#4D5765;">{{ intro }}</p>
+        </td></tr>
+        {% if stats %}<tr><td style="padding:18px 36px 0;font-family:Poppins,'Segoe UI',Helvetica,Arial,sans-serif;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+          {% for s in stats %}<td width="{{ stats_width }}%" style="padding:0 {% if not forloop.last %}8px{% else %}0{% endif %} 0 0;">
+            <div style="background:#F7F8FC;border:1px solid #E9EDF5;border-radius:10px;padding:12px 14px;">
+              <div style="font-size:11px;color:#4D5765;">{{ s.label }}</div>
+              <div style="font-size:20px;font-weight:600;color:{{ s.color }};margin-top:2px;">{{ s.value }}</div></div></td>{% endfor %}
+          </tr></table></td></tr>{% endif %}
+        <tr><td style="padding:18px 36px 4px;font-family:Poppins,'Segoe UI',Helvetica,Arial,sans-serif;">
+          {% for r in rows %}
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 10px;border:1px solid #E9EDF5;border-left:4px solid {{ r.color }};border-radius:10px;">
+            <tr><td style="padding:12px 14px;">
+              <span style="display:inline-block;font-size:10px;font-weight:600;letter-spacing:.6px;text-transform:uppercase;color:{{ r.color }};background:{{ r.soft }};border-radius:999px;padding:2px 8px;">{{ r.badge }}</span>
+              <div style="margin:6px 0 2px;font-size:14px;font-weight:600;color:#0E121D;line-height:1.4;">{{ r.title }}</div>
+              {% if r.body %}<div style="font-size:12.5px;color:#4D5765;line-height:1.5;">{{ r.body }}</div>{% endif %}
+            </td>
+            <td width="78" align="right" valign="middle" style="padding:12px 14px 12px 0;"><a href="{{ r.url }}" style="font-size:12px;font-weight:600;color:#465AA3;text-decoration:none;white-space:nowrap;">Open &rarr;</a></td></tr>
+          </table>{% endfor %}
+          {% if more %}<p style="margin:4px 0 0;font-size:12px;color:#4D5765;">+ {{ more }} more in BridgeLink</p>{% endif %}
+        </td></tr>
+        <tr><td style="padding:18px 36px 30px;font-family:Poppins,'Segoe UI',Helvetica,Arial,sans-serif;">
+          <a href="{{ cta_url }}" style="display:inline-block;background:#465AA3;color:#FFFFFF;font-size:14px;font-weight:600;text-decoration:none;padding:12px 22px;border-radius:10px;">{{ cta_label }}</a>
+        </td></tr>
+      </table>
+    </td></tr>
+    <tr><td align="center" style="padding:22px 12px 0;font-family:Poppins,'Segoe UI',Helvetica,Arial,sans-serif;font-size:11.5px;line-height:1.7;color:#8A93A6;">
+      {{ footer }}<br>
+      <a href="{{ settings_url }}" style="color:#465AA3;text-decoration:none;">Notification settings</a> &nbsp;·&nbsp; BridgeLink ERP · Apicon Real Infra<br>
+      This is an automated message — please do not reply.
+    </td></tr>
+  </table>
+</td></tr>
+</table>
+</body>
+</html>

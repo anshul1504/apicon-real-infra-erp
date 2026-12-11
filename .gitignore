@@ -18,3 +18,4 @@ backend/celerybeat-schedule*
 docs/srs/
 *.tsbuildinfo
 .claude/settings.local.json
+backups/

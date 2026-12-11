@@ -323,3 +323,37 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Verified: `accounting/tests/test_payments.py` (3) + `accounting/tests/test_reports.py` (4), full backend suite, `npm run build`, `web/scripts/check-accounts-reports.py` (prepares a DEMO P&L snapshot, DEMO forecast and a Tally batch, opens every payments / statements / tax / forecast / Tally page per role: 0 JS errors, 0 5xx). Playwright needs a venv (Homebrew Python has none).
 - Dev-data notes: DEMO forecast `FCS/APC/2026-27/00001` and a draft P&L statement exist; Tally batch `TLX/APC/2026-27/00001` (empty Nov period) was cancelled. Tally ledger mappings are not yet filled on the dev DB — use "Suggest for blanks" on `/accounts/tally/mappings` before the first real batch.
 
+## Cross-module audit (2026-12-11)
+- New ledger collectors in `accounting/services.py` (`_collect_stores`, `_collect_assets`, `_collect_labour`) + default keys in `DEFAULT_RULES`; `with_default_rules` used by `posting-policies/revise`. Budget actuals `projects/budgets.py::_actuals` (material + sub-contract + labour + equipment), WO commitments. `contracts/billing.py::_qc_hold` (QC_BILLING_HOLD) and settlement check subtracts Accounts vendor-payment reservations.
+- Dev DB: 27 new module postings (assets 22, labour 3, stores 2) sit in `/accounts/postings` as UNMAPPED_KEY until finance revises the posting policy (open signed policy → Revise → submit → second finance user signs). This needs a human sign-off; it was deliberately not automated.
+- Tests: `accounting/tests/test_module_links.py` (2).
+
+## Module overview pages (2026-12-11)
+- `web/src/pages/ModuleHome.tsx` renders every module root from `navFor` / `moduleOfPath` (no per-module code). Routes wired in `web/src/App.tsx` before the `*` catch-all; `/accounts` home moved to `/accounts/books`.
+- Launcher tile → overview when the module has children; sidebar flyout header is a button to the overview.
+- Styles: `.module-home`, `.module-tiles`, `.module-tile` in `web/src/styles/global.css`.
+- Check: `pwvenv/bin/python web/scripts/check-modules.py` (mgmt + accountant, skips modules the role is not granted).
+
+## ⭐ IT Helpdesk IT-01..06 (2026-12-11)
+- App `backend/helpdesk/` (models, services, api, middleware, integration, tasks); routes `/it-tickets`, `/access-requests`, `/system-health`.
+- Install on an existing DB: `migrate helpdesk` + `sync_helpdesk_access` (role IT_SUPPORT, grants, ACR route). Dev DB done. Demo users `it.support`, `it.lead` exist only on a fresh seed — on the live dev DB assign IT_SUPPORT in Settings.
+- `HealthMiddleware` sits after `TraceIdMiddleware`; slow threshold `HEALTH_SLOW_MS` (default 2000). Beat task `helpdesk-sla-sweep` every 5 min — restart worker/beat after deploy.
+- Backup job must call `python manage.py record_backup --status ok|failed [--size N --location … --restore-tested]`.
+- Web: `web/src/pages/helpdesk/Helpdesk.tsx`, header `components/ReportIssue.tsx` (bug icon; last failed request kept in sessionStorage `bs.lastError`). Check: `web/scripts/check-helpdesk.py` (withdraws its own ticket).
+- UI clean-up same day: no SRS / phase / LIVE / roadmap labels on launcher, module pages, sidebar flyout; flyout stays inside the viewport (`shiftY`); active module auto-scrolls into view.
+
+## Ask Span tool contracts AI-03 / AI-05 / AI-06 (2026-12-11)
+- `backend/assistant/contracts.py`: list_contexts, search_records, get_record, get_kpi, find_sop, prepare_draft, create_review_link (schemas in `tools.CONTRACT_TOOLS`, prepended to `TOOLS`). Add a record type by adding a row to `RECORDS` (model label + allowlisted fields) — never add sensitive fields.
+- `tools.call()` is the only entry point from the gateway: allowlist + `ToolCall` log (masked args). Models `AssistantDraft`, `ToolCall` (migration assistant 0001).
+- Review link → `MrForm` reads `?draft=&t=`, prefills, posts `/assistant/drafts/{id}/used` after save.
+- Tests: `backend/assistant/tests/test_contracts.py`.
+- Dev DB: 2026-12-11 demo IT users `it.support` / `it.lead` (IT_SUPPORT, APC) created like the seed. Posting-policy Revise → Sign still needs two finance users in the UI (automation blocked by policy).
+
+## Phase F quality batch (2026-12-11)
+- E2E journeys: `backend/core/tests/test_e2e_01..06_*.py` (reuse module test helpers; each signs the posting policy via `accounting.tests.test_payments.ready`).
+- CLRA: `labour/services.py` `_clra_check` (submit + confirm), `CLRA_THRESHOLD = 20`; register `GET /labour-count/contractors-register?project=`; licence = vendor document type `labour_license`.
+- Parking tenant party: `ParkingAllocation.tenant_case` (hr 0006); REDEVELOPMENT_OFFICER has parking draft rights (`sync_hr_access` run on dev).
+- Backup: `BACKUP_PASSPHRASE=… scripts/backup.sh` nightly; `scripts/restore-drill.sh` monthly; both record on System health. Keep the passphrase in the secret manager.
+- Security: `config/settings.py` non-debug block; renamed colliding `schema` attributes (`iam/settings_api.py` → `form_schema`, `projects/rate_schedule_api.py` → `input_schema`).
+- Production server: `gunicorn config.wsgi:application -w <2×CPU+1> --threads 4` (added to requirements); never `runserver` — it times out at ~100 simultaneous requests.
+- Checks: `web/scripts/check-responsive.py`, `web/scripts/check-assistant-draft.py`, `scripts/perf-check.py` (NFR-01; run against production-like workers for acceptance).

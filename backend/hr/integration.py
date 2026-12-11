@@ -150,6 +150,7 @@ def extend_roles(roles):
     grant('ORG_ADMIN', 'tenant_case', 'entity', VIEW)
     # ---- HR-18 parking: property admin keeps bays & requests; admin (HR) confirms / extends; staff request their own ----
     grant('PARKING_OPERATOR', 'parking_allocation', 'entity', DRAFT + ['manage', 'release'])
+    grant('REDEVELOPMENT_OFFICER', 'parking_allocation', 'project', DRAFT)  # E2E-06: bay request for an allotted R&R household
     grant('HR_ADMIN', 'parking_allocation', 'entity', DRAFT + ['approve', 'manage', 'release'])
     grant('EMPLOYEE_SELF', 'parking_allocation', 'self', ['view', 'list', 'create_draft', 'edit_draft', 'submit'])
     for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:

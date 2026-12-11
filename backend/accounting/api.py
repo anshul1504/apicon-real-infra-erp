@@ -328,7 +328,7 @@ class PolicyViewSet(Base):
         e = src.entity if src else self.entity(request.data.get('entityId'), 'create_draft')
         src = src or svc.active_policy(e.pk, business_date())
         if not src: raise DomainError('No policy to revise', code='NOT_FOUND', status=404)
-        p = svc.policy_create(request.user, self.authz, e, {'effective_from': business_date().replace(day=1), 'rules': src.rules,
+        p = svc.policy_create(request.user, self.authz, e, {'effective_from': business_date().replace(day=1), 'rules': svc.with_default_rules(e, src.rules),
                                                              'notes': f'Revision of {src.document_no}'})
         return Response(self.out(self._get(p.pk), True), status=201)
 

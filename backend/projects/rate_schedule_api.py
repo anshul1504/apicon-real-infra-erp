@@ -83,7 +83,7 @@ def output(obj,authz,detail=True):
 
 
 class RateDocumentViewSet(ScopedViewSetMixin,viewsets.GenericViewSet):
-    model=None;schema=None;sor=False
+    model=None;input_schema=None;sor=False
     def qs(self):return self.model.objects.all() if self.sor else self.model.objects.select_related('agreement','project')
     def _get(self,pk):return self.get_object_or_404(self.qs(),pk)
     def list(self,request):return page(self.scope_filter(self.qs()),request,lambda o:output(o,self.authz,False))
@@ -93,14 +93,14 @@ class RateDocumentViewSet(ScopedViewSetMixin,viewsets.GenericViewSet):
         r=self._create(request);self._get(r.data['id']);return r
     @idempotent
     def _create(self,request):
-        s=self.schema(data=request.data);s.is_valid(raise_exception=True);d=dict(s.validated_data)
+        s=self.input_schema(data=request.data);s.is_valid(raise_exception=True);d=dict(s.validated_data)
         if self.sor:obj=svc.sor_create(request.user,d.pop('entity'),authz=self.authz,**d)
         else:obj=svc.boq_create(request.user,d.pop('agreement'),d.pop('expectedVersion'),authz=self.authz,**d)
         return Response(output(obj,self.authz),status=201)
     def partial_update(self,request,pk=None):
         # Make required expectedVersion explicit even for partial updates.
         version=serializers.IntegerField(min_value=1).run_validation(request.data.get('expectedVersion'))
-        s=self.schema(data=request.data,partial=True);s.is_valid(raise_exception=True);d=dict(s.validated_data);d.pop('expectedVersion',None);obj=self._get(pk)
+        s=self.input_schema(data=request.data,partial=True);s.is_valid(raise_exception=True);d=dict(s.validated_data);d.pop('expectedVersion',None);obj=self._get(pk)
         if self.sor:
             if 'entity' in d and d.pop('entity').pk!=obj.entity_id:raise DomainError('SOR entity is fixed')
             saved=svc.sor_update(request.user,obj,version,authz=self.authz,**d)
@@ -143,8 +143,8 @@ class RateDocumentViewSet(ScopedViewSetMixin,viewsets.GenericViewSet):
 
 
 class SorViewSet(RateDocumentViewSet):
-    model=ScheduleOfRates;schema=SorIn;sor=True;resource='schedule_of_rates';project_field=''
+    model=ScheduleOfRates;input_schema=SorIn;sor=True;resource='schedule_of_rates';project_field=''
 
 
 class BoqViewSet(RateDocumentViewSet):
-    model=BillOfQuantities;schema=BoqIn;resource='client_boq'
+    model=BillOfQuantities;input_schema=BoqIn;resource='client_boq'

@@ -667,8 +667,34 @@ def overlap_clashes(sh, statuses):
     return out
 
 
+CLRA_THRESHOLD = 20  # CLRA Act s.1(4)(b): a contractor employing 20+ workmen on any day needs a licence (Form VI)
+
+
+def contractor_headcount(project_id, contractor_id, on, extra=None):
+    """Present workmen of one contractor on a project for a date (submitted / confirmed rosters + the given sheet)."""
+    n = AttendanceLine.objects.filter(sheet__project_id=project_id, sheet__contractor_id=contractor_id, sheet__work_date=on, present=True,
+                                      sheet__status__in=['in_review', 'approved']).exclude(sheet=extra).aggregate(n=Sum('headcount'))['n'] or 0
+    if extra is not None: n += sum(l.headcount for l in extra.lines.all() if l.present)
+    return n
+
+
+def clra_licence(contractor_id, on):
+    from vendors.models import VendorComplianceDocument
+    return (VendorComplianceDocument.objects.filter(vendor_id=contractor_id, document_type='labour_license', status='approved', valid_from__lte=on)
+            .filter(Q(expires_on__isnull=True) | Q(expires_on__gte=on)).order_by('-valid_from').first())
+
+
+def _clra_check(sh):
+    if not sh.contractor_id: return
+    n = contractor_headcount(sh.project_id, sh.contractor_id, sh.work_date, extra=sh)
+    if n >= CLRA_THRESHOLD and not clra_licence(sh.contractor_id, sh.work_date):
+        raise DomainError(f'{sh.contractor.legal_name} would have {n} workmen on {sh.work_date:%d %b %Y}; a valid CLRA licence (Form VI) is required at '
+                          f'{CLRA_THRESHOLD}+ workmen — add it under Vendors → Compliance documents (type Labour licence)', code='CLRA_LICENCE_REQUIRED', status=409)
+
+
 def _sheet_submit(sh):
     if not sh.lines.filter(present=True).exists(): raise DomainError('Mark at least one present worker or crew', code='EMPTY_ROSTER')
+    _clra_check(sh)
     for l in sh.lines.filter(basis='roster', present=True).select_related('worker'):
         why = worker_block(l.worker, sh)
         if why: raise DomainError(why, code='WORKER_BLOCKED', status=409)
@@ -677,6 +703,7 @@ def _sheet_submit(sh):
 
 
 def _sheet_confirm(sh):
+    _clra_check(sh)
     clash = overlap_clashes(sh, ('approved',))
     if clash: raise DomainError('Overlapping confirmed shift: ' + '; '.join(clash[:5]), code='OVERLAPPING_SHIFT', status=409)
 

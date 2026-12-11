@@ -185,6 +185,17 @@ def post(user,b):
     b.posted_at=timezone.now()
 
 
+def _qc_hold(bill):
+    """Non-conforming work is not paid: a measured WBS with an unwaived blocking (failed mandatory) QC inspection holds the bill."""
+    from quality.gates import scoped
+    wbs=set(Measurement.objects.filter(allocations__bill=bill,allocations__active=True,allocations__amount__gt=0).values_list('line__wbs_id',flat=True))
+    from django.db.models import Q as _Q
+    for i in scoped(bill.project,wo=bill.wo).filter(blocking=True).filter(_Q(wbs_id__in=wbs)|_Q(wbs__isnull=True,wo=bill.wo)):
+        if not i.waivers.filter(inspection_revision=i.revision,status='approved').exists():
+            raise DomainError(f'{i.document_no}: failed mandatory QC on billed work — pass the reinspection or get an approved waiver before billing',code='QC_BILLING_HOLD',status=409,
+                              field_errors={'inspectionId':[str(i.pk)]})
+
+
 @transaction.atomic
 def transition(user,authz,b,version,action,note=''):
     lock_wo(b.wo);b=ContractorBill.objects.select_for_update(of=('self',)).select_related('wo').get(pk=b.pk);check_version(b,version)
@@ -192,7 +203,7 @@ def transition(user,authz,b,version,action,note=''):
         ids=list(o.allocations.values_list('measurement_id',flat=True))
         list(Measurement.objects.select_for_update().filter(pk__in=ids).order_by('pk').values_list('pk',flat=True))
         if BillAllocation.objects.filter(measurement_id__in=ids,active=True).exclude(bill=o).exists():raise DomainError('Measurement is already allocated',code='MEASUREMENT_ALREADY_BILLED',status=409)
-        o.allocations.update(active=True);check(o);_proof(o)
+        o.allocations.update(active=True);check(o);_proof(o);_qc_hold(o)
         history=list(o.terms_snapshot.get('reviewHistory',[]))
         history.append({'version':o.version,'submittedAt':timezone.now().isoformat(),'gross':f'{o.gross.normalize():f}','netPayable':f'{o.net_payable.normalize():f}',
                         'advanceRecovery':f'{o.advance_recovery.normalize():f}','retentionAmount':f'{o.retention_amount.normalize():f}',
@@ -227,7 +238,10 @@ def check_settlement(s):
         # Confirmed adjustment credits reduce the vendor amount payable, rather than permitting an overpayment.
         outstanding=wo.bills.filter(status__in=POSTED).aggregate(n=Sum('net_payable'),p=Sum('paid_amount'))
         vendor_open=(outstanding['n'] or Z)-(outstanding['p'] or Z)
-        if s.amount>min(s.bill.net_payable-s.bill.paid_amount,max(vendor_open,Z)):raise DomainError('Payment exceeds the bill/vendor outstanding payable',code='PAYMENT_EXCESS',status=409)
+        # AC-04 vendor payments already approved / released for this bill (not yet confirmed paid) hold the same payable.
+        from accounting.payments import _reserved
+        held=_reserved('contractor_bill',s.bill_id)
+        if s.amount>min(s.bill.net_payable-s.bill.paid_amount-held,max(vendor_open-held,Z)):raise DomainError('Payment exceeds the bill/vendor outstanding payable'+(f' (₹{held} is already in an Accounts vendor payment)' if held else ''),code='PAYMENT_EXCESS',status=409)
     elif s.kind=='advance':
         if s.bill_id:raise DomainError('Advances belong to the work order, not a bill')
         if balances['advancePaid']+s.amount>r2(wo.total*wo.advance_pct/100):raise DomainError('Advance exceeds the signed work order limit',code='ADVANCE_EXCESS',status=409)

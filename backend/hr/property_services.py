@@ -345,6 +345,16 @@ def _alloc_clean(a):
         if not a.employee_id: raise bad('Choose the employee', 'employeeId')
         if a.employee.status not in ('active', 'notice') or a.employee.entity_id != a.entity_id: raise bad('Employee must be active in this company', 'employeeId')
         a.party_name = a.employee.name
+    else:
+        a.employee = None
+    if a.party_kind == 'tenant':
+        c = a.tenant_case
+        if not c: raise bad('Choose the R&R case', 'tenantCaseId')
+        if c.entity_id != a.entity_id or c.status != 'approved': raise bad('The R&R case must be verified in this company', 'tenantCaseId')
+        if not c.allotments.filter(status__in=['approved', 'handed_over']).exists(): raise bad('Parking is given only after a rehab unit is allotted to this case', 'tenantCaseId')
+        a.party_name = f'R&R {c.document_no}'  # never the household name: parking staff do not see tenant PII
+    else:
+        a.tenant_case = None
     a.party_name = (a.party_name or '').strip()[:120]
     if not a.party_name: raise bad('Enter the party / driver name', 'partyName')
     a.vehicle_no = plate(a.vehicle_no)
@@ -376,7 +386,7 @@ def _hist(a, user, action, frm=None, to=None, note=''):
 @transaction.atomic
 def alloc_create(user, authz, bay, d):
     a = ParkingAllocation(org_id=bay.org_id, entity_id=bay.entity_id, project_id=bay.project_id, site_id=bay.site_id, bay=bay, created_by=user, updated_by=user)
-    for f in ('party_kind', 'employee', 'party_name', 'vehicle_no', 'vehicle_kind', 'start_date', 'end_date', 'purpose'):
+    for f in ('party_kind', 'employee', 'tenant_case', 'party_name', 'vehicle_no', 'vehicle_kind', 'start_date', 'end_date', 'purpose'):
         if f in d: setattr(a, f, d[f])
     acc.need(authz, a, 'create_draft')
     _alloc_clean(a)
@@ -391,7 +401,7 @@ def alloc_create(user, authz, bay, d):
 def alloc_update(user, authz, a, version, d):
     a = lock(a)
     editable(user, authz, a, version)
-    for f in ('party_kind', 'employee', 'party_name', 'vehicle_no', 'vehicle_kind', 'start_date', 'end_date', 'purpose', 'bay'):
+    for f in ('party_kind', 'employee', 'tenant_case', 'party_name', 'vehicle_no', 'vehicle_kind', 'start_date', 'end_date', 'purpose', 'bay'):
         if f in d: setattr(a, f, d[f])
     _alloc_clean(a)
     a.effective_date = a.start_date

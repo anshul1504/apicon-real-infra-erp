@@ -40,6 +40,8 @@ from hr.integration import register as register_hr
 register_hr(router)
 from accounting.integration import register as register_accounting
 register_accounting(router)
+from helpdesk.integration import register as register_helpdesk
+register_helpdesk(router)
 router.register("contractor-bills", bill_api.BillViewSet, basename="contractor-bill")
 router.register("contractor-settlements", bill_api.SettlementViewSet, basename="contractor-settlement")
 router.register("contract-documents", document_api.DocumentViewSet, basename="contract-document")
@@ -137,7 +139,7 @@ api = [
     path("settings/organisation/documents/<uuid:pk>/download", company_api.download),
     path("settings/organisation/setup", settings_api.SettingsViewSet.as_view({"get": "setup"}), {"kind": "organisation"}),
     path("settings/<str:kind>", settings_api.SettingsViewSet.as_view({"get": "list", "post": "create"})),
-    path("settings/<str:kind>/schema", settings_api.SettingsViewSet.as_view({"get": "schema"})),
+    path("settings/<str:kind>/schema", settings_api.SettingsViewSet.as_view({"get": "form_schema"})),
     path("settings/<str:kind>/<str:pk>", settings_api.SettingsViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"})),
     path("settings/<str:kind>/<str:pk>/revoke", settings_api.SettingsViewSet.as_view({"post": "revoke"})),
     path("auth/login", auth_api.login),
@@ -150,6 +152,8 @@ api = [
     path("auth/refresh", BoundedRefreshView.as_view()),
     path("assistant/chat", assistant_api.chat),
     path("assistant/status", assistant_api.status),
+    path("assistant/drafts/<uuid:pk>", assistant_api.draft),
+    path("assistant/drafts/<uuid:pk>/used", assistant_api.draft_used),
     path("me/profile", profile_api.profile),
     path("me/avatar", profile_api.my_avatar),
     path("users/<uuid:pk>/avatar", profile_api.avatar),

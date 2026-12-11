@@ -78,12 +78,13 @@ ROLES = {
     "MANAGEMENT_VIEWER": ("Management viewer", False, False, "Approved KPIs and scoped reports.",
                           {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("entity", VIEW), "indent": ("entity", VIEW),
                            "rfq": ("entity", VIEW), "award": ("entity", VIEW), "purchase_order": ("entity", VIEW)}),
+    "IT_SUPPORT": ("IT support", False, False, "Helpdesk tickets, access-request triage and system health; no business data.", {}),
     "AUDITOR": ("Auditor", False, False, "Time-bound read and trace access.",
                 {**MASTER_VIEW, **VENDOR_VIEW, "material_request": ("entity", VIEW), "indent": ("entity", VIEW),
                  "rfq": ("entity", VIEW), "award": ("entity", VIEW), "purchase_order": ("entity", VIEW)}),
 }
 
-assert len(ROLES) == 39, len(ROLES)  # 38 SRS roles + SUPER_ADMIN
+assert len(ROLES) == 40, len(ROLES)  # 38 SRS roles + SUPER_ADMIN + ⭐ IT_SUPPORT (client-requested helpdesk)
 
 # Receiving and quarantine permissions (PR-06/07).
 for code in ['GATE_OPERATOR','STORE_KEEPER','STORE_CHECKER']:
@@ -496,3 +497,7 @@ _hr_roles(ROLES)
 # signs the posting policy and locks periods; AP/AR maker, management and auditor read the books.
 from accounting.integration import extend_roles as _accounting_roles
 _accounting_roles(ROLES)
+
+# ⭐ IT-01..06 helpdesk: IT support works tickets and health; company administrators approve access requests (IAM rules).
+from helpdesk.integration import extend_roles as _helpdesk_roles
+_helpdesk_roles(ROLES)

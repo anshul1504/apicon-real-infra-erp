@@ -27,7 +27,7 @@ UNIT_STATUS = ['available', 'reserved', 'allotted', 'handed_over', 'blocked']
 ALLOT_KINDS = ['provisional', 'final']
 ACTIVE_ALLOT = ['approved', 'handed_over']
 BAY_CATEGORIES = ['car', 'two_wheeler', 'truck', 'ev', 'visitor', 'official']
-PARTY_KINDS = ['employee', 'contractor', 'client_official', 'visitor', 'company_vehicle']
+PARTY_KINDS = ['employee', 'tenant', 'contractor', 'client_official', 'visitor', 'company_vehicle']  # tenant = R&R household (E2E-06)
 
 
 class TenantCase(Envelope):
@@ -142,6 +142,7 @@ class ParkingAllocation(Envelope):
     bay = models.ForeignKey(ParkingBay, on_delete=models.PROTECT, related_name='allocations')
     party_kind = models.CharField(max_length=20, default='employee')
     employee = models.ForeignKey('hr.Employee', on_delete=models.PROTECT, null=True, blank=True, related_name='parking_allocations')
+    tenant_case = models.ForeignKey('hr.TenantCase', on_delete=models.PROTECT, null=True, blank=True, related_name='parking_allocations')
     party_name = models.CharField(max_length=120)
     vehicle_no = models.CharField(max_length=15)  # normalised MH12AB1234
     vehicle_kind = models.CharField(max_length=20, default='car')

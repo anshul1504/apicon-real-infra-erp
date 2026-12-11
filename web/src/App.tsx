@@ -94,6 +94,8 @@ import VendorForm from "./pages/vendors/VendorForm";
 import VendorDetail from "./pages/vendors/VendorDetail";
 import PermissionMatrix from "./pages/settings/PermissionMatrix";
 import SettingsPage from "./pages/settings/SettingsPage";
+import ModuleHome from "./pages/ModuleHome";
+import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
 import ComingSoon from "./pages/ComingSoon";
 import {AccountsHome,ChartOfAccounts,AccountForm,AccountDetail,Groups as AccountGroups,Policies as PostingPolicies,PolicyDetail as PostingPolicyDetail,Journals,JournalForm,JournalDetail,TrialBalance,AccountLedger,Periods as FiscalPeriods,ModulePostings} from "./pages/accounts/Books";
 import {CustomerPayments,CustomerPaymentForm,VendorPayments,VendorPaymentForm,VendorPaymentDetail,BankReco,BrsDetail} from "./pages/accounts/Payments";
@@ -298,7 +300,7 @@ export default function App() {
                 <Route path="/labour/payments/new" element={<PaymentForm/>}/>
                 <Route path="/labour/payments/:id/*" element={<PaymentDetail/>}/>
                 <Route path="/labour/contractor-count" element={<ContractorCount/>}/>
-                <Route path="/hr" element={<Navigate to="/hr/employees" replace/>}/>
+                <Route path="/hr" element={<ModuleHome/>}/>
                 <Route path="/hr/me" element={<HrMyProfile/>}/>
                 <Route path="/hr/employees" element={<Employees/>}/>
                 <Route path="/hr/employees/new" element={<EmployeeForm/>}/>
@@ -380,7 +382,7 @@ export default function App() {
                 <Route path="/hr/parking/:id/edit" element={<ParkingForm/>}/>
                 <Route path="/hr/dashboard" element={<HrDashboard/>}/>
                 <Route path="/hr/mis" element={<HrMis/>}/>
-                <Route path="/accounts" element={<AccountsHome/>}/>
+                <Route path="/accounts" element={<ModuleHome/>}/>
                 <Route path="/accounts/books" element={<AccountsHome/>}/>
                 <Route path="/accounts/coa" element={<ChartOfAccounts/>}/>
                 <Route path="/accounts/coa/new" element={<AccountForm/>}/>
@@ -429,7 +431,7 @@ export default function App() {
                 <Route path="/hr/candidates/import" element={<CandidateImport/>}/>
                 <Route path="/hr/candidates/:id/edit" element={<CandidateForm/>}/>
                 <Route path="/hr/candidates/:id/*" element={<CandidateDetail/>}/>
-                <Route path="/plant" element={<Navigate to="/plant/machines" replace/>}/>
+                <Route path="/plant" element={<ModuleHome/>}/>
                 <Route path="/plant/types" element={<Machines mode="types"/>}/>
                 <Route path="/plant/heavy-lift" element={<Machines mode="heavy"/>}/>
                 <Route path="/plant/meter-resets/new" element={<ResetForm/>}/>
@@ -470,7 +472,7 @@ export default function App() {
                 <Route path="/plant/servicing/new" element={<ServiceForm/>}/>
                 <Route path="/plant/servicing/:id/edit" element={<ServiceForm/>}/>
                 <Route path="/plant/servicing/:id/*" element={<ServiceDetail/>}/>
-                <Route path="/assets" element={<Navigate to="/assets/register" replace/>}/>
+                <Route path="/assets" element={<ModuleHome/>}/>
                 <Route path="/assets/register" element={<AssetRegister/>}/>
                 <Route path="/assets/register/new" element={<AssetForm/>}/>
                 <Route path="/assets/import" element={<AssetImport/>}/>
@@ -650,7 +652,7 @@ export default function App() {
                 <Route path="/procurement/indents/new" element={<IndentForm />} />
                 <Route path="/procurement/indents/:id/edit" element={<IndentForm />} />
                 <Route path="/procurement/indents/:id" element={<IndentDetail />} />
-                <Route path="/vendors" element={<Navigate to="/vendors/list" replace />} />
+                <Route path="/vendors" element={<ModuleHome/>}/>
                 <Route path="/vendors/list" element={<VendorList />} />
                 <Route path="/vendors/list/new" element={<VendorForm />} />
                 <Route path="/vendors/list/:id/edit" element={<VendorForm />} />
@@ -659,6 +661,13 @@ export default function App() {
                 <Route path="/settings/permissions" element={<PermissionMatrix />} />
                 <Route path="/settings/accounts" element={<Navigate to="/accounts/coa" replace />} />
                 <Route path="/settings/*" element={<SettingsPage />} />
+                {["/procurement","/projects","/contracts","/quality","/sales","/labour","/reports","/helpdesk"].map(p=><Route key={p} path={p} element={<ModuleHome/>}/>)}
+                <Route path="/helpdesk/tickets" element={<ItTickets/>}/>
+                <Route path="/helpdesk/tickets/:id/*" element={<ItTicketDetail/>}/>
+                <Route path="/helpdesk/access" element={<AccessRequests/>}/>
+                <Route path="/helpdesk/access/:id" element={<AccessRequestDetail/>}/>
+                <Route path="/helpdesk/health" element={<SystemHealth/>}/>
+                <Route path="/helpdesk/sla" element={<SlaSettings/>}/>
                 <Route path="*" element={<ComingSoon />} />
               </Routes>
             </Shell>

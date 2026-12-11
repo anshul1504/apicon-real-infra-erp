@@ -71,11 +71,11 @@ export default function Launcher() {
       <section className="ln-apps">
         <div className={`ln-grid ${rows >= 3 ? "dense" : ""}`} ref={gridRef} style={{ ["--n" as any]: cols }}>
           {shown.map((m) => (
-            <button key={m.key} className="ln-tile" style={{ ["--c" as any]: m.color }} onClick={() => nav(first(m))}>
+            <button key={m.key} className="ln-tile" style={{ ["--c" as any]: m.color }} onClick={() => nav(m.children?.length ? m.key : first(m))}>
               <span className="ic">{m.icon}</span>
               <b>{m.label}</b>
               <small>{m.desc}</small>
-              <span className={`st ${m.ready || m.children?.some(c=>c.ready) ? "live" : ""}`}>{m.children ? `${m.children.filter(c=>c.ready).length} live · ${m.phase ?? 'Planned'}` : m.phase}</span>
+              <span className={`st ${m.ready || m.children?.some(c=>c.ready) ? "live" : ""}`}>{m.children ? (m.children.some(c=>c.ready) ? `${m.children.filter(c=>c.ready).length} screens` : 'Coming soon') : (m.ready ? 'Open' : 'Coming soon')}</span>
             </button>
           ))}
           {shown.length === 0 && <div className="ln-none">No module matches “{q}”.</div>}

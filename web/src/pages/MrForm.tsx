@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select } from "antd";
 import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
 import PageHeader from "../components/PageHeader";
 import { api, errorText, newKey } from "../lib/api";
@@ -22,8 +22,12 @@ export default function MrForm() {
   const key = useRef(newKey()); // one Idempotency-Key per form session (API-03)
   const items = useQuery({ queryKey: ["items"], queryFn: () => api<any[]>("/items") });
   const existing = useQuery({ queryKey: ["mr", id], enabled: !!id, queryFn: () => api(`/material-requests/${id}`) });
-  const recordProject = id ? existing.data?.project : project;
-  const recordSite = id ? existing.data?.site : site;
+  const [params] = useSearchParams();
+  const draftId = !id ? params.get("draft") : null; // AI-03 review link from Ask Span
+  const draft = useQuery({ queryKey: ["assistant-draft", draftId], enabled: !!draftId, retry: false,
+    queryFn: () => api<any>(`/assistant/drafts/${draftId}?t=${encodeURIComponent(params.get("t") || "")}`) });
+  const recordProject = id ? existing.data?.project : (draft.data?.project ?? project);
+  const recordSite = id ? existing.data?.site : (draft.data ? draft.data.site : site);
   const wbs = useQuery({ queryKey: ["wbs", recordProject?.id], enabled: !!recordProject, queryFn: () => api<any[]>(`/wbs?project=${recordProject!.id}`) });
   const itemMap = useMemo(() => Object.fromEntries((items.data ?? []).filter(i => i.is_active).map((i) => [i.id, i])), [items.data]);
   const lines = Form.useWatch("lines", form) ?? [];
@@ -33,6 +37,11 @@ export default function MrForm() {
     if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes,
       lines: d.lines.map((l: any) => ({ itemId: l.item.id, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
   }, [existing.data]);
+  useEffect(() => {
+    const f = draft.data?.fields;
+    if (f && !initialized.current) { initialized.current = true; form.setFieldsValue({ needBy: f.needBy ? dayjs(f.needBy) : dayjs().add(3, "day"), purpose: f.purpose,
+      lines: (f.lines ?? []).map((l: any) => ({ itemId: l.itemId, wbsId: l.wbsId, qty: Number(l.qty), remarks: l.remarks })) }); }
+  }, [draft.data]);
 
   const save = async (v: any) => {
     if (!recordProject || saving) return;
@@ -48,6 +57,7 @@ export default function MrForm() {
       const r = id
         ? await api(`/material-requests/${id}`, { method: "PATCH", body: { ...body, expectedVersion: baseVersion.current } })
         : await api(`/projects/${recordProject.id}/material-requests`, { method: "POST", body, idempotencyKey: key.current });
+      if (draft.data) await api(`/assistant/drafts/${draft.data.id}/used`, { method: "POST", body: { recordId: r.id } }).catch(() => undefined);
       message.success("Draft saved");
       qc.invalidateQueries({ queryKey: ["mr"] });
       nav(`/procurement/material-requests/${r.id}`);
@@ -60,6 +70,9 @@ export default function MrForm() {
         sub={`${recordProject?.code ?? ""} · ${recordProject?.name ?? ""}${recordSite ? `  /  ${recordSite.name}` : ""}`}
         crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: id ? "Edit" : "New" }]} />
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
+      {draft.data && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Prepared by Ask Span — nothing is saved yet"
+        description="Check every field (material, quantity, WBS, date) before saving. You can still change anything." />}
+      {draft.isError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={errorText(draft.error)} />}
       {existing.isError && <Alert type="error" message={errorText(existing.error)} style={{ marginBottom: 16 }} />}
       <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} requiredMark
         initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>

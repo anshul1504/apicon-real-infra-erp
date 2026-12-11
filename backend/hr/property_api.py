@@ -265,6 +265,7 @@ class AllocIn(serializers.Serializer):
     bayId = serializers.UUIDField(required=False)
     partyKind = serializers.ChoiceField(source='party_kind', choices=PARTY_KINDS, required=False)
     employeeId = serializers.UUIDField(required=False, allow_null=True)
+    tenantCaseId = serializers.UUIDField(required=False, allow_null=True)
     partyName = serializers.CharField(source='party_name', max_length=120, required=False, allow_blank=True)
     vehicleNo = serializers.CharField(source='vehicle_no', max_length=20, required=False)
     vehicleKind = serializers.ChoiceField(source='vehicle_kind', choices=pv.VEHICLE_KINDS, required=False)
@@ -305,7 +306,7 @@ class ParkingViewSet(Base):
 
     def row(self, a):
         return {**self.common(a), 'bay': {'id': str(a.bay_id), 'code': a.bay.code, 'building': a.bay.building, 'level': a.bay.level, 'category': a.bay.category},
-                'partyKind': a.party_kind, 'employee': emp_ref(a.employee), 'partyName': a.party_name, 'vehicleNo': a.vehicle_no, 'vehicleKind': a.vehicle_kind,
+                'partyKind': a.party_kind, 'employee': emp_ref(a.employee), 'tenantCase': {'id': str(a.tenant_case_id), 'documentNo': a.tenant_case.document_no} if a.tenant_case_id else None, 'partyName': a.party_name, 'vehicleNo': a.vehicle_no, 'vehicleKind': a.vehicle_kind,
                 'startDate': a.start_date, 'endDate': a.end_date, 'purpose': a.purpose, 'approvedAt': a.approved_at, 'releasedAt': a.released_at}
 
     def detail_extra(self, a):
@@ -327,6 +328,11 @@ class ParkingViewSet(Base):
             if pk and not d['employee']: raise DomainError('Unknown employee', field_errors={'employeeId': ['Invalid']})
             if d['employee'] and d['employee'].user_id != self.request.user.pk and not acc.can(self.authz, 'employee', 'view', d['employee']):
                 raise DomainError('Unknown employee', field_errors={'employeeId': ['Invalid']})
+        if 'tenantCaseId' in d:
+            pk = d.pop('tenantCaseId')
+            d['tenant_case'] = TenantCase.objects.filter(pk=pk, org=self.request.user.org).first() if pk else None
+            if pk and (not d['tenant_case'] or not acc.can(self.authz, 'tenant_case', 'view', d['tenant_case'])):  # cannot act for a case you are not assigned to
+                raise DomainError('Unknown R&R case', field_errors={'tenantCaseId': ['Invalid']})
         if 'bayId' in d:
             d['bay'] = ParkingBay.objects.filter(pk=d.pop('bayId'), org=self.request.user.org, is_active=True).first()
             if not d['bay']: raise DomainError('Choose a bay', field_errors={'bayId': ['Invalid']})
@@ -387,4 +393,8 @@ class ParkingViewSet(Base):
         return Response({'entities': ents, 'projects': self.projects(), 'categories': BAY_CATEGORIES, 'partyKinds': PARTY_KINDS, 'vehicleKinds': pv.VEHICLE_KINDS,
                          'me': emp_ref(me), 'staff': self.employees() if any(self.authz.check('parking_allocation', 'manage', entity_id=e['id']).allowed for e in ents) else [],
                          'canManage': any(self.authz.check('parking_allocation', 'manage', entity_id=e['id']).allowed for e in ents),
-                         'buildings': sorted(set(self._bays().values_list('building', flat=True)))})
+                         'buildings': sorted(set(self._bays().values_list('building', flat=True))),
+                         # R&R households eligible for a bay: verified, unit allotted, visible to this user (document no. only, no PII)
+                         'tenantCases': [{'id': str(c.pk), 'documentNo': c.document_no, 'project': c.project.code if c.project_id else ''}
+                                         for c in TenantCase.objects.filter(self.authz.scope_q('tenant_case', 'view'), org=request.user.org, status='approved',
+                                                                           allotments__status__in=['approved', 'handed_over']).distinct().select_related('project')[:300]]})

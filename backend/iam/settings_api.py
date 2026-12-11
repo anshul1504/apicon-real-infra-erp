@@ -262,7 +262,7 @@ class SettingsViewSet(viewsets.ViewSet):
                                       "actor": h.actor.get_full_name() or h.actor.username if h.actor else "System",
                                       "version": h.object_version, "reason": h.reason} for h in history]})
 
-    def schema(self, request, kind=None):
+    def form_schema(self, request, kind=None):  # not `schema`: that name is DRF's view.schema (OpenAPI generator)
         self.setup_access(kind)
         if kind not in SCHEMAS: return Response({"fields": {}, "readOnly": True})
         fields = {}

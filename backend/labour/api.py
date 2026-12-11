@@ -828,3 +828,31 @@ class LabourCountViewSet(Base):
         rows += [[], ['Reconciliation'], ['Date', 'Shift', 'Site', 'Confirmed', 'Aggregate', 'Total', 'DPR manpower', 'Variance']]
         rows += [[r['date'], r['shift'], r['site'], r['confirmed'], r['aggregate'], r['total'], r['dprManpower'], r['variance']] for r in data['reconciliation']]
         return csv_response(f'labour-count-{p.code}', ['Date', 'Shift', 'Site', 'Contractor', 'Trade', 'Trade name', 'Confirmed (unique)', 'Aggregate (manual)', 'Hours'], rows)
+
+    @action(detail=False, methods=['get'], url_path='contractors-register')
+    def contractors_register(self, request):
+        """⭐ CLRA Form XII — register of contractors for a project: nature of work, licence (Form VI) and the highest daily
+        workmen count in the last 30 days; flags contractors at 20+ workmen without a valid licence."""
+        from datetime import timedelta
+        from django.db.models import Max, Sum
+        from .models import AttendanceLine
+        p = self.project(request.query_params.get('project'), 'view')
+        today = business_date()
+        since = today - timedelta(days=30)
+        daily = (AttendanceLine.objects.filter(sheet__project=p, sheet__contractor__isnull=False, sheet__status='approved', present=True, sheet__work_date__gte=since)
+                 .values('sheet__contractor_id', 'sheet__work_date').annotate(n=Sum('headcount')))
+        peak = {}
+        for r in daily: peak[r['sheet__contractor_id']] = max(peak.get(r['sheet__contractor_id'], 0), r['n'])
+        ids = set(peak) | set(AttendanceLine.objects.filter(sheet__project=p, sheet__contractor__isnull=False).values_list('sheet__contractor_id', flat=True).distinct())
+        rows = []
+        for v in Vendor.objects.filter(pk__in=ids).order_by('legal_name'):
+            lic = svc.clra_licence(v.pk, today)
+            trades = sorted(set(AttendanceLine.objects.filter(sheet__project=p, sheet__contractor=v).values_list('trade_name', flat=True)))
+            n = peak.get(v.pk, 0)
+            state = 'licensed' if lic else ('licence_required' if n >= svc.CLRA_THRESHOLD else 'below_threshold')
+            if lic and lic.expires_on and (lic.expires_on - today).days <= 30: state = 'licence_expiring'
+            rows.append({'contractor': vendor_ref(v), 'address': ', '.join(x for x in (v.address, v.city, v.state) if x), 'natureOfWork': trades,
+                         'licence': {'reference': lic.reference, 'validFrom': lic.valid_from, 'expiresOn': lic.expires_on} if lic else None,
+                         'peakWorkmen30d': n, 'state': state})
+        return Response({'project': {'id': str(p.pk), 'code': p.code, 'name': p.name}, 'threshold': svc.CLRA_THRESHOLD, 'asOf': today, 'rows': rows,
+                         'basis': 'Confirmed rosters, last 30 days; licence = approved vendor document "Labour licence (CLRA Form VI)" valid today'})

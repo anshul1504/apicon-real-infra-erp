@@ -3,7 +3,7 @@ from django.db.models import Q
 from core.services import DomainError, business_date
 from .models import VendorDocumentPolicy, VendorComplianceDocument, VendorDebarment
 
-DOCUMENT_TYPES={'gst':'GST registration','pan':'PAN','msme':'MSME / Udyam','insurance':'Insurance','labour_license':'Labour licence','bocw':'BOCW compliance','quality':'Quality certification','other':'Other qualification'}
+DOCUMENT_TYPES={'gst':'GST registration','pan':'PAN','msme':'MSME / Udyam','insurance':'Insurance','labour_license':'Labour licence (CLRA Form VI)','bocw':'BOCW compliance','quality':'Quality certification','other':'Other qualification'}
 
 
 def blockers(vendor,on=None):

@@ -38,6 +38,8 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   const data = res.status === 204 ? null : res.ok && opts.responseType === "blob" ? await res.blob() : await res.json().catch(() => null);
   if (!res.ok) {
     const err: ApiError = { code: "ERROR", message: res.statusText, fieldErrors: {}, traceId: "", retryable: false, ...(data || {}), status: res.status };
+    // IT-01: the last failed request is offered to "Report issue" so IT gets the server trace id without asking the user
+    if (res.status >= 500 || res.status === 403 || err.traceId) try { sessionStorage.setItem("bs.lastError", JSON.stringify({ traceId: err.traceId || res.headers.get("X-Trace-Id") || "", path, status: res.status, message: err.message, at: Date.now() })); } catch { /* storage full / private mode */ }
     if (res.status === 401 && !opts.anon) { auth.clear(); location.href = `/login?expired=1&next=${encodeURIComponent(location.pathname + location.search)}`; }
     throw err;
   }

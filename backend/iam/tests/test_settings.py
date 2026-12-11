@@ -16,7 +16,7 @@ def test_admin_directory_and_roles_are_scoped(client_for):
     assert client_for("eng.sky").get(f"{BASE}/users").status_code == 403
     assert client_for("pm.sky").post(f"{BASE}/users", {}, format="json").status_code == 403
     roles = client_for("admin").get(f"{BASE}/roles")
-    assert roles.status_code == 200 and len(roles.data["items"]) == 39
+    assert roles.status_code == 200 and len(roles.data["items"]) == 40
     assert any(r["grants"] for r in roles.data["items"])
     assert client_for("admin").post(f"{BASE}/roles", {}, format="json").status_code == 403
     org = Organisation.objects.create(code="OTHER", name="Other")

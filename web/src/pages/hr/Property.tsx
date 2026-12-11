@@ -186,14 +186,15 @@ export function ParkingForm(){
  const r=useQuery({queryKey:['parking',id],queryFn:()=>api(`/parking/${id}`),enabled:!!id});useRecordContext(id,r.data?.projectId,undefined,r.data?.entityId);
  const {save,busy,error}=useSave('/parking','/hr/parking',id,r.data?.version),party=Form.useWatch('partyKind',form),s=Form.useWatch('startDate',form)??TODAY(),e=Form.useWatch('endDate',form)??TODAY();
  const bays=useQuery({queryKey:['parking-bays',s,e],queryFn:()=>api(`/parking/bays?${qsOf({from:s,to:e})}`)});
- useEffect(()=>{if(r.data)form.setFieldsValue({...r.data,bayId:r.data.bay.id,employeeId:r.data.employee?.id});},[r.data,form]);
- const submit=(v:any)=>{const b=nullify({...v},['employeeId']);if(b.partyKind!=='employee')delete b.employeeId;save(b);};
+ useEffect(()=>{if(r.data)form.setFieldsValue({...r.data,bayId:r.data.bay.id,employeeId:r.data.employee?.id,tenantCaseId:r.data.tenantCase?.id});},[r.data,form]);
+ const submit=(v:any)=>{const b=nullify({...v},['employeeId','tenantCaseId']);if(b.partyKind!=='employee')delete b.employeeId;if(b.partyKind!=='tenant')delete b.tenantCaseId;else delete b.partyName;save(b);};
  return <Space direction="vertical" className="full-width"><PageHeader title={id?`Edit ${r.data?.documentNo??''}`:'Parking request'} sub="Saved as a draft; send it for confirmation. Bays already confirmed for overlapping dates cannot be confirmed again." crumbs={[CRUMB,{label:'Parking',to:'/hr/parking'}]}/>{error&&<Alert type="error" showIcon message={error}/>}
  <Card className="card"><Form form={form} layout="vertical" onFinish={submit} initialValues={{partyKind:'employee',vehicleKind:'car',bayId:q.get('bay')??undefined,startDate:q.get('from')??TODAY(),endDate:q.get('to')??dayjs().add(30,'day').format('YYYY-MM-DD')}}><div className="wo-form-grid">
   <Form.Item name="startDate" label="From" rules={[{required:true}]}><Input type="date" min={TODAY()}/></Form.Item><Form.Item name="endDate" label="To" rules={[{required:true}]}><Input type="date" min={s}/></Form.Item>
   <Form.Item name="bayId" label="Bay" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={(bays.data?.items??[]).map((b:any)=>({value:b.id,label:`${b.building} · ${b.code} · ${label(b.category)} · ${label(b.state)}`,disabled:b.state==='occupied'}))}/></Form.Item>
   <Form.Item name="partyKind" label="For"><Select options={opt(ch.data?.partyKinds)}/></Form.Item>
   {party==='employee'?((ch.data?.staff??[]).length>0&&<Form.Item name="employeeId" label="Employee" extra={ch.data?.me?'Leave blank for yourself':undefined}><Select allowClear showSearch optionFilterProp="label" options={(ch.data?.staff??[]).map((x:any)=>({value:x.id,label:`${x.code} · ${x.name}`}))}/></Form.Item>)
+   :party==='tenant'?<Form.Item name="tenantCaseId" label="R&R case" rules={[{required:true,message:'Choose the R&R case'}]} extra="Only verified cases with an allotted rehab unit. The bay shows the case no., not the household name."><Select showSearch optionFilterProp="label" options={(ch.data?.tenantCases??[]).map((x:any)=>({value:x.id,label:`${x.documentNo} · ${x.project}`}))}/></Form.Item>
    :<Form.Item name="partyName" label="Name / company" rules={[{required:true}]}><Input maxLength={120}/></Form.Item>}
   <Form.Item name="vehicleNo" label="Vehicle registration no." rules={[{required:true}]}><Input maxLength={15} placeholder="MH12AB1234"/></Form.Item>
   <Form.Item name="vehicleKind" label="Vehicle type"><Select options={opt(ch.data?.vehicleKinds)}/></Form.Item></div>

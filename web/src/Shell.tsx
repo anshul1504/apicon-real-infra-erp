@@ -1,3 +1,4 @@
+import ReportIssue from "./components/ReportIssue";
 import { useEffect, useState, type ReactNode } from "react";
 import { Badge, Button, Drawer, Dropdown, Grid, Result, Tooltip } from "antd";
 import { BellOutlined, DownOutlined, LockOutlined, MenuFoldOutlined, MenuOutlined, MenuUnfoldOutlined, PlusOutlined, QuestionCircleOutlined, SearchOutlined } from "@ant-design/icons";
@@ -115,6 +116,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               <Button className="hdr-btn" type="text" icon={<BellOutlined />} />
             </Badge></Tooltip>
           </Dropdown>
+          {me && !(me.modules ?? []).every((m: string) => m === "portal") && <ReportIssue />}
           {screens.md && <Tooltip title="Help"><Button className="hdr-btn" type="text" icon={<QuestionCircleOutlined />} /></Tooltip>}
           <span className="hdr-divider" />
           <ProfileMenu placement="bottomRight">

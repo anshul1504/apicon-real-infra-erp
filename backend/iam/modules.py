@@ -4,6 +4,7 @@ This is navigation only: every API call is still authorised by RBAC grants (iam.
 the SRS role descriptions (pp. 11–13). SUPER_ADMIN sees every module.
 """
 MGMT = {"MANAGEMENT_VIEWER", "AUDITOR"}
+EXTERNAL = {"VENDOR_EXTERNAL", "CONTRACTOR_EXTERNAL", "CLIENT_EXTERNAL"}
 
 MODULES: dict[str, set[str]] = {
     "procurement": {"PROJECT_MANAGER", "PMO_PLANNER", "SITE_ENGINEER", "PROCUREMENT_BUYER", "PROCUREMENT_APPROVER",
@@ -26,6 +27,7 @@ MODULES: dict[str, set[str]] = {
     "plant": {"PLANT_DISPATCHER", "MACHINE_OPERATOR", "MAINTENANCE_CHECKER", "PROJECT_MANAGER", "SITE_ENGINEER", "STORE_KEEPER", "STORE_CHECKER",
               "FINANCE_CHECKER", "ACCOUNTANT", "AP_AR_MAKER", *MGMT},
     "reports": {"ORG_ADMIN", "PROJECT_MANAGER", "ACCOUNTANT", "FINANCE_CHECKER", *MGMT},
+    "helpdesk": set(),  # ⭐ IT helpdesk: every internal user (report issues, own tickets, access requests); see for_roles
     "settings": {"ORG_ADMIN"},
     "portal": {"VENDOR_EXTERNAL"},  # external vendor principals see only their portal
 }
@@ -34,5 +36,7 @@ MODULES: dict[str, set[str]] = {
 def for_roles(roles) -> list[str]:
     roles = set(roles)
     if "SUPER_ADMIN" in roles:
-        return [m for m in MODULES if m != "portal"]
-    return [m for m, allowed in MODULES.items() if roles & allowed]
+        return [m for m in MODULES if m != "portal"]  # includes helpdesk
+    out = [m for m, allowed in MODULES.items() if roles & allowed]
+    if roles - EXTERNAL: out.append("helpdesk")  # internal staff only; external parties use their own portal / contacts
+    return out

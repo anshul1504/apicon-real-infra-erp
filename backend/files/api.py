@@ -33,9 +33,10 @@ def _owner_models():
     from assets.integration import OWNERS as ASSET_OWNERS
     from plant.integration import OWNERS as PLANT_OWNERS
     from hr.integration import OWNERS as HR_OWNERS
+    from helpdesk.integration import OWNERS as HELPDESK_OWNERS
     from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport, CompletionCertificate, SnagWaiver, ContractDocument, ContractorBill, ContractorSettlement
     return {
-        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS, **ASSET_OWNERS, **PLANT_OWNERS, **HR_OWNERS,
+        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS, **ASSET_OWNERS, **PLANT_OWNERS, **HR_OWNERS, **HELPDESK_OWNERS,
         'contracts.contractorbill': (ContractorBill, {'draft','returned','rejected'}),
         'contracts.contractorsettlement': (ContractorSettlement, {'draft','returned','rejected'}),
         'contracts.contractdocument': (ContractDocument, {'draft'}),
@@ -83,6 +84,9 @@ def owner(user, owner_type, owner_id, write=False):
     if owner_type.startswith('hr.'):  # HR-14: role + employee scope (incl. self) on every open / download
         from hr.access import can as hr_can
         allowed=lambda act:hr_can(Authz(user),doc.RESOURCE,act,doc)
+    elif owner_type=='helpdesk.ticket':  # IT-01: requester, watchers and IT support (no role grant needed to report an issue)
+        from helpdesk.services import can_see
+        allowed=lambda act:bool(doc) and can_see(user,Authz(user),doc)
     else:allowed=lambda act:Authz(user).can(doc.RESOURCE,act,doc).allowed
     if not doc or not allowed('view'):raise Http404
     if write and (doc.status not in writable or not allowed('edit_draft')):raise Http404

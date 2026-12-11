@@ -9,6 +9,25 @@ SECRET_KEY = env("DJANGO_SECRET_KEY", "dev-only-change-me")
 DEBUG = env("DJANGO_DEBUG", "0") == "1"
 ALLOWED_HOSTS = env("ALLOWED_HOSTS", "*").split(",")
 
+# NFR-02 production hardening: refuse insecure defaults outside DEBUG; TLS-only cookies, HSTS and safe headers behind the proxy.
+if not DEBUG:
+    from django.core.exceptions import ImproperlyConfigured
+    if SECRET_KEY.startswith("dev-only") or len(SECRET_KEY) < 40:
+        raise ImproperlyConfigured("Set DJANGO_SECRET_KEY from the secret manager (40+ chars) for non-debug runs.")
+    if "*" in ALLOWED_HOSTS:
+        raise ImproperlyConfigured("Set ALLOWED_HOSTS to the real host names for non-debug runs.")
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SECURE_SSL_REDIRECT = env("SECURE_SSL_REDIRECT", "1") == "1"
+    SECURE_HSTS_SECONDS = int(env("SECURE_HSTS_SECONDS", "31536000"))
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = True
+    SECURE_HSTS_PRELOAD = env("SECURE_HSTS_PRELOAD", "0") == "1"
+    SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = True
+SESSION_COOKIE_HTTPONLY = True
+SECURE_CONTENT_TYPE_NOSNIFF = True
+SECURE_REFERRER_POLICY = "same-origin"
+X_FRAME_OPTIONS = "DENY"
+DATA_UPLOAD_MAX_MEMORY_SIZE = 10 * 1024 * 1024  # JSON bodies; file uploads have their own per-type limits (files app)
+
 INSTALLED_APPS = [
     "django.contrib.admin",
     "django.contrib.auth",
@@ -41,6 +60,7 @@ INSTALLED_APPS = [
     "plant.apps.PlantConfig",
     "hr.apps.HrConfig",
     "accounting.apps.AccountingConfig",
+    "helpdesk.apps.HelpdeskConfig",
 ]
 
 MIDDLEWARE = [
@@ -51,7 +71,9 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "core.middleware.TraceIdMiddleware",
+    "helpdesk.middleware.HealthMiddleware",  # IT-04: inside the trace id, records abnormal API requests
 ]
 
 ROOT_URLCONF = "config.urls"

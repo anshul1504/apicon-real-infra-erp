@@ -187,6 +187,7 @@ class Command(BaseCommand):
         call_command("sync_plant_access",verbosity=0)
         call_command("sync_hr_access",verbosity=0)
         call_command("sync_accounting_access",verbosity=0)
+        call_command("sync_helpdesk_access",verbosity=0)
 
         # QR
         qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
@@ -269,6 +270,8 @@ class Command(BaseCommand):
         user("emp.sky", "Ravi", "Kumar")  # login only — HR activation grants employee self-service
         assign(user("mgmt", "Anil", "Kapoor"), "MANAGEMENT_VIEWER", e1, all_projects=True)
         assign(user("auditor", "Kiran", "Rao"), "AUDITOR", e1, all_projects=True)
+        assign(user("it.support", "Imran", "Shaikh"), "IT_SUPPORT", e1, all_projects=True)  # ⭐ IT helpdesk desk
+        assign(user("it.lead", "Leena", "Thomas"), "IT_SUPPORT", e1, all_projects=True)
 
         self._demo_vendors(e1)
         # External vendor principals (VN-01 binding): each portal login is tied to one approved legal vendor

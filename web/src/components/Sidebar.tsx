@@ -1,5 +1,5 @@
 import UserAvatar from "./UserAvatar";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Popover, Tooltip } from "antd";
 import { DownOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -24,24 +24,36 @@ export default function Sidebar({ collapsed, onNavigate, pending }: Props) {
     const el = scroller.current;
     if (el) el.scrollTop = Number(sessionStorage.getItem(SCROLL_KEY) || 0);
   }, [me?.modules?.length, collapsed]);
+  // The active module stays visible: if navigation lands on a module scrolled out of view, bring it in (no jump when visible)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const el = scroller.current, on = el?.querySelector<HTMLElement>(".sb-item.on");
+      if (!el || !on) return;
+      const box = el.getBoundingClientRect(), r = on.getBoundingClientRect();
+      if (r.top < box.top + 24 || r.bottom > box.bottom - 24)
+        el.scrollTo({ top: el.scrollTop + (r.top - box.top) - el.clientHeight / 3, behavior: "smooth" });
+    });
+    return () => cancelAnimationFrame(id);
+  }, [pathname, me?.modules?.length, collapsed]);
 
   const flyout = (i: NavItem) => {
     const groups: [string, NonNullable<NavItem["children"]>][] = [];
-    i.children!.forEach((c) => {
+    const live = i.children!.filter((c) => c.ready);
+    live.forEach((c) => {
       const g = c.group ?? "";
       const last = groups[groups.length - 1];
       if (last && last[0] === g) last[1].push(c); else groups.push([g, [c]]);
     });
-    const n = i.children!.length;
+    const n = live.length;
     const cols = n > 16 ? 3 : n > 8 ? 2 : 1;
     return (
       <div className={`fly c${cols}`}>
-        <div className="fly-head">
+        <button type="button" className={`fly-head ${pathname === i.key ? "on" : ""}`} onClick={() => go(i.key)}>
           <span className="ic">{i.icon}</span>
-          <div><b>{i.label}</b>{i.desc && <small>{i.desc}</small>}</div>
-          <span className="cnt">{i.children!.length} screens</span>
-        </div>
+          <div><b>{i.label}</b>{i.desc && <small>{i.desc}</small>}<span className="fly-open-link">Open overview <RightOutlined /></span></div>
+        </button>
         <div className="fly-body">
+          {!live.length && <div className="fly-gt">Screens coming soon</div>}
           {groups.map(([g, list]) => (
             <div key={g} className="fly-grp">
               {groups.length > 1 && g && <div className="fly-gt">{g}</div>}
@@ -49,7 +61,7 @@ export default function Sidebar({ collapsed, onNavigate, pending }: Props) {
                 {list.map((c) => (
                   <li key={c.key}>
                     <button className={isActive(c.key, pathname) ? "on" : ""} onClick={() => go(c.key)}>
-                      <span className="l">{c.label}</span>{c.ready ? <span className="live">Live</span> : <RightOutlined className="go" />}
+                      <span className="l">{c.label}</span><RightOutlined className="go" />
                     </button>
                   </li>
                 ))}
@@ -78,7 +90,8 @@ export default function Sidebar({ collapsed, onNavigate, pending }: Props) {
       return (
         <li key={i.key}>
           <Popover trigger="click" placement="rightTop" arrow={false} open={fly === i.key} onOpenChange={(o) => setFly(o ? i.key : null)}
-            content={flyout(i)} overlayClassName="fly-pop" align={{ offset: [14, -6] }}>
+            content={flyout(i)} overlayClassName="fly-pop" autoAdjustOverflow={false}
+            align={{ offset: [14, -6], overflow: { adjustX: false, adjustY: false, shiftY: true } }}>
             {btn}
           </Popover>
         </li>

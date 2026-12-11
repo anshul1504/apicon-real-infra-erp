@@ -2,9 +2,13 @@
 
 Inclusion rules (shown on every report):
   * Budget       = current approved budget (WBS × category × period); the original baseline is kept separately.
-  * Actual       = posted material issues net of returns at posted valuation (ConsumptionEvent), by issue date ≤ cut-off.
+  * Actual       = posted material issues net of returns at posted valuation (ConsumptionEvent), by issue date ≤ cut-off
+                   + certified sub-contract work on posted contractor bills (pre-tax, by the measured work-order line's WBS)
+                   + approved direct-pay site labour wage sheets (gross) and machine fuel / spares / repair cost on the
+                   project — these two carry no WBS and appear as "Unallocated · labour / equipment".
   * Committed    = PO commitment ledger (release / amendment / cancel deltas) mapped to WBS by the indent budget code
-                   (WBS code or WBS cost code); unmatched codes appear as "Unallocated".
+                   (WBS code or WBS cost code) + released / closed work-order lines by their WBS; unmatched codes appear
+                   as "Unallocated".
   * Open commitment = max(committed − actual, 0) per WBS (committed value not yet consumed).
   * Uncommitted forecast (ETC) = manual per WBS × category, or by default the remaining budget
                    max(budget − actual − open commitment, 0).
@@ -195,6 +199,29 @@ def _wbs_for_code(project):
     return m
 
 
+def _actuals(project, as_of):
+    """(wbs_id | None, category, label, date, amount) for every actual cost source of the project up to the cut-off."""
+    from procurement.models import ConsumptionEvent
+    from contracts.models import BillAllocation
+    from labour.models import WageRun
+    from plant.models import FuelIssue, RepairJob
+    from zoneinfo import ZoneInfo
+    from django.conf import settings
+    tz = ZoneInfo(settings.DISPLAY_TIME_ZONE)
+    out = [(e.wbs_id, 'material', '', e.at.astimezone(tz).date(), e.amount) for e in ConsumptionEvent.objects.filter(wbs__project=project, at__date__lte=as_of)]
+    for a in BillAllocation.objects.filter(bill__project=project, bill__status__in=['posted', 'paid'], bill__bill_date__lte=as_of, active=True).select_related('measurement__line', 'bill'):
+        out.append((a.measurement.line.wbs_id, 'subcontract', '', a.bill.bill_date, a.amount))
+    for w in WageRun.objects.filter(project=project, status='approved', responsibility='direct', period_to__lte=as_of):
+        if w.gross: out.append((None, 'labour', 'Direct-pay site labour wages (no WBS)', w.period_to, w.gross))
+    for f in FuelIssue.objects.filter(project=project, status='posted', issue_date__lte=as_of):
+        if f.amount: out.append((None, 'equipment', 'Machine fuel, spares & repairs (no WBS)', f.issue_date, f.amount))
+    for r in RepairJob.objects.filter(project=project, status='closed', verified_at__isnull=False).prefetch_related('parts'):
+        on = r.verified_at.astimezone(tz).date()
+        amt = sum((p.amount for p in r.parts.all()), Z) + (r.labour_cost or Z) + (r.outside_parts_cost or Z)
+        if amt and on <= as_of: out.append((None, 'equipment', 'Machine fuel, spares & repairs (no WBS)', on, amt))
+    return out
+
+
 def controls(project, as_of=None, etc=None):
     """Budget vs actual / committed / forecast per WBS (+ category) and by period."""
     from procurement.models import Commitment, ConsumptionEvent
@@ -203,7 +230,7 @@ def controls(project, as_of=None, etc=None):
     rows = {}
 
     def row(wbs_id, code, name):
-        return rows.setdefault(wbs_id, {'wbsId': str(wbs_id) if wbs_id else None, 'wbs': code, 'name': name, 'baseline': Z, 'budget': Z,
+        return rows.setdefault(wbs_id, {'wbsId': str(wbs_id) if wbs_id and not str(wbs_id).startswith('unallocated-') else None, 'wbs': code, 'name': name, 'baseline': Z, 'budget': Z,
                                         'actual': Z, 'committed': Z, 'byCategory': defaultdict(lambda: Z)})
     nodes = {w.pk: w for w in WbsNode.objects.filter(project=project)}
     for b, key in ((base, 'baseline'), (cur, 'budget')):
@@ -215,9 +242,16 @@ def controls(project, as_of=None, etc=None):
             r[key] += l.amount
             if key == 'budget':
                 r['byCategory'][l.category] += l.amount
-    for e in ConsumptionEvent.objects.filter(wbs__project=project, at__date__lte=as_of).values('wbs').annotate(a=Sum('amount')):
-        w = nodes[e['wbs']]
-        row(w.pk, w.code, w.name)['actual'] += e['a']
+    act = _actuals(project, as_of)
+    for wbs_id, cat, label, on, amt in act:
+        r = row(wbs_id, nodes[wbs_id].code, nodes[wbs_id].name) if wbs_id else row(f'unallocated-{cat}', 'Unallocated', label)
+        r['actual'] += amt
+        r.setdefault('actualByCategory', defaultdict(lambda: Z))[cat] += amt
+    from contracts.models import WorkOrderLine
+    for l in WorkOrderLine.objects.filter(wo__project=project, wo__status__in=['released', 'closed'], wo__created_at__date__lte=as_of).values('wbs').annotate(a=Sum('amount')):
+        if l['wbs'] in nodes:
+            w = nodes[l['wbs']]
+            row(w.pk, w.code, w.name)['committed'] += l['a']
     codes = _wbs_for_code(project)
     for c in Commitment.objects.filter(project=project, at__date__lte=as_of).values('budget_code').annotate(a=Sum('amount')):
         w = codes.get((c['budget_code'] or '').upper())
@@ -225,14 +259,15 @@ def controls(project, as_of=None, etc=None):
         r['committed'] += c['a']
     etc = etc or {}
     out, tot = [], defaultdict(lambda: Z)
-    for k, r in sorted(rows.items(), key=lambda kv: (kv[1]['wbs'] == 'Unallocated', kv[1]['wbs'])):
+    for k, r in sorted(rows.items(), key=lambda kv: (kv[1]['wbs'] == 'Unallocated', kv[1]['wbs'], kv[1]['name'])):
         open_c = max(r['committed'] - r['actual'], Z)
-        manual = etc.get(str(k)) if k else None
+        manual = etc.get(str(k)) if k and not str(k).startswith('unallocated-') else None
         f = Decimal(manual) if manual is not None else max(r['budget'] - r['actual'] - open_c, Z)
         eac = r['actual'] + open_c + f
         item = {'wbsId': r['wbsId'], 'wbs': r['wbs'], 'name': r['name'], 'baseline': r['baseline'], 'budget': r['budget'], 'actual': r['actual'],
                 'committed': r['committed'], 'openCommitment': open_c, 'forecastToComplete': f, 'etcBasis': 'manual' if manual is not None else 'remaining budget',
-                'eac': eac, 'variance': r['budget'] - eac, 'overrun': eac > r['budget'], 'byCategory': {c: r['byCategory'][c] for c in COST_CATEGORIES if r['byCategory'][c]}}
+                'eac': eac, 'variance': r['budget'] - eac, 'overrun': eac > r['budget'], 'byCategory': {c: r['byCategory'][c] for c in COST_CATEGORIES if r['byCategory'][c]},
+                'actualByCategory': {c: v for c, v in r.get('actualByCategory', {}).items() if v}}
         out.append(item)
         for x in ('baseline', 'budget', 'actual', 'committed', 'openCommitment', 'forecastToComplete', 'eac', 'variance'):
             tot[x] += item[x]
@@ -241,8 +276,8 @@ def controls(project, as_of=None, etc=None):
     if cur:
         for l in cur.lines.all():
             planned[l.period] += l.amount
-    for e in ConsumptionEvent.objects.filter(wbs__project=project, at__date__lte=as_of):
-        actual[e.at.strftime('%Y-%m')] += e.amount
+    for _, _, _, on, amt in act:
+        actual[on.strftime('%Y-%m')] += amt
     curve, cp, ca = [], Z, Z
     for p in sorted(set(planned) | set(actual)):
         cp += planned[p]
@@ -250,8 +285,8 @@ def controls(project, as_of=None, etc=None):
         curve.append({'period': p, 'planned': planned[p], 'actual': actual[p], 'cumulativePlanned': cp, 'cumulativeActual': ca})
     return {'asOf': str(as_of), 'budget': cur.document_no if cur else None, 'baseline': base.document_no if base else None, 'rows': out,
             'totals': dict(tot), 'overruns': sum(1 for r in out if r['overrun']), 'curve': curve,
-            'rules': {'actual': 'Posted material issues net of returns at posted valuation (by issue date)',
-                      'committed': 'PO commitment ledger mapped by indent budget code to WBS code / cost code',
+            'rules': {'actual': 'Posted material issues net of returns (by issue date) + certified sub-contract work on posted contractor bills (by WBS) + approved direct-pay labour wages and machine fuel / spares / repair cost (unallocated, no WBS)',
+                      'committed': 'PO commitment ledger mapped by indent budget code to WBS code / cost code + released work-order lines by WBS',
                       'openCommitment': 'max(committed − actual, 0)', 'forecastToComplete': 'manual entry, else max(budget − actual − open commitment, 0)',
                       'eac': 'actual + open commitment + forecast to complete'}}
 

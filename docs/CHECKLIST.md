@@ -12,11 +12,11 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 | Phase | Kya hai | Status |
 |---|---|---|
 | A | Foundation — login, roles, settings, masters, workflow, QR, shell | 🟡 Web lagbhag poora · Android baad mein |
-| B | Procurement, Vendors, Stores | 🟡 Chal raha hai |
+| B | Procurement, Vendors, Stores | ✅ Web/backend complete |
 | C | Projects/Planning, Contracts, QC/Snags, Sales/Billing + sarkari contract | ✅ Web/backend complete |
 | D | HR, Labour, Assets, Plant & Machinery | ✅ Web/backend complete (HR-01..18, LB, AS, MC) |
 | E | Accounts & Tally | ✅ Web/backend complete (AC-01..13, TL-01, ⭐ TDS / project P&L / policy & period lock) |
-| F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 Ask Span preview chal raha hai |
+| F | AI assistant (poora), performance, backup, ⭐ IT Helpdesk, Android | 🟡 ⭐ IT Helpdesk ✅ · Ask Span tool contracts ✅ · baaki performance, backup drill, E2E |
 
 ---
 
@@ -160,7 +160,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ### Labour
 - ~~LB-01 Labour Master~~ ✅ · ~~LB-02 Labour Type~~ ✅ · ~~LB-03 Labour Rate~~ ✅ · ~~LB-04 Attendance~~ ✅ (QR scan + manual muster)
 - ~~LB-05 Wage Processing~~ ✅ · ~~LB-06 Payment~~ ✅ · ~~LB-07 Site-wise Contractor Labour Count~~ ✅ (DPR / DLR reconciliation)
-- ~~⭐ BOCW registration & safety induction compliance~~ ✅ (worker flags, induction required before activation / attendance) · 🟡 contractor labour licence (CLRA) tracking stays with vendor documents
+- ~~⭐ BOCW registration & safety induction compliance~~ ✅ (worker flags, induction required before activation / attendance) · ~~⭐ CLRA: labour licence (Form VI) required at 20+ workmen, Form XII register of contractors~~ ✅
 - ~~⭐ Wage register / muster roll / payment advice / worker ID card PDFs~~ ✅
 
 ### Assets
@@ -187,20 +187,22 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~TL-01 Tally Excel Export~~ ✅
 - ~~⭐ Finance-signed posting policy, module postings into the ledger once with exception queue, monthly period lock~~ ✅
 - ~~⭐ TDS (194C etc.) & GST-TDS working schedules~~ ✅ · ~~⭐ Project-wise P&L~~ ✅
+- ~~⭐ Cross-module links: stores / fuel / assets / labour into the ledger, budget actuals incl. sub-contract-labour-equipment, QC hold on contractor bills, no double contractor payment~~ ✅
+- ~~⭐ Module overview pages for every module (live screens, SRS features, my approvals, searchable screen tiles)~~ ✅
 
 ## Phase F — AI, quality, mobile
-- 🟡 Ask Span assistant — ~~web chat, role-scoped tools (approvals, requests, vendors, projects), offline guide, Hinglish~~ ✅ · baaki: AI-03 full tool set, AI-06 UAT prompts, Android
-- ⬜ NFR-01 Performance targets · ⬜ Backup / restore drill · ⬜ Security review
+- 🟡 Ask Span assistant — ~~web chat, role-scoped tools (approvals, requests, vendors, projects), offline guide, Hinglish~~ ✅ · ~~AI-03 tool contracts (list_contexts, search_records, get_record, get_kpi, find_sop, prepare_draft, create_review_link) with field-level redaction~~ ✅ · ~~AI-05 tool allowlist + masked tool-call log~~ ✅ · ~~AI-06 safety prompts automated (draft handoff, permission failures, injected text, LLM down)~~ ✅ · baaki: AI-06 client UAT sign-off, Android
+- 🟡 NFR-01 Performance — ~~100 users on production server (gunicorn): p95 55 ms with 3 s think time, 0 errors; single reads 5–47 ms~~ ✅ · baaki: client ke representative data + agreed network par acceptance run · ~~Backup / restore drill (encrypted backup, staging restore, reconciliation)~~ ✅ · ~~Security hardening (production settings, deploy check)~~ ✅ · ~~Responsive check 360–1440 px~~ ✅
 - ⬜ Android MB-01..08 (site capture, offline, sync)
-- ⬜ E2E-01..08 end-to-end journeys
+- ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)
-- ⬜ IT-01 Kisi bhi page se "Report issue" (page, device, screenshot, trace id apne-aap)
-- ⬜ IT-02 Ticket desk — category, priority, SLA, assign, watchers, comments, reopen
-- ⬜ IT-03 Access requests (approval IAM flow se)
-- ⬜ IT-04 System health dashboard — errors, slow APIs, job failures, login/permission denials
-- ⬜ IT-05 IT assets (laptop/printer) Asset module se link
-- ⬜ IT-06 IT_SUPPORT role + Ask Span ticket status
+- ~~IT-01 Kisi bhi page se "Report issue" (page, device, screenshot, trace id apne-aap)~~ ✅
+- ~~IT-02 Ticket desk — category, priority, SLA, assign, watchers, comments, reopen~~ ✅
+- ~~IT-03 Access requests (approval IAM flow se)~~ ✅
+- ~~IT-04 System health dashboard — errors, slow APIs, job failures, login/permission denials, backup~~ ✅
+- ~~IT-05 IT assets (laptop/printer) Asset module se link~~ ✅
+- ~~IT-06 IT_SUPPORT role + Ask Span ticket status~~ ✅
 
 ---
 *Last updated: 2026-12-11 — HR Payroll batch (HR-05, HR-08, HR-12) complete: payroll-checker signed statutory rules (PF 12/12, EPS 8.33 % on ₹15,000, EDLI, ESI 0.75/3.25 up to ₹21,000, PT slabs, OT basis, 50 % deduction cap); loans & advances (HR → finance → UTR disbursement, recovery capped at balance and deduction limit, pause / reschedule / early settlement only by approved revision); payroll run from the frozen attendance month and approved OT — exceptions block or hold, lock → checker → finance posts one balanced project-wise journal (never twice), slips published, reversal or supplementary run for corrections; PF ECR, ESI, bank advice and salary register files; A4 payslip. Earlier: HR Time batch (HR-10, HR-11, HR-13) complete: site-QR / web check-in with geofence (flag or block) and one open punch (repeated check-in returns the same punch), old-site punches refused after transfer, supervisor fallback marked as an exception, missing out-punches auto-flagged and regularised by the site supervisor, monthly register + freeze (blocked by unresolved exceptions, locked once submitted, project split kept for payroll); leave with live calendar preview, ledger balances (reserve / release / consume / withdraw), overlap block and short-balance routing (block · LOP · HR advance stage), default Indian leave types; OT checked against attendance with daily / monthly caps at 2×, comp-off credited once with 90-day expiry and no hour both paid and credited; ⭐ night-pour shift. Earlier: HR People batch (HR-01/02/04/14), Plant & Machinery, Assets. Next: HR payroll (HR-05 / 08 / 12).*

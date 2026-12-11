@@ -136,7 +136,26 @@ DEFAULT_RULES = [
     ('PROFESSION_TAX_PAYABLE', '2122', ''), ('TDS_PAYABLE_SALARY', '2111', ''), ('EMPLOYEE_LOANS_ADVANCES', '3500', ''),
     ('OTHER_RECOVERIES', '2230', ''), ('BANK_PAYMENT_CLEARING', '3401', ''), ('BANK_RECEIPT_CLEARING', '3402', ''),
     ('INTEREST_ON_STAFF_LOANS', '4100', ''),
+    # stores consumption (PR issues / returns, stock-count adjustments) and plant fuel / spares (MC) — own stock only
+    ('INVENTORY', '3200', 'Stock value out of stores'), ('MATERIAL_CONSUMED', '5000', 'Material issued to site, net of returns'),
+    ('PLANT_RUNNING_COST', '5000', 'Fuel and spare parts issued to machines'), ('STOCK_ADJUSTMENT', '5900', 'Stock-count shortage / excess'),
+    # assets (AS-01 capitalisation, AS-04 disposal, AS-05 depreciation)
+    ('FIXED_ASSET_COST', '3000', ''), ('ASSET_ACQUISITION_CLEARING', '3200', 'Asset bought through a material bill moves out of inventory'),
+    ('DEPRECIATION', '5500', ''), ('ACCUMULATED_DEPRECIATION', '3010', ''), ('ASSET_DISPOSAL_PROCEEDS', '3402', 'Sale proceeds to be received in bank'),
+    ('ASSET_DISPOSAL_GAIN', '4110', ''), ('ASSET_DISPOSAL_LOSS', '5900', ''),
+    # departmental labour wages (LB-05 / LB-06)
+    ('LABOUR_WAGES', '5200', 'Direct-pay site labour'), ('LABOUR_WAGES_PAYABLE', '2200', 'Net wages payable to workers'),
+    ('LABOUR_ADVANCE_RECOVERY', '3500', ''), ('CASH_IN_HAND', '3410', 'Cash wage payments'),
 ]
+
+
+def with_default_rules(entity, rules):
+    """A policy revision keeps every signed mapping and proposes the standard account for module keys added since (finance still signs)."""
+    have = {r['key'] for r in rules}
+    accts = {a.code: a for a in GlAccount.objects.filter(entity=entity).exclude(status='cancelled')}
+    extra = [{'key': k, 'accountId': str(accts[c].pk), 'accountCode': c, 'note': n or 'Proposed default for a new module posting key'}
+             for k, c, n in DEFAULT_RULES if k not in have and c in accts]
+    return list(rules) + extra
 
 
 def books_ready(entity): return AccountGroup.objects.filter(entity=entity).exists()
@@ -533,8 +552,107 @@ def _collect_payroll(seen):
                    total=e.debit_total, narrative=e.kind.replace('_', ' ').capitalize(), entries=_norm(e.entries))
 
 
-COLLECTORS = {'procurement_ap': _collect_procurement, 'contractor_ap': _collect_contractor, 'receivable': _collect_receivable, 'payroll': _collect_payroll}
-SOURCE_LABELS = {'vendor_payment': 'Vendor payments (AC-04)', 'procurement_ap': 'Material bills (AP)', 'contractor_ap': 'Contractor bills & payments', 'receivable': 'Client certificates & receipts',
+def _pair(dr_key, cr_key, amount, project_id=None):
+    a = s2(abs(amount))
+    if amount < 0: dr_key, cr_key = cr_key, dr_key
+    return [{'key': dr_key, 'debit': a, 'credit': '0.00', 'projectId': str(project_id) if project_id else None},
+            {'key': cr_key, 'debit': '0.00', 'credit': a, 'projectId': str(project_id) if project_id else None}]
+
+
+def _collect_stores(seen):
+    """Value leaving / returning to own stock: site issues and returns (material consumed), fuel and spares issued to machines
+    (plant running cost) and stock-count adjustments. Receipts are valued by the supplier bill (inventory on invoice); transfers
+    and quality moves do not change value; client free-issue stock has no book value."""
+    from procurement.models import StockEvent, StockAdjustment, MaterialIssue, MaterialReturn
+    from plant.models import FuelIssue, RepairJob
+    kinds = {'issue': ('MATERIAL_CONSUMED', MaterialIssue, 'Material issue'), 'return': ('MATERIAL_CONSUMED', MaterialReturn, 'Material return to stores'),
+             'fuel': ('PLANT_RUNNING_COST', FuelIssue, 'Fuel issued to machine'), 'repair': ('PLANT_RUNNING_COST', RepairJob, 'Spares issued to repair'),
+             'adjustment': ('STOCK_ADJUSTMENT', StockAdjustment, 'Stock-count adjustment')}
+    qs = StockEvent.objects.filter(lot__ownership='own').filter(Q(*[Q(source_key__startswith=f'{k}:') for k in kinds], _connector=Q.OR)).select_related('lot', 'lot__item')
+    for e in qs:
+        key = f'stock:{e.source_key}'
+        if key in seen: continue
+        prefix, ref = e.source_key.split(':')[:2]
+        cost_key, model, label = kinds[prefix]
+        doc = model.objects.filter(pk=ref).first()
+        if prefix == 'adjustment' and (not doc or doc.kind != 'count'): continue  # opening stock comes through the opening journal
+        value = r2(-e.qty * e.unit_cost)  # positive = stock went out
+        if not value: continue
+        lot = e.lot
+        yield dict(org_id=lot.org_id, entity_id=lot.entity_id, source_type='stores', source_key=key, kind=prefix, on=_local(e.at),
+                   doc_ref=getattr(doc, 'document_no', '') or lot.document_no, link=_link(doc.RESOURCE, doc.pk) if doc and getattr(doc, 'RESOURCE', '') else '',
+                   actor_id=e.actor_id, total=abs(value), narrative=f'{label} · {lot.item.name} {abs(e.qty).normalize():f}'[:300],
+                   entries=_pair(cost_key, 'INVENTORY', value, lot.project_id))
+
+
+def _collect_assets(seen):
+    from assets.models import Asset, DepreciationRun, AssetDisposal
+    # capitalisation once finance has verified cost (migrated assets with opening depreciation come through the opening journal)
+    for a in Asset.objects.filter(approved_at__isnull=False, opening_as_of__isnull=True, opening_accumulated=0).exclude(status__in=['cancelled', 'rejected']):
+        key = f'asset:{a.pk}:capitalise'
+        if key in seen: continue
+        yield dict(org_id=a.org_id, entity_id=a.entity_id, source_type='assets', source_key=key, kind='capitalise', on=a.acquisition_date if a.acquisition_date <= _local(a.approved_at) else _local(a.approved_at),
+                   doc_ref=a.document_no or a.tag, link=_link(a.RESOURCE, a.pk), actor_id=a.updated_by_id, total=a.cost,
+                   narrative=f'Asset capitalised · {a.tag} {a.name}'[:300], entries=_pair('FIXED_ASSET_COST', 'ASSET_ACQUISITION_CLEARING', a.cost, a.project_id))
+    for run in DepreciationRun.objects.filter(status__in=['posted', 'reversed']).prefetch_related('lines__asset'):
+        by = defaultdict(lambda: Z)
+        for l in run.lines.all():
+            if l.posted or l.reversed: by[l.asset.project_id] += l.charge
+        for kind, on, sign in (('post', run.period_end, 1), ('reverse', _local(run.reversed_at) if run.reversed_at else None, -1)):
+            key = f'asset_depreciation:{run.pk}:{kind}'
+            if key in seen or not on or not by: continue
+            entries = [row for pid, amt in by.items() if amt for row in _pair('DEPRECIATION', 'ACCUMULATED_DEPRECIATION', sign * amt, pid)]
+            yield dict(org_id=run.org_id, entity_id=run.entity_id, source_type='assets', source_key=key, kind=f'depreciation_{kind}', on=on,
+                       doc_ref=run.document_no, link=_link(run.RESOURCE, run.pk), actor_id=run.updated_by_id, total=sum(by.values(), Z),
+                       narrative=f'Depreciation {run.period_start:%d %b} – {run.period_end:%d %b %Y}' + (' (reversal)' if sign < 0 else ''), entries=entries)
+    for d in AssetDisposal.objects.filter(status='approved', cost_at__isnull=False).select_related('asset'):
+        key = f'asset_disposal:{d.pk}:post'
+        if key in seen: continue
+        a, pid = d.asset, d.asset.project_id
+        gst = r2(d.value * (d.gst_rate or 0) / 100)
+        row = lambda k, dr, cr: {'key': k, 'debit': s2(dr), 'credit': s2(cr), 'projectId': str(pid) if pid else None}
+        entries = [row('ACCUMULATED_DEPRECIATION', d.accumulated_at, 0), row('FIXED_ASSET_COST', 0, d.cost_at)]
+        if d.value + gst: entries.append(row('ASSET_DISPOSAL_PROCEEDS', d.value + gst, 0))
+        if gst: entries.append(row('GST output payable', 0, gst))
+        gl = d.gain_loss or Z
+        if gl > 0: entries.append(row('ASSET_DISPOSAL_GAIN', 0, gl))
+        if gl < 0: entries.append(row('ASSET_DISPOSAL_LOSS', -gl, 0))
+        entries = [x for x in entries if Decimal(x['debit']) or Decimal(x['credit'])]
+        yield dict(org_id=d.org_id, entity_id=d.entity_id, source_type='assets', source_key=key, kind='disposal', on=d.effective_date or _local(d.approved_at),
+                   doc_ref=d.document_no, link=_link(d.RESOURCE, d.pk), actor_id=d.updated_by_id, total=sum((Decimal(x['debit']) for x in entries), Z),
+                   narrative=f'Asset {d.disposal_type} · {a.tag} {a.name}'[:300], entries=entries)
+
+
+def _collect_labour(seen):
+    from labour.models import WageRun, PaymentAttempt
+    for run in WageRun.objects.filter(status='approved', responsibility='direct').prefetch_related('lines'):
+        key = f'labour_wage:{run.pk}:accrue'
+        if key in seen: continue
+        ls = [l for l in run.lines.all() if not l.exception]
+        t = {k: sum((getattr(l, k) for l in ls), Z) for k in ('gross', 'pf', 'esi', 'advance', 'other_deduction', 'net')}
+        if not t['gross']: continue
+        pid = str(run.project_id) if run.project_id else None
+        row = lambda k, dr, cr: {'key': k, 'debit': s2(dr), 'credit': s2(cr), 'projectId': pid}
+        entries = [row('LABOUR_WAGES', t['gross'], 0), row('PF_PAYABLE', 0, t['pf']), row('ESI_PAYABLE', 0, t['esi']),
+                   row('LABOUR_ADVANCE_RECOVERY', 0, t['advance']), row('OTHER_RECOVERIES', 0, t['other_deduction']), row('LABOUR_WAGES_PAYABLE', 0, t['net'])]
+        entries = [x for x in entries if Decimal(x['debit']) or Decimal(x['credit'])]
+        yield dict(org_id=run.org_id, entity_id=run.entity_id, source_type='labour', source_key=key, kind='wage_accrual', on=run.period_to,
+                   doc_ref=run.document_no, link=_link(run.RESOURCE, run.pk), actor_id=run.updated_by_id, total=t['gross'],
+                   narrative=f'Site labour wages {run.period_from:%d %b} – {run.period_to:%d %b %Y}', entries=entries)
+    for at in PaymentAttempt.objects.filter(outcome='success').select_related('line__batch', 'line__wage_line'):
+        key = f'labour_payment:{at.pk}'
+        if key in seen: continue
+        b = at.line.batch
+        yield dict(org_id=b.org_id, entity_id=b.entity_id, source_type='labour', source_key=key, kind='wage_payment', on=b.pay_date,
+                   doc_ref=b.document_no, link=_link(b.RESOURCE, b.pk), actor_id=at.by_id, total=at.line.amount,
+                   narrative=f'Wage payment {at.reference}'[:300],
+                   entries=_pair('LABOUR_WAGES_PAYABLE', 'CASH_IN_HAND' if b.mode == 'cash' else 'BANK_PAYMENT_CLEARING', at.line.amount, b.project_id))
+
+
+COLLECTORS = {'procurement_ap': _collect_procurement, 'contractor_ap': _collect_contractor, 'receivable': _collect_receivable, 'payroll': _collect_payroll,
+              'stores': _collect_stores, 'assets': _collect_assets, 'labour': _collect_labour}
+SOURCE_LABELS = {'stores': 'Stores issues, fuel & stock adjustments', 'assets': 'Asset capitalisation, depreciation & disposal', 'labour': 'Site labour wages & payments',
+                 'vendor_payment': 'Vendor payments (AC-04)', 'procurement_ap': 'Material bills (AP)', 'contractor_ap': 'Contractor bills & payments', 'receivable': 'Client certificates & receipts',
                  'payroll': 'Payroll, loans & claims'}
 
 

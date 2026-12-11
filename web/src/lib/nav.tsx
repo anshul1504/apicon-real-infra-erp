@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import {
-  AppstoreOutlined, AuditOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
+  AppstoreOutlined, AuditOutlined, CustomerServiceOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
   DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
   UserOutlined, LayoutOutlined,
 } from "@ant-design/icons";
@@ -207,6 +207,13 @@ export const NAV: NavSection[] = [
     { key: "/reports", module: "reports", label: "Reports", icon: <AuditOutlined />, phase: "Phase F", color: "#495057",
       desc: "Cross-module MIS, exports and audit trail", children: [
       ...g("Reports", "/reports", [["center", "Report Center"], ["exports", "Exports"], ["audit", "Audit Trail"]]),
+    ] },
+    { key: "/helpdesk", module: "helpdesk", label: "IT Helpdesk", icon: <CustomerServiceOutlined />, phase: "Live", color: "#0B7285",
+      desc: "Report issues, track IT tickets, request access and watch system health", children: [
+      {key:"/helpdesk/tickets",label:"Tickets",ready:true,group:"Support"},
+      {key:"/helpdesk/access",label:"Access requests",ready:true,group:"Support"},
+      {key:"/helpdesk/health",label:"System health",ready:true,group:"IT desk"},
+      {key:"/helpdesk/sla",label:"Ticket SLA",ready:true,group:"IT desk"},
     ] },
     { key: "/settings", module: "settings", label: "Settings", icon: <ToolOutlined />, phase: "Live", color: "#343A40",
       desc: "Users, roles, approvals, masters and QR", children: [

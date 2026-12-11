@@ -6,9 +6,49 @@ from iam.authz import Authz
 from procurement.models import MaterialRequest
 from workflow import engine
 
+from . import contracts as C
+
+_SCOPE = {'type': 'object', 'description': 'Optional project / site filter (codes from list_contexts).',
+          'properties': {'projectCode': {'type': 'string'}, 'siteCode': {'type': 'string'}}, 'additionalProperties': False}
+CONTRACT_TOOLS = [
+    {'name': 'list_contexts', 'description': 'AI-03: companies, projects and sites the user may work in, plus the record types, KPI keys and draft types the other contract tools accept. Call first when the project / site is ambiguous.',
+     'input_schema': {'type': 'object', 'properties': {}, 'additionalProperties': False}},
+    {'name': 'search_records', 'description': 'AI-03: scoped search of ERP records of one type. Returns refs and short summaries (document no., status, project, site, last updated, deep link) — only fields this user may see. Page with nextCursor.',
+     'input_schema': {'type': 'object', 'properties': {
+         'type': {'type': 'string', 'enum': C.TYPES}, 'scope': _SCOPE,
+         'filters': {'type': 'object', 'properties': {'status': {'type': 'string'}, 'text': {'type': 'string', 'description': 'document no. or words'},
+                                                     'from': {'type': 'string', 'description': 'created on/after YYYY-MM-DD'}, 'to': {'type': 'string', 'description': 'created on/before YYYY-MM-DD'}},
+                     'additionalProperties': False},
+         'cursor': {'type': 'string'}}, 'required': ['type'], 'additionalProperties': False}},
+    {'name': 'get_record', 'description': 'AI-03: one record by id or document no.: allowed fields only (sensitive fields are redacted), lastUpdated, approval history and deep link. "Not visible" means the user cannot see it — do not claim it does not exist.',
+     'input_schema': {'type': 'object', 'properties': {'type': {'type': 'string', 'enum': C.TYPES}, 'id': {'type': 'string', 'description': 'record id or document no.'}},
+                      'required': ['type', 'id'], 'additionalProperties': False}},
+    {'name': 'get_kpi', 'description': 'AI-03: a current KPI value with unit, as-of time and source record refs to cite. Only current values (asOf = today).',
+     'input_schema': {'type': 'object', 'properties': {'key': {'type': 'string', 'enum': sorted(C.KPIS)}, 'scope': _SCOPE, 'asOf': {'type': 'string', 'description': 'YYYY-MM-DD; today only'}},
+                      'required': ['key'], 'additionalProperties': False}},
+    {'name': 'find_sop', 'description': 'AI-03: search the approved BridgeLink guide / SOPs. Returns versioned excerpts with section names — cite section and version in the answer.',
+     'input_schema': {'type': 'object', 'properties': {'query': {'type': 'string'}, 'scope': {'type': 'string', 'description': 'optional module word, e.g. "procurement"'}},
+                      'required': ['query'], 'additionalProperties': False}},
+    {'name': 'prepare_draft', 'description': 'AI-03 / AI-06: prepare (not save) a material request from what the user said, e.g. "kal 20 bags cement ka draft bana do". Matches items to the catalogue, checks project / site / WBS / date / quantity and returns a draft ref, field suggestions with provenance and validation errors. Ask the user only for fields in errors, then call again. Nothing is saved in the ERP.',
+     'input_schema': {'type': 'object', 'properties': {
+         'type': {'type': 'string', 'enum': C.DRAFT_TYPES}, 'context': _SCOPE,
+         'fields': {'type': 'object', 'properties': {
+             'needBy': {'type': 'string', 'description': 'YYYY-MM-DD, "today" or "tomorrow"'}, 'purpose': {'type': 'string'},
+             'lines': {'type': 'array', 'items': {'type': 'object', 'properties': {'item': {'type': 'string', 'description': 'item code or name words'}, 'qty': {'type': 'number'},
+                                                                                  'uom': {'type': 'string'}, 'wbs': {'type': 'string', 'description': 'WBS code'}, 'remarks': {'type': 'string'}},
+                                                  'required': ['item', 'qty'], 'additionalProperties': False}}},
+             'additionalProperties': False},
+         'evidenceIds': {'type': 'array', 'items': {'type': 'string'}, 'description': 'ids of files the user uploaded'}},
+         'required': ['type', 'fields'], 'additionalProperties': False}},
+    {'name': 'create_review_link', 'description': 'AI-03: short-lived (30 min) link, valid only for this user, that opens the ERP form prefilled from an error-free draft. The user reviews and saves there; never say the request is saved or submitted.',
+     'input_schema': {'type': 'object', 'properties': {'draftId': {'type': 'string'}, 'version': {'type': 'integer'}}, 'required': ['draftId', 'version'], 'additionalProperties': False}},
+]
+
 MR_STATUSES = ["draft", "in_review", "returned", "approved", "rejected", "cancelled"]
 
 TOOLS = [
+    {'name':'helpdesk_status','description':'⭐ IT helpdesk (IT-01..06): the user\'s IT tickets (own and watched; IT support sees the company desk) with ticket no., summary, category, priority, status open / in progress / resolved / closed, assignee, first-response and resolution due times, overdue flags and link; plus the user\'s access requests (role, status, approver). text filters by ticket no. or words; openOnly limits to open / in-progress tickets. Use for "what happened to my ticket", "is my access approved". To raise a new ticket, tell the user to use the Report issue button (top bar).',
+     'input_schema':{'type':'object','properties':{'text':{'type':'string'},'openOnly':{'type':'boolean'}},'additionalProperties':False}},
     {'name':'search_contract_execution','description':'Scoped daily contractor deployment snapshots or measurement-book records, with work authority, status, quantities/hours and source links. Drafts are not verified work. This does not report posted contractor invoices or cash.',
      'input_schema':{'type':'object','properties':{'kind':{'type':'string','enum':['labour','measurement']},'projectCode':{'type':'string'},'text':{'type':'string'}},'required':['kind'],'additionalProperties':False}},
     {'name':'search_work_orders','description':'Scoped signed work orders and current authorised contractor scope: original/current INR value, dated rate revisions and verified/remaining quantities. Released scope changes require approved variations.',
@@ -182,6 +222,7 @@ TOOLS = [
         "input_schema": {"type": "object", "properties": {}, "additionalProperties": False},
     },
 ]
+TOOLS = CONTRACT_TOOLS + TOOLS
 
 
 def _mr_q(authz: Authz) -> Q:
@@ -197,6 +238,12 @@ def _mr_row(m):
 
 
 def run(user, name: str, args: dict):
+    if name in C.DISPATCH:  # AI-03 contract tools: only the schema's keys are passed through
+        spec = next(t for t in CONTRACT_TOOLS if t['name'] == name)['input_schema']
+        args = {k: v for k, v in (args or {}).items() if k in spec['properties']}
+        missing = [k for k in spec.get('required', []) if k not in args]
+        if missing: return {'error': 'INVALID_ARGS', 'missing': missing}
+        return C.DISPATCH[name](user, **args)
     if name == 'project_schedule':
         from datetime import timedelta
         from core.models import Project
@@ -1034,7 +1081,82 @@ def run(user, name: str, args: dict):
         return {'summary': pending.summarize(rows), 'items': [{k: r[k] for k in keep} for r in sorted(rows, key=lambda r: -r['ageDays'])[:25]],
                 'page': f'/procurement/pending'}
 
+    if name == 'helpdesk_status':
+        from django.db.models import Q
+        from helpdesk import services as hsv
+        from helpdesk.models import Ticket, AccessRequest, CATEGORY_LABELS
+        authz = Authz(user)
+        qs = Ticket.objects.filter(org=user.org).filter(hsv.visible_q(user, authz)).select_related('assignee')
+        if args.get('openOnly'): qs = qs.filter(status__in=['open', 'in_progress'])
+        if args.get('text'):
+            t = str(args['text'])[:120]
+            qs = qs.filter(Q(document_no__icontains=t) | Q(summary__icontains=t))
+        rows = []
+        for o in qs.order_by('-created_at')[:20]:
+            f = hsv.flags(o)
+            rows.append({'documentNo': o.document_no, 'summary': o.summary, 'category': CATEGORY_LABELS.get(o.category, o.category), 'priority': o.priority,
+                         'status': o.status, 'assignee': hsv.who(o.assignee), 'responseDueAt': o.response_due_at.isoformat() if o.response_due_at else None,
+                         'resolveDueAt': o.resolve_due_at.isoformat() if o.resolve_due_at else None, 'responseOverdue': f['responseOverdue'],
+                         'resolveOverdue': f['resolveOverdue'], 'resolution': o.resolution, 'link': f'/helpdesk/tickets/{o.pk}'})
+        reqs = [{'documentNo': a.document_no, 'role': a.role.name, 'status': a.status, 'approvedBy': hsv.who(a.approved_by), 'link': f'/helpdesk/access/{a.pk}'}
+                for a in AccessRequest.objects.filter(org=user.org).filter(Q(for_user=user) | Q(created_by=user)).select_related('role', 'approved_by').order_by('-created_at')[:10]]
+        return {'tickets': rows, 'accessRequests': reqs, 'page': '/helpdesk/tickets'}
+
     if name == "list_my_projects":
         return authz.contexts()
 
     return {"error": f"Unknown tool {name}"}
+
+
+# ---- AI-05: allowlisted, logged tool calls ---------------------------------------------------------------------------------
+import re as _re
+import time as _time
+
+ALLOWED = {t['name'] for t in TOOLS}
+
+
+def _mask(v):
+    if isinstance(v, dict): return {k: _mask(x) for k, x in v.items()}
+    if isinstance(v, list): return [_mask(x) for x in v[:20]]
+    if isinstance(v, str):
+        v = _re.sub(r'[\w.+-]+@[\w-]+\.[\w.]+', '[email]', v)
+        return _re.sub(r'\d{6,}', lambda m: '*' * (len(m.group()) - 2) + m.group()[-2:], v)[:200]
+    return v
+
+
+def _ids(out):
+    found = []
+    def walk(o):
+        if len(found) >= 20: return
+        if isinstance(o, dict):
+            for k in ('id', 'draftId', 'documentNo'):
+                if isinstance(o.get(k), str): found.append(o[k]); break
+            for x in o.values():
+                if isinstance(x, (dict, list)): walk(x)
+        elif isinstance(o, list):
+            for x in o: walk(x)
+    walk(out)
+    return found[:20]
+
+
+def call(user, name, args, provider=''):
+    """Run one tool as the user and write the AI-05 log row (tool, actor, record ids, outcome, latency, trace id; masked args)."""
+    from core.middleware import trace_id_var
+    from .models import ToolCall
+    t0, out, outcome = _time.monotonic(), None, 'ok'
+    try:
+        if name not in ALLOWED:
+            out, outcome = {'error': 'UNKNOWN_TOOL'}, 'invalid'
+        else:
+            out = run(user, name, dict(args or {}))
+            if isinstance(out, dict) and out.get('error'):
+                outcome = 'denied' if out['error'] in ('NOT_VISIBLE', 'NOT_ALLOWED') else 'invalid'
+            elif not out or (isinstance(out, dict) and out.get('count') == 0):
+                outcome = 'empty'
+        return out
+    except Exception:
+        outcome = 'error'
+        raise
+    finally:
+        ToolCall.objects.create(org_id=user.org_id, user=user, tool=name[:60], args=_mask(dict(args or {})), record_ids=_ids(out) if out else [],
+                                outcome=outcome, latency_ms=int((_time.monotonic() - t0) * 1000), trace_id=trace_id_var.get()[:64], provider=provider)

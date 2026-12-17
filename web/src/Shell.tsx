@@ -17,6 +17,7 @@ import ProfileMenu from "./components/ProfileMenu";
 import { useCtx } from "./lib/context";
 import { initials, isPortalOnly, moduleOfPath, roleLabel } from "./lib/nav";
 import { routeTitle, tabTitle } from "./lib/title";
+const IN_APP = typeof navigator !== "undefined" && /BridgeLinkApp\//.test(navigator.userAgent);
 import { api, auth } from "./lib/api";
 
 export default function Shell({ children }: { children: ReactNode }) {
@@ -60,6 +61,16 @@ export default function Shell({ children }: { children: ReactNode }) {
 
   const sidebar = (
     <Sidebar collapsed={!mobile && collapsed} onNavigate={() => setDrawer(false)} pending={tasks.length} />
+  );
+
+  // Inside the BridgeLink Android app the phone shows its own header, navigation and assistant: render only the page.
+  if (IN_APP) return (
+    <div className="app in-app">
+      <main className="content">
+        {blocked ? <Result icon={<LockOutlined style={{ color: "#888C97" }} />} title="You don’t have access to this module" subTitle={`${mod?.label} isn’t part of your role.`} />
+          : <ErrorBoundary resetKey={pathname}>{children}</ErrorBoundary>}
+      </main>
+    </div>
   );
 
   return (

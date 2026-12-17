@@ -1907,3 +1907,65 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .dash-kpi b{font-size:19px;line-height:1.3;}
 .dash-kpis{align-items:start;}
 .load-more{display:flex;justify-content:center;padding:12px 0 4px;}
+
+/* ---- RFQ quote-link status on buyer bid cards ---- */
+.bid-card .link-st { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #E9EDF5; font-size: 12px; color: #4D5765; }
+.bid-card .link-st .muted { color: #9AA5C9; }
+.bid-card .link-st .acts { margin-left: auto; display: inline-flex; }
+.bid-card .link-st .acts .ant-btn { padding: 0 4px; font-size: 12px; }
+
+/* ---- Public vendor quotation page (/quote/:token) ---- */
+.vq { min-height: 100vh; background: #F3F4F6; font-family: Poppins, sans-serif; color: #0E121D; }
+.vq-top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 12px 24px; background: linear-gradient(110deg, #080E1C, #1B2550 60%, #465AA3); color: #fff; }
+.vq-top img { width: 40px; height: 40px; border-radius: 12px; background: #fff; padding: 4px; object-fit: contain; }
+.vq-top div { display: flex; flex-direction: column; line-height: 1.2; }
+.vq-top b { font-size: 16px; } .vq-top span { font-size: 12px; opacity: .72; }
+.vq-top .vq-seal { margin-left: auto; background: rgba(255,255,255,.12); border-color: rgba(255,255,255,.2); color: #fff; border-radius: 999px; padding: 2px 10px; }
+.vq-main { max-width: 1180px; margin: 0 auto; padding: 22px 20px 30px; }
+.vq-load { display: grid; place-items: center; min-height: 50vh; }
+.vq-hero { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; align-items: flex-end; background: #fff; border-radius: 22px; padding: 22px 24px; box-shadow: 0 10px 30px rgba(70,90,163,.10); border: 1px solid #E9EDF5; }
+.vq-hero small { color: #4D5765; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.vq-hero h1 { margin: 4px 0 8px; font-size: 24px; font-weight: 600; line-height: 1.25; }
+.vq-meta { display: flex; flex-wrap: wrap; gap: 6px 16px; color: #4D5765; font-size: 13px; }
+.vq-meta span + span::before { content: "·"; margin-right: 16px; color: #9AA5C9; }
+.vq-hero-r { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.vq-hero-r > span { font-size: 12px; color: #4D5765; }
+.vq-alert { margin-top: 14px; border-radius: 14px; }
+.vq-grid { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 18px; margin-top: 18px; align-items: start; }
+.vq h3 { font-size: 15px; font-weight: 600; margin: 4px 0 10px; }
+.vq-lines > h3:not(:first-child) { margin-top: 18px; }
+.vq-line { background: #fff; border: 1px solid #E9EDF5; border-radius: 18px; padding: 16px 16px 12px; margin-bottom: 12px; }
+.vq-line-h { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+.vq-line-h > div { flex: 1; display: flex; flex-direction: column; } .vq-line-h small { color: #4D5765; font-size: 12px; }
+.vq-no { width: 28px; height: 28px; border-radius: 9px; background: #EEF1FA; color: #465AA3; display: grid; place-items: center; font-weight: 600; font-size: 13px; flex: none; }
+.vq-qty { font-weight: 600; background: #FFF6E5; color: #8A5A00; padding: 3px 10px; border-radius: 999px; white-space: nowrap; font-size: 13px; }
+.vq-fields { display: grid; grid-template-columns: 1.4fr .8fr 1fr .9fr; gap: 0 12px; }
+.vq-fields .ant-form-item { margin-bottom: 10px; } .vq-fields label { font-size: 12px !important; color: #4D5765 !important; }
+.vq-line-f { display: flex; gap: 12px; align-items: center; } .vq-line-f > span { min-width: 110px; text-align: right; font-weight: 600; }
+.vq-terms { display: grid; grid-template-columns: 140px 1fr 1fr; gap: 0 12px; }
+.vq-note { display: flex; gap: 8px; background: #EEF1FA; color: #0E121D; border-radius: 12px; padding: 10px 12px; font-size: 13px; }
+.vq-side { position: sticky; top: 84px; display: flex; flex-direction: column; gap: 14px; }
+.vq-sum, .vq-hist { background: #fff; border-radius: 20px; padding: 18px; border: 1px solid #E9EDF5; box-shadow: 0 10px 30px rgba(70,90,163,.10); }
+.vq-sum > .vq-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 13px; color: #4D5765; } .vq-sum > .vq-row b { color: #0E121D; }
+.vq-sum .vq-total { border-top: 1px solid #E9EDF5; margin: 6px 0 12px; padding-top: 10px; font-size: 14px; color: #0E121D; } .vq-sum .vq-total b { font-size: 20px; color: #465AA3; }
+.vq-hist > div { display: grid; grid-template-columns: 1fr auto; gap: 0 8px; padding: 8px 0; border-top: 1px solid #F3F4F6; font-size: 13px; } .vq-hist small { grid-column: 1 / -1; color: #9AA5C9; font-size: 11.5px; }
+.vq-foot { text-align: center; color: #9AA5C9; font-size: 12px; padding: 0 20px 26px; }
+@media (max-width: 900px) {
+  .vq-grid { grid-template-columns: 1fr; } .vq-side { position: static; }
+  .vq-fields { grid-template-columns: 1fr 1fr; } .vq-terms { grid-template-columns: 1fr; }
+  .vq-hero-r { align-items: flex-start; } .vq-meta { flex-direction: column; gap: 2px; } .vq-meta span + span::before { content: none; } .vq-top { padding: 10px 14px; } .vq-main { padding: 14px 12px 24px; } .vq-hero h1 { font-size: 20px; }
+}
+
+/* ---- inside the BridgeLink Android app (WebView): page content only, app supplies header & nav ---- */
+.app.in-app { display: block; min-height: 100vh; background: #F3F4F6; }
+.app.in-app .content { padding: 12px 12px 28px; max-width: none; }
+.app.in-app .page-head .ant-breadcrumb, .app.in-app .module-crumbs { display: none; }
+.app.in-app .page-head { border-radius: 18px; }
+.app.in-app .ant-card { border-radius: 18px; }
+.app.in-app .ant-btn-lg, .app.in-app .form-actions .ant-btn { min-height: 46px; border-radius: 14px; }
+.vq-quick { display: flex; align-items: flex-end; gap: 12px; } .vq-quick .ant-form-item { flex: 1; margin-bottom: 6px; } .vq-amt { min-width: 110px; text-align: right; font-weight: 600; padding-bottom: 14px; }
+.vq-more { background: none; border: 0; padding: 0; color: #465AA3; font: 500 12.5px Poppins, sans-serif; cursor: pointer; margin-bottom: 6px; }
+.vq-fields { grid-template-columns: .8fr 1fr .9fr 1.4fr !important; margin-top: 6px; }
+.vq-terms-h { display: flex; align-items: center; justify-content: space-between; margin-top: 18px; } .vq-terms-h h3 { margin: 0; }
+.vq-terms-sum { background: #fff; border: 1px solid #E9EDF5; border-radius: 14px; padding: 12px 14px; font-size: 13px; color: #4D5765; margin: 8px 0 14px; }
+@media (max-width: 900px) { .vq-fields { grid-template-columns: 1fr 1fr !important; } }

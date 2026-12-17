@@ -1,0 +1,104 @@
+"""Vendor quote links: publishing an RFQ emails each invited vendor a signed link; the vendor quotes without a login,
+the bid lands sealed in the RFQ (via=link) for comparison, the buyer is notified, and rotated / forged links fail."""
+import re
+from datetime import timedelta
+
+import pytest
+from django.core import mail
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from notify.models import Notification
+from procurement import tasks
+from procurement.models import Quotation, RfqInvite
+from procurement.tests.test_rfq import _act, _approved_indent, _rfq
+from vendors.models import Vendor, VendorContact
+
+pytestmark = pytest.mark.django_db
+
+
+@pytest.fixture
+def inline_tasks(monkeypatch):
+    monkeypatch.setattr(tasks.send_quote_links, "delay", lambda *a, **k: tasks.send_quote_links(*a, **k))
+
+
+def _token(msg):
+    return re.search(r"/quote/([^\s\"'<>]+)", msg.body).group(1)
+
+
+def test_emailed_link_quote_lands_sealed_and_notifies_buyer(seeded, client_for, inline_tasks, django_capture_on_commit_callbacks):
+    ganesh = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders")
+    VendorContact.objects.create(vendor=ganesh, name="Sales desk", email="sales@ganeshsteel.in", is_primary=True)
+    buyer = client_for("buyer")
+    rid = _rfq(buyer, _approved_indent(client_for, key="ql1"), [ganesh]).data["id"]
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        pub = _act(buyer, rid, "publish").data
+    assert len(mail.outbox) == 1 and mail.outbox[0].to == ["sales@ganeshsteel.in"]
+    assert pub["documentNo"] in mail.outbox[0].subject
+    token = _token(mail.outbox[0])
+
+    anon = APIClient()
+    page = anon.get(f"/api/v1/public/quote/{token}")
+    assert page.status_code == 200 and page.data["accepting"] and page.data["vendor"]["name"] == ganesh.legal_name
+    assert page.data["myQuotes"] == [] and len(page.data["rfq"]["lines"]) == 1
+    assert RfqInvite.objects.get(rfq_id=rid, vendor=ganesh).link_opened_at is not None
+    line = page.data["rfq"]["lines"][0]["id"]
+    bad = anon.post(f"/api/v1/public/quote/{token}", {"lines": [{"rfqLineId": line, "rate": "400"}]}, format="json")
+    assert bad.status_code == 422  # the submitter's name is required
+    ok = anon.post(f"/api/v1/public/quote/{token}", {"name": "R. Agarwal", "validityDays": 45, "lines": [
+        {"rfqLineId": line, "rate": "405", "taxPct": "28", "freight": "1200", "leadTimeDays": 4}]}, format="json")
+    assert ok.status_code == 201 and ok.data["inviteStatus"] == "quoted" and ok.data["myQuotes"][0]["lines"][0]["rate"] == "405"
+    q = Quotation.objects.get(rfq_id=rid, vendor=ganesh)
+    assert q.via == "link" and q.submitted_by_id is None and q.submitted_name == "R. Agarwal"
+
+    d = buyer.get(f"/api/v1/rfqs/{rid}").data
+    assert d["bids"][0]["sealed"] and "lines" not in d["bids"][0] and d["bids"][0]["via"] == "link"  # sealed until opening
+    assert d["invites"][0]["link"]["sentTo"] == "sales@ganeshsteel.in"
+    assert Notification.objects.filter(user__username="buyer", source_key=f"rfqquote:{q.pk}").exists()
+
+
+def test_forged_rotated_and_demo_links(seeded, client_for, inline_tasks, django_capture_on_commit_callbacks):
+    ganesh = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders")
+    VendorContact.objects.create(vendor=ganesh, name="Sales", email="sales@ganeshsteel.in", is_primary=True)
+    western = Vendor.objects.get(legal_name="Western Crane & Launcher Hire")
+    VendorContact.objects.create(vendor=western, name="Demo", email="ops@western.demo")
+    buyer = client_for("buyer")
+    rid = _rfq(buyer, _approved_indent(client_for, key="ql2"), [ganesh, western]).data["id"]
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _act(buyer, rid, "publish")
+    assert [m.to for m in mail.outbox] == [["sales@ganeshsteel.in"]]  # demo domains are never mailed
+    old = _token(mail.outbox[0])
+    anon = APIClient()
+    assert anon.get(f"/api/v1/public/quote/{old[:-3]}abc").status_code == 404  # forged signature
+    # buyer reports + rotates; the old link stops working
+    res = buyer.post(f"/api/v1/rfqs/{rid}/send-links", {"rotate": True}, format="json")
+    rows = {r["vendor"]: r for r in res.data["items"]}
+    assert rows[ganesh.legal_name]["sent"] and not rows[western.legal_name]["sent"] and "demo" in rows[western.legal_name]["reason"]
+    assert anon.get(f"/api/v1/public/quote/{old}").status_code == 404
+    assert anon.get(f"/api/v1/public/quote/{_token(mail.outbox[-1])}").status_code == 200
+    # copy-link for WhatsApp etc. is audited and only for staff with RFQ rights
+    link = buyer.post(f"/api/v1/rfqs/{rid}/quote-link", {"vendorId": str(western.pk)}, format="json")
+    assert link.status_code == 200 and "/quote/" in link.data["url"]
+    assert client_for("vendor.ganesh").post(f"/api/v1/rfqs/{rid}/quote-link", {"vendorId": str(western.pk)}, format="json").status_code in (403, 404)
+    # the vendor can decline from its link
+    wt = link.data["url"].rsplit("/quote/", 1)[1]
+    assert anon.post(f"/api/v1/public/quote/{wt}/decline", {"reason": "No stock"}, format="json").status_code == 200
+    assert RfqInvite.objects.get(rfq_id=rid, vendor=western).status == "declined"
+
+
+def test_link_stops_taking_bids_once_opened(seeded, client_for, inline_tasks, django_capture_on_commit_callbacks):
+    from freezegun import freeze_time
+    ganesh = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders")
+    VendorContact.objects.create(vendor=ganesh, name="Sales", email="sales@ganeshsteel.in", is_primary=True)
+    buyer = client_for("buyer")
+    rid = _rfq(buyer, _approved_indent(client_for, key="ql3"), [ganesh]).data["id"]
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _act(buyer, rid, "publish")
+    token = _token(mail.outbox[0])
+    with freeze_time(timezone.now() + timedelta(days=4)):
+        _act(buyer, rid, "open")
+        page = APIClient().get(f"/api/v1/public/quote/{token}")
+        assert page.status_code == 200 and not page.data["accepting"]

@@ -67,7 +67,7 @@ def search(request):
             extra = ' · '.join(str(getattr(o, r)) for r in rel if getattr(o, r + '_id', None))
             doc = getattr(o, 'document_no', '') or ''
             exact = q.lower() == doc.lower()
-            out.append({'resource': resource, 'register': M._meta.verbose_name.title(), 'documentNo': doc or title, 'title': title if title != doc else '',
+            out.append({'resource': resource, 'id': str(o.pk), 'register': M._meta.verbose_name.title(), 'documentNo': doc or title, 'title': title if title != doc else '',
                         'sub': extra, 'status': getattr(o, 'status', ''), 'link': path.format(o.pk) if '{}' in path else path,
                         'updatedAt': getattr(o, 'updated_at', None), '_rank': (0 if exact else 1 if doc.lower().startswith(q.lower()) else 2)})
     out.sort(key=lambda r: (r['_rank'], -(r['updatedAt'].timestamp() if r['updatedAt'] else 0)))

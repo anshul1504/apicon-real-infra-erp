@@ -30,23 +30,26 @@ def contexts(request):
 @extend_schema(responses=serializers.ListField())
 @api_view(["GET"])
 def my_approvals(request):
-    items = []
-    for task, doc in engine.inbox(request.user):
-        items.append({
-            "taskId": str(task.pk), "stage": task.stage_name, "dueAt": task.due_at,
-            "resource": task.instance.resource, "recordId": str(doc.pk), "documentNo": doc.document_no,
-            "link": engine.record_link(task.instance.resource, doc.pk),
-            "title": getattr(doc, "legal_name", "") or getattr(doc, "purpose", ""),
-            "status": doc.status, "version": doc.version, "projectId": str(doc.project_id or ""),
-            "projectIds": sorted({str(p) for p in (doc.project_id, getattr(doc, 'destination_project_id', None), getattr(doc, 'origin_project_id', None)) if p}),
-            "submittedBy": task.instance.submitted_by.get_full_name() or task.instance.submitted_by.username,
-            "submittedAt": task.instance.submitted_at,
-            "register": doc._meta.verbose_name.title(), "amount": task.instance.amount,
-            "decideApi": f"{DECIDE_API[task.instance.resource]}/{doc.pk}/transitions" if task.instance.resource in DECIDE_API else None,
-            "noteRequired": sorted(engine.NOTE_REQUIRED), "stageRoles": task.roles,
-            "project": getattr(getattr(doc, 'project', None), 'code', '') if getattr(doc, 'project_id', None) else '',
-        })
+    items = [approval_item(task, doc) for task, doc in engine.inbox(request.user)]
     return Response({"items": items, "nextCursor": None})
+
+
+def approval_item(task, doc):
+    """One pending approval as the inbox / phone sees it (also used by the mobile record view)."""
+    return {
+        "taskId": str(task.pk), "stage": task.stage_name, "dueAt": task.due_at,
+        "resource": task.instance.resource, "recordId": str(doc.pk), "documentNo": doc.document_no,
+        "link": engine.record_link(task.instance.resource, doc.pk),
+        "title": getattr(doc, "legal_name", "") or getattr(doc, "purpose", ""),
+        "status": doc.status, "version": doc.version, "projectId": str(doc.project_id or ""),
+        "projectIds": sorted({str(p) for p in (doc.project_id, getattr(doc, 'destination_project_id', None), getattr(doc, 'origin_project_id', None)) if p}),
+        "submittedBy": task.instance.submitted_by.get_full_name() or task.instance.submitted_by.username,
+        "submittedAt": task.instance.submitted_at,
+        "register": doc._meta.verbose_name.title(), "amount": task.instance.amount,
+        "decideApi": f"{DECIDE_API[task.instance.resource]}/{doc.pk}/transitions" if task.instance.resource in DECIDE_API else None,
+        "noteRequired": sorted(engine.NOTE_REQUIRED), "stageRoles": task.roles,
+        "project": getattr(getattr(doc, 'project', None), 'code', '') if getattr(doc, 'project_id', None) else '',
+    }
 
 
 # MB-02: registers whose approve / return / reject run through their own `/{api}/{id}/transitions` endpoint with

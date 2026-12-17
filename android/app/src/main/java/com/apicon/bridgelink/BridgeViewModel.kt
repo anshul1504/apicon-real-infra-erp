@@ -50,6 +50,59 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     var history by mutableStateOf(emptyList<JSONObject>()); private set
     var historyKind by mutableStateOf("waiting"); private set
     var loadingTab by mutableStateOf(false); private set
+    // ---- native ERP registers (every module) ----
+    var modules by mutableStateOf(emptyList<JSONObject>()); private set
+    /** Navigation stack inside the Modules tab: "register:<resource>" / "record:<resource>:<id>". */
+    var stack by mutableStateOf(emptyList<String>()); private set
+    var regData by mutableStateOf(JSONObject()); private set
+    var regItems by mutableStateOf(emptyList<JSONObject>()); private set
+    var regQuery by mutableStateOf(""); private set
+    var regStatus by mutableStateOf(""); private set
+    var regLoading by mutableStateOf(false); private set
+    var recordData by mutableStateOf(JSONObject()); private set
+    fun loadModules() = quiet { modules = api.call("mobile/modules" + (selected?.let { "?entity=${it.entityId}" } ?: "")).rows("items") }
+    /** Opens a record natively (from Approvals, Search, Ask Span …) inside the Modules tab. */
+    fun openNative(resource: String, id: String) {
+        tab = "modules"; error = ""; notice = ""; if (modules.isEmpty()) loadModules()
+        stack = emptyList(); openRecord(resource, id)
+    }
+    fun pushModule(key: String) { stack = stack + "module:$key" }
+    fun openRegister(resource: String) { stack = stack + "register:$resource"; regQuery = ""; regStatus = ""; regItems = emptyList(); regData = JSONObject(); fetchRegister(resource, true) }
+    fun registerFilter(resource: String, q: String? = null, status: String? = null) { q?.let { regQuery = it }; status?.let { regStatus = it }; fetchRegister(resource, true) }
+    fun moreRegister(resource: String) { if (!regLoading && regData.optString("nextCursor").let { it.isNotEmpty() && it != "null" }) fetchRegister(resource, false) }
+    private fun fetchRegister(resource: String, reset: Boolean) {
+        regLoading = true
+        quiet {
+            try {
+                val cur = if (reset) "" else "&cursor=" + regData.optString("nextCursor")
+                val d = api.call("mobile/registers/$resource?limit=30$cur&q=" + java.net.URLEncoder.encode(regQuery, "UTF-8") + "&status=" + regStatus +
+                    (selected?.let { "&entity=${it.entityId}" } ?: ""))
+                regItems = if (reset) d.rows("items") else regItems + d.rows("items"); regData = d
+            } finally { regLoading = false }
+        }
+    }
+    fun openRecord(resource: String, id: String) { stack = stack + "record:$resource:$id"; recordData = JSONObject(); quiet { recordData = api.call("mobile/records/$resource/$id") } }
+    fun reloadRecord() { stack.lastOrNull()?.takeIf { it.startsWith("record:") }?.split(":")?.let { (_, r, i) -> quiet { recordData = api.call("mobile/records/$r/$i") } } }
+    fun back(): Boolean {
+        if (stack.isEmpty()) return false
+        stack = stack.dropLast(1)
+        stack.lastOrNull()?.let { top -> if (top.startsWith("register:")) fetchRegister(top.removePrefix("register:"), true) }
+        return true
+    }
+    // ---- in-app ERP viewer (web routes open inside the app, never in an external browser) ----
+    var webPath by mutableStateOf<String?>(null); private set
+    var webSession by mutableStateOf(JSONObject()); private set
+    /** Opens an ERP route in the in-app viewer with a freshly validated session (refreshes the access token if needed). */
+    fun openInApp(path: String) {
+        if (LinkPolicy.webRoute(path, BuildConfig.WEB_BASE) == null) return
+        quiet {
+            api.call("me")  // forces a token refresh when the access token has expired
+            val v = vault.read()
+            webSession = json("access" to v.optString("access"), "entity" to (selected?.entityId ?: ""), "project" to (selected?.projectId ?: ""), "site" to (selected?.siteId ?: ""))
+            webPath = path
+        }
+    }
+    fun closeWeb() { webPath = null }
     // ---- Ask Span (assistant) ----
     var chat by mutableStateOf(emptyList<ChatMsg>()); private set
     var chatBusy by mutableStateOf(false); private set
@@ -61,8 +114,9 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             busy = true; error = ""; notice = ""
             try { block() } catch (e: ApiFailure) {
-                error = e.message ?: "Request failed"
-                if (e.status == 401 && signedIn) { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); page = "login" }
+                val expired = e.status == 401 && vault.read().optString("access").isNotEmpty()
+                error = if (expired) "Your session has ended. Please sign in again." else (e.message ?: "Request failed")
+                if (expired) { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); page = "login" }
             } catch (_: java.io.IOException) { error = "Cannot connect. Check your internet connection and try again." }
             catch (_: Exception) { error = "Unable to complete this action. Please try again." }
             finally { busy = false }
@@ -125,6 +179,7 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
             "approvals" -> quiet { approvals = api.call("me/approvals").rows("items"); if (historyKind != "waiting") history = api.call("me/approvals/history?kind=$historyKind").rows("items") }
             "alerts" -> quiet { notifications = api.call("notifications?tab=$notifyTab&limit=40") }
             "profile" -> quiet { notifyPrefs = api.call("notifications/preferences") }
+            "modules" -> { stack = emptyList(); if (modules.isEmpty()) loadModules() }
             "span" -> if (aiOn == null) quiet { aiOn = api.call("assistant/status").optBoolean("ai") }
         }
     }
@@ -150,7 +205,7 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
             done()
         } catch (e: ApiFailure) {
             if (e.conflict) { notice = "This document changed since you opened it. The list is refreshed — review it again."; done() } else throw e
-        } finally { approvals = api.call("me/approvals").rows("items") }
+        } finally { approvals = api.call("me/approvals").rows("items"); if (stack.lastOrNull()?.startsWith("record:") == true) reloadRecord() }
     }
     fun alertsTab(t: String) { notifyTab = t; quiet { notifications = api.call("notifications?tab=$t&limit=40") } }
     fun markRead(id: String?) = quiet {
@@ -223,6 +278,6 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         val refresh = vault.read().optString("refresh")
         // Always discard local credentials, even if the server is unavailable.
         try { if (refresh.isNotEmpty()) api.call("auth/logout", json("refresh" to refresh), false) }
-        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login"; tab = "home"; dashboard = JSONObject(); notifications = JSONObject(); results = emptyList(); history = emptyList(); chat = emptyList(); aiOn = null }
+        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login"; tab = "home"; dashboard = JSONObject(); notifications = JSONObject(); results = emptyList(); history = emptyList(); chat = emptyList(); aiOn = null; webPath = null; webSession = JSONObject(); modules = emptyList(); stack = emptyList() }
     }
 }

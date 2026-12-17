@@ -34,7 +34,7 @@
               <div style="margin:6px 0 2px;font-size:14px;font-weight:600;color:#0E121D;line-height:1.4;">{{ r.title }}</div>
               {% if r.body %}<div style="font-size:12.5px;color:#4D5765;line-height:1.5;">{{ r.body }}</div>{% endif %}
             </td>
-            <td width="78" align="right" valign="middle" style="padding:12px 14px 12px 0;"><a href="{{ r.url }}" style="font-size:12px;font-weight:600;color:#465AA3;text-decoration:none;white-space:nowrap;">Open &rarr;</a></td></tr>
+            <td width="78" align="right" valign="middle" style="padding:12px 14px 12px 0;">{% if r.url %}<a href="{{ r.url }}" style="font-size:12px;font-weight:600;color:#465AA3;text-decoration:none;white-space:nowrap;">Open &rarr;</a>{% endif %}</td></tr>
           </table>{% endfor %}
           {% if more %}<p style="margin:4px 0 0;font-size:12px;color:#4D5765;">+ {{ more }} more in BridgeLink</p>{% endif %}
         </td></tr>
@@ -45,7 +45,7 @@
     </td></tr>
     <tr><td align="center" style="padding:22px 12px 0;font-family:Poppins,'Segoe UI',Helvetica,Arial,sans-serif;font-size:11.5px;line-height:1.7;color:#8A93A6;">
       {{ footer }}<br>
-      <a href="{{ settings_url }}" style="color:#465AA3;text-decoration:none;">Notification settings</a> &nbsp;·&nbsp; BridgeLink ERP · Apicon Real Infra<br>
+      {% if settings_url %}<a href="{{ settings_url }}" style="color:#465AA3;text-decoration:none;">Notification settings</a> &nbsp;·&nbsp; {% endif %}BridgeLink ERP · Apicon Real Infra<br>
       This is an automated message — please do not reply.
     </td></tr>
   </table>

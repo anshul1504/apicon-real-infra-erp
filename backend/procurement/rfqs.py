@@ -128,6 +128,8 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
         r.document_no = r.document_no or next_document_no(r.entity, r.DOC_TYPE)
         r.status = S.PUBLISHED
         emit("rfq.published", f"rfq:{r.pk}:published", {"id": str(r.pk)})
+        from . import quote_links
+        quote_links.queue(r.pk, reason="invite")  # email each vendor its quote link after commit
     elif action == "amend":  # extend deadline / re-issue with auditable amendment
         if r.status != S.PUBLISHED:
             raise DomainError("Only a published RFQ can be amended", code="INVALID_TRANSITION", status=409)
@@ -140,12 +142,16 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
             r.bid_deadline = bid_deadline
         r.revision += 1
         emit("rfq.amended", f"rfq:{r.pk}:rev:{r.revision}", {"id": str(r.pk), "revision": r.revision})
+        from . import quote_links
+        quote_links.queue(r.pk, reason="amend")
     elif action == "invite":
         if r.status not in (S.DRAFT, S.PUBLISHED) or now >= r.bid_deadline:
             raise DomainError("Vendors can be added only before the deadline", code="INVALID_TRANSITION", status=409)
         _vendors(r.org_id, vendors or [])
-        for v in vendors or []:
-            RfqInvite.objects.get_or_create(rfq=r, vendor=v)
+        new = [inv.pk for inv, made in (RfqInvite.objects.get_or_create(rfq=r, vendor=v) for v in vendors or []) if made]
+        if new and r.status == S.PUBLISHED:
+            from . import quote_links
+            quote_links.queue(r.pk, new, reason="invite")
     elif action == "open":
         if r.status != S.PUBLISHED:
             raise DomainError("Only a published RFQ can be opened", code="INVALID_TRANSITION", status=409)
@@ -175,7 +181,7 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
 
 
 @transaction.atomic
-def submit_quote(user, rfq, vendor, data, *, via="portal"):
+def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
     """Vendor (portal) or buyer (offline quote) submits a new sealed revision. Late bids go to the exception queue."""
     r = Rfq.objects.select_for_update().get(pk=rfq.pk)
     invite = RfqInvite.objects.filter(rfq=r, vendor=vendor).first()
@@ -200,7 +206,7 @@ def submit_quote(user, rfq, vendor, data, *, via="portal"):
         prev.save(update_fields=["is_current"])
     q = Quotation.objects.create(
         rfq=r, vendor=vendor, revision=(prev.revision + 1) if prev else 1, rfq_revision=r.revision, via=via,
-        submitted_by=user, validity_days=data.get("validity_days", 30), delivery_terms=data.get("delivery_terms", ""),
+        submitted_by=user, submitted_name=(name or "")[:120], validity_days=data.get("validity_days", 30), delivery_terms=data.get("delivery_terms", ""),
         payment_terms=data.get("payment_terms", ""), notes=data.get("notes", ""), is_late=late,
         late_status=Quotation.Late.PENDING if late else Quotation.Late.NONE,
         currency=(data.get("currency") or "INR").upper(), fx_rate=data.get("fx_rate") or Decimal("1"))
@@ -216,11 +222,15 @@ def submit_quote(user, rfq, vendor, data, *, via="portal"):
     invite.save(update_fields=["status"])
     audit("rfq.quote_late" if late else "rfq.quote", r, actor=user,
           data={"vendor": str(vendor.pk), "revision": q.revision, "via": via})  # never log prices before opening
+    if via == "link":  # tell the buyer in-app (and by email per their settings) — no rates in the message
+        from notify.services import _add
+        _add(r.created_by, f"rfqquote:{q.pk}", "alert", f"{r.document_no} · quotation received from {vendor.legal_name}",
+             f"Revision {q.revision}{' · LATE' if late else ''} · sealed until opening", f"/procurement/rfqs/{r.pk}")
     return q
 
 
 @transaction.atomic
-def decline(user, rfq, vendor, reason):
+def decline(user, rfq, vendor, reason):  # user is None when declined from a quote link
     invite = RfqInvite.objects.filter(rfq=rfq, vendor=vendor).first()
     if not invite or rfq.status != S.PUBLISHED:
         raise DomainError("This RFQ is not open", code="NOT_INVITED", status=409)

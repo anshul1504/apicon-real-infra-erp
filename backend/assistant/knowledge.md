@@ -124,6 +124,14 @@ Vendor portal: external vendor users (e.g. vendor.ganesh for Shree Ganesh Steel 
 "My RFQ invitations" — only RFQs they are invited to and only their own quotations. They enter rate per unit (excl. GST),
 GST %, freight, delivery days, optional substitute, validity and terms; the total landed value is shown live. They can
 revise until the deadline (each submission is a new revision) or decline to bid.
+Quote links (no vendor login): when an RFQ is published, every invited vendor gets an email (to the vendor's contact
+emails) with a personal "Submit quotation" link. The vendor opens it, types only the rate per unit and submits —
+GST 18 %, no freight, 7-day lead time, the RFQ's terms and the contact's name are pre-filled (tap "change" to edit any) — the quotation lands sealed in the RFQ (marked "via link") exactly like a portal bid, and the
+buyer gets a notification. On the RFQ page each vendor card shows "Sent …" / "Opened"; use "Email quote links" (all),
+"Email"/"Resend" (one vendor) or "Copy link" to share on WhatsApp. Newly invited vendors and amendments are emailed
+automatically. The link works only while bids are being collected; after the deadline a quote is marked late and goes to
+the late-bid queue. Vendors with only test/demo email addresses are not mailed — add a real contact email in Vendors.
+After the deadline: Open bids → Compare & award as usual.
 Demo: RFQ/APC/2026-27/00001 cement (published, sealed, Ganesh has bid); RFQ/APC/2026-27/00002 TMT 25mm (opened,
 three bids — Western Crane L1 in the demo data).
 
@@ -870,7 +878,8 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
 - **Long registers load in pages:** DPRs, customer receipts and contractor attendance show **Load more · x of total** at the bottom. CSV exports and the summary tiles always cover the whole filtered register, never just the loaded page.
 
 ## BridgeLink Android app (11 Dec 2026)
-- Sign in with your work email. The bottom menu has Home, Approvals, **Scan QR** (the yellow centre button), Alerts and Profile.
+- Sign in with your work email. The bottom menu has Home, **Modules**, **Scan QR** (the yellow centre button), Approvals and Alerts; Profile is the person icon on Home.
+  - **Modules:** every module your role can open (Procurement, Projects, Contracts, Quality, Sales, Accounts, HR, Labour, Assets, Plant, IT Helpdesk). Open a module → its registers with counts and "Create" shortcuts → a register list with search, status filters and endless scroll → a record page with details, line items, activity timeline and, if it is waiting on you, "Review & decide".
   - **Home:** greeting, site picker, search bar, "Waiting on you" card, KPI tiles, Ask Span card, quick actions, charts for your role.
   - **Approvals:** Waiting / Submitted / Decided. Open a card to approve, return or reject; a note is needed to return or reject, and you confirm before it is sent. If the document changed since you opened it, the app refreshes and asks you to review again.
   - **Search:** tap the search bar on Home; finds any record your role can open.
@@ -878,4 +887,4 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
   - **Profile:** your roles, counts, current site, email and reminder settings, sign out.
 - **Ask Span** on the phone: the round Span button above the menu (or the Ask Span card on Home). Ask in English or Hindi, tap starter questions, or use the ☰ guided menu (Approvals, Create something, Find a record, Reports, How do I…). Record links in answers open the record; /inbox opens the Approvals tab.
 - **Scan QR** is the centre menu button and the header icon. If the camera can't scan, type the printed code on the sign-in screen.
-- Forms such as material request, DPR, snag and leave currently open in the web ERP. Native capture forms with offline sync come next.
+- Forms and records (material request, DPR, snag, leave, any document link) open **inside the app** in the built-in ERP viewer, already signed in with your site selected — not in a browser. Use the back arrow to go back, ✕ to close; file/photo upload works. Fully native offline forms come next.

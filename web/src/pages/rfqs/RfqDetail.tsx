@@ -1,7 +1,7 @@
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
-import { CheckCircleFilled, ClockCircleOutlined, LockOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, EyeOutlined, LockOutlined, MailOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -45,6 +45,21 @@ export default function RfqDetail() {
       message.success("Offline quotation recorded and sealed"); setModal(null); form.resetFields(); refresh();
     } catch (e) { message.error(errorText(e)); }
   };
+  const sendLinks = async (vendorIds?: string[], rotate = false) => {
+    try {
+      const out = await api<any>(`/rfqs/${id}/send-links`, { method: "POST", body: { vendorIds, rotate } });
+      const sent = out.items.filter((x: any) => x.sent), skipped = out.items.filter((x: any) => !x.sent);
+      if (sent.length) message.success(`Quote link emailed to ${sent.map((x: any) => x.vendor).join(", ")}`);
+      skipped.forEach((x: any) => message.warning(`${x.vendor}: ${x.reason}`));
+      refresh();
+    } catch (e) { message.error(errorText(e)); }
+  };
+  const copyLink = async (vendorId: string) => {
+    try {
+      const out = await api<any>(`/rfqs/${id}/quote-link`, { method: "POST", body: { vendorId } });
+      await navigator.clipboard.writeText(out.url); message.success(`Link for ${out.vendor} copied — share it on WhatsApp or email`);
+    } catch (e) { message.error(errorText(e)); }
+  };
   const decideLate = async (note: string) => {
     try { await api(`/rfqs/${id}/late/${late!.id}`, { method: "POST", body: { accept: late!.accept, note } }); message.success("Late bid decided"); setLate(null); form.resetFields(); refresh(); }
     catch (e) { message.error(errorText(e)); }
@@ -70,6 +85,7 @@ export default function RfqDetail() {
           {(d.status === "opened" || d.award) && <Button type={d.status === "opened" && !d.award ? "primary" : "default"} icon={<TrophyFilled />} onClick={() => nav(`/procurement/rfqs/${id}/award`)}>{d.award ? `Award · ${d.award.status.replace("_", " ")}` : "Compare & award"}</Button>}
           {can("open") && <Button type="primary" icon={<LockOutlined />} onClick={() => setModal("open")}>Open bids</Button>}
           {can("record_quote") && <Button onClick={() => setModal("record")}>Record offline quote</Button>}
+          {d.status === "published" && can("record_quote") && <Button icon={<MailOutlined />} onClick={() => sendLinks()}>Email quote links</Button>}
           {can("invite") && <Button onClick={() => setModal("invite")}>Invite vendors</Button>}
           {can("amend") && <Button onClick={() => setModal("amend")}>Amend / extend</Button>}
           {can("cancel") && <Button danger onClick={() => (d.status === "draft" ? act("cancel") : setModal("cancel"))}>Cancel</Button>}
@@ -116,7 +132,12 @@ export default function RfqDetail() {
                 <div key={i.vendor.id} className={`bid-card ${i.status}`}>
                   <div className="top"><b>{i.vendor.name}</b>{i.status === "quoted" ? <CheckCircleFilled className="ok" /> : i.status === "declined" ? <StopOutlined className="bad" /> : <ClockCircleOutlined className="wait" />}</div>
                   <small>{i.vendor.city}</small>
-                  <div className="st">{i.status === "quoted" ? <><LockOutlined /> Sealed bid · rev {bid?.revision} · {dayjs(bid?.submittedAt).format("DD MMM, h:mm A")}{bid?.via === "buyer" && " · offline"}</> : i.status === "declined" ? `Declined${i.declineReason ? ` — ${i.declineReason}` : ""}` : "Awaiting bid"}</div>
+                  <div className="st">{i.status === "quoted" ? <><LockOutlined /> Sealed bid · rev {bid?.revision} · {dayjs(bid?.submittedAt).format("DD MMM, h:mm A")}{bid?.via === "buyer" && " · offline"}{bid?.via === "link" && " · via link"}</> : i.status === "declined" ? `Declined${i.declineReason ? ` — ${i.declineReason}` : ""}` : "Awaiting bid"}</div>
+                  {d.status === "published" && <div className="link-st">
+                    {i.link?.sentAt ? <Tooltip title={i.link.sentTo}><span><MailOutlined /> Sent {dayjs(i.link.sentAt).format("DD MMM, h:mm A")}</span></Tooltip> : <span className="muted"><MailOutlined /> Link not emailed</span>}
+                    {i.link?.openedAt && <span><EyeOutlined /> Opened</span>}
+                    {can("record_quote") && <span className="acts"><Button size="small" type="link" onClick={() => sendLinks([i.vendor.id])}>{i.link?.sentAt ? "Resend" : "Email"}</Button><Button size="small" type="link" icon={<CopyOutlined />} onClick={() => copyLink(i.vendor.id)}>Copy link</Button></span>}
+                  </div>}
                 </div>
               );
             })}

@@ -111,11 +111,11 @@ fun isPast(iso: String?): Boolean = runCatching { OffsetDateTime.parse(iso).toIn
 
 // =========================================== SIGNED-IN SHELL ===========================================
 data class TabDef(val key: String, val label: String, val icon: ImageVector)
-val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("approvals", "Approvals", Icons.Default.CheckCircle),
-    TabDef("alerts", "Alerts", Icons.Default.Notifications), TabDef("profile", "Profile", Icons.Default.Person))
+val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", "Modules", Icons.Default.Menu),
+    TabDef("approvals", "Approvals", Icons.Default.CheckCircle), TabDef("alerts", "Alerts", Icons.Default.Notifications))
 
 @Composable fun AppShell(vm: BridgeViewModel, scan: () -> Unit, web: (String) -> Unit) {
-    val chatMode = vm.tab == "span"
+    val chatMode = vm.tab == "span" || (vm.tab == "modules" && vm.stack.isNotEmpty())
     Box(Modifier.fillMaxSize().background(Brand.Surface)) {
         Crossfade(vm.tab, animationSpec = tween(220), label = "tab") { t ->
             when (t) {
@@ -124,11 +124,12 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("approvals"
                 "alerts" -> AlertsScreen(vm, web)
                 "profile" -> ProfileScreen(vm, web)
                 "span" -> SpanScreen(vm, scan, web)
+                "modules" -> ModulesScreen(vm, web)
                 else -> HomeScreen(vm, scan, web)
             }
         }
         if (vm.loadingTab || vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding(), color = Brand.Accent, trackColor = Color.Transparent)
-        if (!chatMode && vm.tab != "search") Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 100.dp)
+        if (vm.tab == "home") Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 100.dp)
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { vm.open("span") }.testTag("spanFab"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             SpanAvatar(58.dp)
@@ -197,7 +198,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("approvals"
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 150.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         item {
             CurvedHeader("${if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"}, $first", roleOf(vm.me),
-                trailing = { GlassIcon(painterResource(R.drawable.ic_qr), "Scan QR", scan); GlassIcon(rememberVectorPainter(Icons.Default.Refresh), "Refresh") { vm.open("home") } }) {
+                trailing = { GlassIcon(rememberVectorPainter(Icons.Default.Refresh), "Refresh") { vm.open("home") }; GlassIcon(rememberVectorPainter(Icons.Default.Person), "Profile") { vm.open("profile") } }) {
                 ContextChip(vm)
                 Row(Modifier.padding(top = 12.dp, bottom = 26.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { vm.open("search") }.padding(horizontal = 14.dp).testTag("homeSearch"),
                     verticalAlignment = Alignment.CenterVertically) {
@@ -227,6 +228,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("approvals"
                 SectionCard("Quick actions") {
                     val mods = vm.me.optJSONArray("modules")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
                     val acts = listOfNotNull(
+                        Triple("All modules", Icons.Default.Menu, { vm.open("modules") }),
                         Triple("Approvals", Icons.Default.CheckCircle, { vm.open("approvals") }),
                         if ("procurement" in mods) Triple("Material request", Icons.Default.Add, { web("/procurement/material-requests/new") }) else null,
                         if ("projects" in mods) Triple("Daily progress", Icons.Default.DateRange, { web("/projects/dpr/new") }) else null,
@@ -371,7 +373,7 @@ fun roleOf(me: JSONObject) = me.optJSONArray("roles")?.let { r -> (0 until r.len
     }
 }
 
-@Composable private fun DecisionSheet(vm: BridgeViewModel, t: JSONObject, close: () -> Unit, web: (String) -> Unit) {
+@Composable fun DecisionSheet(vm: BridgeViewModel, t: JSONObject, close: () -> Unit, web: (String) -> Unit) {
     var note by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<String?>(null) }
     val native = t.optString("decideApi").let { it.isNotEmpty() && it != "null" }
@@ -382,7 +384,8 @@ fun roleOf(me: JSONObject) = me.optJSONArray("roles")?.let { r -> (0 until r.len
             InfoLine("Due", shortDate(t.optString("dueAt")) + if (isPast(t.optString("dueAt"))) " · overdue" else "")
             if (t.optString("project").isNotEmpty()) InfoLine("Project", t.optString("project"))
             t.optDouble("amount", Double.NaN).takeIf { !it.isNaN() }?.let { InfoLine("Amount", money(it)) }
-            OutlinedButton({ web(t.optString("link")) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text("View full document & evidence") }
+            OutlinedButton({ if (t.optString("resource").isNotEmpty() && t.optString("recordId").isNotEmpty() && t.optString("decideApi").let { it.isNotEmpty() && it != "null" } && vm.tab != "modules") { close(); vm.openNative(t.optString("resource"), t.optString("recordId")) } else web(t.optString("link")) },
+                Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) { Text(if (vm.tab == "modules") "Open full document" else "View document details") }
             if (native) {
                 OutlinedTextField(note, { note = it }, label = { Text("Note (required to return / reject)") }, shape = RoundedCornerShape(16.dp), modifier = Modifier.fillMaxWidth(), minLines = 2)
                 if (vm.error.isNotEmpty()) Banner(vm.error, true)
@@ -421,7 +424,7 @@ fun roleOf(me: JSONObject) = me.optJSONArray("roles")?.let { r -> (0 until r.len
             if (q.trim().length >= 2 && vm.results.isEmpty() && !vm.loadingTab) item { SectionCard { EmptyState("No match", "Only records your role can open are searched") } }
             if (q.trim().length < 2) item { SectionCard { EmptyState("Find any record", "Type at least 2 characters") } }
             items(vm.results, key = { it.optString("link") }) { r ->
-                Row(Modifier.fillMaxWidth().clip(TileShape).background(Color.White).clickable { web(r.optString("link")) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clip(TileShape).background(Color.White).clickable { if (r.optString("id").isNotEmpty()) vm.openNative(r.optString("resource"), r.optString("id")) else web(r.optString("link")) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(42.dp).clip(RoundedCornerShape(13.dp)).background(Brand.PrimarySoft), contentAlignment = Alignment.Center) { Icon(Icons.Default.List, null, tint = Brand.Primary) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {

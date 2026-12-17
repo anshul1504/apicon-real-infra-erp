@@ -4,13 +4,15 @@ from decimal import Decimal
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, serializers, status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.response import Response
 
 from core.api.idempotency import idempotent
 from core.api.scoped import ScopedViewSetMixin
 from core.models import AuditEvent, Project
-from core.services import Forbidden
+from core.services import DomainError, Forbidden, audit
 from vendors.models import Vendor
 
 from . import rfqs as svc
@@ -155,7 +157,8 @@ class RfqOut(serializers.ModelSerializer):
             quotes.setdefault(q.vendor_id, []).append(q)
         return [{"vendor": {"id": str(i.vendor_id), "name": i.vendor.legal_name, "city": i.vendor.city,
                             "eligible": i.vendor.award_eligible},
-                 "status": i.status, "declineReason": i.decline_reason, "revisions": len(quotes.get(i.vendor_id, []))}
+                 "status": i.status, "declineReason": i.decline_reason, "revisions": len(quotes.get(i.vendor_id, [])),
+                 "link": {"sentAt": i.link_sent_at, "sentTo": i.link_sent_to, "openedAt": i.link_opened_at}}
                 for i in o.invites.all()]
 
     def get_bids(self, o):
@@ -379,3 +382,104 @@ class PortalRfqViewSet(viewsets.GenericViewSet):
             raise Http404
         svc.decline(request.user, r, v, str(request.data.get("reason", "")))
         return Response(self._row(r, v, detail=True))
+
+
+# ------------------------------------------------------------------ quote links (buyer side)
+class LinksIn(serializers.Serializer):
+    vendorIds = serializers.ListField(child=serializers.UUIDField(), required=False)
+    rotate = serializers.BooleanField(required=False, default=False)
+
+
+class RfqLinkViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
+    """POST /rfqs/{id}/send-links — (re)email quote links; POST /rfqs/{id}/quote-link — one vendor's link to share by hand."""
+    resource = "rfq"
+
+    def _rfq(self, pk):
+        r = self.get_object_or_404(Rfq.objects.select_related("project"), pk)
+        if not self.authz.can(r.RESOURCE, "submit", r).allowed:
+            raise Forbidden("You are not allowed to send quote links")
+        if r.status != Rfq.Status.PUBLISHED:
+            raise DomainError("Quote links work only while the RFQ is collecting bids", code="INVALID_TRANSITION", status=409)
+        return r
+
+    @extend_schema(request=LinksIn, responses=serializers.DictField())
+    def send(self, request, pk=None):
+        from . import quote_links
+        r = self._rfq(pk)
+        s = LinksIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        invites = r.invites.select_related("vendor")
+        if s.validated_data.get("vendorIds"):
+            invites = invites.filter(vendor_id__in=s.validated_data["vendorIds"])
+        return Response({"items": quote_links.send(r, list(invites), actor=request.user, rotate=s.validated_data["rotate"], reason="manual")})
+
+    @extend_schema(request=serializers.DictField(), responses=serializers.DictField())
+    def link(self, request, pk=None):
+        from . import quote_links
+        r = self._rfq(pk)
+        inv = r.invites.select_related("vendor").filter(vendor_id=request.data.get("vendorId")).first()
+        if not inv:
+            raise Http404
+        url = quote_links.url_for(inv)
+        audit("rfq.quote_link_copied", r, actor=request.user, data={"vendor": str(inv.vendor_id)})
+        return Response({"url": url, "vendor": inv.vendor.legal_name})
+
+
+# ------------------------------------------------------------------ quote links (vendor side, no login)
+class LinkQuoteIn(QuoteIn):
+    name = serializers.CharField(max_length=120)  # person submitting on behalf of the vendor
+
+
+@api_view(["GET", "POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle])
+def public_quote(request, token):
+    """GET: the RFQ as this vendor may see it (+ its own revisions). POST: submit / revise the sealed quotation."""
+    from django.utils import timezone
+    from iam import otp
+    from . import quote_links
+    inv = quote_links.resolve(token)
+    if not inv:
+        raise DomainError("This quotation link is not valid. Ask the buyer to resend it.", code="LINK_INVALID", status=404)
+    r, v = inv.rfq, inv.vendor
+    otp.rate_limit(f"quote-link:{inv.pk}", 60, 600)
+    if request.method == "POST":
+        s = LinkQuoteIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        if any(l["rfq_line"].rfq_id != r.pk for l in d["lines"]):
+            raise DomainError("Quote every line of this RFQ", field_errors={"lines": ["invalid"]})
+        name = d.pop("name")
+        svc.submit_quote(None, r, v, d, via="link", name=name)
+        inv.refresh_from_db()
+    elif not inv.link_opened_at:
+        inv.link_opened_at = timezone.now()
+        inv.save(update_fields=["link_opened_at"])
+    r = Rfq.objects.select_related("project", "entity").prefetch_related("lines__item", "lines__uom", "lines__indent_line__indent").get(pk=r.pk)
+    mine = list(r.quotations.filter(vendor=v).prefetch_related("lines__rfq_line"))
+    accepting = r.status == Rfq.Status.PUBLISHED
+    late = timezone.now() >= r.bid_deadline
+    return Response({
+        "buyer": getattr(r.entity, "name", "Apicon Real Infra"), "vendor": {"name": v.legal_name, "city": v.city, "eligible": v.award_eligible},
+        "rfq": {"documentNo": r.document_no, "title": r.title, "status": r.status, "revision": r.revision, "bidDeadline": r.bid_deadline.isoformat(),
+                "project": r.project.name, "deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
+                "lines": [{"id": str(l.pk), "lineNo": l.line_no, "item": l.item.name, "code": l.item.code, "uom": l.uom.code,
+                           "qty": _q(l.qty), "spec": l.spec} for l in r.lines.all()]},
+        "inviteStatus": inv.status, "accepting": accepting and v.award_eligible, "late": late,
+        "contactName": next((c.name for c in v.contacts.all() if c.name), ""),  # pre-fills "Your name"
+        "myQuotes": [quote_row(q, r, with_rates=True) | {"submittedName": q.submitted_name} for q in mine],
+    }, status=201 if request.method == "POST" else 200)
+
+
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle])
+def public_quote_decline(request, token):
+    from . import quote_links
+    inv = quote_links.resolve(token)
+    if not inv:
+        raise DomainError("This quotation link is not valid. Ask the buyer to resend it.", code="LINK_INVALID", status=404)
+    svc.decline(None, inv.rfq, inv.vendor, str(request.data.get("reason", ""))[:300])
+    return Response({"ok": True})

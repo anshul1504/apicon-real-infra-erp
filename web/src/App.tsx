@@ -68,6 +68,7 @@ import VerifyOtp from "./pages/auth/VerifyOtp";
 import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
 import QrLanding from "./pages/QrLanding";
+import VendorQuote from "./pages/quote/VendorQuote";
 import Dashboard from "./pages/Dashboard";
 import MyProfile from "./pages/MyProfile";
 import Launcher from "./pages/Launcher";
@@ -123,6 +124,7 @@ export default function App() {
       <Route path="/reset-password" element={<PublicOnly><ResetPassword /></PublicOnly>} />
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
+      <Route path="/quote/:token" element={<VendorQuote />} />
       <Route path="/print/bridge-quality/:type/:id" element={<Private><BridgeQualityPrint/></Private>}/>
       <Route path="/print/quality/:kind/:id" element={<Private><QualityPrint/></Private>}/>
       <Route path="/print/quality-snag/:id" element={<Private><SnagPrint/></Private>}/>

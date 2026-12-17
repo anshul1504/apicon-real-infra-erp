@@ -425,3 +425,15 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Backend: `/me/approvals` items carry `decideApi`, built from `core.api.views.DECIDE_API` (80 registers) and verified by test. Registers that need extra decision inputs are left out, so the app opens the ERP for them.
 - Build: `JAVA_HOME=/opt/homebrew/opt/openjdk@17/... ./gradlew --offline assembleDebug`. Install on AVD `Medium_Phone_API_37.0`. The emulator reaches the dev server at `10.0.2.2:8000` / `:5173`.
 - Tests: `testDebugUnitTest`, `connectedDebugAndroidTest` (ShellTest, VaultTest).
+
+
+## Vendor quote links (2026-12-11)
+- `procurement/quote_links.py` (sign / resolve / send), `procurement/tasks.py` (`procurement.send_quote_links`), public views `public_quote` / `public_quote_decline` in `rfq_api.py`, web `pages/quote/VendorQuote.tsx` at `/quote/:token`.
+- Migration `procurement.0027_rfq_quote_links` (applied to dev DB). The Celery worker must be restarted once so it registers the new task (until then, sending falls back only if the broker is down).
+- Vendor emails come from Vendor → contacts. `notify.services.send_branded` is the shared branded mail helper.
+
+## Android in-app ERP viewer (2026-12-11)
+- `ErpWeb.kt` (`ErpWebScreen`), `BridgeViewModel.openInApp(path)`; `MainActivity.openWeb` now routes there. File chooser via `FilePick` + `GetMultipleContents`.
+
+## Android native modules (2026-12-11)
+- Backend `core/mobile_api.py` (+ `approval_item` helper in `core/api/views.py`); Android `Modules.kt`; nav: Home · Modules · Scan QR · Approvals · Alerts (Profile from Home header). Web `Shell.tsx` renders content-only when the user-agent contains `BridgeLinkApp/`.

@@ -9,6 +9,7 @@ from core import dashboard_api, search_api
 from notify import api as notify_api
 from files import api as files_api, company_api, documents as files_documents
 from assistant import api as assistant_api
+from core import mobile_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
@@ -157,6 +158,9 @@ api = [
     path("auth/password/reset", auth_api.reset),
     path("auth/logout", auth_api.logout),
     path("auth/refresh", BoundedRefreshView.as_view()),
+    path("mobile/modules", mobile_api.modules),
+    path("mobile/registers/<str:resource>", mobile_api.register),
+    path("mobile/records/<str:resource>/<uuid:pk>", mobile_api.record),
     path("assistant/chat", assistant_api.chat),
     path("assistant/status", assistant_api.status),
     path("assistant/drafts/<uuid:pk>", assistant_api.draft),
@@ -228,6 +232,10 @@ api = [
     path("projects/<uuid:project_pk>/rfqs", rfq_api.ProjectRfqs.as_view({"post": "create"})),
     path("projects/<uuid:project_pk>/po-sources", po_api.ProjectPos.as_view({"get": "sources"})),
     path("projects/<uuid:project_pk>/purchase-orders", po_api.ProjectPos.as_view({"post": "create"})),
+    path("rfqs/<uuid:pk>/send-links", rfq_api.RfqLinkViewSet.as_view({"post": "send"})),
+    path("rfqs/<uuid:pk>/quote-link", rfq_api.RfqLinkViewSet.as_view({"post": "link"})),
+    path("public/quote/<str:token>", rfq_api.public_quote),
+    path("public/quote/<str:token>/decline", rfq_api.public_quote_decline),
     path("rfqs/<uuid:pk>/comparison", award_api.RfqComparison.as_view({"get": "comparison"})),
     path("rfqs/<uuid:pk>/award", award_api.RfqComparison.as_view({"post": "award"})),
     path("projects/<uuid:project_pk>/indents", indent_api.ProjectIndents.as_view({"post": "create"})),

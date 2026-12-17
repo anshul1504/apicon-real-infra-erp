@@ -20,15 +20,21 @@ import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 class MainActivity : ComponentActivity() {
     private val vm: BridgeViewModel by viewModels()
     private var scanError by mutableStateOf("")
+    private var pending: android.webkit.ValueCallback<Array<Uri>>? = null
+    private val pickFiles = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
+        pending?.onReceiveValue(uris.toTypedArray()); pending = null
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Brand.Dark.toArgb()))
         super.onCreate(savedInstanceState)
+        FilePick.launch = { cb -> pending?.onReceiveValue(null); pending = cb; pickFiles.launch("*/*") }
         setContent {
             BridgeTheme {
                 when {
                     !vm.signedIn -> AuthScreen(vm, scanError, ::scan)
+                    vm.webPath != null -> ErpWebScreen(vm)
                     vm.page == "actions" -> { BackHandler { vm.navigate("home") }; QrActionsScreen(vm, ::openWeb) }
-                    else -> { BackHandler(enabled = vm.tab != "home") { vm.open("home") }; AppShell(vm, ::scan, ::openWeb) }
+                    else -> { BackHandler(enabled = vm.tab != "home") { if (!(vm.tab == "modules" && vm.back())) vm.open("home") }; AppShell(vm, ::scan, ::openWeb) }
                 }
             }
         }
@@ -47,8 +53,6 @@ class MainActivity : ComponentActivity() {
             .startScan().addOnSuccessListener { barcode -> barcode.rawValue?.let { vm.openQr(it) } }
             .addOnFailureListener { scanError = "Scanner unavailable on this device. Try again when connected." }
     }
-    private fun openWeb(path: String) {
-        val url = LinkPolicy.webRoute(path, BuildConfig.WEB_BASE) ?: return
-        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-    }
+    /** ERP routes open inside the app (in-app viewer with the app session), never in an external browser. */
+    private fun openWeb(path: String) = vm.openInApp(path)
 }

@@ -127,9 +127,16 @@ STYLE = {'approval': ('#465AA3', '#EEF1FA', 'Approval'), 'reminder': ('#C98500',
 def _mail(user, subject, intro, rows, footer='', *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox')):
     """Branded HTML email (same design as the sign-in OTP mail: inline logo, accent bar, card rows) + plain-text twin.
     rows: (title, body, link[, category[, severity]])."""
+    send_branded(user.email, user.first_name or user.username, subject, intro, rows, footer or 'You get this because of your BridgeLink notification settings.',
+                 eyebrow=eyebrow, heading=heading, stats=stats, cta=cta, settings_link=True)
+
+
+def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox'), settings_link=False):
+    """Low-level branded mail to any address (staff or external party such as a vendor). Links may be paths or absolute URLs."""
     from email.mime.image import MIMEImage
     from django.template.loader import render_to_string
     from iam.otp import LOGO_PATH
+    url = lambda l: l if str(l or '').startswith('http') else _url(l)
     out = []
     for r in rows[:15]:
         cat = r[3] if len(r) > 3 else 'approval'
@@ -137,13 +144,13 @@ def _mail(user, subject, intro, rows, footer='', *, eyebrow='Notification', head
         sev = r[4] if len(r) > 4 else 'info'
         if (cat == 'approval' and sev == 'warning') or (cat == 'reminder' and sev == 'danger'): color, soft, badge = '#DC3545', '#FDECEE', 'Overdue'
         elif sev == 'danger': color, soft = '#DC3545', '#FDECEE'
-        out.append({'title': r[0], 'body': r[1], 'url': _url(r[2]), 'color': color, 'soft': soft, 'badge': badge})
-    ctx = {'subject': subject, 'eyebrow': eyebrow, 'heading': heading or subject.replace('[BridgeLink] ', ''), 'name': user.first_name or user.username,
+        out.append({'title': r[0], 'body': r[1], 'url': url(r[2]) if r[2] else '', 'color': color, 'soft': soft, 'badge': badge})
+    ctx = {'subject': subject, 'eyebrow': eyebrow, 'heading': heading or subject.replace('[BridgeLink] ', ''), 'name': name,
            'intro': intro, 'rows': out, 'more': max(0, len(rows) - 15), 'stats': stats or [], 'stats_width': int(100 / max(1, len(stats or [1]))),
-           'cta_label': cta[0], 'cta_url': _url(cta[1]), 'settings_url': _url('/me/notifications'),
-           'footer': footer or 'You get this because of your BridgeLink notification settings.', 'preheader': intro[:140]}
-    text = f'Namaste {ctx["name"]},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}\n  {_url(r[2])}' for r in rows) + f'\n\n{cta[0]}: {_url(cta[1])}\nSettings: {_url("/me/notifications")}\n\n— BridgeLink · Apicon Real Infra'
-    msg = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [user.email])
+           'cta_label': cta[0], 'cta_url': url(cta[1]), 'settings_url': _url('/me/notifications') if settings_link else '',
+           'footer': footer, 'preheader': intro[:140]}
+    text = f'Namaste {name},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}' + (f'\n  {url(r[2])}' if r[2] else '') for r in rows) + f'\n\n{cta[0]}: {url(cta[1])}\n\n— BridgeLink · Apicon Real Infra'
+    msg = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [to])
     msg.mixed_subtype = 'related'
     msg.attach_alternative(render_to_string('notify/email.html', ctx), 'text/html')
     with open(LOGO_PATH, 'rb') as fh:
@@ -152,6 +159,11 @@ def _mail(user, subject, intro, rows, footer='', *, eyebrow='Notification', head
     img.add_header('Content-Disposition', 'inline', filename='apicon-logo.png')
     msg.attach(img)
     msg.send()
+
+
+def mailable_address(email):
+    e = (email or '').strip().lower()
+    return bool(e) and '@' in e and not e.endswith(NO_MAIL_DOMAINS)
 
 
 def deliver(user, now=None):

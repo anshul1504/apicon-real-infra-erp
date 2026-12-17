@@ -165,6 +165,11 @@ class RfqInvite(models.Model):
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.INVITED)
     invited_at = models.DateTimeField(auto_now_add=True)
     decline_reason = models.CharField(max_length=300, blank=True)
+    # Quote link: the vendor quotes from an emailed, signed link without a portal login. Rotating the nonce revokes old links.
+    link_nonce = models.CharField(max_length=32, blank=True)
+    link_sent_at = models.DateTimeField(null=True, blank=True)
+    link_sent_to = models.CharField(max_length=500, blank=True)
+    link_opened_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = [("rfq", "vendor")]
@@ -186,9 +191,10 @@ class Quotation(models.Model):
     revision = models.PositiveSmallIntegerField(default=1)
     rfq_revision = models.PositiveSmallIntegerField(default=0)
     is_current = models.BooleanField(default=True)
-    via = models.CharField(max_length=10, default="portal")  # portal | buyer (offline quote recorded by buyer)
+    via = models.CharField(max_length=10, default="portal")  # portal | buyer (offline quote) | link (emailed quote link)
     submitted_at = models.DateTimeField(auto_now_add=True)
-    submitted_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    submitted_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+", null=True, blank=True)  # null = vendor via quote link
+    submitted_name = models.CharField(max_length=120, blank=True)  # who filled the quote link (vendor's person)
     validity_days = models.PositiveSmallIntegerField(default=30)
     delivery_terms = models.CharField(max_length=300, blank=True)
     payment_terms = models.CharField(max_length=300, blank=True)

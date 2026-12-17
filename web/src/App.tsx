@@ -69,6 +69,7 @@ import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
 import QrLanding from "./pages/QrLanding";
 import VendorQuote from "./pages/quote/VendorQuote";
+import Tasks from "./pages/tasks/Tasks";
 import Dashboard from "./pages/Dashboard";
 import MyProfile from "./pages/MyProfile";
 import Launcher from "./pages/Launcher";
@@ -680,6 +681,7 @@ export default function App() {
                 <Route path="/reports/center" element={<ReportCenter/>}/>
                 <Route path="/reports/exports" element={<ExportsLog/>}/>
                 <Route path="/reports/audit" element={<AuditTrail/>}/>
+                <Route path="/tasks" element={<Tasks/>}/>
                 <Route path="/helpdesk/tickets" element={<ItTickets/>}/>
                 <Route path="/helpdesk/tickets/:id/*" element={<ItTicketDetail/>}/>
                 <Route path="/helpdesk/access" element={<AccessRequests/>}/>

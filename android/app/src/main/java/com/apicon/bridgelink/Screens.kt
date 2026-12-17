@@ -125,6 +125,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
                 "profile" -> ProfileScreen(vm, web)
                 "span" -> SpanScreen(vm, scan, web)
                 "modules" -> ModulesScreen(vm, web)
+                "tasks" -> TasksScreen(vm)
                 else -> HomeScreen(vm, scan, web)
             }
         }
@@ -229,6 +230,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
                     val mods = vm.me.optJSONArray("modules")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
                     val acts = listOfNotNull(
                         Triple("All modules", Icons.Default.Menu, { vm.open("modules") }),
+                        Triple("My tasks", Icons.Default.Done, { vm.open("tasks") }),
                         Triple("Approvals", Icons.Default.CheckCircle, { vm.open("approvals") }),
                         if ("procurement" in mods) Triple("Material request", Icons.Default.Add, { web("/procurement/material-requests/new") }) else null,
                         if ("projects" in mods) Triple("Daily progress", Icons.Default.DateRange, { web("/projects/dpr/new") }) else null,

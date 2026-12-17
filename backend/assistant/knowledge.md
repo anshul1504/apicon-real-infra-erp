@@ -888,3 +888,11 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
 - **Ask Span** on the phone: the round Span button above the menu (or the Ask Span card on Home). Ask in English or Hindi, tap starter questions, or use the ☰ guided menu (Approvals, Create something, Find a record, Reports, How do I…). Record links in answers open the record; /inbox opens the Approvals tab.
 - **Scan QR** is the centre menu button and the header icon. If the camera can't scan, type the printed code on the sign-in screen.
 - Forms and records (material request, DPR, snag, leave, any document link) open **inside the app** in the built-in ERP viewer, already signed in with your site selected — not in a browser. Use the back arrow to go back, ✕ to close; file/photo upload works. Fully native offline forms come next.
+
+
+## Work Tasks — assign work to a person (17 Dec 2026)
+Path: Workspace → [Work Tasks](/tasks) (also a tile on All modules and "My tasks" on the home banner; on the phone: Home → My tasks, or Modules → Work tasks).
+Who can assign: admins / management (assign anyone), and managers, leads, approvers, checkers, PMO planner, labour supervisor, plant dispatcher (assign people at their own level or below — never upward). Everyone else receives work. External vendors/contractors cannot be assigned.
+Assign in three steps: what needs to be done → who (recent people first) → when (Today 6 PM / Tomorrow 6 PM default / This week / pick a date). Priority defaults to Normal; details and a record link are optional.
+Flow: Assigned (assignee gets an in-app notification + email) → Start → Mark done (optional note; the assigner is told) → assigner checks → "Checked — close", or Reopen with a note. Comments go to the other person. The assigner can Reassign or Cancel (cancel needs a note).
+Reminders: due within 24 h and overdue tasks create reminders for the assignee (email as per reminder settings). Lists: My tasks / Assigned by me / Everyone (admins), filtered Active / To check / Closed, overdue count shown.

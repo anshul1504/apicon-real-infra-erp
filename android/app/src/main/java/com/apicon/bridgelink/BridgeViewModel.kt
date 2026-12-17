@@ -50,6 +50,30 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     var history by mutableStateOf(emptyList<JSONObject>()); private set
     var historyKind by mutableStateOf("waiting"); private set
     var loadingTab by mutableStateOf(false); private set
+    // ---- work tasks (assign → start → done → check & close) ----
+    var tasks by mutableStateOf(JSONObject()); private set
+    var taskBox by mutableStateOf("mine"); private set
+    var taskStatus by mutableStateOf("active"); private set
+    var taskDetail by mutableStateOf<JSONObject?>(null); private set
+    var people by mutableStateOf(emptyList<JSONObject>()); private set
+    fun loadTasks(box: String = taskBox, status: String = taskStatus) { taskBox = box; taskStatus = status; quiet { tasks = api.call("work-tasks?box=$box&status=$status") } }
+    fun openTask(id: String) = quiet { taskDetail = api.call("work-tasks/$id") }
+    fun closeTask() { taskDetail = null }
+    fun loadPeople(q: String = "") = quiet { people = api.call("work-tasks/people?q=" + java.net.URLEncoder.encode(q, "UTF-8")).rows("items") }
+    fun taskAct(t: JSONObject, action: String, note: String = "", assigneeId: String? = null) = run {
+        val body = json("action" to action, "expectedVersion" to t.optInt("version"), "note" to note)
+        if (assigneeId != null) body.put("assigneeId", assigneeId)
+        taskDetail = api.send("POST", "work-tasks/${t.optString("id")}/act", body)
+        notice = when (action) { "start" -> "Started"; "done" -> "Marked done — your manager will check"; "close" -> "Checked & closed"; "reopen" -> "Reopened"; "comment" -> "Comment added"; else -> "Updated" }
+        tasks = api.call("work-tasks?box=$taskBox&status=$taskStatus")
+    }
+    fun assignTask(title: String, assigneeId: String, dueAt: String?, priority: String, done: () -> Unit) = run {
+        val body = json("title" to title, "assigneeId" to assigneeId, "priority" to priority)
+        if (dueAt != null) body.put("dueAt", dueAt)
+        val t = api.send("POST", "work-tasks", body)
+        notice = "Assigned ${t.optString("documentNo")} to ${t.optJSONObject("assignee")?.optString("name")}"
+        taskBox = "assigned"; tasks = api.call("work-tasks?box=assigned&status=active"); done()
+    }
     // ---- native ERP registers (every module) ----
     var modules by mutableStateOf(emptyList<JSONObject>()); private set
     /** Navigation stack inside the Modules tab: "register:<resource>" / "record:<resource>:<id>". */
@@ -180,6 +204,7 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
             "alerts" -> quiet { notifications = api.call("notifications?tab=$notifyTab&limit=40") }
             "profile" -> quiet { notifyPrefs = api.call("notifications/preferences") }
             "modules" -> { stack = emptyList(); if (modules.isEmpty()) loadModules() }
+            "tasks" -> loadTasks()
             "span" -> if (aiOn == null) quiet { aiOn = api.call("assistant/status").optBoolean("ai") }
         }
     }
@@ -278,6 +303,6 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         val refresh = vault.read().optString("refresh")
         // Always discard local credentials, even if the server is unavailable.
         try { if (refresh.isNotEmpty()) api.call("auth/logout", json("refresh" to refresh), false) }
-        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login"; tab = "home"; dashboard = JSONObject(); notifications = JSONObject(); results = emptyList(); history = emptyList(); chat = emptyList(); aiOn = null; webPath = null; webSession = JSONObject(); modules = emptyList(); stack = emptyList() }
+        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login"; tab = "home"; dashboard = JSONObject(); notifications = JSONObject(); results = emptyList(); history = emptyList(); chat = emptyList(); aiOn = null; webPath = null; webSession = JSONObject(); modules = emptyList(); stack = emptyList(); tasks = JSONObject(); taskDetail = null; people = emptyList() }
     }
 }

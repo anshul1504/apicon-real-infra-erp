@@ -63,6 +63,7 @@ INSTALLED_APPS = [
     "helpdesk.apps.HelpdeskConfig",
     "autofill.apps.AutofillConfig",
     "notify.apps.NotifyConfig",
+    "worktasks.apps.WorktasksConfig",
 ]
 
 MIDDLEWARE = [

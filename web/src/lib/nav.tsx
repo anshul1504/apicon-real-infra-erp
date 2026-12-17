@@ -29,6 +29,8 @@ export const NAV: NavSection[] = [
     { key: "/", label: "All modules", icon: <LayoutOutlined />, ready: true },
     { key: "/dashboard", label: "Dashboard", icon: <DashboardOutlined />, ready: true },
     { key: "/inbox", label: "Approvals", icon: <InboxOutlined />, ready: true, badge: "approvals" },
+    { key: "/tasks", module: "tasks", label: "Work Tasks", icon: <CheckSquareOutlined />, ready: true, phase: "Live", color: "#8E5BD0",
+      desc: "Assign work to your team, track progress and close it after checking" },
   ] },
   { title: "Operations", items: [
     { key: "/procurement", module: "procurement", label: "Procurement & Stores", icon: <ShoppingCartOutlined />, phase: "Live", color: "#465AA3",

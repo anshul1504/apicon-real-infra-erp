@@ -12,6 +12,7 @@ class Notification(models.Model):
         REMINDER = 'reminder', 'Reminder'
         ALERT = 'alert', 'Alert'
         HELPDESK = 'helpdesk', 'IT helpdesk'
+        TASK = 'task', 'Work task'
         SYSTEM = 'system', 'System'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Input } from "antd";
 import {
-  EnvironmentOutlined, FieldTimeOutlined, InboxOutlined, PlusOutlined, SafetyCertificateOutlined, SearchOutlined,
+  EnvironmentOutlined, FieldTimeOutlined, CheckSquareOutlined, InboxOutlined, PlusOutlined, SafetyCertificateOutlined, SearchOutlined,
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Navigate, useNavigate } from "react-router-dom";
@@ -64,6 +64,7 @@ export default function Launcher() {
         <div className="acts">
           <Input className="ln-search" allowClear prefix={<SearchOutlined />} placeholder="Find a module…" value={q} onChange={(e) => setQ(e.target.value)} />
           <button onClick={() => nav("/inbox")}><InboxOutlined /> Approvals{pending > 0 && <span className="n">{pending}</span>}</button>
+          <button onClick={() => nav("/tasks")}><CheckSquareOutlined /> My tasks</button>
           {canRequest && <button className="pri" onClick={() => nav("/procurement/material-requests/new")}><PlusOutlined /> New request</button>}
         </div>
       </section>

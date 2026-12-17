@@ -10,6 +10,7 @@ from notify import api as notify_api
 from files import api as files_api, company_api, documents as files_documents
 from assistant import api as assistant_api
 from core import mobile_api
+from worktasks import api as worktask_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
@@ -158,6 +159,10 @@ api = [
     path("auth/password/reset", auth_api.reset),
     path("auth/logout", auth_api.logout),
     path("auth/refresh", BoundedRefreshView.as_view()),
+    path("work-tasks", worktask_api.tasks),
+    path("work-tasks/people", worktask_api.people),
+    path("work-tasks/<uuid:pk>", worktask_api.task),
+    path("work-tasks/<uuid:pk>/act", worktask_api.act),
     path("mobile/modules", mobile_api.modules),
     path("mobile/registers/<str:resource>", mobile_api.register),
     path("mobile/records/<str:resource>/<uuid:pk>", mobile_api.record),

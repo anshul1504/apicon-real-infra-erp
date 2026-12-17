@@ -25,7 +25,7 @@ def listing(request):
     qs = Notification.objects.filter(user=request.user)
     open_ = Q(resolved_at__isnull=True)
     if tab == 'unread': qs = qs.filter(read_at__isnull=True).filter(open_)
-    elif tab == 'approval': qs = qs.filter(category__in=['approval', 'reminder']).filter(open_)
+    elif tab == 'approval': qs = qs.filter(category__in=['approval', 'reminder', 'task']).filter(open_)
     elif tab == 'alert': qs = qs.filter(category__in=['alert', 'helpdesk'])
     base = Notification.objects.filter(user=request.user, resolved_at__isnull=True)
     return Response({'items': [_row(n) for n in qs[:limit]],

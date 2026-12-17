@@ -27,7 +27,7 @@ def ist(t=None):
 
 SECURITY_ROLES = {'PROJECT_MANAGER', 'CONTRACTS_MAKER', 'FINANCE_CHECKER', 'ACCOUNTANT', 'SUPER_ADMIN'}
 VENDOR_DOC_ROLES = {'VENDOR_ADMIN', 'PROCUREMENT_APPROVER', 'SUPER_ADMIN'}
-EMAIL_FLAG = {'approval': 'email_approvals', 'reminder': 'email_reminders', 'alert': 'email_alerts', 'helpdesk': 'email_alerts'}
+EMAIL_FLAG = {'task': 'email_approvals', 'approval': 'email_approvals', 'reminder': 'email_reminders', 'alert': 'email_alerts', 'helpdesk': 'email_alerts'}
 
 
 NO_MAIL_DOMAINS = ('.demo', '.local', '.test', '.invalid', '.example', 'example.com', 'example.org')
@@ -83,6 +83,8 @@ def sync(user):
             rk = f'remind:{task.pk}:{n}'
             live.add(rk)
             made += bool(_add(user, rk, 'reminder', f'Reminder: {no} is still waiting for you', f'{label} · {task.stage_name} · pending {int(age_h)} h' + (' · OVERDUE' if overdue else ''), link, 'danger' if overdue else 'warning'))
+    from worktasks.services import reminders as task_reminders
+    made += task_reminders(user, live)  # assigned work: due-soon / overdue reminders
     # decided / withdrawn tasks: their approval + reminder notifications are resolved (kept for history)
     Notification.objects.filter(user=user, category__in=['approval', 'reminder'], resolved_at__isnull=True).exclude(source_key__in=live).update(resolved_at=now)
 
@@ -121,7 +123,7 @@ def _url(link):
 
 
 STYLE = {'approval': ('#465AA3', '#EEF1FA', 'Approval'), 'reminder': ('#C98500', '#FFF6E5', 'Reminder'), 'alert': ('#DC3545', '#FDECEE', 'Alert'),
-         'helpdesk': ('#367A3F', '#E9F4EB', 'IT helpdesk'), 'system': ('#4D5765', '#F3F4F6', 'Notice')}
+         'helpdesk': ('#367A3F', '#E9F4EB', 'IT helpdesk'), 'task': ('#465AA3', '#EEF1FA', 'Task'), 'system': ('#4D5765', '#F3F4F6', 'Notice')}
 
 
 def _mail(user, subject, intro, rows, footer='', *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox')):
@@ -178,7 +180,7 @@ def deliver(user, now=None):
     subject = due[0].title if n == 1 else f'{n} items need your attention'
     _mail(user, f'[BridgeLink] {subject}', 'This needs your attention in BridgeLink.' if n == 1 else f'{n} items need your attention in BridgeLink.',
           [(x.title, x.body, x.link, x.category, x.severity) for x in due], eyebrow='Action needed' if any(x.category in ('approval', 'reminder') for x in due) else 'Alert',
-          heading=due[0].title if n == 1 else f'{n} updates need your attention', cta=('Open approvals', '/inbox') if any(x.category in ('approval', 'reminder') for x in due) else ('Open notifications', '/notifications'))
+          heading=due[0].title if n == 1 else f'{n} updates need your attention', cta=('Open my tasks', '/tasks') if all(x.category == 'task' or x.link.startswith('/tasks') for x in due) else ('Open approvals', '/inbox') if any(x.category in ('approval', 'reminder') for x in due) else ('Open notifications', '/notifications'))
     Notification.objects.filter(pk__in=[x.pk for x in due]).update(emailed_at=now)
     return 1
 

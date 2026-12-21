@@ -1,0 +1,49 @@
+# BridgeLink production stack for one AWS EC2 host. Database = Amazon RDS (PostgreSQL 16); files = S3 via the instance IAM
+# role; email = Amazon SES SMTP. Secrets live in deploy/aws/.env.production on the server only (never in git).
+# Run from the repo root:  docker compose -f deploy/aws/docker-compose.prod.yml --env-file deploy/aws/.env.production up -d
+name: bridgelink
+x-backend: &backend
+  build: ../../backend
+  image: bridgelink-backend:latest
+  env_file: [.env.production]
+  restart: unless-stopped
+  logging: {driver: json-file, options: {max-size: "20m", max-file: "5"}}
+services:
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes: [redis:/data]
+    restart: unless-stopped
+  backend:
+    <<: *backend
+    volumes: [static:/app/staticfiles, media:/app/media]
+    depends_on: [redis]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health',timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency=2"]
+    volumes: [media:/app/media]
+    depends_on: [redis]
+  beat:  # exactly one scheduler (reminders, digests, quality alerts)
+    <<: *backend
+    command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
+    depends_on: [redis]
+  web:
+    build: ../../web
+    image: bridgelink-web:latest
+    environment: {DOMAIN: "${DOMAIN:?set DOMAIN}"}
+    ports: ["80:80", "443:443", "443:443/udp"]
+    volumes: [static:/srv/static:ro, caddy_data:/data, caddy_config:/config]
+    depends_on: [backend]
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "20m", max-file: "5"}}
+volumes:
+  redis:
+  static:
+  media:  # only used if S3 is not enabled
+  caddy_data:  # TLS certificates — keep
+  caddy_config:

@@ -1,0 +1,9 @@
+.env
+.env.*
+!.env.example
+media/
+staticfiles/
+__pycache__/
+*.pyc
+celerybeat-schedule*
+.pytest_cache/

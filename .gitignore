@@ -19,3 +19,6 @@ docs/srs/
 *.tsbuildinfo
 .claude/settings.local.json
 backups/
+
+# Production secrets (server only)
+deploy/aws/.env.production

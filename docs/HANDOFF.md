@@ -438,6 +438,11 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 ## Android native modules (2026-12-11)
 - Backend `core/mobile_api.py` (+ `approval_item` helper in `core/api/views.py`); Android `Modules.kt`; nav: Home · Modules · Scan QR · Approvals · Alerts (Profile from Home header). Web `Shell.tsx` renders content-only when the user-agent contains `BridgeLinkApp/`.
 
+## AWS go-live kit (2026-12-21)
+- `deploy/aws/README.md` is the runbook (resources, server prep, first deploy, updates, Android release, ops, go-live gate). `deploy/aws/docker-compose.prod.yml` + `deploy.sh` (build → `check --deploy` → migrate → collectstatic → up → health). `web/Dockerfile` + `web/Caddyfile` (HTTPS, SPA fallback, `/api` `/admin` `/q` → backend, `/static` from shared volume). Backend image runs gunicorn as non-root; `.dockerignore` keeps `.env` out of images.
+- Settings: `S3_ENABLED=1` uses the IAM role (no keys), `DB_SSLMODE`, `CSRF_TRUSTED_ORIGINS`, `STATIC_ROOT`, spectacular check warnings silenced. `GET /api/v1/health` (db + redis).
+- Live DB: `python manage.py bootstrap_live --admin-email … --entity-code … --entity-name …` (password from `BOOTSTRAP_ADMIN_PASSWORD` or prompt). `seed_demo` now calls the shared `foundation(org)`. Never run `seed_demo` live.
+
 ## Mobile app admin control (2026-12-21)
 - `core/app_config.py` (model `core.MobileAppConfig`, migration core 0007): `GET /mobile/config` (anonymous part = update/maintenance/support/features), `GET/PUT /settings/mobile-app` (admin). `gate()` is called from `iam/authentication.py` (every JWT request) and `iam/auth_api._tokens` (sign-in) only when `X-Client: android`. Hidden modules filtered in `core/mobile_api._scoped`. Cached 60 s per org, cleared on save.
 - Web `pages/settings/MobileAppControl.tsx` at `/settings/mobile-app` (Settings → Organisation → Mobile App). Android: `ErpApi` sends `X-App-Version` (= versionCode — bump it on every release), VM `cfg`/`gate`/`feature()`, `GateScreen`, `AppNotices`, server quick actions (`quickIcon`), config reload on resume.

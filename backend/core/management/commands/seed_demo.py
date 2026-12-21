@@ -32,6 +32,127 @@ QR_ROUTES = [
 ]
 
 
+def foundation(org):
+    """Live-safe base setup shared by seed_demo and bootstrap_live: roles & grants, base masters (UOM, categories,
+    common bridge items), approval templates, module access sync and QR routes. Idempotent; no demo people or projects."""
+    # Roles & grants
+    for code, (name, priv, ext, desc, grants) in ROLES.items():
+        role, _ = Role.objects.update_or_create(code=code, defaults={
+            "name": name, "is_privileged": priv, "is_external": ext, "description": desc})
+        for resource, (scope, actions) in grants.items():
+            for a in actions:
+                RoleGrant.objects.update_or_create(role=role, resource=resource, action=a, defaults={"scope": scope})
+
+    # SUPER_ADMIN = union of every grant + every QR action (rebuilt each run so new modules are covered)
+    pairs = set(RoleGrant.objects.exclude(role_id="SUPER_ADMIN").values_list("resource", "action"))
+    pairs |= {(r[6], r[7]) for r in QR_ROUTES}
+    for resource, a in pairs:
+        RoleGrant.objects.update_or_create(role_id="SUPER_ADMIN", resource=resource, action=a,
+                                           defaults={"scope": "entity"})
+
+    # Masters
+    uoms = {}
+    for c, n in [("NOS", "Numbers"), ("BAG", "Bag (50 kg)"), ("KG", "Kilogram"), ("MT", "Metric tonne"),
+                 ("CUM", "Cubic metre"), ("SQM", "Square metre"), ("LTR", "Litre"), ("RMT", "Running metre")]:
+        uoms[c], _ = Uom.objects.get_or_create(org=org, code=c, defaults={"name": n})
+    cats = {}
+    for c, n in [("CEM", "Cement & Binders"), ("STL", "Steel"), ("AGG", "Aggregates"), ("ELE", "Electrical"),
+                 ("FUEL", "Fuel & Lubricants"), ("BRG", "Bearings & Expansion Joints"), ("CHM", "Admixtures & Chemicals")]:
+        cats[c], _ = ItemCategory.objects.get_or_create(org=org, code=c, defaults={"name": n})
+    for code, name, cat, uom in [
+        ("CEM-OPC53", "Cement OPC 53 Grade", "CEM", "BAG"), ("CEM-PPC", "Cement PPC", "CEM", "BAG"),
+        ("STL-TMT12", "TMT Bar Fe500D 12mm", "STL", "MT"), ("STL-TMT16", "TMT Bar Fe500D 16mm", "STL", "MT"),
+        ("AGG-20", "Coarse Aggregate 20mm", "AGG", "CUM"), ("AGG-SAND", "River Sand", "AGG", "CUM"),
+        ("ELE-WIRE25", "FR Wire 2.5 sqmm", "ELE", "RMT"), ("FUEL-HSD", "High Speed Diesel", "FUEL", "LTR"),
+        # bridge-specific
+        ("STL-TMT25", "TMT Bar Fe500D 25mm", "STL", "MT"), ("STL-HTS127", "HT Strand 12.7mm (PSC)", "STL", "MT"),
+        ("BRG-ELASTO", "Elastomeric Bearing 500x400", "BRG", "NOS"), ("BRG-POT", "POT-PTFE Bearing", "BRG", "NOS"),
+        ("BRG-EJ-SS", "Strip Seal Expansion Joint", "BRG", "RMT"), ("CHM-SP", "Superplasticiser Admixture", "CHM", "LTR")]:
+        Item.objects.get_or_create(org=org, code=code, defaults={"name": name, "category": cats[cat], "base_uom": uoms[uom]})
+    # Approval template: MR → Project manager
+    tpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="MR", version=1,
+                                                          defaults={"name": "Material request approval"})
+    if created:
+        ApprovalStage.objects.create(template=tpl, sequence=1, name="Project manager approval",
+                                     roles=["PROJECT_MANAGER"], sla_hours=24)
+
+    # Indent (PR-02): buyer → procurement approver
+    itpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="IND", version=1,
+                                                           defaults={"name": "Indent approval"})
+    if created:
+        ApprovalStage.objects.create(template=itpl, sequence=1, name="Procurement approval",
+                                     roles=["PROCUREMENT_APPROVER"], sla_hours=24)
+
+    # Vendor onboarding (VN-01): compliance review by the procurement approver
+    vtpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="VND", version=1,
+                                                           defaults={"name": "Vendor onboarding review"})
+    if created:
+        ApprovalStage.objects.create(template=vtpl, sequence=1, name="Compliance review",
+                                     roles=["PROCUREMENT_APPROVER"], sla_hours=48)
+
+    # Award (PR-04): buyer → award approver (procurement approver)
+    atpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="AWD", version=1,
+                                                           defaults={"name": "Award approval"})
+    if created:
+        ApprovalStage.objects.create(template=atpl, sequence=1, name="Award approval",
+                                     roles=["PROCUREMENT_APPROVER"], sla_hours=24)
+
+    # Purchase order (PR-05): buyer → authorised signatory (procurement approver)
+    ptpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="PO", version=1,
+                                                           defaults={"name": "Purchase order signature"})
+    if created:
+        ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
+                                     roles=["PROCUREMENT_APPROVER"], sla_hours=24)
+
+    for dtype, name, role in [('WORK','Work library review','PROJECT_MANAGER'), ('SOR','Published rate schedule review','PROJECT_MANAGER'), ('BOQ','Client BOQ approval','PROJECT_MANAGER'), ('SEC','Security instrument verification','FINANCE_CHECKER'), ('SECCH','Security change confirmation','FINANCE_CHECKER'), ('TND','Tender bid authority','PROJECT_MANAGER'), ('LOA','Client agreement approval','PROJECT_MANAGER'), ('MBIL','Supplier invoice approval','FINANCE_CHECKER'), ('MBREV','Supplier invoice reversal','FINANCE_CHECKER'), ('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER'), ('MEST','Material estimate baseline approval','PROJECT_MANAGER'), ('FIS','Free-issue material schedule approval','PROJECT_MANAGER'), ('FIRC','Free-issue reconciliation approval','PROJECT_MANAGER'), ('PCW','Closed-project correction window','ORG_ADMIN'), ('WBSC','WBS structure revision','PROJECT_MANAGER'), ('SCH','Schedule baseline / revision approval','PROJECT_MANAGER'), ('DPR','Daily progress report review','PROJECT_MANAGER'), ('DRG','Drawing technical review','PROJECT_MANAGER'), ('EST','Estimate / budget baseline review','PROJECT_MANAGER'), ('BUD','Project budget approval','FINANCE_CHECKER'), ('CTR','Contract terms approval','PROJECT_MANAGER'), ('EOT','EOT claim approval','PROJECT_MANAGER'), ('ADV','Contract advance confirmation','FINANCE_CHECKER'), ('PVC','Price variation claim approval','PROJECT_MANAGER'), ('BBS','Bar bending schedule approval','PROJECT_MANAGER'), ('DLR','Daily labour deployment review','PROJECT_MANAGER'), ('MB','Measurement verification','MEASUREMENT_CHECKER'), ('WCC','Work completion certification','PROJECT_MANAGER'), ('WSW','Snag waiver approval','PROJECT_MANAGER')]:
+        tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
+        if made:
+            ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
+    tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type='CATT', version=1, defaults={'name':'Individual contractor attendance review'})
+    if made:
+        ApprovalStage.objects.create(template=tpl, sequence=1, name='Independent attendance review', action='approve_attendance', roles=['PROJECT_MANAGER','MEASUREMENT_CHECKER'], sla_hours=24)
+    tpl,made=ApprovalTemplate.objects.get_or_create(org=org,doc_type='CB',version=1,defaults={'name':'Contractor bill approval'})
+    if made:
+        for seq,role in [(1,'BILLING_ENGINEER'),(2,'FINANCE_CHECKER')]:
+            ApprovalStage.objects.create(template=tpl,sequence=seq,name='Engineer verification' if seq==1 else 'Finance approval',roles=[role],sla_hours=24)
+    tpl,made=ApprovalTemplate.objects.get_or_create(org=org,doc_type='CBS',version=1,defaults={'name':'Settlement confirmation'})
+    if made:ApprovalStage.objects.create(template=tpl,sequence=1,name='Independent finance confirmation',roles=['FINANCE_CHECKER'],sla_hours=24)
+    for dtype in ['WO', 'WOV']:
+        tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name': 'Work order approval' if dtype == 'WO' else 'Scope / rate variation approval'})
+        if made:
+            for seq, role in [(1, 'PROJECT_MANAGER'), (2, 'FINANCE_CHECKER')]:
+                ApprovalStage.objects.create(template=tpl, sequence=seq, name='Technical review' if seq == 1 else 'Financial approval', roles=[role], sla_hours=24)
+    tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type='TDC', version=1, defaults={'name':'Two-party transit reconciliation'})
+    if made:
+        for sequence, action, name in [(1,'approve_origin','Origin investigation'),(2,'approve_destination','Destination reconciliation')]:
+            ApprovalStage.objects.create(template=tpl, sequence=sequence, name=name, action=action, roles=['STORE_CHECKER'], sla_hours=24)
+    for wh in Warehouse.objects.filter(org=org):
+        Bin.objects.get_or_create(warehouse=wh, code='RECEIVING')
+
+    from vendors.integration import sync as sync_vendor_governance
+    sync_vendor_governance()
+    from django.core.management import call_command
+    call_command("sync_quality_access",verbosity=0)
+    call_command("sync_sales_access",verbosity=0)
+    call_command("sync_labour_access",verbosity=0)
+    call_command("sync_asset_access",verbosity=0)
+    call_command("sync_plant_access",verbosity=0)
+    call_command("sync_hr_access",verbosity=0)
+    call_command("sync_accounting_access",verbosity=0)
+    call_command("sync_helpdesk_access",verbosity=0)
+    call_command("sync_autofill_access",verbosity=0)
+    call_command("sync_reports_access",verbosity=0)
+
+    # QR
+    qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
+    for key, label, hi, icon, web, android, res, act, sort in QR_ROUTES:
+        QrActionRoute.objects.update_or_create(key=key, defaults=dict(
+            label=label, label_hi=hi, icon=icon, web_route=web, android_route=android, resource=res,
+            action=act, sort=sort))
+
+    return qr
+
+
 class Command(BaseCommand):
     help = "Seed demo organisation, roles, users, masters and QR"
 
@@ -73,40 +194,6 @@ class Command(BaseCommand):
             for c, n in codes:
                 sites[(p.code, c)], _ = Site.objects.update_or_create(project=p, code=c, defaults={"name": n})
 
-        # Roles & grants
-        for code, (name, priv, ext, desc, grants) in ROLES.items():
-            role, _ = Role.objects.update_or_create(code=code, defaults={
-                "name": name, "is_privileged": priv, "is_external": ext, "description": desc})
-            for resource, (scope, actions) in grants.items():
-                for a in actions:
-                    RoleGrant.objects.update_or_create(role=role, resource=resource, action=a, defaults={"scope": scope})
-
-        # SUPER_ADMIN = union of every grant + every QR action (rebuilt each run so new modules are covered)
-        pairs = set(RoleGrant.objects.exclude(role_id="SUPER_ADMIN").values_list("resource", "action"))
-        pairs |= {(r[6], r[7]) for r in QR_ROUTES}
-        for resource, a in pairs:
-            RoleGrant.objects.update_or_create(role_id="SUPER_ADMIN", resource=resource, action=a,
-                                               defaults={"scope": "entity"})
-
-        # Masters
-        uoms = {}
-        for c, n in [("NOS", "Numbers"), ("BAG", "Bag (50 kg)"), ("KG", "Kilogram"), ("MT", "Metric tonne"),
-                     ("CUM", "Cubic metre"), ("SQM", "Square metre"), ("LTR", "Litre"), ("RMT", "Running metre")]:
-            uoms[c], _ = Uom.objects.get_or_create(org=org, code=c, defaults={"name": n})
-        cats = {}
-        for c, n in [("CEM", "Cement & Binders"), ("STL", "Steel"), ("AGG", "Aggregates"), ("ELE", "Electrical"),
-                     ("FUEL", "Fuel & Lubricants"), ("BRG", "Bearings & Expansion Joints"), ("CHM", "Admixtures & Chemicals")]:
-            cats[c], _ = ItemCategory.objects.get_or_create(org=org, code=c, defaults={"name": n})
-        for code, name, cat, uom in [
-            ("CEM-OPC53", "Cement OPC 53 Grade", "CEM", "BAG"), ("CEM-PPC", "Cement PPC", "CEM", "BAG"),
-            ("STL-TMT12", "TMT Bar Fe500D 12mm", "STL", "MT"), ("STL-TMT16", "TMT Bar Fe500D 16mm", "STL", "MT"),
-            ("AGG-20", "Coarse Aggregate 20mm", "AGG", "CUM"), ("AGG-SAND", "River Sand", "AGG", "CUM"),
-            ("ELE-WIRE25", "FR Wire 2.5 sqmm", "ELE", "RMT"), ("FUEL-HSD", "High Speed Diesel", "FUEL", "LTR"),
-            # bridge-specific
-            ("STL-TMT25", "TMT Bar Fe500D 25mm", "STL", "MT"), ("STL-HTS127", "HT Strand 12.7mm (PSC)", "STL", "MT"),
-            ("BRG-ELASTO", "Elastomeric Bearing 500x400", "BRG", "NOS"), ("BRG-POT", "POT-PTFE Bearing", "BRG", "NOS"),
-            ("BRG-EJ-SS", "Strip Seal Expansion Joint", "BRG", "RMT"), ("CHM-SP", "Superplasticiser Admixture", "CHM", "LTR")]:
-            Item.objects.get_or_create(org=org, code=code, defaults={"name": name, "category": cats[cat], "base_uom": uoms[uom]})
         for p in (pa, pb, pc):
             # Bridge WBS skeleton (project teams extend it per span / pier)
             root, _ = WbsNode.objects.update_or_create(project=p, code="1", defaults={"name": "Bridge Works"})
@@ -117,86 +204,7 @@ class Command(BaseCommand):
             Warehouse.objects.get_or_create(entity=p.entity, code=f"WH-{p.code}", defaults={
                 "org": org, "project": p, "name": f"{p.name} Store"})
 
-        # Approval template: MR → Project manager
-        tpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="MR", version=1,
-                                                              defaults={"name": "Material request approval"})
-        if created:
-            ApprovalStage.objects.create(template=tpl, sequence=1, name="Project manager approval",
-                                         roles=["PROJECT_MANAGER"], sla_hours=24)
-
-        # Indent (PR-02): buyer → procurement approver
-        itpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="IND", version=1,
-                                                               defaults={"name": "Indent approval"})
-        if created:
-            ApprovalStage.objects.create(template=itpl, sequence=1, name="Procurement approval",
-                                         roles=["PROCUREMENT_APPROVER"], sla_hours=24)
-
-        # Vendor onboarding (VN-01): compliance review by the procurement approver
-        vtpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="VND", version=1,
-                                                               defaults={"name": "Vendor onboarding review"})
-        if created:
-            ApprovalStage.objects.create(template=vtpl, sequence=1, name="Compliance review",
-                                         roles=["PROCUREMENT_APPROVER"], sla_hours=48)
-
-        # Award (PR-04): buyer → award approver (procurement approver)
-        atpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="AWD", version=1,
-                                                               defaults={"name": "Award approval"})
-        if created:
-            ApprovalStage.objects.create(template=atpl, sequence=1, name="Award approval",
-                                         roles=["PROCUREMENT_APPROVER"], sla_hours=24)
-
-        # Purchase order (PR-05): buyer → authorised signatory (procurement approver)
-        ptpl, created = ApprovalTemplate.objects.get_or_create(org=org, doc_type="PO", version=1,
-                                                               defaults={"name": "Purchase order signature"})
-        if created:
-            ApprovalStage.objects.create(template=ptpl, sequence=1, name="Authorised signatory",
-                                         roles=["PROCUREMENT_APPROVER"], sla_hours=24)
-
-        for dtype, name, role in [('WORK','Work library review','PROJECT_MANAGER'), ('SOR','Published rate schedule review','PROJECT_MANAGER'), ('BOQ','Client BOQ approval','PROJECT_MANAGER'), ('SEC','Security instrument verification','FINANCE_CHECKER'), ('SECCH','Security change confirmation','FINANCE_CHECKER'), ('TND','Tender bid authority','PROJECT_MANAGER'), ('LOA','Client agreement approval','PROJECT_MANAGER'), ('MBIL','Supplier invoice approval','FINANCE_CHECKER'), ('MBREV','Supplier invoice reversal','FINANCE_CHECKER'), ('GTP','Gate movement authority','STORE_CHECKER'), ('MTR','Origin transfer release','STORE_CHECKER'), ('TRC','Destination receipt check','STORE_CHECKER'), ('GRN','Receipt checker','STORE_CHECKER'), ('RQC','Raw material disposition','QA_LEAD'), ('SADJ','Stock opening / count','STORE_CHECKER'), ('SRET','Return inspection','STORE_CHECKER'), ('PRT','Supplier return approval','PROCUREMENT_APPROVER'), ('PCR','Vendor credit reconciliation','FINANCE_CHECKER'), ('MEST','Material estimate baseline approval','PROJECT_MANAGER'), ('FIS','Free-issue material schedule approval','PROJECT_MANAGER'), ('FIRC','Free-issue reconciliation approval','PROJECT_MANAGER'), ('PCW','Closed-project correction window','ORG_ADMIN'), ('WBSC','WBS structure revision','PROJECT_MANAGER'), ('SCH','Schedule baseline / revision approval','PROJECT_MANAGER'), ('DPR','Daily progress report review','PROJECT_MANAGER'), ('DRG','Drawing technical review','PROJECT_MANAGER'), ('EST','Estimate / budget baseline review','PROJECT_MANAGER'), ('BUD','Project budget approval','FINANCE_CHECKER'), ('CTR','Contract terms approval','PROJECT_MANAGER'), ('EOT','EOT claim approval','PROJECT_MANAGER'), ('ADV','Contract advance confirmation','FINANCE_CHECKER'), ('PVC','Price variation claim approval','PROJECT_MANAGER'), ('BBS','Bar bending schedule approval','PROJECT_MANAGER'), ('DLR','Daily labour deployment review','PROJECT_MANAGER'), ('MB','Measurement verification','MEASUREMENT_CHECKER'), ('WCC','Work completion certification','PROJECT_MANAGER'), ('WSW','Snag waiver approval','PROJECT_MANAGER')]:
-            tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name':name})
-            if made:
-                ApprovalStage.objects.create(template=tpl, sequence=1, name=name, roles=[role], sla_hours=24)
-        tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type='CATT', version=1, defaults={'name':'Individual contractor attendance review'})
-        if made:
-            ApprovalStage.objects.create(template=tpl, sequence=1, name='Independent attendance review', action='approve_attendance', roles=['PROJECT_MANAGER','MEASUREMENT_CHECKER'], sla_hours=24)
-        tpl,made=ApprovalTemplate.objects.get_or_create(org=org,doc_type='CB',version=1,defaults={'name':'Contractor bill approval'})
-        if made:
-            for seq,role in [(1,'BILLING_ENGINEER'),(2,'FINANCE_CHECKER')]:
-                ApprovalStage.objects.create(template=tpl,sequence=seq,name='Engineer verification' if seq==1 else 'Finance approval',roles=[role],sla_hours=24)
-        tpl,made=ApprovalTemplate.objects.get_or_create(org=org,doc_type='CBS',version=1,defaults={'name':'Settlement confirmation'})
-        if made:ApprovalStage.objects.create(template=tpl,sequence=1,name='Independent finance confirmation',roles=['FINANCE_CHECKER'],sla_hours=24)
-        for dtype in ['WO', 'WOV']:
-            tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type=dtype, version=1, defaults={'name': 'Work order approval' if dtype == 'WO' else 'Scope / rate variation approval'})
-            if made:
-                for seq, role in [(1, 'PROJECT_MANAGER'), (2, 'FINANCE_CHECKER')]:
-                    ApprovalStage.objects.create(template=tpl, sequence=seq, name='Technical review' if seq == 1 else 'Financial approval', roles=[role], sla_hours=24)
-        tpl, made = ApprovalTemplate.objects.get_or_create(org=org, doc_type='TDC', version=1, defaults={'name':'Two-party transit reconciliation'})
-        if made:
-            for sequence, action, name in [(1,'approve_origin','Origin investigation'),(2,'approve_destination','Destination reconciliation')]:
-                ApprovalStage.objects.create(template=tpl, sequence=sequence, name=name, action=action, roles=['STORE_CHECKER'], sla_hours=24)
-        for wh in Warehouse.objects.filter(org=org):
-            Bin.objects.get_or_create(warehouse=wh, code='RECEIVING')
-
-        from vendors.integration import sync as sync_vendor_governance
-        sync_vendor_governance()
-        from django.core.management import call_command
-        call_command("sync_quality_access",verbosity=0)
-        call_command("sync_sales_access",verbosity=0)
-        call_command("sync_labour_access",verbosity=0)
-        call_command("sync_asset_access",verbosity=0)
-        call_command("sync_plant_access",verbosity=0)
-        call_command("sync_hr_access",verbosity=0)
-        call_command("sync_accounting_access",verbosity=0)
-        call_command("sync_helpdesk_access",verbosity=0)
-        call_command("sync_autofill_access",verbosity=0)
-        call_command("sync_reports_access",verbosity=0)
-
-        # QR
-        qr, _ = QrAlias.objects.get_or_create(org=org, label="Apicon company QR", defaults={"code": "APICON-MAIN"})
-        for key, label, hi, icon, web, android, res, act, sort in QR_ROUTES:
-            QrActionRoute.objects.update_or_create(key=key, defaults=dict(
-                label=label, label_hi=hi, icon=icon, web_route=web, android_route=android, resource=res,
-                action=act, sort=sort))
+        qr = foundation(org)
 
         # Users
         def user(username, first, last, *, superuser=False):

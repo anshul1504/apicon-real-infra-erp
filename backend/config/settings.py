@@ -105,6 +105,10 @@ DATABASES = {
         "PASSWORD": env("POSTGRES_PASSWORD", "buildsmart"),
         "HOST": env("DATABASE_URL_HOST", "localhost"),
         "PORT": env("POSTGRES_PORT", "5432"),
+        "CONN_MAX_AGE": int(env("DB_CONN_MAX_AGE", "60")),
+        "CONN_HEALTH_CHECKS": True,
+        # AWS RDS: set DB_SSLMODE=require (or verify-full with the RDS CA bundle)
+        "OPTIONS": {"sslmode": env("DB_SSLMODE")} if env("DB_SSLMODE") else {},
     }
 }
 
@@ -115,6 +119,7 @@ DISPLAY_TIME_ZONE = "Asia/Kolkata"
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"  # collectstatic target (Django admin / API docs assets), served by the web proxy
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
@@ -146,6 +151,8 @@ SIMPLE_JWT = {
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
 }
+# drf-spectacular schema-guess warnings are documentation-only noise in `check --deploy`
+SILENCED_SYSTEM_CHECKS = ["drf_spectacular.W001", "drf_spectacular.W002"]
 SPECTACULAR_SETTINGS = {
     "TITLE": "BridgeLink ERP API",
     "VERSION": "1.0.0",
@@ -153,25 +160,22 @@ SPECTACULAR_SETTINGS = {
 }
 
 CORS_ALLOWED_ORIGINS = [o for o in env("CORS_ORIGINS", "http://localhost:5173").split(",") if o]
+CSRF_TRUSTED_ORIGINS = [o for o in env("CSRF_TRUSTED_ORIGINS", ",".join(CORS_ALLOWED_ORIGINS)).split(",") if o]
 
 CELERY_BROKER_URL = env("REDIS_URL", "redis://localhost:6379/0")
 CELERY_TASK_ALWAYS_EAGER = env("CELERY_EAGER", "0") == "1"
 
-# Object storage (MinIO / S3). Falls back to local disk when S3 is not configured.
-if env("S3_ENDPOINT"):
+# Object storage. MinIO: set S3_ENDPOINT (+ keys). AWS S3: set S3_ENABLED=1, S3_BUCKET, AWS_S3_REGION_NAME and leave keys
+# empty so the EC2 instance IAM role is used (no long-lived keys on the server). Falls back to local disk otherwise.
+if env("S3_ENDPOINT") or env("S3_ENABLED") == "1":
+    _s3 = {"bucket_name": env("S3_BUCKET", "bridgelink-files"), "default_acl": "private", "querystring_auth": True,
+           "querystring_expire": 300, "file_overwrite": False, "signature_version": "s3v4"}
+    if env("S3_ENDPOINT"):
+        _s3.update(endpoint_url=env("S3_ENDPOINT"), access_key=env("S3_ACCESS_KEY"), secret_key=env("S3_SECRET_KEY"))
+    if env("AWS_S3_REGION_NAME"):
+        _s3["region_name"] = env("AWS_S3_REGION_NAME")
     STORAGES = {
-        "default": {
-            "BACKEND": "storages.backends.s3.S3Storage",
-            "OPTIONS": {
-                "endpoint_url": env("S3_ENDPOINT"),
-                "access_key": env("S3_ACCESS_KEY"),
-                "secret_key": env("S3_SECRET_KEY"),
-                "bucket_name": env("S3_BUCKET", "bridgelink-files"),
-                "default_acl": "private",
-                "querystring_auth": True,
-                "querystring_expire": 300,
-            },
-        },
+        "default": {"BACKEND": "storages.backends.s3.S3Storage", "OPTIONS": _s3},
         "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
     }
 MEDIA_ROOT = BASE_DIR / "media"

@@ -449,3 +449,10 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 
 ## Work Tasks (2026-12-17)
 - Backend app `worktasks` (models, services with level rule, api), `notify` category `task` + reminders hook in `notify.services.sync`, module `tasks` for every internal user (`iam/modules.py`). Web `pages/tasks/Tasks.tsx` at `/tasks` (+ nav/launcher). Android `Tasks.kt`.
+
+## Website careers link (2026-12-21)
+- `hr/careers_api.py`, migration `hr.0007_website_careers` (vacancy `on_website`, `website_text`; candidate `applied_for`, `website_ref`). Dev DB migrated.
+- Go-live: set `CAREERS_API_KEY` (long random) in `deploy/aws/.env.production` and the same value as `BRIDGELINK_KEY` on the website, with `BRIDGELINK_URL=https://<erp domain>`. `CAREERS_ENTITY_CODE` picks the company for applications without a vacancy.
+- Live check: `web/scripts/check-careers.py <output folder>` (ERP and website running locally).
+- The website header has a Login button that opens the ERP `/login` (website env `BRIDGELINK_LOGIN_URL`).
+- Tests run 2026-12-21: `hr/tests/test_careers.py` and `hr/tests/test_hr.py`, 11 passing. The full suite was stopped part way (slow password hashing): the first 135 tests passed, the rest were not run.

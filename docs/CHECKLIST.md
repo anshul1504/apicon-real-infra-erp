@@ -160,7 +160,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 ## Phase D — HR, Labour, Assets, Plant
 
 ### HR, Tenant & Parking
-- ~~HR-01 Employee Database~~ ✅ · ~~HR-02 Recruitment~~ ✅ · ~~HR-03 Travel Reimbursement~~ ✅ · ~~HR-04 Transfers~~ ✅
+- ~~HR-01 Employee Database~~ ✅ · ~~HR-02 Recruitment~~ ✅ (~~website careers link~~ ✅) · ~~HR-03 Travel Reimbursement~~ ✅ · ~~HR-04 Transfers~~ ✅
 - ~~HR-05 Loans & Advances~~ ✅ · ~~HR-06 Claims~~ ✅ · ~~HR-07 Insurance~~ ✅ · ~~HR-08 PF~~ ✅
 - ~~HR-09 Evaluation~~ ✅ · ~~HR-10 Attendance~~ ✅ · ~~HR-11 Leaves~~ ✅ · ~~HR-12 Payroll & accounts update~~ ✅
 - ~~HR-13 Comp Off & OT~~ ✅ · ~~HR-14 Documents~~ ✅ · ~~HR-15 MIS~~ ✅ · ~~HR-16 Reports & Dashboard~~ ✅

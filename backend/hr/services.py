@@ -701,7 +701,7 @@ def expiring_documents(qs, today=None, days=30):
 
 # ---- HR-02 recruitment -------------------------------------------------------------------------------------------------
 VAC_FIELDS = ['title', 'designation', 'department', 'grade', 'employment_type', 'positions', 'min_experience', 'qualification', 'budget_ctc', 'required_by',
-              'justification', 'project', 'site']
+              'justification', 'website_text', 'project', 'site']
 
 
 def _vacancy_validate(v):
@@ -743,6 +743,11 @@ def filled(v): return v.candidates.filter(stage='joined').count()
 def vacancy_transition(user, authz, v, version, action, note):
     v = lock(v)
     check_version(v, version)
+    if action in ('publish', 'unpublish'):
+        acc.need(authz, v, 'manage')
+        if action == 'publish' and v.status != 'open': raise DomainError('Only an open vacancy can be shown on the website', code='INVALID_TRANSITION', status=409)
+        v.on_website = action == 'publish'
+        return stamp(v, user, action, note)
     if action in ('hold', 'reopen', 'close'):
         acc.need(authz, v, 'manage')
         nxt = {('open', 'hold'): 'on_hold', ('on_hold', 'reopen'): 'open', ('open', 'close'): 'closed', ('on_hold', 'close'): 'closed'}.get((v.status, action))
@@ -760,6 +765,7 @@ def vacancy_transition(user, authz, v, version, action, note):
 def vacancy_transitions(v, authz, user):
     out = transitions(v, authz, user)
     if acc.can(authz, 'vacancy', 'manage', v):
+        if v.status == 'open': out += ['unpublish' if v.on_website else 'publish']
         out += {'open': ['hold', 'close'], 'on_hold': ['reopen', 'close']}.get(v.status, [])
     return out
 

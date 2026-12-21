@@ -543,6 +543,7 @@ class VacancyIn(serializers.Serializer):
     budgetCtc = serializers.DecimalField(**M, source='budget_ctc', required=False, allow_null=True)
     requiredBy = serializers.DateField(source='required_by', required=False, allow_null=True)
     justification = serializers.CharField(max_length=1000, required=False, allow_blank=True)
+    websiteText = serializers.CharField(max_length=3000, source='website_text', required=False, allow_blank=True)
 
 
 class VacancyViewSet(Base):
@@ -560,7 +561,7 @@ class VacancyViewSet(Base):
     def row(self, v):
         d = {**self.common(v), 'title': v.title, 'designation': v.designation, 'department': v.department, 'grade': v.grade, 'employmentType': v.employment_type,
              'positions': v.positions, 'filled': svc.filled(v), 'minExperience': v.min_experience, 'qualification': v.qualification, 'requiredBy': v.required_by,
-             'budgetCtc': s(v.budget_ctc), 'justification': v.justification, 'approvedAt': v.approved_at, 'closedAt': v.closed_at,
+             'budgetCtc': s(v.budget_ctc), 'justification': v.justification, 'onWebsite': v.on_website, 'websiteText': v.website_text, 'approvedAt': v.approved_at, 'closedAt': v.closed_at,
              'pipeline': {st: n for st, n in [(st, v.candidates.filter(stage=st).count()) for st in STAGES] if n}}
         d['permittedTransitions'] = svc.vacancy_transitions(v, self.authz, self.request.user)
         return d
@@ -617,13 +618,14 @@ class CandidateViewSet(Base):
         return Q(document_no__icontains=term) | Q(first_name__icontains=term) | Q(last_name__icontains=term) | Q(email__icontains=term) | Q(mobile__icontains=term) | Q(skills__icontains=term)
 
     export_head = ['Candidate', 'Name', 'Email', 'Mobile', 'Experience', 'Vacancy', 'Source', 'Stage']
-    def export_row(self, c): return [c.document_no, c.name, c.email, c.mobile, c.experience_years, c.vacancy.title if c.vacancy_id else '', c.source, c.stage]
+    def export_row(self, c): return [c.document_no, c.name, c.email, c.mobile, c.experience_years, c.vacancy.title if c.vacancy_id else c.applied_for, c.source, c.stage]
 
     def filtered(self, act='view'):
         qs = super().filtered(act)
         q = self.request.query_params
         if q.get('stage'): qs = qs.filter(stage=q['stage'])
         if q.get('vacancy'): qs = qs.filter(vacancy_id=q['vacancy'])
+        if q.get('source'): qs = qs.filter(source=q['source'])
         if q.get('mine'): qs = qs.filter(rounds__interviewer=self.request.user).distinct()
         return qs
 
@@ -643,7 +645,7 @@ class CandidateViewSet(Base):
     def row(self, c):
         manage = acc.can(self.authz, 'candidate', 'manage', c)
         d = {**self.common(c), 'name': c.name, 'firstName': c.first_name, 'lastName': c.last_name, 'email': c.email, 'mobile': c.mobile, 'source': c.source,
-             'stage': c.stage, 'vacancy': {**doc_ref(c.vacancy), 'title': c.vacancy.title} if c.vacancy_id else None,
+             'stage': c.stage, 'vacancy': {**doc_ref(c.vacancy), 'title': c.vacancy.title} if c.vacancy_id else None, 'appliedFor': c.applied_for,
              'currentCompany': c.current_company, 'currentDesignation': c.current_designation, 'experienceYears': str(c.experience_years),
              'noticeDays': c.notice_days, 'qualification': c.qualification, 'skills': c.skills, 'notes': c.notes,
              'duplicateOf': {**doc_ref(c.duplicate_of), 'name': c.duplicate_of.name} if c.duplicate_of_id else None,

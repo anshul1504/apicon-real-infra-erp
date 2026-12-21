@@ -238,6 +238,8 @@ class Vacancy(Envelope):
     budget_ctc = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     required_by = models.DateField(null=True, blank=True)
     justification = models.CharField(max_length=1000, blank=True)
+    on_website = models.BooleanField(default=False)  # HR switch: listed on the company website while open
+    website_text = models.CharField(max_length=3000, blank=True)  # job description for applicants
     approved_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
 
@@ -274,6 +276,8 @@ class Candidate(Envelope):
     approved_at = models.DateTimeField(null=True, blank=True)
     rejected_reason = models.CharField(max_length=500, blank=True)
     notes = models.CharField(max_length=1000, blank=True)
+    applied_for = models.CharField(max_length=160, blank=True)  # role typed on the website when no vacancy was chosen
+    website_ref = models.UUIDField(null=True, blank=True, unique=True)  # website application id: a resend never creates a second record
 
     class Meta(Envelope.Meta):
         ordering = ['-created_at']

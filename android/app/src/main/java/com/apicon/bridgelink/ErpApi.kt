@@ -31,7 +31,7 @@ class ErpApi(private val vault: SessionVault) {
     private val refreshLock = Any()
     private fun execute(method: String, path: String, body: JSONObject?, authenticated: Boolean, retry: Boolean, key: String?): JSONObject {
         val session = vault.read()
-        val builder = Request.Builder().url(BuildConfig.API_BASE + path).header("X-Client", "android")
+        val builder = Request.Builder().url(BuildConfig.API_BASE + path).header("X-Client", "android").header("X-App-Version", BuildConfig.VERSION_CODE.toString())
         if (authenticated) builder.header("Authorization", "Bearer ${session.optString("access")}")
         if (key != null) builder.header("Idempotency-Key", key)
         val payload = (body ?: JSONObject()).toString().toRequestBody("application/json".toMediaType())

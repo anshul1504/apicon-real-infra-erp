@@ -890,6 +890,17 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
 - Forms and records (material request, DPR, snag, leave, any document link) open **inside the app** in the built-in ERP viewer, already signed in with your site selected — not in a browser. Use the back arrow to go back, ✕ to close; file/photo upload works. Fully native offline forms come next.
 
 
+## Mobile app control — admin manages the phone app from the server (21 Dec 2026)
+Path: Settings → Organisation → [Mobile App](/settings/mobile-app). Only Super Admin / Org Admin. Changes reach every phone within about a minute, with no new install.
+- **Maintenance mode**: phones show "Under maintenance" with your message; admins can still sign in. The web ERP keeps working.
+- **Announcement banner**: one line on every phone's Home (Info / Warning / Urgent), optionally until a date and time.
+- **App version**: "Minimum" blocks older apps with an Update screen (a download link is required); "Latest" shows an "update available" note. The app version number is the build's versionCode.
+- **Features**: switch Ask Span, Scan QR, Work tasks, All modules, Approve/reject on phone or Search off for the app. Off means hidden in the app and refused by the server for the app.
+- **Home quick actions**: choose and order up to 12 shortcuts (Material request, Daily progress, Raise snag, Apply leave, Expense claim, Labour attendance, Receive material, Machine log, Report issue, My tasks, Approvals, All modules, Search). Each person sees only actions for their modules.
+- **Access**: hide modules from the app, or block roles from the app. A person is blocked only if all their roles are blocked; admins are never blocked.
+- **Support contact**: phone/email shown on the block screens.
+Every save is audited (Reports → Audit trail, action `mobile_app.config`).
+
 ## Work Tasks — assign work to a person (17 Dec 2026)
 Path: Workspace → [Work Tasks](/tasks) (also a tile on All modules and "My tasks" on the home banner; on the phone: Home → My tasks, or Modules → Work tasks).
 Who can assign: admins / management (assign anyone), and managers, leads, approvers, checkers, PMO planner, labour supervisor, plant dispatcher (assign people at their own level or below — never upward). Everyone else receives work. External vendors/contractors cannot be assigned.

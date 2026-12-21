@@ -66,6 +66,8 @@ def _find_user(email):
 
 
 def _tokens(user, request, method, remember=False):
+    from core.app_config import gate
+    gate(request, user, issuing=True)  # app maintenance / blocked role / forced update — before any session is issued
     user.last_login = timezone.now()
     user.save(update_fields=["last_login"])
     audit("auth.login", object_type="iam.user", object_id=str(user.pk), actor=user,

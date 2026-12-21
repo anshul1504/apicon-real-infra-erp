@@ -76,7 +76,7 @@ fun niceDate(v: String?): String {
             repeat(3) { Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Skeleton(Modifier.weight(1f).height(130.dp)); Skeleton(Modifier.weight(1f).height(130.dp)) } } } }
         item {
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (vm.modules.isNotEmpty()) Row(Modifier.fillMaxWidth().shadow(6.dp, CardShape, spotColor = hex("#8E5BD0").copy(alpha = .25f)).clip(CardShape).background(Color.White)
+                if (vm.modules.isNotEmpty() && vm.feature("tasks")) Row(Modifier.fillMaxWidth().shadow(6.dp, CardShape, spotColor = hex("#8E5BD0").copy(alpha = .25f)).clip(CardShape).background(Color.White)
                     .clickable { vm.open("tasks") }.padding(16.dp).testTag("module-tasks"), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(46.dp).clip(RoundedCornerShape(15.dp)).background(Brush.linearGradient(listOf(hex("#8E5BD0"), hex("#B08AE6")))), contentAlignment = Alignment.Center) {
                         Icon(Icons.Default.Done, null, tint = Color.White) }

@@ -100,6 +100,7 @@ import VendorDetail from "./pages/vendors/VendorDetail";
 import PermissionMatrix from "./pages/settings/PermissionMatrix";
 import SettingsPage from "./pages/settings/SettingsPage";
 import DataEntryMetrics from "./pages/settings/DataEntryMetrics";
+import MobileAppControl from "./pages/settings/MobileAppControl";
 import ModuleHome from "./pages/ModuleHome";
 import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
 import ComingSoon from "./pages/ComingSoon";
@@ -675,6 +676,7 @@ export default function App() {
                 <Route path="/vendors/list/:id" element={<VendorDetail />} />
                 <Route path="/settings/permissions" element={<PermissionMatrix />} />
                 <Route path="/settings/data-entry" element={<DataEntryMetrics />} />
+                <Route path="/settings/mobile-app" element={<MobileAppControl />} />
                 <Route path="/settings/accounts" element={<Navigate to="/accounts/coa" replace />} />
                 <Route path="/settings/*" element={<SettingsPage />} />
                 {["/procurement","/projects","/contracts","/quality","/sales","/labour","/reports","/helpdesk"].map(p=><Route key={p} path={p} element={<ModuleHome/>}/>)}

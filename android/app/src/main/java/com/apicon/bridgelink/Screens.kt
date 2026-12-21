@@ -69,6 +69,7 @@ fun isPast(iso: String?): Boolean = runCatching { OffsetDateTime.parse(iso).toIn
             SectionCard {
                 Text(when (vm.page) { "verify" -> "Check your email"; "forgot" -> "Forgot password"; "reset" -> "Set a new password"; else -> "Welcome back" }, style = MaterialTheme.typography.titleLarge)
                 Text(if (vm.page in listOf("verify", "reset")) "Enter the 6-digit code sent to ${vm.challenge.optString("maskedEmail")}." else "Sign in with your work email.", style = MaterialTheme.typography.bodyMedium, color = Brand.Body)
+                if (vm.cfg.optBoolean("maintenance")) Banner(vm.cfg.optString("maintenanceMessage").ifBlank { "The app is under maintenance. Only administrators can sign in right now." }, true)
                 if (vm.error.isNotEmpty()) Banner(vm.error, true)
                 if (scanError.isNotEmpty()) Banner(scanError, true)
                 if (vm.notice.isNotEmpty()) Banner(vm.notice, false)
@@ -96,7 +97,7 @@ fun isPast(iso: String?): Boolean = runCatching { OffsetDateTime.parse(iso).toIn
                 }
                 if (vm.page != "login") TextButton({ vm.navigate("login") }, enabled = !vm.busy) { Text("Back to sign in") }
             }
-            SectionCard("Site QR") {
+            if (vm.feature("qrScan")) SectionCard("Site QR") {
                 var qr by remember { mutableStateOf("") }
                 Button(scan, Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(16.dp), colors = ButtonDefaults.buttonColors(containerColor = Brand.PrimarySoft, contentColor = Brand.Primary)) {
                     Icon(Icons.Default.Search, null); Spacer(Modifier.width(8.dp)); Text("Scan a site QR") }
@@ -130,7 +131,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
             }
         }
         if (vm.loadingTab || vm.busy) LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding(), color = Brand.Accent, trackColor = Color.Transparent)
-        if (vm.tab == "home") Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 100.dp)
+        if (vm.tab == "home" && vm.feature("askSpan")) Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 16.dp, bottom = 100.dp)
             .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { vm.open("span") }.testTag("spanFab"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             SpanAvatar(58.dp)
@@ -143,12 +144,14 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
 /** Floating pill navigation with the Scan QR button in the centre. */
 @Composable private fun FloatingNav(vm: BridgeViewModel, scan: () -> Unit) {
     val unread = vm.notifications.optInt("unread")
+    val qr = vm.feature("qrScan")
     Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, .45f to Brand.Surface.copy(alpha = .92f), 1f to Brand.Surface))
         .navigationBarsPadding().padding(start = 14.dp, end = 14.dp, bottom = 10.dp, top = 30.dp), contentAlignment = Alignment.BottomCenter) {
         Row(Modifier.fillMaxWidth().height(66.dp).shadow(18.dp, RoundedCornerShape(26.dp), ambientColor = Brand.Primary.copy(alpha = .18f), spotColor = Brand.Primary.copy(alpha = .25f))
             .clip(RoundedCornerShape(26.dp)).background(Color.White).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            TABS.forEachIndexed { i, t ->
-                if (i == 2) Spacer(Modifier.width(68.dp))
+            val tabs = TABS.filter { it.key != "modules" || vm.feature("modules") }
+            tabs.forEachIndexed { i, t ->
+                if (qr && i == tabs.size / 2) Spacer(Modifier.width(68.dp))
                 val on = vm.tab == t.key
                 val n = if (t.key == "approvals") vm.approvals.size else if (t.key == "alerts") unread else 0
                 Column(Modifier.weight(1f).clip(RoundedCornerShape(18.dp)).clickable { vm.open(t.key) }.padding(vertical = 6.dp).testTag("nav-${t.key}"), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -160,7 +163,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
                 }
             }
         }
-        Column(Modifier.offset(y = (-22).dp).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = scan).testTag("scanFab"),
+        if (qr) Column(Modifier.offset(y = (-22).dp).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null, onClick = scan).testTag("scanFab"),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(62.dp).clip(CircleShape).background(Color.White).padding(5.dp)) {
                 Box(Modifier.fillMaxSize().shadow(6.dp, CircleShape, spotColor = Brand.Accent).clip(CircleShape).background(Brush.linearGradient(listOf(Brand.Accent, Color(0xFFFF9F1C)))),
@@ -201,7 +204,8 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
             CurvedHeader("${if (hour < 12) "Good morning" else if (hour < 17) "Good afternoon" else "Good evening"}, $first", roleOf(vm.me),
                 trailing = { GlassIcon(rememberVectorPainter(Icons.Default.Refresh), "Refresh") { vm.open("home") }; GlassIcon(rememberVectorPainter(Icons.Default.Person), "Profile") { vm.open("profile") } }) {
                 ContextChip(vm)
-                Row(Modifier.padding(top = 12.dp, bottom = 26.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { vm.open("search") }.padding(horizontal = 14.dp).testTag("homeSearch"),
+                if (!vm.feature("search")) Spacer(Modifier.height(26.dp))
+                else Row(Modifier.padding(top = 12.dp, bottom = 26.dp).fillMaxWidth().height(48.dp).clip(RoundedCornerShape(16.dp)).background(Color.White).clickable { vm.open("search") }.padding(horizontal = 14.dp).testTag("homeSearch"),
                     verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Default.Search, null, tint = Brand.Muted); Spacer(Modifier.width(10.dp))
                     Text("Search document no., vendor, employee…", style = MaterialTheme.typography.bodyMedium, color = Brand.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -211,6 +215,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
         item { Column(Modifier.padding(horizontal = 16.dp).offset(y = (-40).dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             val a = d.optJSONObject("approvals") ?: JSONObject()
             ApprovalHero(vm.approvals.size.coerceAtLeast(a.optInt("total")), a.optInt("overdue"), loading) { vm.open("approvals") }
+            AppNotices(vm)
             Messages(vm)
         } }
         item {
@@ -225,10 +230,12 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
         }
         item {
             Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SpanCard { vm.open("span") }
+                if (vm.feature("askSpan")) SpanCard { vm.open("span") }
                 SectionCard("Quick actions") {
                     val mods = vm.me.optJSONArray("modules")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
-                    val acts = listOfNotNull(
+                    val server = vm.cfg.rows("quickActions")  // MB-ADMIN: admin-chosen, role-filtered on the server
+                    val acts = if (vm.cfg.has("quickActions")) server.map { q -> Triple(q.optString("label"), quickIcon(q.optString("icon")),
+                        { if (q.optString("kind") == "tab") vm.open(q.optString("target")) else web(q.optString("target")) }) } else listOfNotNull(
                         Triple("All modules", Icons.Default.Menu, { vm.open("modules") }),
                         Triple("My tasks", Icons.Default.Done, { vm.open("tasks") }),
                         Triple("Approvals", Icons.Default.CheckCircle, { vm.open("approvals") }),
@@ -378,7 +385,7 @@ fun roleOf(me: JSONObject) = me.optJSONArray("roles")?.let { r -> (0 until r.len
 @Composable fun DecisionSheet(vm: BridgeViewModel, t: JSONObject, close: () -> Unit, web: (String) -> Unit) {
     var note by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<String?>(null) }
-    val native = t.optString("decideApi").let { it.isNotEmpty() && it != "null" }
+    val native = t.optString("decideApi").let { it.isNotEmpty() && it != "null" } && vm.feature("phoneApprovals")
     ModalBottomSheet(close, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = Color.White, shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).padding(bottom = 28.dp).navigationBarsPadding().imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Pill(t.optString("register")); Text(t.optString("documentNo"), style = MaterialTheme.typography.headlineSmall)
@@ -404,7 +411,7 @@ fun roleOf(me: JSONObject) = me.optJSONArray("roles")?.let { r -> (0 until r.len
                             colors = ButtonDefaults.buttonColors(containerColor = if (confirm == "approve") Brand.Success else if (confirm == "reject") Brand.Danger else Brand.Primary)) { Text("Confirm") }
                     }
                 }
-            } else Banner("This document needs extra inputs to decide — open it in the ERP.", true)
+            } else Banner(if (!vm.feature("phoneApprovals")) "Approvals on the phone are switched off by your administrator — decide in the ERP." else "This document needs extra inputs to decide — open it in the ERP.", true)
         }
     }
 }
@@ -596,5 +603,63 @@ fun roleOf(me: JSONObject) = me.optJSONArray("roles")?.let { r -> (0 until r.len
             vm.actions.forEach { a -> Row(Modifier.fillMaxWidth().clip(TileShape).background(Color.White).clickable(enabled = vm.selected != null) { web(a.optString("webRoute")) }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(a.optString("label"), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f)); Icon(Icons.Default.KeyboardArrowRight, null, tint = Brand.Primary) } }
         }
+    }
+}
+
+/** MB-ADMIN icons for admin-chosen quick actions (server sends a short icon name). */
+fun quickIcon(name: String): ImageVector = when (name) {
+    "menu" -> Icons.Default.Menu; "done" -> Icons.Default.Done; "check" -> Icons.Default.CheckCircle; "search" -> Icons.Default.Search
+    "add" -> Icons.Default.Add; "inbox" -> Icons.Default.ShoppingCart; "date" -> Icons.Default.DateRange; "warning" -> Icons.Default.Warning
+    "face" -> Icons.Default.Face; "money" -> Icons.Default.Edit; "people" -> Icons.Default.Person; "build" -> Icons.Default.Build
+    else -> Icons.Default.Info
+}
+
+/** Admin announcement + "update available" on Home. */
+@Composable private fun AppNotices(vm: BridgeViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    vm.cfg.optJSONObject("announcement")?.let { a ->
+        val c = when (a.optString("tone")) { "danger" -> Brand.Danger; "warning" -> Brand.Amber; else -> Brand.Primary }
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.copy(alpha = .10f)).padding(14.dp).testTag("announcement"), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (a.optString("tone") == "info") Icons.Default.Info else Icons.Default.Warning, null, tint = c); Spacer(Modifier.width(10.dp))
+            Text(a.optString("text"), style = MaterialTheme.typography.bodyMedium, color = Brand.Ink)
+        }
+    }
+    if (vm.cfg.optBoolean("updateAvailable") && !vm.cfg.optBoolean("updateRequired")) {
+        val url = vm.cfg.optString("updateUrl")
+        Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Brand.Success.copy(alpha = .10f))
+            .clickable(enabled = url.startsWith("https://")) { openExternal(ctx, url) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("A new version of BridgeLink is available", style = MaterialTheme.typography.bodyMedium, color = Brand.Ink, modifier = Modifier.weight(1f))
+            if (url.startsWith("https://")) Text("Update", style = MaterialTheme.typography.labelLarge, color = Brand.Success)
+        }
+    }
+}
+
+/** Only the app's own update download leaves the app (an APK / Play Store link the admin set). */
+fun openExternal(ctx: android.content.Context, url: String) {
+    if (url.startsWith("https://")) runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))) }
+}
+
+/** MB-ADMIN full-screen block: forced update, maintenance, or role not allowed on the app. */
+@Composable fun GateScreen(vm: BridgeViewModel) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val (kind, msg) = vm.gate ?: return
+    val url = vm.cfg.optString("updateUrl")
+    val sup = vm.cfg.optJSONObject("support")
+    Column(Modifier.fillMaxSize().background(Brand.HeaderGradient).statusBarsPadding().navigationBarsPadding().padding(28.dp).testTag("gate-$kind"),
+        verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(Modifier.size(84.dp).clip(RoundedCornerShape(26.dp)).background(Color.White.copy(alpha = .14f)), contentAlignment = Alignment.Center) {
+            Icon(when (kind) { "update" -> Icons.Default.Refresh; "maintenance" -> Icons.Default.Build; else -> Icons.Default.Lock }, null, tint = Brand.Accent, modifier = Modifier.size(40.dp)) }
+        Spacer(Modifier.height(22.dp))
+        Text(when (kind) { "update" -> "Update required"; "maintenance" -> "Under maintenance"; else -> "App access is off" }, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+        Spacer(Modifier.height(10.dp))
+        Text(msg, style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = .8f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(28.dp))
+        if (kind == "update" && url.startsWith("https://")) Button({ openExternal(ctx, url) }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Brand.Accent, contentColor = Brand.Ink)) { Text("Update now") }
+        if (kind != "update" || !url.startsWith("https://")) Button({ vm.retryGate() }, Modifier.fillMaxWidth().height(52.dp), shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Brand.Primary)) { Text("Try again") }
+        if (vm.signedIn) TextButton({ vm.logout() }, Modifier.padding(top = 8.dp)) { Text("Sign out", color = Color.White) }
+        val contact = listOfNotNull(sup?.optString("phone")?.takeIf { it.isNotBlank() }, sup?.optString("email")?.takeIf { it.isNotBlank() }).joinToString(" · ")
+        if (contact.isNotEmpty()) Text("Help: $contact", style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = .7f), modifier = Modifier.padding(top = 18.dp))
     }
 }

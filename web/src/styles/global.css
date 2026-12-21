@@ -1992,3 +1992,14 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .wt-desc { white-space: pre-wrap; color: #0E121D; } .wt-box { display: flex; flex-direction: column; gap: 10px; border: 1px solid #E9EDF5; border-radius: 14px; padding: 12px; margin: 14px 0 18px; }
 .wt-note { color: #4D5765; font-style: italic; }
 @media (max-width: 700px) { .wt-row { flex-wrap: wrap; } .wt-acts { width: 100%; } .wt-due { order: 3; } }
+
+/* MB-ADMIN mobile app control */
+.mac-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 16px; }
+.mac-feat { display: flex; align-items: center; gap: 8px; cursor: pointer; color: var(--ink, #0E121D); }
+.mac-note { display: block; margin-top: 10px; font-size: 12px; }
+.mac-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; border-bottom: 1px solid #E9EDF5; }
+.mac-n { width: 22px; height: 22px; border-radius: 6px; background: #F3F4F6; color: #4D5765; font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.mac-l { flex: 1; color: #0E121D; }
+.mac-masonry { column-count: 2; column-gap: 16px; }
+.mac-masonry > .ant-card { break-inside: avoid; margin-bottom: 16px; display: inline-block; width: 100%; }
+@media (max-width: 991px) { .mac-masonry { column-count: 1; } }

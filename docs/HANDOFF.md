@@ -438,5 +438,9 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 ## Android native modules (2026-12-11)
 - Backend `core/mobile_api.py` (+ `approval_item` helper in `core/api/views.py`); Android `Modules.kt`; nav: Home · Modules · Scan QR · Approvals · Alerts (Profile from Home header). Web `Shell.tsx` renders content-only when the user-agent contains `BridgeLinkApp/`.
 
+## Mobile app admin control (2026-12-21)
+- `core/app_config.py` (model `core.MobileAppConfig`, migration core 0007): `GET /mobile/config` (anonymous part = update/maintenance/support/features), `GET/PUT /settings/mobile-app` (admin). `gate()` is called from `iam/authentication.py` (every JWT request) and `iam/auth_api._tokens` (sign-in) only when `X-Client: android`. Hidden modules filtered in `core/mobile_api._scoped`. Cached 60 s per org, cleared on save.
+- Web `pages/settings/MobileAppControl.tsx` at `/settings/mobile-app` (Settings → Organisation → Mobile App). Android: `ErpApi` sends `X-App-Version` (= versionCode — bump it on every release), VM `cfg`/`gate`/`feature()`, `GateScreen`, `AppNotices`, server quick actions (`quickIcon`), config reload on resume.
+
 ## Work Tasks (2026-12-17)
 - Backend app `worktasks` (models, services with level rule, api), `notify` category `task` + reminders hook in `notify.services.sync`, module `tasks` for every internal user (`iam/modules.py`). Web `pages/tasks/Tasks.tsx` at `/tasks` (+ nav/launcher). Android `Tasks.kt`.

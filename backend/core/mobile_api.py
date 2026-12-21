@@ -16,6 +16,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from core.api.paging import window
+from core.app_config import get_config, is_app, module_hidden
 from core.search_api import MODELS, TEXT, TITLE, REL_TITLE
 from iam.authz import Authz
 from workflow.engine import RECORD_PATHS
@@ -56,6 +57,8 @@ def _scoped(request, resource, authz):
     M = _model(resource)
     if resource not in _viewable(authz):
         raise Http404
+    if is_app(request) and module_hidden(get_config(request.user.org_id), APP_MODULE.get(M._meta.app_label, M._meta.app_label)):
+        raise Http404  # MB-ADMIN: module hidden from the app by the administrator
     q = authz.scope_q(resource, "view")
     if resource == "it_ticket":
         q |= Q(created_by=request.user)

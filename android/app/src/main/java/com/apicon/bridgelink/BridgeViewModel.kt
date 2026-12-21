@@ -132,12 +132,36 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     var chatBusy by mutableStateOf(false); private set
     var aiOn by mutableStateOf<Boolean?>(null); private set
 
-    init { if (vault.read().optString("access").isNotEmpty()) run { loadHome() } }
+    // ---- MB-ADMIN: server-driven app control (Settings → Mobile app on the web) ----
+    var cfg by mutableStateOf(JSONObject()); private set
+    /** Full-screen block: update | maintenance | access. Null = app usable. */
+    var gate by mutableStateOf<Pair<String, String>?>(null); private set
+    fun feature(k: String) = cfg.optJSONObject("features")?.optBoolean(k, true) ?: true
+    private fun applyCfg(c: JSONObject) {
+        cfg = c
+        gate = when {
+            c.optBoolean("updateRequired") -> "update" to c.optString("updateMessage").ifBlank { "A newer version of BridgeLink is required. Please update to continue." }
+            c.optBoolean("maintenance") && !c.optBoolean("maintenanceBypass") && signedIn -> "maintenance" to c.optString("maintenanceMessage").ifBlank { "The app is under maintenance. Please try again later." }
+            signedIn && c.has("appAccess") && !c.optBoolean("appAccess", true) -> "access" to "Your role cannot use the mobile app. Please use the web ERP."
+            else -> null
+        }
+    }
+    fun retryGate() { gate = null; loadConfig(); if (signedIn) quiet { loadDashboard() } }
+    fun loadConfig() { viewModelScope.launch { try { applyCfg(api.call("mobile/config", authenticated = vault.read().optString("access").isNotEmpty())) } catch (e: ApiFailure) { gateFrom(e) } catch (_: Exception) {} } }
+    /** The server refused the call because of an admin app rule — show the block screen instead of a raw error. */
+    private fun gateFrom(e: ApiFailure): Boolean {
+        val kind = when (e.code) { "APP_UPDATE_REQUIRED" -> "update"; "APP_MAINTENANCE" -> "maintenance"; "APP_ACCESS_OFF" -> "access"; else -> return false }
+        if (kind == "maintenance" && !signedIn) return false  // sign-in screen shows the message as an error
+        gate = kind to (e.message ?: ""); return true
+    }
+
+    init { loadConfig(); if (vault.read().optString("access").isNotEmpty()) run { loadHome() } }
     private fun run(block: suspend () -> Unit) {
         if (busy) return
         viewModelScope.launch {
             busy = true; error = ""; notice = ""
             try { block() } catch (e: ApiFailure) {
+                if (gateFrom(e)) return@launch
                 val expired = e.status == 401 && vault.read().optString("access").isNotEmpty()
                 error = if (expired) "Your session has ended. Please sign in again." else (e.message ?: "Request failed")
                 if (expired) { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); page = "login" }
@@ -179,6 +203,7 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         val profile = api.call("me")
         val permitted = choices(api.call("contexts").rows("items"))
         me = profile; contexts = permitted; selected = selected?.let { c -> permitted.find { it.siteId == c.siteId } } ?: permitted.firstOrNull(); signedIn = true; page = "home"
+        loadConfig()
         quiet { loadDashboard() }  // the shell opens at once; tiles fill in as data arrives
         val resume = pendingQr
         if (resume != null && System.currentTimeMillis() - pendingAt < 600_000) {
@@ -199,7 +224,7 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     fun open(target: String) {
         tab = target; error = ""; notice = ""
         when (target) {
-            "home" -> quiet { loadDashboard() }
+            "home" -> { loadConfig(); quiet { loadDashboard() } }
             "approvals" -> quiet { approvals = api.call("me/approvals").rows("items"); if (historyKind != "waiting") history = api.call("me/approvals/history?kind=$historyKind").rows("items") }
             "alerts" -> quiet { notifications = api.call("notifications?tab=$notifyTab&limit=40") }
             "profile" -> quiet { notifyPrefs = api.call("notifications/preferences") }
@@ -212,7 +237,7 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     private fun quiet(block: suspend () -> Unit) {
         viewModelScope.launch {
             loadingTab = true
-            try { block() } catch (e: ApiFailure) { error = e.message ?: "Request failed"; if (e.status == 401) logout() }
+            try { block() } catch (e: ApiFailure) { if (!gateFrom(e)) { error = e.message ?: "Request failed"; if (e.status == 401) logout() } }
             catch (_: java.io.IOException) { error = "You are offline. Showing the last loaded data." }
             catch (_: Exception) { error = "Could not refresh. Pull to try again." }
             finally { loadingTab = false }
@@ -303,6 +328,6 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         val refresh = vault.read().optString("refresh")
         // Always discard local credentials, even if the server is unavailable.
         try { if (refresh.isNotEmpty()) api.call("auth/logout", json("refresh" to refresh), false) }
-        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login"; tab = "home"; dashboard = JSONObject(); notifications = JSONObject(); results = emptyList(); history = emptyList(); chat = emptyList(); aiOn = null; webPath = null; webSession = JSONObject(); modules = emptyList(); stack = emptyList(); tasks = JSONObject(); taskDetail = null; people = emptyList() }
+        finally { vault.clear(); signedIn = false; me = JSONObject(); contexts = emptyList(); selected = null; approvals = emptyList(); actions = emptyList(); challenge = JSONObject(); pendingQr = null; page = "login"; gate = null; tab = "home"; dashboard = JSONObject(); notifications = JSONObject(); results = emptyList(); history = emptyList(); chat = emptyList(); aiOn = null; webPath = null; webSession = JSONObject(); modules = emptyList(); stack = emptyList(); tasks = JSONObject(); taskDetail = null; people = emptyList() }
     }
 }

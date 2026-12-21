@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BridgeTheme {
                 when {
+                    vm.gate != null -> GateScreen(vm)
                     !vm.signedIn -> AuthScreen(vm, scanError, ::scan)
                     vm.webPath != null -> ErpWebScreen(vm)
                     vm.page == "actions" -> { BackHandler { vm.navigate("home") }; QrActionsScreen(vm, ::openWeb) }
@@ -40,6 +41,7 @@ class MainActivity : ComponentActivity() {
         }
         intent?.data?.let { acceptLink(it) }
     }
+    override fun onResume() { super.onResume(); vm.loadConfig() }  // admin changes reach the phone on every return to the app
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); intent.data?.let { acceptLink(it) } }
     private fun acceptLink(uri: Uri) {
         // Links are validated before any network call; debug HTTP URLs are never production links.

@@ -212,3 +212,25 @@ class NumberingRule(TimeStamped):
 
     class Meta:
         unique_together = [('entity','doc_type')]
+
+
+class MobileAppConfig(TimeStamped):
+    """Server-driven control of the BridgeLink Android app (admin → Settings → Mobile app). One row per organisation."""
+
+    org = models.OneToOneField(Organisation, on_delete=models.CASCADE, related_name="mobile_app")
+    min_version_code = models.PositiveIntegerField(default=1)      # below this the app must update (blocked)
+    latest_version_code = models.PositiveIntegerField(default=1)   # below this the app shows an "update available" note
+    update_url = models.URLField(blank=True)
+    update_message = models.CharField(max_length=300, blank=True)
+    maintenance = models.BooleanField(default=False)               # admins still get in
+    maintenance_message = models.CharField(max_length=300, blank=True)
+    announcement = models.CharField(max_length=300, blank=True)
+    announcement_tone = models.CharField(max_length=10, default="info")  # info | warning | danger
+    announcement_until = models.DateTimeField(null=True, blank=True)
+    features = models.JSONField(default=dict)        # {askSpan, qrScan, tasks, modules, phoneApprovals, search}: missing = on
+    quick_actions = models.JSONField(default=list)   # ordered catalogue keys; empty = default set
+    hidden_modules = models.JSONField(default=list)  # mobile module keys hidden in the app (server refuses them too)
+    blocked_roles = models.JSONField(default=list)   # role codes that may not use the app (web still works)
+    support_phone = models.CharField(max_length=25, blank=True)
+    support_email = models.EmailField(blank=True)
+    updated_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")

@@ -509,3 +509,20 @@ _autofill_roles(ROLES)
 # Reports → Audit trail (NFR-03 viewer): auditor and company admin, entity-scoped, read + export.
 from core.audit_api import extend_roles as _audit_roles
 _audit_roles(ROLES)
+
+# Structure design engineer (client request 2026-12-22): HO bridge design team prepares and revises drawings, design quantities
+# (estimates) and material estimates for submission to the project manager; reads the project master, WBS, schedules, DPRs and
+# the bridge register so designs follow site progress. No approval, issue, purchase or pay authority.
+ROLES['STRUCTURAL_DESIGN_ENGINEER'] = ('Structure design engineer', False, False,
+    'Bridge structural design: drafts and revises drawings, design quantities and material estimates for PM approval; reads '
+    'project master, WBS, schedules, DPRs and the bridge register.',
+    {**MASTER_VIEW, 'drawing': ('project', DRAFT), 'estimate': ('project', DRAFT + ['export']), 'material_estimate': ('project', DRAFT),
+     'bridge_register': ('project', VIEW), 'schedule': ('project', VIEW), 'dpr': ('project', VIEW), 'project_master': ('project', VIEW),
+     'resource_rate': ('entity', VIEW)})
+# Assistant structure designer: prepares drawing / quantity drafts for the design engineer; cannot submit them for approval.
+_PREP = ['list', 'view', 'create_draft', 'edit_draft']
+ROLES['ASSISTANT_STRUCTURAL_DESIGNER'] = ('Assistant structure designer', False, False,
+    'Prepares drawing, design-quantity and material-estimate drafts for the structure design engineer (no submit); reads project '
+    'master, WBS, schedules, DPRs and the bridge register.',
+    {**MASTER_VIEW, 'drawing': ('project', _PREP), 'estimate': ('project', _PREP), 'material_estimate': ('project', _PREP),
+     'bridge_register': ('project', VIEW), 'schedule': ('project', VIEW), 'dpr': ('project', VIEW), 'project_master': ('project', VIEW)})

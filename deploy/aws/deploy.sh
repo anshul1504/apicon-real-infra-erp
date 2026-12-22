@@ -10,6 +10,7 @@ git pull --ff-only
 $DC build
 $DC run --rm --no-deps backend python manage.py check --deploy --fail-level ERROR
 $DC run --rm --no-deps backend python manage.py migrate --noinput
+$DC run --rm --no-deps backend python manage.py sync_roles
 $DC run --rm --no-deps backend python manage.py collectstatic --noinput >/dev/null
 $DC up -d --remove-orphans
 for i in $(seq 1 30); do

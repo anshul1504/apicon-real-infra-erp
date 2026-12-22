@@ -19,6 +19,7 @@ fi
 $DC up -d db redis searxng
 $DC run --rm --no-deps backend python manage.py check --deploy --fail-level ERROR
 $DC run --rm --no-deps backend python manage.py migrate --noinput
+$DC run --rm --no-deps backend python manage.py sync_roles
 $DC run --rm --no-deps --user root backend sh -c "python manage.py collectstatic --noinput --clear >/dev/null"
 $DC up -d --no-build --remove-orphans
 for i in $(seq 1 30); do

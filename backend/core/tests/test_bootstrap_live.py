@@ -32,3 +32,18 @@ def test_bootstrap_live_refuses_weak_or_demo_input(monkeypatch):
     monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "Str0ng-Live-Pass!")
     with pytest.raises(CommandError):
         call_command("bootstrap_live", admin_email="x@apicon.demo", entity_code="APC", entity_name="X")
+
+
+def test_sync_roles_installs_structure_design_engineer(db):
+    """New role templates reach a live database through sync_roles on deploy (no users or data touched)."""
+    from django.core.management import call_command
+    from iam.models import Role, RoleGrant
+    call_command("sync_roles")
+    r = Role.objects.get(code="STRUCTURAL_DESIGN_ENGINEER")
+    acts = set(RoleGrant.objects.filter(role=r, resource="drawing").values_list("action", flat=True))
+    assert r.name == "Structure design engineer" and {"create_draft", "submit"} <= acts and "approve" not in acts and "issue" not in acts
+    assert not RoleGrant.objects.filter(role=r, resource="purchase_order").exists()
+    a = set(RoleGrant.objects.filter(role_id="ASSISTANT_STRUCTURAL_DESIGNER", resource="drawing").values_list("action", flat=True))
+    assert "create_draft" in a and "submit" not in a
+    call_command("sync_roles")  # idempotent
+    assert Role.objects.filter(code="STRUCTURAL_DESIGN_ENGINEER").count() == 1

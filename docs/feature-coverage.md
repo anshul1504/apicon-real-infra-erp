@@ -517,3 +517,4 @@ Release gate (2026-12-09): Vendor VN-01–06 + debarment and Work & Contractors 
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
 | ACC-PW | Change own password | /profile (Password card) | POST /me/password | any signed-in user (current password required; all sessions signed out) | `iam/tests/test_profile.py::test_change_own_password_needs_current_and_signs_out_everywhere` | Done |
+| ACC-ROLES | Settings → Role assignments | `manage.py sync_roles` (deploy) | STRUCTURAL_DESIGN_ENGINEER, ASSISTANT_STRUCTURAL_DESIGNER | test_sync_roles_installs_structure_design_engineer | Done |

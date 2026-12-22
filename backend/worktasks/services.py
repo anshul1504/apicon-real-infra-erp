@@ -186,3 +186,87 @@ def reminders(user, live):
         live.add(key)
         made += bool(_add(user, key, "reminder", title, f"{t.document_no} · due {_due(t)} · from {name(t.created_by)}", f"/tasks?id={t.pk}", sev))
     return made
+
+
+# ---- checklist inside a task -------------------------------------------------------------------------------------
+def can_edit_items(user, t):
+    return t.status not in ("closed", "cancelled") and (t.assignee_id == user.pk or t.created_by_id == user.pk or is_admin(user))
+
+
+def _items_guard(user, t):
+    if not can_edit_items(user, t):
+        raise Forbidden("Only the assignee or the assigner can change the checklist of an open task")
+
+
+def add_items(user, t, texts):
+    from .models import WorkTaskItem
+    _items_guard(user, t)
+    texts = [" ".join(str(x or "").split())[:200] for x in texts]
+    texts = [x for x in texts if x]
+    if not texts:
+        raise DomainError("Write the step", field_errors={"text": ["required"]})
+    if t.items.count() + len(texts) > 50:
+        raise DomainError("A task can have up to 50 checklist steps", field_errors={"text": ["max"]})
+    start = (t.items.order_by("-position").values_list("position", flat=True).first() or 0) + 1
+    out = [WorkTaskItem.objects.create(task=t, text=x, position=start + i) for i, x in enumerate(texts)]
+    return out
+
+
+def set_item(user, t, item, *, done=None, text=None):
+    _items_guard(user, t)
+    if text is not None:
+        text = " ".join(text.split())[:200]
+        if not text:
+            raise DomainError("Write the step", field_errors={"text": ["required"]})
+        item.text = text
+    if done is not None and done != item.done:
+        item.done, item.done_by, item.done_at = done, (user if done else None), (timezone.now() if done else None)
+    item.save()
+    return item
+
+
+def delete_item(user, t, item):
+    _items_guard(user, t)
+    item.delete()
+
+
+# ---- personal to-do list -----------------------------------------------------------------------------------------
+TODO_LIMIT = 500
+
+
+def _todo_text(text):
+    text = " ".join(str(text or "").split())[:300]
+    if not text:
+        raise DomainError("Write the to-do", field_errors={"text": ["required"]})
+    return text
+
+
+def todo_add(user, *, text, due_date=None, important=False, note=""):
+    from .models import TodoItem
+    if TodoItem.objects.filter(user=user, done=False).count() >= TODO_LIMIT:
+        raise DomainError(f"Your list is full ({TODO_LIMIT} open items). Tick or delete some first.")
+    top = TodoItem.objects.filter(user=user).order_by("position").values_list("position", flat=True).first()
+    return TodoItem.objects.create(org_id=user.org_id, user=user, text=_todo_text(text), due_date=due_date, important=bool(important),
+                                   note=(note or "")[:4000], position=(top or 0) - 1)
+
+
+def todo_update(user, item, data):
+    if "text" in data: item.text = _todo_text(data["text"])
+    if "note" in data: item.note = (data["note"] or "")[:4000]
+    if "due_date" in data: item.due_date = data["due_date"]
+    if "important" in data: item.important = bool(data["important"])
+    if "done" in data and bool(data["done"]) != item.done:
+        item.done = bool(data["done"])
+        item.done_at = timezone.now() if item.done else None
+    item.save()
+    return item
+
+
+def todo_to_task(user, item, assignee, due_at=None):
+    """Hand a to-do over as a work task (assigners only); the to-do is ticked off."""
+    with transaction.atomic():
+        t = create(user, title=item.text[:200], assignee=assignee, due_at=due_at, description=item.note,
+                   priority="high" if item.important else "normal")
+        item.done, item.done_at = True, timezone.now()
+        item.save()
+    return t

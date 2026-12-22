@@ -449,6 +449,7 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 
 ## Work Tasks (2026-12-17)
 - Backend app `worktasks` (models, services with level rule, api), `notify` category `task` + reminders hook in `notify.services.sync`, module `tasks` for every internal user (`iam/modules.py`). Web `pages/tasks/Tasks.tsx` at `/tasks` (+ nav/launcher). Android `Tasks.kt`.
+- 2026-12-22 upgrade: migration `worktasks.0002_checklist_todo` (models `WorkTaskItem` checklist, `TodoItem` personal to-do; dev DB migrated). API: `POST /work-tasks/{id}/items`, `PATCH|DELETE /work-tasks/{id}/items/{itemId}`, `checklist` on create, list `status=today|overdue|board`, counts `today` + `closedWeek`, rows carry `checklist {done,total}`; `GET|POST /todos`, `PATCH|DELETE /todos/{id}`, `POST /todos/clear-done`, `POST /todos/{id}/assign`. Web: tabs My To-Do / My tasks / Assigned by me / Everyone (`?view=`), stat cards, grouped list (Overdue/Today/Tomorrow/This week/Later), Board view (`?layout=board`), 4-step progress + checklist in the drawer; `pages/tasks/Todo.tsx`. Tests: `worktasks/tests/test_worktasks.py` (6). Android does not show checklist/to-do yet.
 
 ## Website careers link (2026-12-21)
 - `hr/careers_api.py`, migration `hr.0007_website_careers` (vacancy `on_website`, `website_text`; candidate `applied_for`, `website_ref`). Dev DB migrated.

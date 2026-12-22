@@ -76,3 +76,58 @@ def test_overdue_reminder_and_reassign(seeded, client_for):
     moved = _act(pm, tid, "reassign", assigneeId=str(met.pk), note="Rahul on leave")
     assert moved.data["assignee"]["id"] == str(met.pk) and moved.data["status"] == "open"
     assert client_for("eng.sky").get(f"/api/v1/work-tasks/{tid}").status_code == 404  # no longer involved
+
+
+def test_checklist_progress_and_board(seeded, client_for):
+    pm, eng = client_for("pm.sky"), client_for("eng.sky")
+    eng_u = User.objects.get(username="eng.sky")
+    r = pm.post("/api/v1/work-tasks", {"title": "Pier P3 pour readiness", "assigneeId": str(eng_u.pk),
+                                       "checklist": ["Shuttering checked", " ", "Rebar inspected", "Cube moulds ready"]}, format="json")
+    tid = r.data["id"]
+    assert r.data["checklist"] == {"done": 0, "total": 3}
+    d = eng.get(f"/api/v1/work-tasks/{tid}").data
+    assert [i["text"] for i in d["items"]] == ["Shuttering checked", "Rebar inspected", "Cube moulds ready"] and d["canEditItems"]
+    first = d["items"][0]["id"]
+    d = eng.patch(f"/api/v1/work-tasks/{tid}/items/{first}", {"done": True}, format="json").data
+    assert d["items"][0]["done"] and d["items"][0]["doneBy"] and d["checklist"] == {"done": 1, "total": 3}
+    d = eng.post(f"/api/v1/work-tasks/{tid}/items", {"texts": ["Pump booked"]}, format="json").data
+    assert d["checklist"] == {"done": 1, "total": 4}
+    assert eng.delete(f"/api/v1/work-tasks/{tid}/items/{d['items'][-1]['id']}").data["checklist"]["total"] == 3
+    assert client_for("vendor.ganesh").patch(f"/api/v1/work-tasks/{tid}/items/{first}", {"done": False}, format="json").status_code in (403, 404)
+    lst = eng.get("/api/v1/work-tasks?box=mine&status=board").data
+    assert tid in [t["id"] for t in lst["items"]] and "today" in lst["counts"] and lst["items"][0]["checklist"]["total"] >= 0
+    # closed task: checklist frozen
+    _act(eng, tid, "done"); _act(pm, tid, "close")
+    assert eng.patch(f"/api/v1/work-tasks/{tid}/items/{first}", {"done": False}, format="json").status_code == 403
+
+
+def test_personal_todo_is_private(seeded, client_for):
+    eng, pm = client_for("eng.sky"), client_for("pm.sky")
+    today = timezone.localdate()
+    a = eng.post("/api/v1/todos", {"text": "  Call  RMC plant  ", "dueDate": str(today), "important": True}, format="json")
+    assert a.status_code == 201 and a.data["text"] == "Call RMC plant"
+    b = eng.post("/api/v1/todos", {"text": "Update DPR photos"}, format="json").data
+    assert eng.post("/api/v1/todos", {"text": "  "}, format="json").status_code == 422
+    lst = eng.get("/api/v1/todos").data
+    assert [i["text"] for i in lst["items"]] == ["Update DPR photos", "Call RMC plant"]  # newest on top
+    assert lst["counts"]["open"] == 2 and lst["counts"]["important"] == 1 and lst["counts"]["today"] >= 1
+    assert pm.get("/api/v1/todos").data["items"] == []  # private
+    assert pm.patch(f"/api/v1/todos/{b['id']}", {"done": True}, format="json").status_code == 404
+    d = eng.patch(f"/api/v1/todos/{b['id']}", {"done": True}, format="json").data
+    assert d["done"] and d["doneAt"]
+    assert eng.get("/api/v1/todos").data["counts"]["done"] == 1
+    assert eng.post("/api/v1/todos/clear-done").data["deleted"] == 1
+    assert eng.delete(f"/api/v1/todos/{a.data['id']}").status_code == 204
+    assert client_for("vendor.ganesh").get("/api/v1/todos").status_code == 403
+
+
+def test_todo_handed_over_as_task(seeded, client_for):
+    pm = client_for("pm.sky")
+    eng_u = User.objects.get(username="eng.sky")
+    i = pm.post("/api/v1/todos", {"text": "Get bearing test certificate", "important": True}, format="json").data
+    r = pm.post(f"/api/v1/todos/{i['id']}/assign", {"assigneeId": str(eng_u.pk)}, format="json")
+    assert r.status_code == 201 and r.data["title"] == "Get bearing test certificate" and r.data["priority"] == "high"
+    assert pm.get("/api/v1/todos").data["counts"]["open"] == 0
+    eng = client_for("eng.sky")
+    j = eng.post("/api/v1/todos", {"text": "x"}, format="json").data
+    assert eng.post(f"/api/v1/todos/{j['id']}/assign", {"assigneeId": str(eng_u.pk)}, format="json").status_code == 403  # not an assigner

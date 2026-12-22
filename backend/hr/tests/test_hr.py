@@ -268,3 +268,20 @@ def test_assistant_search_hr_respects_sections_and_self_scope(client_for):
     roster = run(User.objects.get(username='line.sky'), 'search_hr', {'kind': 'employees'})
     assert len(roster) == 2 and all('grossMonthlyINR' not in r for r in roster)
     assert run(User.objects.get(username='line.met'), 'search_hr', {'kind': 'employees'}) == []
+
+
+def test_hr_creates_login_for_active_employee_only_inside_erp(client_for, mailoutbox):
+    """No sign-up: a login exists only when HR (or an admin) creates it; it starts without a password and mails the employee."""
+    from iam.models import RoleAssignment
+    e = employee(client_for, first='Suresh', officialEmail='suresh.kumar@apicon.example')
+    hr = client_for('hr.admin')
+    assert client_for('eng.sky').post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': e['version']}, format='json').status_code in (403, 404)
+    r = hr.post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': e['version']}, format='json')
+    assert r.status_code == 200, r.data
+    u = User.objects.get(email='suresh.kumar@apicon.example')
+    assert not u.has_usable_password() and r.data['user']['id'] == str(u.pk)
+    assert RoleAssignment.objects.filter(user=u, role_id='EMPLOYEE_SELF', is_revoked=False).exists()
+    again = hr.post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': r.data['version']}, format='json')
+    assert again.status_code == 409
+    from rest_framework.test import APIClient
+    assert APIClient().post('/api/v1/auth/login', {'email': u.email, 'password': ''}, format='json').status_code in (400, 401, 422)

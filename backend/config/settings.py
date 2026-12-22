@@ -208,6 +208,9 @@ EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "BridgeLink ERP <no-reply@apicon.local>")
 
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": env("REDIS_URL", "redis://localhost:6379/1")}}
+_XDIST = os.environ.get("PYTEST_XDIST_WORKER", "")  # parallel test workers: one Redis database each (cache.clear() flushes a whole db)
+if _XDIST[2:].isdigit():
+    CACHES["default"]["LOCATION"] = CACHES["default"]["LOCATION"].rsplit("/", 1)[0] + f"/{2 + int(_XDIST[2:])}"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},

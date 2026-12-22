@@ -1,7 +1,7 @@
 """First-time setup of a LIVE database (no demo data). Idempotent — safe to re-run after upgrades to pick up new roles,
 grants, approval templates and QR routes.
 
-    python manage.py bootstrap_live --admin-email it@apicon.in --entity-code APC --entity-name "Apicon Constructions Pvt Ltd"
+    python manage.py bootstrap_live --admin-email it@apicon.in --entity-code APC --entity-name "Apicon Real Infra Pvt. Ltd."
 
 The administrator password is read from BOOTSTRAP_ADMIN_PASSWORD or asked interactively (never a command-line argument,
 never printed). Everything else (projects, sites, people, roles per person, masters) is then set up in Settings."""

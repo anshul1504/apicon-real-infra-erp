@@ -52,7 +52,7 @@ Keep the private repo access as a read-only **deploy key**. Make the GitHub repo
 deploy/aws/deploy.sh                       # build → check --deploy → migrate → collectstatic → start → health check
 # one time only: company, roles, approval workflows, QR routes and the first super admin (asks for the password)
 docker compose -f deploy/aws/docker-compose.prod.yml --env-file deploy/aws/.env.production run --rm backend \
-  python manage.py bootstrap_live --admin-email it@apicon.in --entity-code APC --entity-name "Apicon Constructions Pvt Ltd"
+  python manage.py bootstrap_live --admin-email it@apicon.in --entity-code APC --entity-name "Apicon Real Infra Pvt. Ltd."
 ```
 Never run `seed_demo` on the live database.
 

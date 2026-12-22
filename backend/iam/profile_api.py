@@ -132,3 +132,39 @@ def my_avatar(request):
         if saved: default_storage.delete(saved)
         raise
     return Response(out(user))
+
+
+class PasswordIn(serializers.Serializer):
+    currentPassword = serializers.CharField(write_only=True)
+    newPassword = serializers.CharField(write_only=True, min_length=8, max_length=128)
+
+
+@api_view(["POST"])
+def change_password(request):
+    """Own password change: needs the current password; every session (all devices) is signed out afterwards."""
+    from django.contrib.auth import password_validation
+    from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
+    from . import otp
+    s = PasswordIn(data=request.data)
+    s.is_valid(raise_exception=True)
+    otp.rate_limit(f"pwchange:{request.user.pk}", 10, 900)
+    current, new = s.validated_data["currentPassword"], s.validated_data["newPassword"]
+    with transaction.atomic():
+        user = User.objects.select_for_update().get(pk=request.user.pk)
+        if not user.check_password(current):
+            raise DomainError("Current password is not correct.", code="BAD_PASSWORD",
+                              field_errors={"currentPassword": ["Not correct"]})
+        if current == new:
+            raise DomainError("Choose a password different from the current one.", field_errors={"newPassword": ["Same as current"]})
+        try:
+            password_validation.validate_password(new, user)
+        except Exception as e:  # noqa: BLE001
+            raise DomainError("Choose a stronger password.", code="WEAK_PASSWORD",
+                              field_errors={"newPassword": list(getattr(e, "messages", [str(e)]))})
+        user.set_password(new)
+        user.security_version += 1
+        user.save(update_fields=["password", "security_version"])
+        for t in OutstandingToken.objects.filter(user=user):
+            BlacklistedToken.objects.get_or_create(token=t)
+        audit("auth.password_change", object_type="iam.user", object_id=str(user.pk), actor=user)
+    return Response({"ok": True, "reauthRequired": True})

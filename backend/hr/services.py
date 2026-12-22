@@ -985,3 +985,45 @@ def candidate_convert(user, authz, c):
         v.status, v.closed_at = 'filled', timezone.now()
         stamp(v, user, 'filled')
     return e, True
+
+
+@transaction.atomic
+def employee_create_login(user, authz, e, version, email=''):
+    """HR gives an active employee a BridgeLink login (only people added inside the ERP can sign in; there is no sign-up).
+    The account starts without a usable password: the employee sets one through Forgot password from the welcome mail."""
+    e = lock(e)
+    acc.need(authz, e, 'link_user')
+    check_version(e, version)
+    if e.status not in ('active', 'notice'): raise DomainError('Create a login only for an active employee', code='INVALID_TRANSITION', status=409)
+    if e.user_id: raise DomainError('This employee already has a login', code='DUPLICATE', status=409)
+    email = (email or e.official_email or '').strip().lower()
+    if not email or '@' not in email: raise bad('Add the official email first (the login uses it)', 'email')
+    if User.objects.filter(email__iexact=email).exists(): raise bad('A login with this email already exists — use Link login', 'email', 'DUPLICATE', 409)
+    base = email.split('@')[0][:120] or e.code.lower()
+    username, n = base, 1
+    while User.objects.filter(username__iexact=username).exists():
+        n += 1; username = f'{base}{n}'
+    u = User(username=username, email=email, first_name=e.first_name[:150], last_name=e.last_name[:150], org_id=e.org_id,
+             mobile=(getattr(e, 'mobile', '') or '')[:15])
+    u.set_unusable_password()
+    u.save()
+    e.user = u
+    _save_unique(e, UNIQUE)
+    _grant_self_service(e, user, business_date())
+    stamp(e, user, 'create_login', data={'user': str(u.pk), 'email': email})
+    transaction.on_commit(lambda: _welcome_mail(u, e))
+    return e
+
+
+def _welcome_mail(u, e):
+    from django.conf import settings as dj
+    from notify.services import mailable_address, send_branded
+    if not mailable_address(u.email): return
+    try:
+        send_branded(u.email, e.name, 'Your BridgeLink login',
+                     'HR has created your BridgeLink ERP login.',
+                     [('Login email', u.email, ''), ('Set your password', 'Open the sign-in page, choose “Forgot password” and enter this email.', '')],
+                     'If you did not expect this mail, please tell HR.', eyebrow='Welcome', heading='Your ERP login is ready',
+                     cta=('Set my password', f"{dj.WEB_APP_URL.rstrip('/')}/login"))
+    except Exception:  # noqa: BLE001 — mail failure must not undo the login
+        import logging; logging.getLogger(__name__).exception('welcome mail failed')

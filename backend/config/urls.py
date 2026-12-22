@@ -216,6 +216,7 @@ api = [
     path("assistant/drafts/<uuid:pk>", assistant_api.draft),
     path("assistant/drafts/<uuid:pk>/used", assistant_api.draft_used),
     path("me/profile", profile_api.profile),
+    path("me/password", profile_api.change_password),
     path("me/avatar", profile_api.my_avatar),
     path("users/<uuid:pk>/avatar", profile_api.avatar),
     path("workspace/overview", workspace.overview),

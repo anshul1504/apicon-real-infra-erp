@@ -12,7 +12,7 @@ BridgeLink is Apicon Real Infra's construction ERP. Apicon is primarily a **brid
 (cable-stayed bridges, metro viaducts, rail-over-bridges), so screens and examples are bridge-oriented:
 foundations & piles → substructure (piers, abutments) → superstructure (girders, deck) → bearings &
 expansion joints → approaches / RE wall. Web app and Android app share the same records.
-Two companies (legal entities): APC — Apicon Constructions Pvt Ltd, APR — Apicon Realty LLP.
+Company (legal entity): APC — Apicon Real Infra Pvt. Ltd. (the demo data also has APR — Apicon Realty LLP for multi-company tests).
 Demo projects: SKY Skyway Cable-Stayed Bridge (sites: Foundations & piers, Superstructure & deck),
 MET Metro Viaduct Package 4 (site: Casting yard), GRN Ghat Road Rail Over Bridge (site: Approaches & RE wall).
 
@@ -24,6 +24,12 @@ MET Metro Viaduct Package 4 (site: Casting yard), GRN Ghat Road Rail Over Bridge
   stay signed in for 7 days on that device. The profile menu shows "Signed in until …".
 - Forgot password: Login → "Forgot password?" → email code → new password (min 8 chars with upper,
   lower, number and symbol). All other sessions are signed out after a reset.
+- Change password (when you know the current one): profile menu → My profile → Password → Change password →
+  current password + new password twice. Every device is signed out; sign in again with the new password.
+- There is no sign-up. Only people added inside BridgeLink can sign in: Super Admin / Org Admin add users in
+  Settings → Users, and HR gives an active employee a login from HR → Employees → the employee → Create login
+  (uses the official email; the employee gets a mail and sets their own password through Forgot password;
+  the login has employee self-service access, other roles are given in Settings → Role assignments).
 
 ## Home: All modules
 After login you land on **All modules** ([All modules](/)). It shows only the modules your role allows,

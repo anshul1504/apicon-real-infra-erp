@@ -148,6 +148,13 @@ function LinkUserModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
  <Select aria-label="Login" className="full-width" allowClear showSearch optionFilterProp="label" value={userId} onChange={setUserId} options={(ch.data?.users??[]).map((u:any)=>({value:u.id,label:u.name}))}/></Modal>;
 }
 
+function CreateLoginModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
+ const qc=useQueryClient(),{message}=App.useApp(),[email,setEmail]=useState<string>(d.officialEmail??''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+ const go=async()=>{setError('');setBusy(true);try{await api(`/employees/${d.id}/create-login`,{method:'POST',body:{expectedVersion:d.version,email}});await qc.invalidateQueries();message.success('Login created — welcome mail sent');onClose();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <Modal open={open} title={`Create login · ${d.code}`} onCancel={onClose} onOk={go} okText="Create login" confirmLoading={busy}>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}<p className="muted">The employee gets a mail to set their own password. Self-service access only; other roles are given in Settings → Role assignments.</p>
+ <Input aria-label="Login email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@apicon.in"/></Modal>;
+}
+
 export function EmployeeDetail(){
  const {id}=useParams(),nav=useNavigate(),[modal,setModal]=useState<string>();
  const r=useQuery({queryKey:['employee',id],queryFn:()=>api(`/employees/${id}`)}),d=r.data;useRecordContext(id,d?.projectId,undefined,d?.entityId);
@@ -159,6 +166,7 @@ export function EmployeeDetail(){
   {d.can?.document&&<Button icon={<FileProtectOutlined/>} onClick={()=>go('/hr/documents/new')}>Add document</Button>}
   {d.can?.transfer&&<Button icon={<SwapOutlined/>} onClick={()=>go('/hr/transfers/new')}>Transfer</Button>}
   {d.can?.exit&&d.status==='active'&&<Button danger icon={<LogoutOutlined/>} onClick={()=>go('/hr/exits/new')}>{d.isSelf?'Resign':'Offboard'}</Button>}
+  {d.canLinkUser&&!d.user&&<Button type="primary" icon={<UserAddOutlined/>} onClick={()=>setModal('create-login')}>Create login</Button>}
   {d.canLinkUser&&<Button icon={<LinkOutlined/>} onClick={()=>setModal('link')}>{d.user?'Change login':'Link login'}</Button>}
   <Actions path={`/employees/${id}`} record={d} cfg={{submit:{label:'Send for HR verification'},approve:{label:'Verify & activate'}}}/></Space>}/>
  <DocSteps steps={[{key:'draft',label:'Draft'},{key:'in_review',label:'HR verification'},{key:'active',label:'Active'},{key:'notice',label:'Notice'},{key:'separated',label:'Separated'}]} status={d.status}/>
@@ -186,7 +194,7 @@ export function EmployeeDetail(){
   ...(d.reportees?.length?[{key:'r',label:`Team (${d.reportees.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.reportees} columns={[{title:'Employee',render:(_:any,e:any)=><EmpCell e={e}/>},{title:'Department',dataIndex:'department',render:dept},{title:'State',dataIndex:'status',render:tag}]}/></Card>}]:[]),
   {key:'f',label:'Joining kit',children:<RecordAttachments record={d.id} entity={d.entityId} ownerType="hr.employee" editable={!!d.canEdit||(d.sections.includes('personal')&&!d.isSelf&&['active','notice'].includes(d.status))} basePath={`/hr/employees/${id}`} backLabel="Back to employee" title="Photo, joining form, signed policies"/>},
   {key:'a',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/>
- {modal==='link'&&<LinkUserModal d={d} open onClose={()=>setModal(undefined)}/>}</Space>;
+ {modal==='link'&&<LinkUserModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='create-login'&&<CreateLoginModal d={d} open onClose={()=>setModal(undefined)}/>}</Space>;
 }
 
 // ---- effective-dated changes -------------------------------------------------------------------------------------------

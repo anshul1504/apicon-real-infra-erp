@@ -342,6 +342,11 @@ class EmployeeViewSet(Base):
         e = svc.employee_link_user(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), request.data.get('userId'))
         return Response(self.out(self._get(e.pk), True))
 
+    @action(detail=True, methods=['post'], url_path='create-login')
+    def create_login(self, request, pk=None):
+        e = svc.employee_create_login(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), request.data.get('email', ''))
+        return Response(self.out(self._get(e.pk), True))
+
     @action(detail=False, methods=['get'])
     def export(self, request):
         rows, pay_cols = [], False

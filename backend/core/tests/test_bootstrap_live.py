@@ -11,7 +11,7 @@ pytestmark = pytest.mark.django_db
 
 def test_bootstrap_live_is_clean_and_idempotent(monkeypatch):
     monkeypatch.setenv("BOOTSTRAP_ADMIN_PASSWORD", "Str0ng-Live-Pass!")
-    args = dict(admin_email="it@apicon.in", entity_code="APC", entity_name="Apicon Constructions Pvt Ltd")
+    args = dict(admin_email="it@apicon.in", entity_code="APC", entity_name="Apicon Real Infra Pvt. Ltd.")
     call_command("bootstrap_live", **args, verbosity=0)
     call_command("bootstrap_live", **args, verbosity=0)  # re-run after an upgrade
     assert Organisation.objects.count() == 1 and LegalEntity.objects.count() == 1

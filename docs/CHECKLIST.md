@@ -29,6 +29,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Company (legal entity) → Project → Site switcher~~ ✅
 - ~~Organisation setup: company profile, legal entities, projects, sites, documents~~ ✅
 - ~~Users, role assignments (dated, scoped), delegation, permission matrix~~ ✅
+- ~~Login only for people added in the ERP (no sign-up): admin adds users, HR "Create login" for an employee (welcome mail, sets own password); change password from My profile~~ ✅
 - ~~Masters: items, categories, UOM, conversions, warehouses, bins, WBS, accounts skeleton~~ ✅
 - ~~Document numbering (PREFIX/ENTITY/FY/#####)~~ ✅
 - ~~Approval workflow engine (templates, stages, SLA, self-approval block)~~ ✅

@@ -169,7 +169,7 @@ class Command(BaseCommand):
         if not settings.DEBUG and not os.environ.get("DEMO_PASSWORD"):
             raise CommandError("Set DEMO_PASSWORD (and SUPERADMIN_PASSWORD) before seeding a non-debug environment.")
         org, _ = Organisation.objects.get_or_create(code="APICON", defaults={"name": "Apicon Real Infra", "website": "https://apicon.in", "company_profile_url": "https://apicon.in/media/company_profiles/apicon-final.pdf"})
-        e1, _ = LegalEntity.objects.get_or_create(org=org, code="APC", defaults={"name": "Apicon Constructions Pvt Ltd"})
+        e1, _ = LegalEntity.objects.get_or_create(org=org, code="APC", defaults={"name": "Apicon Real Infra Pvt. Ltd."})
         e2, _ = LegalEntity.objects.get_or_create(org=org, code="APR", defaults={"name": "Apicon Realty LLP"})
         for e in (e1, e2):  # PO bill-to / GST place of supply need an address (demo values; editable in Settings)
             if not e.state:

@@ -80,3 +80,20 @@ def test_email_change_requires_password_and_invalidates_previous_session(client_
     old = APIClient()
     old.credentials(HTTP_AUTHORIZATION=f"Bearer {token.access_token}")
     assert old.get("/api/v1/me").status_code == 401
+
+
+def test_change_own_password_needs_current_and_signs_out_everywhere(client_for):
+    import os
+    c = client_for("eng.sky")
+    user = User.objects.get(username="eng.sky")
+    sv = user.security_version
+    current = os.environ["DEMO_PASSWORD"]
+    bad = c.post("/api/v1/me/password", {"currentPassword": "wrong-one", "newPassword": "Bridge#Girder2027"}, format="json")
+    assert bad.status_code == 422 and "currentPassword" in str(bad.data)
+    weak = c.post("/api/v1/me/password", {"currentPassword": current, "newPassword": "12345678"}, format="json")
+    assert weak.status_code == 422 and "newPassword" in str(weak.data)
+    ok = c.post("/api/v1/me/password", {"currentPassword": current, "newPassword": "Bridge#Girder2027"}, format="json")
+    assert ok.status_code == 200 and ok.data["reauthRequired"] is True
+    user.refresh_from_db()
+    assert user.check_password("Bridge#Girder2027") and user.security_version == sv + 1
+    assert APIClient().post("/api/v1/me/password", {"currentPassword": "x", "newPassword": "y" * 9}, format="json").status_code == 401

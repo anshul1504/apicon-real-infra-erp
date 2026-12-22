@@ -16,7 +16,7 @@ export default function Login() {
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState<"" | "password" | "otp">("");
   const next = safeNext(sp.get("next"));
-  const toVerify = () => nav(`/login/verify?next=${encodeURIComponent(next)}`);
+  const toVerify = () => nav(next === "/" ? "/login/verify" : `/login/verify?next=${encodeURIComponent(next)}`);
 
   const keep = (e: string) => rememberMe ? localStorage.setItem("bs.lastEmail", e) : localStorage.removeItem("bs.lastEmail");
 

@@ -40,7 +40,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     const err: ApiError = { code: "ERROR", message: res.statusText, fieldErrors: {}, traceId: "", retryable: false, ...(data || {}), status: res.status };
     // IT-01: the last failed request is offered to "Report issue" so IT gets the server trace id without asking the user
     if (res.status >= 500 || res.status === 403 || (err.traceId && ![400, 401, 404, 409, 422].includes(res.status))) try { sessionStorage.setItem("bs.lastError", JSON.stringify({ traceId: err.traceId || res.headers.get("X-Trace-Id") || "", path, status: res.status, message: err.message, at: Date.now() })); } catch { /* storage full / private mode */ }
-    if (res.status === 401 && !opts.anon) { auth.clear(); location.href = `/login?expired=1&next=${encodeURIComponent(location.pathname + location.search)}`; }
+    if (res.status === 401 && !opts.anon) { auth.clear(); location.href = loginUrl(location.pathname + location.search, 'expired=1'); }
     throw err;
   }
   return data as T;
@@ -134,4 +134,10 @@ export function safeNext(value: string | null) {
 
 export function savedContext(): {e?: string; p?: string; s?: string} {
   try { const value=JSON.parse(localStorage.getItem('bs.context')||'{}');return value&&typeof value==='object'?value:{}; } catch {return {};}
+}
+
+/** Sign-in address; the page to return to is added only when it is not the home page (clean /login). */
+export function loginUrl(next: string, extra = '') {
+  const q = [extra, next && next !== '/' ? `next=${encodeURIComponent(next)}` : ''].filter(Boolean).join('&');
+  return q ? `/login?${q}` : '/login';
 }

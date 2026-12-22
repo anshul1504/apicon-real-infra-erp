@@ -60,7 +60,7 @@ import { IssueList, IssueForm, IssueDetail, ReturnDetail } from './pages/stock/I
 import { QualityList, QualityDetail as RawQualityDetail } from './pages/quality/RawQuality';
 import { ReceivingList, GateForm, GateDetail, ReceiptForm, ReceiptDetail } from './pages/receipts/Receiving';
 import { Navigate, Route, Routes } from "react-router-dom";
-import { auth } from "./lib/api";
+import { auth, loginUrl } from "./lib/api";
 import { ContextProvider } from "./lib/context";
 import Shell from "./Shell";
 import Login from "./pages/auth/Login";
@@ -115,7 +115,7 @@ import {CustomerPayments,CustomerPaymentForm,VendorPayments,VendorPaymentForm,Ve
 import {ProfitLoss,ProjectPnl,BalanceSheet,CashFlow,Expenses,Statements as FinStatements,StatementDetail as FinStatementDetail,TaxWorking,TaxPaperDetail,Forecasts as CashForecasts,ForecastDetail as CashForecastDetail,TallyBatches,TallyMappings,TallyBatchDetail} from "./pages/accounts/Reports";
 
 function Private({ children }: { children: JSX.Element }) {
-  return auth.token ? children : <Navigate to={`/login?next=${encodeURIComponent(location.pathname + location.search)}`} replace />;
+  return auth.token ? children : <Navigate to={loginUrl(location.pathname + location.search)} replace />;
 }
 
 function PublicOnly({ children }: { children: JSX.Element }) {

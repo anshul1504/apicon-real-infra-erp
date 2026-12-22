@@ -927,3 +927,13 @@ Groups: type @ followed by the person's name to mention them (they get a bell no
 Notifications: a direct message or an @mention gives a bell notification when you are not in chat (at most one per chat per hour; no email). Muted chats only notify on @mentions.
 Search: the box at the top of the chat list finds chats by name and your messages by text.
 Only Apicon staff can use chat; vendors, contractors and clients cannot. Messages are visible only to people in that chat.
+
+## Mail — your email inside BridgeLink (22 Dec 2026)
+Path: Workspace → [Mail](/mail). The sidebar shows how many unread mails are in your inbox (checked every 2 minutes).
+Connect once: choose Apicon webmail, Gmail or Other, enter your email address and password, press Connect. BridgeLink checks the password with the mail server before saving it, and stores it encrypted. Gmail needs an App Password (Google account → Security → 2-Step Verification → App passwords), not your normal Gmail password. "Other" asks for the incoming (IMAP, port 993 or 143) and outgoing (SMTP, port 465 or 587) server names.
+Mail stays on the mail server: anything you do here (read, delete, move) also shows in webmail / Gmail and on your phone, and the other way round. BridgeLink keeps only a log of who sent how many mails, never the mail text.
+Reading: folders on the left (Inbox, Sent, Archive, Junk, Trash and your own folders, with unread counts), mails in the middle (30 a page, search box, All / Unread), the mail on the right. Opening a mail marks it read. Pictures from the internet are hidden until you click "Show pictures" (they can tell the sender you opened the mail). Click an attachment to download it.
+Actions: hover a mail for Archive, Delete and Read/Unread; tick several mails for bulk actions (Star, Report spam, Move to a folder). Delete moves to Trash; deleting inside Trash deletes for good.
+Writing: Compose (or Reply / Reply all / Forward under a mail). To, "Cc Bcc", Subject, message, 📎 files up to 25 MB in total; Ctrl + Enter sends. Forward carries the original attachments. A copy is put in your Sent folder. Your signature is added at the end.
+Settings: the mailbox name at the bottom left → Mailbox settings: name shown to people, signature, new password (when you change it on the mail server), add another mailbox, make default, disconnect. If the mail server rejects the password the page shows "Sign-in to the mailbox failed" with an Update password button.
+Only Apicon staff can use Mail, and each person sees only their own mailboxes.

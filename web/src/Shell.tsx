@@ -33,6 +33,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const inbox = useQuery({ queryKey: ["inbox"], queryFn: () => api<any>("/me/approvals"), refetchInterval: 60_000 });
   const tasks: any[] = inbox.data?.items ?? [];
   const chatUnread = useChatBadge(!!me?.modules?.includes("chat") && pathname !== "/chat");
+  const mailUnread = useChatBadge(!!me?.modules?.includes("mail") && pathname !== "/mail", "/mail/unread", 120000);
 
   const toggle = () => setCollapsed((c) => { localStorage.setItem("bs.sbCollapsed", c ? "0" : "1"); return !c; });
 
@@ -62,7 +63,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const canProcure = !!me?.modules?.includes("procurement");
 
   const sidebar = (
-    <Sidebar collapsed={!mobile && collapsed} onNavigate={() => setDrawer(false)} pending={tasks.length} chat={chatUnread} />
+    <Sidebar collapsed={!mobile && collapsed} onNavigate={() => setDrawer(false)} pending={tasks.length} chat={chatUnread} mail={mailUnread} />
   );
 
   // Inside the BridgeLink Android app the phone shows its own header, navigation and assistant: render only the page.

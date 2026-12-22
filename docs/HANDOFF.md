@@ -465,6 +465,12 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Google-style redesign (same day): `GET /web-search/suggest` (SearXNG autocompleter = Google suggestions, throttle `websuggest` 240/min, cached 1 h, empty list on any failure), Videos tab, `total`, infobox `facts`, Wikipedia summary moved from answers to the panel; engines now Google (usually refused) + Brave, DuckDuckGo, Yahoo, Bing, Wikipedia/Wikidata (need `general.contact_url`), YouTube, currency. Throttle `websearch` 60/min (All tab fetches images + videos rows too). Favicons load from icons.duckduckgo.com in the browser. 7 tests passing.
 - Team Chat page now fits the screen (no page scroll; footer hidden on `/chat`, CSS `.app-main:has(.ch)`).
 
+## Mail (2026-12-22)
+- Backend app `mail`: `MailAccount` (password Fernet-encrypted, key `MAIL_SECRET_KEY` or derived from `SECRET_KEY`; changing the key means people re-enter passwords), `SentLog` (no message text). `mail/services.py` does IMAP/SMTP (imaplib/smtplib, TLS on 993/465 or STARTTLS on 143/587, other ports refused), refuses servers that resolve to private addresses (SSRF), cleans HTML with `nh3` and blocks remote pictures until asked. Endpoints in `mail/api.py` docstring. Throttle `mailsend` 30/hour. Module `mail` for every internal user. New deps: `cryptography`, `nh3`.
+- Web `pages/mail/Mail.tsx` at `/mail` (three panes; mail shown in a sandboxed iframe with its own CSP; compose window), sidebar badge via `useChatBadge(..., "/mail/unread", 120000)`.
+- `MAIL_ALLOW_PRIVATE_HOSTS=1` only for local test servers (allows any host/port, plain IMAP/SMTP) — never on live. Go-live: set `MAIL_SECRET_KEY` (long random) in `deploy/aws/.env.production`.
+- Tests: `mail/tests/test_mail.py` (6 passing, fake IMAP/SMTP). Browser check against a throwaway local GreenMail container (connect, read, show pictures, download, reply, send with attachment, archive, Sent, mobile): no JS errors. Test mailbox removed afterwards.
+
 ## Team Chat (2026-12-22)
 - Backend app `chat` (models Conversation / Member / Message / Reaction, Postgres sequence `chat_change_seq` created in `chat.0001`), `chat/services.py` (rules), `chat/api.py` (endpoints listed in its docstring). `notify` category `chat` (migration notify 0003). Module `chat` for every internal user (`iam/modules.py`). Files stored under `chat/` in default storage (S3 in production).
 - Web `pages/chat/Chat.tsx` at `/chat`; sidebar badge via `lib/chat.ts` (`/chat/unread` every 30 s); the Ask Span floating button is hidden on `/chat`.

@@ -2633,3 +2633,61 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
   .cal-month .cal-chip .n { font-size: 10.5px; }
   .cal-ag-day { padding: 10px 12px; gap: 10px; }
 }
+
+/* Candidate portal (/join/:token) */
+.jp-main { max-width: 860px; }
+.jp-hero small { color: var(--bs-gray); font-size: 13px; } .jp-hero h1 { margin: 2px 0 6px; font-size: 24px; color: var(--bs-ink); }
+.jp-steps { display: flex; gap: 6px; list-style: none; margin: 0; padding: 0; flex-wrap: wrap; }
+.jp-steps li { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--bs-gray); padding: 4px 10px 4px 4px; border-radius: 999px; background: #F3F4F6; }
+.jp-steps li i { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 11px; background: #fff; color: var(--bs-gray); }
+.jp-steps li.done { color: var(--bs-success); background: #EAF4EC; } .jp-steps li.done i { background: var(--bs-success); color: #fff; }
+.jp-steps li.now { color: #fff; background: var(--bs-primary); font-weight: 500; } .jp-steps li.now i { color: var(--bs-primary); }
+.jp-bar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding: 10px 14px; border-radius: 14px; background: #FFF6E5; color: #8A5A00; font-size: 13.5px; }
+.jp-bar.ok { background: #EAF4EC; color: var(--bs-success); } .jp-bar b { color: var(--bs-ink); font-weight: 500; }
+.jp-card, .jp-letter { background: #fff; border: 1px solid var(--bs-border); border-radius: 20px; padding: 22px 26px; margin-top: 16px; box-shadow: 0 10px 30px rgba(70,90,163,.08); }
+.jp-card h2, .jp-letter h2 { font-size: 17px; margin: 0 0 4px; color: var(--bs-ink); }
+.jp-letter header { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--bs-border); padding-bottom: 10px; margin-bottom: 14px; }
+.jp-letter header span { color: var(--bs-gray); font-size: 13px; }
+.jp-letter p { color: #2B3240; line-height: 1.7; font-size: 14.5px; margin: 0 0 12px; }
+.jp-letter.small p { font-size: 13px; color: var(--bs-body); }
+.jp-signed { display: flex; gap: 8px; align-items: center; color: var(--bs-success); font-size: 13px; border-top: 1px dashed var(--bs-border); padding-top: 10px; }
+.jp-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
+.jp-agree { margin-top: 12px; }
+.jp-docs { display: grid; gap: 8px; margin-top: 12px; }
+.jp-doc { display: grid; grid-template-columns: 32px 1fr auto auto; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--bs-border); border-radius: 14px; }
+.jp-doc .ic { font-size: 20px; color: var(--bs-primary); } .jp-doc.verified .ic { color: var(--bs-success); } .jp-doc.rejected { border-color: #F3B7BE; background: #FFF7F8; } .jp-doc.rejected .ic { color: var(--bs-danger); }
+.jp-doc div { display: grid; min-width: 0; } .jp-doc b { font-weight: 500; color: var(--bs-ink); } .jp-doc b small { color: var(--bs-gray); font-weight: 400; }
+.jp-doc small { color: var(--bs-gray); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .jp-doc em { color: var(--bs-danger); font-size: 12.5px; font-style: normal; }
+@media (max-width: 640px) {
+  .jp-doc { grid-template-columns: 28px 1fr; } .jp-doc .ant-tag, .jp-doc .ant-btn { grid-column: 2; justify-self: start; }
+  .jp-card, .jp-letter { padding: 16px; border-radius: 16px; } .jp-actions .ant-btn { flex: 1; }
+}
+@media print { .jp-noprint { display: none !important; } .jp-letter { border: 0; box-shadow: none; padding: 0; } body { background: #fff; } }
+
+/* Hiring (Recruitment) */
+.mt-8 { margin-top: 8px; } .mb-12 { margin-bottom: 12px; } .ml-6 { margin-left: 6px; }
+.hr-match { display: inline-block; min-width: 46px; text-align: center; border: 1.5px solid; border-radius: 999px; padding: 0 8px; font-weight: 600; font-size: 12.5px; line-height: 20px; }
+.hr-match-body { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+.hr-match-body .ant-progress-text b { font-size: 20px; color: var(--bs-ink); }
+.hr-match-parts { flex: 1; min-width: 260px; display: grid; gap: 8px; }
+.hr-match-parts > div { display: grid; grid-template-columns: 110px 1fr; gap: 8px; align-items: baseline; }
+.hr-match-parts small { color: var(--bs-gray); } .hr-match-parts .ant-tag { margin: 0 4px 4px 0; }
+.hr-match-parts .hr-match-min { display: block; }
+.hr-round-pick { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.hr-letters { display: grid; gap: 4px; }
+.hr-letter-row { display: grid; grid-template-columns: minmax(200px, 1.3fr) 1.4fr auto; gap: 12px; align-items: center; padding: 10px 2px; border-bottom: 1px solid var(--bs-border); }
+.hr-letter-row:last-child { border-bottom: 0; }
+.hr-letter-row > div:first-child { display: grid; } .hr-letter-row b { font-weight: 500; color: var(--bs-ink); } .hr-letter-row small { color: var(--bs-gray); font-size: 12px; }
+.hr-letter-row .ant-tag { white-space: normal; }
+.hr-bgv-pick { display: grid; gap: 6px; } .hr-bgv-pick .ant-checkbox-group { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px 12px; }
+.hr-screen { display: grid; gap: 8px; } .hr-screen > div { display: grid; grid-template-columns: 140px 1fr; gap: 8px; } .hr-screen small { color: var(--bs-gray); }
+.hr-tpl-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.hr-tpls { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.hr-tpl { text-align: left; background: #fff; border: 1px solid var(--bs-border); border-radius: 12px; padding: 12px 14px; cursor: pointer; font-family: inherit; display: grid; gap: 2px; }
+.hr-tpl:hover { border-color: var(--bs-primary); } .hr-tpl.off { opacity: .55; }
+.hr-tpl b { color: var(--bs-ink); font-weight: 500; } .hr-tpl small { color: var(--bs-gray); } .hr-tpl p { margin: 6px 0 0; color: var(--bs-body); font-size: 12.5px; line-height: 1.5; }
+.hr-ph { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-bottom: 8px; } .hr-ph .clickable { cursor: pointer; }
+@media (max-width: 760px) {
+  .hr-letter-row { grid-template-columns: 1fr; } .hr-round-pick, .hr-bgv-pick .ant-checkbox-group { grid-template-columns: 1fr; }
+  .hr-match-parts > div, .hr-screen > div { grid-template-columns: 1fr; gap: 2px; }
+}

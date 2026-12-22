@@ -3,6 +3,7 @@
 Employee payloads carry only the field sections the caller may read (roster · personal · pay); Aadhaar is always masked.
 """
 import csv
+from datetime import date
 import io
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -544,6 +545,16 @@ class VacancyIn(serializers.Serializer):
     requiredBy = serializers.DateField(source='required_by', required=False, allow_null=True)
     justification = serializers.CharField(max_length=1000, required=False, allow_blank=True)
     websiteText = serializers.CharField(max_length=3000, source='website_text', required=False, allow_blank=True)
+    skills = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    matchMin = serializers.IntegerField(source='match_min', min_value=0, max_value=100, required=False)
+    roundPlan = serializers.ListField(child=serializers.CharField(max_length=80), source='round_plan', max_length=8, required=False)
+
+
+class ScreeningIn(serializers.Serializer):
+    expectedVersion = serializers.IntegerField(min_value=1)
+    skills = serializers.CharField(max_length=500, required=False, allow_blank=True)
+    matchMin = serializers.IntegerField(source='match_min', min_value=0, max_value=100, required=False)
+    roundPlan = serializers.ListField(child=serializers.CharField(max_length=80), source='round_plan', max_length=8, required=False)
 
 
 class VacancyViewSet(Base):
@@ -562,14 +573,32 @@ class VacancyViewSet(Base):
         d = {**self.common(v), 'title': v.title, 'designation': v.designation, 'department': v.department, 'grade': v.grade, 'employmentType': v.employment_type,
              'positions': v.positions, 'filled': svc.filled(v), 'minExperience': v.min_experience, 'qualification': v.qualification, 'requiredBy': v.required_by,
              'budgetCtc': s(v.budget_ctc), 'justification': v.justification, 'onWebsite': v.on_website, 'websiteText': v.website_text, 'approvedAt': v.approved_at, 'closedAt': v.closed_at,
+             'skills': v.skills, 'matchMin': v.match_min, 'roundPlan': v.round_plan,
              'pipeline': {st: n for st, n in [(st, v.candidates.filter(stage=st).count()) for st in STAGES] if n}}
         d['permittedTransitions'] = svc.vacancy_transitions(v, self.authz, self.request.user)
         return d
 
     def detail_extra(self, v):
-        return {**super().detail_extra(v), 'candidates': [{**doc_ref(c), 'name': c.name, 'stage': c.stage, 'experienceYears': str(c.experience_years)}
+        return {**super().detail_extra(v), 'candidates': [{**doc_ref(c), 'name': c.name, 'stage': c.stage, 'experienceYears': str(c.experience_years), 'matchScore': c.match_score}
                                                           for c in v.candidates.filter(acc.visible_q(self.authz, 'candidate')).distinct().order_by('-created_at')],
-                'canAddCandidate': v.status == 'open' and acc.can(self.authz, 'candidate', 'create_draft', Candidate(org=v.org, entity=v.entity, project=v.project, site=v.site))}
+                'canAddCandidate': v.status == 'open' and acc.can(self.authz, 'candidate', 'create_draft', Candidate(org=v.org, entity=v.entity, project=v.project, site=v.site)),
+                'canTuneScreening': v.status in ('draft', 'returned', 'in_review', 'open', 'on_hold') and acc.can(self.authz, 'vacancy', 'manage', v)}
+
+    @action(detail=True, methods=['post'])
+    def screening(self, request, pk=None):
+        ser = ScreeningIn(data=request.data); ser.is_valid(raise_exception=True); d = dict(ser.validated_data)
+        svc.vacancy_screening(request.user, self.authz, self._get(pk), d.pop('expectedVersion'), d)
+        return Response(self.out(self._get(pk), True))
+
+    @action(detail=True, methods=['post'])
+    def rescore(self, request, pk=None):
+        """Re-check every waiting candidate of this vacancy against the current skills (after HR changes them)."""
+        from . import hiring
+        v = self._get(pk); acc.need(self.authz, v, 'manage')
+        n = 0
+        for c in v.candidates.filter(stage__in=['applied', 'screening', 'interview']):
+            hiring.rematch(c); n += 1
+        return Response({'rescored': n})
 
     @action(detail=False, methods=['get'])
     def choices(self, request):
@@ -650,7 +679,8 @@ class CandidateViewSet(Base):
              'noticeDays': c.notice_days, 'qualification': c.qualification, 'skills': c.skills, 'notes': c.notes,
              'duplicateOf': {**doc_ref(c.duplicate_of), 'name': c.duplicate_of.name} if c.duplicate_of_id else None,
              'canManage': manage, 'nextStages': svc.NEXT_STAGE.get(c.stage, []) if manage else [], 'rejectedReason': c.rejected_reason,
-             'joiningDate': c.joining_date, 'approvedAt': c.approved_at}
+             'joiningDate': c.joining_date, 'approvedAt': c.approved_at, 'matchScore': c.match_score,
+             'matchMin': c.vacancy.match_min if c.vacancy_id else 0, 'bgvStatus': c.bgv_status}
         d['permittedTransitions'] = svc.candidate_transitions(c, self.authz, self.request.user)
         d['canEdit'] = manage and c.status in svc.EDITABLE and c.stage not in ('joined', 'rejected', 'withdrawn')
         if manage:  # compensation is for HR only — interviewers see the profile, not pay
@@ -662,12 +692,31 @@ class CandidateViewSet(Base):
         manage = acc.can(self.authz, 'candidate', 'manage', c)
         me = self.request.user.pk
         emp = Employee.objects.filter(source_candidate=c).first()
-        return {**super().detail_extra(c),
+        from . import hiring
+        if c.stage == 'offer' and hiring.expire(c): c.refresh_from_db()
+        hire = {'matchDetail': c.match_detail, 'resumeRead': bool(c.resume_text.strip()), 'roundsDone': hiring.rounds_done(c), 'roundPresets': hiring.ROUND_PRESETS,
+                'roundPlan': (c.vacancy.round_plan if c.vacancy_id else []) or hiring.ROUND_PRESETS[:3]}
+        if manage:
+            hire.update({'offerSentAt': c.offer_sent_at, 'offerExpiresAt': c.offer_expires_at, 'offerAnsweredAt': c.offer_answered_at,
+                         'offerSignedName': c.offer_signed_name, 'offerLetter': c.offer_letter, 'joiningLetter': c.joining_letter, 'joiningSentAt': c.joining_sent_at,
+                         'bgvUntil': c.bgv_until, 'confirmedAt': c.confirmed_at,
+                         'portalLink': hiring.link(c) if c.portal_nonce and c.stage in ('offer', 'offer_accepted') else '',
+                         'bgvItems': [{'id': i.pk, 'code': i.code, 'label': i.label, 'kind': i.kind, 'required': i.required, 'status': i.status, 'note': i.note,
+                                       'uploadedAt': i.uploaded_at, 'reviewedAt': i.reviewed_at, 'reviewedBy': user_ref(i.reviewed_by),
+                                       'file': {'id': str(i.file_id), 'name': i.file.filename, 'type': i.file.content_type} if i.file_id else None}
+                                      for i in c.bgv_items.select_related('file', 'reviewed_by')],
+                         'bgvChoices': [{'code': k, 'label': l, 'kind': kd, 'required': rq} for k, l, kd, rq in hiring.BGV_DEFAULT],
+                         'canSendOffer': c.stage == 'offer' and c.status == 'approved' and not c.offer_answered_at,
+                         'canSendJoining': c.stage == 'offer_accepted' and c.bgv_status not in ('cleared', 'failed'),
+                         'canDecideBgv': c.stage == 'offer_accepted' and c.bgv_status in ('pending', 'submitted')})
+        return {**super().detail_extra(c), **hire,
                 'rounds': [{'id': r.pk, 'sequence': r.sequence, 'name': r.name, 'mode': r.mode, 'scheduledAt': r.scheduled_at, 'interviewer': user_ref(r.interviewer),
+                            'location': r.location, 'joinUrl': _join(r, self.request.user), 'eventId': str(r.event_id) if r.event_id else None,
                             'result': r.result if manage or r.interviewer_id == me else ('done' if r.result != 'pending' else 'pending'),
                             'score': r.score if manage or r.interviewer_id == me else None,
                             'feedback': r.feedback if manage or r.interviewer_id == me else '', 'decidedAt': r.decided_at,
-                            'canRecord': c.stage == 'interview' and (r.interviewer_id == me and r.result == 'pending' or manage)}
+                            'canRecord': c.stage == 'interview' and bool(r.scheduled_at) and (r.interviewer_id == me and r.result == 'pending' or manage),
+                            'canSchedule': manage and c.stage in ('screening', 'interview') and r.result == 'pending'}
                            for r in c.rounds.select_related('interviewer')],
                 'employee': emp_ref(emp) if emp else None,
                 'canConvert': c.stage == 'joined' and not emp and acc.can(self.authz, 'candidate', 'convert', c)}
@@ -675,7 +724,7 @@ class CandidateViewSet(Base):
     @action(detail=True, methods=['post'])
     def stage(self, request, pk=None):
         c = svc.candidate_stage(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), str(request.data.get('stage') or ''),
-                                str(request.data.get('note') or ''))
+                                str(request.data.get('note') or ''), email=request.data.get('email', True) not in (False, 'false', '0', 0))
         return Response(self.out(self._get(c.pk), True))
 
     @action(detail=True, methods=['post'])
@@ -688,6 +737,67 @@ class CandidateViewSet(Base):
     def round_result(self, request, pk=None):
         ser = ResultIn(data=request.data); ser.is_valid(raise_exception=True); d = dict(ser.validated_data)
         svc.round_result(request.user, self.authz, self._get(pk), d.pop('roundId'), d)
+        return Response(self.out(self._get(pk), True))
+
+    @action(detail=True, methods=['post'])
+    def rematch(self, request, pk=None):
+        from . import hiring
+        c = self._get(pk); acc.need(self.authz, c, 'manage')
+        hiring.rematch(c)
+        return Response(self.out(self._get(pk), True))
+
+    @action(detail=True, methods=['post'], url_path='plan-rounds')
+    def plan_rounds(self, request, pk=None):
+        from . import hiring
+        names = request.data.get('names')
+        if not isinstance(names, list): raise DomainError('Choose the rounds', field_errors={'names': ['List']})
+        hiring.plan_rounds(request.user, self.authz, self._get(pk), names)
+        return Response(self.out(self._get(pk), True))
+
+    @action(detail=True, methods=['post'], url_path='schedule-round')
+    def schedule_round(self, request, pk=None):
+        from . import hiring
+        ser = ScheduleIn(data=request.data); ser.is_valid(raise_exception=True); d = dict(ser.validated_data)
+        r = hiring.schedule_round(request.user, self.authz, self._get(pk), d.pop('roundId'), d)
+        return Response({**self.out(self._get(pk), True), 'mail': {'sent': r.mailed}})
+
+    @action(detail=True, methods=['post'], url_path='letter-preview')
+    def letter_preview(self, request, pk=None):
+        from . import hiring
+        c = self._get(pk); acc.need(self.authz, c, 'manage')
+        kind = 'joining' if request.data.get('kind') == 'joining' else 'offer'
+        if kind == 'joining' and request.data.get('joiningDate'):
+            try: c.joining_date = date.fromisoformat(str(request.data['joiningDate']))
+            except ValueError: pass
+        return Response(hiring.preview(c, kind, request.data.get('templateId')))
+
+    @action(detail=True, methods=['post'], url_path='send-offer')
+    def send_offer(self, request, pk=None):
+        from . import hiring
+        c = self._get(pk); svc.check_version(c, request.data.get('expectedVersion'))
+        res = hiring.send_offer(request.user, self.authz, c, request.data.get('templateId'), request.data.get('text'))
+        return Response({**self.out(self._get(pk), True), 'mail': res})
+
+    @action(detail=True, methods=['post'], url_path='send-joining')
+    def send_joining(self, request, pk=None):
+        from . import hiring
+        c = self._get(pk); svc.check_version(c, request.data.get('expectedVersion'))
+        try: jd = date.fromisoformat(str(request.data.get('joiningDate') or ''))
+        except ValueError: raise DomainError('Choose the joining date', field_errors={'joiningDate': ['Required']})
+        items = request.data.get('items')
+        res = hiring.send_joining(request.user, self.authz, c, jd, request.data.get('templateId'), items if isinstance(items, list) else None, request.data.get('text'))
+        return Response({**self.out(self._get(pk), True), 'mail': res})
+
+    @action(detail=True, methods=['post'], url_path='bgv-review')
+    def bgv_review(self, request, pk=None):
+        from . import hiring
+        hiring.review_item(request.user, self.authz, self._get(pk), request.data.get('itemId'), str(request.data.get('status') or ''), request.data.get('note') or '')
+        return Response(self.out(self._get(pk), True))
+
+    @action(detail=True, methods=['post'], url_path='bgv-decision')
+    def bgv_decision(self, request, pk=None):
+        from . import hiring
+        hiring.decide_bgv(request.user, self.authz, self._get(pk), str(request.data.get('result') or ''), request.data.get('note') or '')
         return Response(self.out(self._get(pk), True))
 
     @action(detail=True, methods=['post'])
@@ -733,8 +843,24 @@ class CandidateViewSet(Base):
 class RoundIn(serializers.Serializer):
     name = serializers.CharField(max_length=80, required=False, allow_blank=True)
     mode = serializers.ChoiceField(choices=ROUND_MODES, required=False, default='in_person')
+    location = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
     scheduledAt = serializers.DateTimeField(source='scheduled_at')
     interviewerId = serializers.UUIDField(source='interviewer_id')
+
+
+class ScheduleIn(serializers.Serializer):
+    roundId = serializers.IntegerField()
+    scheduledAt = serializers.DateTimeField(source='scheduled_at')
+    interviewerId = serializers.UUIDField(source='interviewer_id')
+    mode = serializers.ChoiceField(choices=ROUND_MODES, required=False, default='in_person')
+    location = serializers.CharField(max_length=200, required=False, allow_blank=True, default='')
+    minutes = serializers.IntegerField(min_value=10, max_value=240, required=False, default=45)
+
+
+def _join(r, user):
+    if not r.event_id or not r.event.online or r.event.cancelled_at: return ''
+    from meetings.services import join_url
+    return join_url(r.event, user)
 
 
 class ResultIn(serializers.Serializer):

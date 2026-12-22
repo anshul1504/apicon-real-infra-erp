@@ -69,6 +69,7 @@ import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
 import QrLanding from "./pages/QrLanding";
 import VendorQuote from "./pages/quote/VendorQuote";
+import CandidatePortal from "./pages/careers/CandidatePortal";
 import Tasks from "./pages/tasks/Tasks";
 import WebSearch from "./pages/search/WebSearch";
 import Chat from "./pages/chat/Chat";
@@ -131,6 +132,7 @@ export default function App() {
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
       <Route path="/quote/:token" element={<VendorQuote />} />
+      <Route path="/join/:token" element={<CandidatePortal />} />
       <Route path="/print/bridge-quality/:type/:id" element={<Private><BridgeQualityPrint/></Private>}/>
       <Route path="/print/quality/:kind/:id" element={<Private><QualityPrint/></Private>}/>
       <Route path="/print/quality-snag/:id" element={<Private><SnagPrint/></Private>}/>

@@ -701,7 +701,7 @@ def expiring_documents(qs, today=None, days=30):
 
 # ---- HR-02 recruitment -------------------------------------------------------------------------------------------------
 VAC_FIELDS = ['title', 'designation', 'department', 'grade', 'employment_type', 'positions', 'min_experience', 'qualification', 'budget_ctc', 'required_by',
-              'justification', 'website_text', 'project', 'site']
+              'justification', 'website_text', 'project', 'site', 'skills', 'match_min', 'round_plan']
 
 
 def _vacancy_validate(v):
@@ -737,6 +737,19 @@ def vacancy_update(user, authz, v, version, d):
 
 
 def filled(v): return v.candidates.filter(stage='joined').count()
+
+
+@transaction.atomic
+def vacancy_screening(user, authz, v, version, d):
+    """HR may tune the resume screening of an open vacancy (skills, minimum match, interview rounds) without a new approval."""
+    v = lock(v)
+    acc.need(authz, v, 'manage')
+    check_version(v, version)
+    if v.status in ('closed', 'filled', 'cancelled', 'rejected'): raise DomainError('This vacancy is closed', code='INVALID_TRANSITION', status=409)
+    for k in ('skills', 'match_min', 'round_plan'):
+        if k in d: setattr(v, k, d[k])
+    v.round_plan = [' '.join(str(x).split())[:80] for x in (v.round_plan or []) if str(x).strip()][:8]
+    return stamp(v, user, 'screening_rules', data={'matchMin': v.match_min})
 
 
 @transaction.atomic
@@ -867,7 +880,7 @@ NEXT_STAGE = {'applied': ['screening', 'rejected', 'withdrawn'], 'screening': ['
 
 
 @transaction.atomic
-def candidate_stage(user, authz, c, version, stage, note):
+def candidate_stage(user, authz, c, version, stage, note, email=True):
     c = lock(c)
     acc.need(authz, c, 'manage')
     check_version(c, version)
@@ -875,12 +888,17 @@ def candidate_stage(user, authz, c, version, stage, note):
     if stage in ('rejected', 'withdrawn') and not (note or '').strip(): raise DomainError('Record the reason', field_errors={'note': ['Required']})
     if stage == 'offer_accepted' and c.status != 'approved': raise DomainError('The offer is not approved yet', code='OFFER_NOT_APPROVED', status=409)
     if stage == 'joined' and not c.joining_date: raise bad('Enter the joining date', 'joiningDate')
+    if stage == 'joined' and c.bgv_status in ('pending', 'submitted'): raise DomainError('Finish the background verification first', code='BGV_INCOMPLETE', status=409)
     prev = c.stage
     c.stage = stage
     if stage in ('rejected', 'withdrawn'):
         c.rejected_reason = note
         if c.status == 'in_review': engine.cancel(c); c.status = 'cancelled'
-    return stamp(c, user, f'stage_{stage}', note, data={'from': prev})
+    stamp(c, user, f'stage_{stage}', note, data={'from': prev})
+    if email:
+        from .hiring import on_stage
+        on_stage(c, stage, prev)
+    return c
 
 
 def _offer_ready(c):
@@ -924,11 +942,9 @@ def round_schedule(user, authz, c, d):
     if not d.get('scheduled_at'): raise bad('Enter the date and time', 'scheduledAt')
     if d.get('mode', 'in_person') not in ROUND_MODES: raise bad('Choose the mode', 'mode')
     seq = (c.rounds.order_by('-sequence').values_list('sequence', flat=True).first() or 0) + 1
-    r = InterviewRound.objects.create(candidate=c, sequence=seq, name=(d.get('name') or f'Round {seq}').strip(), mode=d.get('mode', 'in_person'),
-                                      scheduled_at=d['scheduled_at'], interviewer=iv, created_by=user)
-    if c.stage == 'screening': c.stage = 'interview'
-    stamp(c, user, 'round_scheduled', data={'round': seq, 'interviewer': str(iv.pk)})
-    return r
+    r = InterviewRound.objects.create(candidate=c, sequence=seq, name=(d.get('name') or f'Round {seq}').strip(), created_by=user)
+    from .hiring import schedule_round
+    return schedule_round(user, authz, c, r.pk, d)
 
 
 @transaction.atomic
@@ -938,6 +954,7 @@ def round_result(user, authz, c, round_id, d):
     if r.interviewer_id != user.pk and not acc.can(authz, 'candidate', 'manage', c): raise Forbidden('Only the assigned interviewer records this result')
     if r.result != 'pending' and not acc.can(authz, 'candidate', 'manage', c): raise DomainError('Result already recorded', code='INVALID_TRANSITION', status=409)
     if c.stage != 'interview': raise DomainError('Candidate is not in interview', code='INVALID_TRANSITION', status=409)
+    if not r.scheduled_at: raise DomainError('Schedule this round first', code='INVALID_TRANSITION', status=409)
     res = d.get('result')
     if res not in ROUND_RESULTS or res == 'pending': raise bad('Choose the result', 'result')
     score = d.get('score')

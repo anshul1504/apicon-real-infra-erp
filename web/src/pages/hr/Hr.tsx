@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Switch,Table,Tabs,Tag} from 'antd';
+import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Switch,Table,Tabs,Tag} from 'antd';
 import {DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined} from '@ant-design/icons';
 import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -14,6 +14,7 @@ import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/Reg
 import RecordAttachments from '../../components/RecordAttachments';
 import {downloadCsv,ApprovalHistory} from '../contracts/WorkOrders';
 
+import {MatchCard,MatchPill,RoundsPanel,LettersPanel,BgvPanel,ScreeningCard,LetterTemplates} from './Hiring';
 const CRUMB={label:'HR'};
 const label=(v?:string)=>titleStatus(v??'');
 const inr=(v:any,d=0)=>v===null||v===undefined||v===''?'—':`₹${Number(v).toLocaleString('en-IN',{minimumFractionDigits:d,maximumFractionDigits:d})}`;
@@ -374,14 +375,15 @@ export function TransferDetail(){
 export function Recruitment(){
  const nav=useNavigate(),[sp,setSp]=useSearchParams(),tab=sp.get('tab')??'vacancies',[stage,setStage]=useState<string>(),[source,setSource]=useState<string>();
  const ch=useQuery({queryKey:['candidate-choices'],queryFn:()=>api('/candidates/choices')});
- const tabs=<Tabs activeKey={tab} onChange={k=>setSp({tab:k})} items={[{key:'vacancies',label:'Vacancies'},{key:'candidates',label:'Candidates'},{key:'mine',label:'My interviews'}]}/>;
+ const tabs=<Tabs activeKey={tab} onChange={k=>setSp({tab:k})} items={[{key:'vacancies',label:'Vacancies'},{key:'candidates',label:'Candidates'},{key:'mine',label:'My interviews'},{key:'templates',label:'Letter templates'}]}/>;
+ if(tab==='templates')return <Space direction="vertical" className="full-width"><PageHeader title="Letter templates" sub="Offer and joining letters per role" crumbs={[CRUMB,{label:'Recruitment'}]}/>{tabs}<LetterTemplates/></Space>;
  if(tab==='vacancies')return <Register key="v" title="Vacancies" crumb="Recruitment" path="/vacancies" qkey="vacancies" tabs={tabs} sub="Manpower requisitions raised by project managers / line managers, approved by HR, then filled through the candidate pipeline."
   actions={<Space><Button icon={<UploadOutlined/>} onClick={()=>nav('/hr/candidates/import')}>Import resumes</Button><Button onClick={()=>nav('/hr/candidates/new')}>Add candidate</Button><Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/hr/vacancies/new')}>New requisition</Button></Space>}
   cols={[{title:'Vacancy',render:(_:any,v:any)=><DocCell to={`/hr/vacancies/${v.id}`} d={v} sub={v.title}/>},{title:'Designation',render:(_:any,v:any)=><div className="vd-name"><span>{v.designation}</span><small>{dept(v.department)} · {label(v.employmentType)}</small></div>},{title:'Project',render:(_:any,v:any)=>v.projectCode??'HO'},{title:'Positions',render:(_:any,v:any)=>`${v.filled} / ${v.positions} filled`},{title:'Pipeline',dataIndex:'pipeline',render:(p:any)=><Space size={4} wrap>{Object.entries(p).map(([k,n])=><Tag key={k}>{label(k)} {String(n)}</Tag>)}</Space>},{title:'Needed by',dataIndex:'requiredBy',render:day},{title:'State',dataIndex:'status',render:(v:string,x:any)=><Space size={4} wrap>{tag(v)}{v==='open'&&x.onWebsite&&<Tag color="blue">On website</Tag>}</Space>}]}/>;
  return <Register key={tab} title={tab==='mine'?'My interviews':'Candidates'} crumb="Recruitment" path="/candidates" qkey="candidates" tabs={tabs} extraQs={{stage,source,mine:tab==='mine'?1:undefined}} sub="Resume database with duplicate detection (email / mobile). Interviewers see only the candidates they are assigned to; offers need HR approval; a joined candidate converts once into an employee."
   actions={<Space><Button icon={<UploadOutlined/>} onClick={()=>nav('/hr/candidates/import')}>Import resumes</Button><Button type="primary" icon={<UserAddOutlined/>} onClick={()=>nav('/hr/candidates/new')}>Add candidate</Button></Space>}
   filters={<><Select aria-label="Stage" allowClear placeholder="Any stage" value={stage} onChange={setStage} options={opt(ch.data?.stages)}/><Select aria-label="Source" allowClear placeholder="Any source" value={source} onChange={setSource} options={opt(ch.data?.sources)}/></>}
-  cols={[{title:'Candidate',render:(_:any,c:any)=><div className="vd-name"><Link to={`/hr/candidates/${c.id}`}>{c.documentNo}</Link><b>{c.name}</b><small>{c.currentDesignation}{c.currentCompany?` · ${c.currentCompany}`:''}</small></div>},{title:'Vacancy',render:(_:any,c:any)=>c.vacancy?<Link to={`/hr/vacancies/${c.vacancy.id}`}>{c.vacancy.title}</Link>:c.appliedFor||'—'},{title:'Experience',dataIndex:'experienceYears',render:(v:string)=>`${v} yrs`},{title:'Contact',render:(_:any,c:any)=><div className="vd-name"><span>{c.email}</span><small>{c.mobile}</small></div>},{title:'Stage',dataIndex:'stage',render:tag},{title:'Offer',dataIndex:'status',render:(v:string,c:any)=>['offer','offer_accepted','joined'].includes(c.stage)||v==='in_review'?tag(v):'—'}]}/>;
+  cols={[{title:'Candidate',render:(_:any,c:any)=><div className="vd-name"><Link to={`/hr/candidates/${c.id}`}>{c.documentNo}</Link><b>{c.name}</b><small>{c.currentDesignation}{c.currentCompany?` · ${c.currentCompany}`:''}</small></div>},{title:'Vacancy',render:(_:any,c:any)=>c.vacancy?<Link to={`/hr/vacancies/${c.vacancy.id}`}>{c.vacancy.title}</Link>:c.appliedFor||'—'},{title:'Experience',dataIndex:'experienceYears',render:(v:string)=>`${v} yrs`},{title:'Match',dataIndex:'matchScore',render:(v:any,c:any)=><MatchPill n={v} min={c.matchMin}/>},{title:'Contact',render:(_:any,c:any)=><div className="vd-name"><span>{c.email}</span><small>{c.mobile}</small></div>},{title:'Stage',dataIndex:'stage',render:tag},{title:'Offer',dataIndex:'status',render:(v:string,c:any)=>['offer','offer_accepted','joined'].includes(c.stage)||v==='in_review'?tag(v):'—'}]}/>;
 }
 
 export function VacancyForm(){
@@ -403,6 +405,7 @@ export function VacancyForm(){
  <Form.Item name="minExperience" label="Minimum experience (years)"><InputNumber min={0} max={50} className="full-width"/></Form.Item><Form.Item name="budgetCtc" label="Budget CTC (annual ₹)"><InputNumber min={0} className="full-width"/></Form.Item>
  <Form.Item name="requiredBy" label="Needed by"><Input type="date"/></Form.Item></div>
  <Form.Item name="qualification" label="Qualification"><Input maxLength={300} placeholder="B.E. Civil; PSC / segmental bridge experience"/></Form.Item>
+ <Form.Item name="skills" label="Required skills (for resume match)"><Input maxLength={500} placeholder="PSC girders, segment launching, MIDAS"/></Form.Item>
  <Form.Item name="justification" label="Justification"><Input.TextArea rows={2} maxLength={1000}/></Form.Item>
  <Form.Item name="websiteText" label="About the job (for the website, optional)" extra="Start a line with - for a point. End a short line with : for a heading."><Input.TextArea rows={6} maxLength={3000} placeholder={"The work in one or two lines.\nWhat you will do:\n- Cable erection and deck fixing\n- Daily site records\nWe offer:\n- Stay at site"}/></Form.Item>
  <Space><Button type="primary" htmlType="submit" loading={busy}>Save draft</Button><Button onClick={()=>nav(-1)}>Cancel</Button></Space></Form></Card></Space>;
@@ -415,7 +418,8 @@ export function VacancyDetail(){
   actions={<Space wrap>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/vacancies/${id}/edit`)}>Edit draft</Button>}{d.canAddCandidate&&<Button icon={<UserAddOutlined/>} onClick={()=>nav(`/hr/candidates/new?vacancy=${id}`)}>Add candidate</Button>}<Actions path={`/vacancies/${id}`} record={d} cfg={{submit:{label:'Send to HR'},approve:{label:'Approve & open'},reopen:{note:'optional'},publish:{label:'Show on website',note:'none',hint:'Applicants will see this vacancy on the Careers page. Budget and justification stay hidden.'},unpublish:{label:'Remove from website',note:'none'}}}/></Space>}/>
  <DocSteps steps={[{key:'draft',label:'Requisition'},{key:'in_review',label:'HR approval'},{key:'open',label:'Open'},{key:'filled',label:'Filled / closed'}]} status={d.status==='closed'?'filled':d.status==='on_hold'?'open':d.status}/>
  <Card className="card"><Descriptions bordered size="small" column={{xs:1,md:2}} items={[{label:'Grade',children:d.grade||'—'},{label:'Employment',children:label(d.employmentType)},{label:'Experience',children:`${d.minExperience}+ years`},{label:'Budget CTC',children:inr(d.budgetCtc)},{label:'Needed by',children:day(d.requiredBy)},{label:'Qualification',children:d.qualification||'—'},{label:'Justification',children:d.justification||'—'},{label:'Website',children:d.onWebsite&&d.status==='open'?'Shown on the Careers page':'Not shown'},...(d.websiteText?[{label:'About the job',children:<span style={{whiteSpace:'pre-line'}}>{d.websiteText}</span>}]:[])]}/></Card>
- <Tabs items={[{key:'c',label:`Candidates (${d.candidates.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.candidates} locale={{emptyText:<Empty description="No candidates yet"/>}} columns={[{title:'Candidate',render:(_:any,c:any)=><Link to={`/hr/candidates/${c.id}`}>{c.documentNo} · {c.name}</Link>},{title:'Experience',dataIndex:'experienceYears',render:(v:string)=>`${v} yrs`},{title:'Stage',dataIndex:'stage',render:tag}]}/></Card>},
+ <ScreeningCard v={d}/>
+ <Tabs items={[{key:'c',label:`Candidates (${d.candidates.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.candidates} locale={{emptyText:<Empty description="No candidates yet"/>}} columns={[{title:'Candidate',render:(_:any,c:any)=><Link to={`/hr/candidates/${c.id}`}>{c.documentNo} · {c.name}</Link>},{title:'Experience',dataIndex:'experienceYears',render:(v:string)=>`${v} yrs`},{title:'Match',dataIndex:'matchScore',defaultSortOrder:'descend',sorter:(a:any,b:any)=>(a.matchScore??-1)-(b.matchScore??-1),render:(v:any)=><MatchPill n={v} min={d.matchMin}/>},{title:'Stage',dataIndex:'stage',render:tag}]}/></Card>},
   {key:'a',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/></Space>;
 }
 
@@ -465,47 +469,32 @@ export function CandidateImport(){
   description={<>{res.duplicates.map((d:any)=><div key={`d${d.row}`}>Row {d.row} ({d.name}): {d.reason}</div>)}{res.errors.map((d:any)=><div key={`e${d.row}`}>Row {d.row}: {d.error}</div>)}</>}/>}</Space></Card></Space>;
 }
 
-function RoundModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
- const qc=useQueryClient(),{message}=App.useApp(),[form]=Form.useForm(),[error,setError]=useState(''),ch=useQuery({queryKey:['candidate-choices'],queryFn:()=>api('/candidates/choices'),enabled:open});
- const go=async()=>{setError('');try{const v=await form.validateFields();await api(`/candidates/${d.id}/rounds`,{method:'POST',body:{...v,scheduledAt:dayjs(v.scheduledAt).format()}});await qc.invalidateQueries();message.success('Interview scheduled');onClose();}catch(e:any){if(e?.errorFields)return;setError(errorText(e));}};
- return <Modal open={open} title="Schedule interview round" onCancel={onClose} onOk={go} okText="Schedule">{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}<p className="muted">Only the assigned interviewer (and HR) can see this candidate's feedback.</p>
- <Form form={form} layout="vertical" initialValues={{mode:'in_person',name:`Round ${(d.rounds?.length??0)+1}`}}><Form.Item name="name" label="Round"><Input maxLength={80} placeholder="Technical / HR / site test"/></Form.Item><div className="wo-form-grid">
- <Form.Item name="scheduledAt" label="Date & time" rules={[{required:true}]}><Input type="datetime-local"/></Form.Item><Form.Item name="mode" label="Mode"><Select options={opt(ch.data?.modes)}/></Form.Item></div>
- <Form.Item name="interviewerId" label="Interviewer" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={(ch.data?.users??[]).map((u:any)=>({value:u.id,label:u.name}))}/></Form.Item></Form></Modal>;
-}
-
-function ResultModal({d,round,onClose}:{d:any;round:any;onClose:()=>void}){
- const qc=useQueryClient(),{message}=App.useApp(),[form]=Form.useForm(),[error,setError]=useState('');
- const go=async()=>{setError('');try{const v=await form.validateFields();await api(`/candidates/${d.id}/round-result`,{method:'POST',body:{...v,roundId:round.id}});await qc.invalidateQueries();message.success('Result recorded');onClose();}catch(e:any){if(e?.errorFields)return;setError(errorText(e));}};
- return <Modal open title={`${round.name} — result`} onCancel={onClose} onOk={go} okText="Record">{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
- <Form form={form} layout="vertical" initialValues={{result:'selected'}}><div className="wo-form-grid"><Form.Item name="result" label="Result" rules={[{required:true}]}><Select options={opt(['selected','rejected','hold','no_show'])}/></Form.Item><Form.Item name="score" label="Score (0–10)"><InputNumber min={0} max={10} className="full-width"/></Form.Item></div>
- <Form.Item name="feedback" label="Feedback" rules={[{required:true}]}><Input.TextArea rows={3} maxLength={2000}/></Form.Item></Form></Modal>;
-}
-
 export function CandidateDetail(){
- const {id}=useParams(),nav=useNavigate(),qc=useQueryClient(),{message}=App.useApp(),[modal,setModal]=useState<string>(),[round,setRound]=useState<any>(),[stage,setStage]=useState<string>(),[note,setNote]=useState('');
+ const {id}=useParams(),nav=useNavigate(),qc=useQueryClient(),{message}=App.useApp(),[stage,setStage]=useState<string>(),[note,setNote]=useState(''),[mailIt,setMailIt]=useState(true);
  const r=useQuery({queryKey:['candidate',id],queryFn:()=>api(`/candidates/${id}`)}),d=r.data;useRecordContext(id,d?.projectId,undefined,d?.entityId);
  if(!d)return <Loading r={r} what="candidate"/>;
- const move=async()=>{try{await api(`/candidates/${id}/stage`,{method:'POST',body:{expectedVersion:d.version,stage,note}});setStage(undefined);setNote('');qc.invalidateQueries();message.success('Stage updated');}catch(e){message.error(errorText(e));}};
+ const move=async()=>{try{await api(`/candidates/${id}/stage`,{method:'POST',body:{expectedVersion:d.version,stage,note,email:mailIt}});setStage(undefined);setNote('');qc.invalidateQueries();message.success('Stage updated');}catch(e){message.error(errorText(e));}};
  const convert=async()=>{try{const x=await api(`/candidates/${id}/convert`,{method:'POST',body:{}});qc.invalidateQueries();message.success(x.created?'Employee draft created':'Already converted — opening the employee');nav(`/hr/employees/${x.employee.id}`);}catch(e){message.error(errorText(e));}};
  return <Space direction="vertical" className="full-width"><PageHeader title={`${d.documentNo} · ${d.name}`} sub={`${d.currentDesignation||'Candidate'}${d.currentCompany?` · ${d.currentCompany}`:''} · ${d.experienceYears} yrs${d.vacancy?` · for ${d.vacancy.title}`:''}`} crumbs={[CRUMB,{label:'Recruitment',to:'/hr/recruitment?tab=candidates'},{label:d.documentNo}]}
   actions={<Space wrap>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/candidates/${id}/edit`)}>{['interview','offer'].includes(d.stage)?'Edit / offer terms':'Edit'}</Button>}
-  {d.canManage&&['screening','interview'].includes(d.stage)&&<Button onClick={()=>setModal('round')}>Schedule interview</Button>}
-  {(d.nextStages??[]).map((s:string)=><Button key={s} danger={['rejected','withdrawn'].includes(s)} onClick={()=>setStage(s)}>{s==='screening'?'Shortlist':s==='offer_accepted'?'Offer accepted':s==='joined'?'Mark joined':label(s)}</Button>)}
+  {(d.nextStages??[]).map((s:string)=><Button key={s} danger={['rejected','withdrawn'].includes(s)} onClick={()=>setStage(s)}>{s==='screening'?'Shortlist':s==='offer_accepted'?'Offer accepted':s==='joined'?'Mark joined':s==='rejected'?'Reject':s==='withdrawn'?'Withdraw':label(s)}</Button>)}
   {d.canManage&&d.offerCtc&&<PrintButton to={`/print/offer-letter/${id}`} label="Offer letter PDF"/>}{d.canConvert&&<Button type="primary" icon={<UserAddOutlined/>} onClick={convert}>Create employee</Button>}{d.employee&&<Button onClick={()=>nav(`/hr/employees/${d.employee.id}`)}>Employee {d.employee.code}</Button>}
   <Actions path={`/candidates/${id}`} record={d} cfg={{submit:{label:'Send offer for approval'},approve:{label:'Approve offer'}}}/></Space>}/>
- <DocSteps steps={[{key:'applied',label:'Applied'},{key:'screening',label:'Shortlisted'},{key:'interview',label:'Interview'},{key:'offer',label:'Offer'},{key:'offer_accepted',label:'Accepted'},{key:'joined',label:'Joined'}]} status={['rejected','withdrawn'].includes(d.stage)?'rejected':d.stage}/>
+ <DocSteps steps={[{key:'applied',label:'Applied'},{key:'screening',label:'Shortlisted'},{key:'interview',label:'Interviews'},{key:'offer',label:'Offer'},{key:'offer_accepted',label:'Accepted'},{key:'bgv',label:'Documents'},{key:'joined',label:'Joined'}]} status={['rejected','withdrawn'].includes(d.stage)?'rejected':d.stage==='offer_accepted'&&d.bgvStatus?'bgv':d.stage}/>
  {d.duplicateOf&&<Alert type="warning" showIcon message={<>Linked duplicate of <Link to={`/hr/candidates/${d.duplicateOf.id}`}>{d.duplicateOf.documentNo} · {d.duplicateOf.name}</Link></>}/>}
  {['rejected','withdrawn'].includes(d.stage)&&<Alert type="error" showIcon message={label(d.stage)} description={d.rejectedReason}/>}
  {d.status==='in_review'&&<Alert type="info" showIcon message="Offer is awaiting HR approval"/>}
  <Card className="card"><Descriptions bordered size="small" column={{xs:1,md:2}} items={[{label:'Email',children:d.email||'—'},{label:'Mobile',children:d.mobile||'—'},{label:'Source',children:label(d.source)},{label:'Notice',children:d.noticeDays!=null?`${d.noticeDays} days`:'—'},{label:'Qualification',children:d.qualification||'—'},{label:'Skills',children:d.skills||'—'},...(d.appliedFor?[{label:'Applied for',children:d.appliedFor}]:[]),...(d.notes?[{label:'Notes',children:d.notes}]:[]),
   ...(d.canManage?[{label:'Current / expected CTC',children:`${inr(d.currentCtc)} / ${inr(d.expectedCtc)}`},{label:'Offer',children:d.offerCtc?`${d.offerDesignation} · ${d.offerGrade||''} · ${inr(d.offerCtc)} CTC · basic ${inr(d.offerBasic)} · joining ${day(d.joiningDate)}`:'Not set'}]:[])]}/></Card>
- <Tabs items={[{key:'r',label:`Interviews (${d.rounds.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.rounds} locale={{emptyText:<Empty description="No interviews scheduled"/>}} columns={[{title:'#',dataIndex:'sequence'},{title:'Round',dataIndex:'name'},{title:'When',dataIndex:'scheduledAt',render:dt},{title:'Mode',dataIndex:'mode',render:label},{title:'Interviewer',render:(_:any,x:any)=>x.interviewer?.name},{title:'Result',dataIndex:'result',render:tag},{title:'Score',dataIndex:'score'},{title:'Feedback',dataIndex:'feedback'},{title:'',render:(_:any,x:any)=>x.canRecord&&<Button size="small" onClick={()=>setRound(x)}>{x.result==='pending'?'Record result':'Revise'}</Button>}]}/></Card>},
+ <MatchCard d={d}/>
+ {['offer','offer_accepted','joined','withdrawn'].includes(d.stage)||d.status==='in_review'?<LettersPanel d={d}/>:null}
+ <Tabs items={[{key:'r',label:`Interviews (${d.rounds.length})`,children:<RoundsPanel d={d}/>},
+  ...(d.canManage&&(d.bgvItems?.length||d.stage==='offer_accepted')?[{key:'b',label:`Background check${d.bgvItems?.length?` (${d.bgvItems.filter((i:any)=>i.status==='verified').length}/${d.bgvItems.length})`:''}`,children:<BgvPanel d={d}/>}]:[]),
   {key:'f',label:'Resume & offer letter',children:<RecordAttachments record={d.id} entity={d.entityId} ownerType="hr.candidate" editable={d.canEdit} basePath={`/hr/candidates/${id}`} backLabel="Back to candidate" title="Resume, certificates, signed offer letter"/>},
   {key:'a',label:'Offer approval',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/>
- <RoundModal d={d} open={modal==='round'} onClose={()=>setModal(undefined)}/>{round&&<ResultModal d={d} round={round} onClose={()=>setRound(undefined)}/>}
  <Modal open={!!stage} title={stage==='screening'?'Shortlist candidate':label(stage)} onCancel={()=>setStage(undefined)} onOk={move} okButtonProps={{disabled:['rejected','withdrawn'].includes(stage??'')&&!note.trim()}}>
-  {stage==='joined'&&!d.joiningDate&&<Alert type="warning" showIcon message="Set the joining date in the offer first" style={{marginBottom:12}}/>}<Input.TextArea aria-label="Note" rows={3} value={note} onChange={e=>setNote(e.target.value)} placeholder={['rejected','withdrawn'].includes(stage??'')?'Reason (required)':'Note (optional)'}/></Modal></Space>;
+  {stage==='joined'&&!d.joiningDate&&<Alert type="warning" showIcon message="Set the joining date in the offer first" style={{marginBottom:12}}/>}<Input.TextArea aria-label="Note" rows={3} value={note} onChange={e=>setNote(e.target.value)} placeholder={['rejected','withdrawn'].includes(stage??'')?'Reason (required, not shown to the candidate)':'Note (optional)'}/>
+  {(stage==='screening'||(stage==='rejected'&&['applied','screening','interview'].includes(d.stage)))&&<Checkbox className="mt-8" checked={mailIt} onChange={e=>setMailIt(e.target.checked)}>{stage==='screening'?'Mail the candidate that they are shortlisted':'Send the candidate a polite regret mail'}{d.email?` (${d.email})`:' — no email on record'}</Checkbox>}</Modal></Space>;
 }
 
 // shared with Time.tsx (HR-10 / 11 / 13)

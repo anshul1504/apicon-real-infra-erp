@@ -44,7 +44,7 @@ register_assets(router)
 from plant.integration import register as register_plant
 register_plant(router)
 from hr.integration import register as register_hr
-from hr import careers_api
+from hr import careers_api, hiring_api
 register_hr(router)
 from accounting.integration import register as register_accounting
 register_accounting(router)
@@ -289,6 +289,12 @@ api = [
     path("public/quote/<str:token>", rfq_api.public_quote),
     path("public/careers/vacancies", careers_api.vacancies),
     path("public/careers/applications", careers_api.applications),
+    path("public/join/<str:token>", hiring_api.portal),
+    path("public/join/<str:token>/offer", hiring_api.portal_offer),
+    path("public/join/<str:token>/documents", hiring_api.portal_documents),
+    path("public/join/<str:token>/documents/<str:code>", hiring_api.portal_document),
+    path("letter-templates", hiring_api.templates),
+    path("letter-templates/<uuid:pk>", hiring_api.template),
     path("public/quote/<str:token>/decline", rfq_api.public_quote_decline),
     path("rfqs/<uuid:pk>/comparison", award_api.RfqComparison.as_view({"get": "comparison"})),
     path("rfqs/<uuid:pk>/award", award_api.RfqComparison.as_view({"post": "award"})),

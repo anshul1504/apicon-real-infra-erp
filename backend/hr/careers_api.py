@@ -24,6 +24,7 @@ from rest_framework.throttling import AnonRateThrottle
 from core.models import LegalEntity
 from core.services import DomainError, business_date, next_document_no
 from iam.models import User
+from . import hiring
 from . import services as svc
 from .models import Candidate, Vacancy
 
@@ -135,6 +136,7 @@ def receive(d, up):
     if old:
         note = _attach(old, user, up, d['ref']) if up else ''
         svc.stamp(old, user, 'website_repeat', note or 'Applied again on the website')
+        if up and not note: hiring.rematch(old)
         _tell_hr(old, f'{old.name} applied again on the website')
         return old, False
     first, _, last = ' '.join(d['name'].split()).partition(' ')
@@ -149,7 +151,10 @@ def receive(d, up):
     note = _attach(c, user, up, d['ref']) if up else 'No resume received.'
     if note: c.notes = f'{note} {c.notes}'[:1000].strip()
     svc.stamp(c, user, 'create', data={'vacancy': str(c.vacancy_id or ''), 'source': 'website'})
-    _tell_hr(c, f'New website application: {c.name}')
+    hiring.rematch(c)
+    decided = hiring.auto_screen(c, user)
+    pct = f' · {c.match_score}% match' if c.match_score is not None else ''
+    if decided != 'rejected': _tell_hr(c, f'New website application: {c.name}{pct}' + (' · shortlisted' if decided else ''))
     return c, True
 
 

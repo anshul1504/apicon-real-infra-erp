@@ -27,3 +27,10 @@ def expire_parking_allocations():
     """Daily: confirmed allocations past their end date expire and the bay becomes free."""
     from .property_services import expire_parking
     return expire_parking()
+
+
+@shared_task
+def lapse_unanswered_offers():
+    """Hourly: an offer letter not accepted within 7 days lapses and HR is told."""
+    from .hiring import expire_offers
+    return expire_offers()

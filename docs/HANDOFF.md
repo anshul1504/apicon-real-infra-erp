@@ -483,3 +483,10 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Voice messages: `Message.kind="voice"` + `duration` (chat 0002). Browser MediaRecorder (WebM/Opus; MP4 on Safari) → multipart `voice=1&duration=`; server checks the audio signature (WebM/Ogg/MP4), 1–300 s, 10 MB. Player in `VoiceNote` (Chat.tsx) loads the file only on first ▶.
 - Tests: `chat/tests/test_chat.py` (6 passing). Browser check with two users (message, reply, photo, blue ticks, group, mention, mobile): no JS errors.
 
+
+## Hiring flow — resume match to joining (2026-12-22)
+- Backend: `hr/resume_match.py` (pypdf text + score), `hr/hiring.py` (auto-screen, rounds → meetings Event/Jitsi, letters, signed candidate link `bridgelink.candidate-portal` with per-candidate nonce rotated per letter, 7-day offer lapse, BGV), `hr/hiring_api.py` (public `/public/join/...`, `letter-templates`), models `LetterTemplate`, `BgvItem` (`hr/hiring_models.py`), migration hr 0008. Beat `hr-offer-lapse` hourly. Default templates are created on first use per org.
+- New dependency `pypdf` (requirements.txt) — rebuild backend/worker images on deploy.
+- Web: `pages/hr/Hiring.tsx` (MatchCard, RoundsPanel, LettersPanel, BgvPanel, ScreeningCard, LetterTemplates), `pages/careers/CandidatePortal.tsx` at `/join/:token`.
+- Mails go to candidates only for mailable addresses (example.com / .demo never mailed); if not mailed, HR gets the link to share. Dev backend points at the real SMTP — use example.com addresses in checks.
+- Tests: `hr/tests/test_hiring.py` (5). Browser check: auto shortlist 98% / auto reject 10%, plan + schedule 3 rounds (one video), results, offer sent, candidate accepted on a 390 px phone, joining letter, 7 documents uploaded, verified, cleared → confirmed; no JS errors.

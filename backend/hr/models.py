@@ -240,6 +240,9 @@ class Vacancy(Envelope):
     justification = models.CharField(max_length=1000, blank=True)
     on_website = models.BooleanField(default=False)  # HR switch: listed on the company website while open
     website_text = models.CharField(max_length=3000, blank=True)  # job description for applicants
+    skills = models.CharField(max_length=500, blank=True)  # required skills, comma separated — used for the resume match
+    match_min = models.PositiveSmallIntegerField(default=0)  # 0 = off; website resumes below this match % are rejected, at or above shortlisted
+    round_plan = models.JSONField(default=list, blank=True)  # interview rounds HR plans for this job, e.g. ["Screening", "Technical", "HR"]
     approved_at = models.DateTimeField(null=True, blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
 
@@ -278,6 +281,22 @@ class Candidate(Envelope):
     notes = models.CharField(max_length=1000, blank=True)
     applied_for = models.CharField(max_length=160, blank=True)  # role typed on the website when no vacancy was chosen
     website_ref = models.UUIDField(null=True, blank=True, unique=True)  # website application id: a resend never creates a second record
+    # resume match against the job description
+    resume_text = models.TextField(blank=True)
+    match_score = models.PositiveSmallIntegerField(null=True, blank=True)
+    match_detail = models.JSONField(default=dict, blank=True)
+    # offer and joining (candidate answers through a personal link, no login)
+    portal_nonce = models.CharField(max_length=32, blank=True)
+    offer_letter = models.TextField(blank=True)  # the letter exactly as sent
+    offer_sent_at = models.DateTimeField(null=True, blank=True)
+    offer_expires_at = models.DateTimeField(null=True, blank=True)
+    offer_answered_at = models.DateTimeField(null=True, blank=True)
+    offer_signed_name = models.CharField(max_length=160, blank=True)
+    joining_letter = models.TextField(blank=True)
+    joining_sent_at = models.DateTimeField(null=True, blank=True)
+    bgv_status = models.CharField(max_length=12, blank=True)  # '' · pending (link sent) · submitted · cleared · failed
+    bgv_until = models.DateTimeField(null=True, blank=True)  # the document link stops working after this
+    confirmed_at = models.DateTimeField(null=True, blank=True)  # joining confirmation sent
 
     class Meta(Envelope.Meta):
         ordering = ['-created_at']
@@ -292,8 +311,10 @@ class InterviewRound(models.Model):
     sequence = models.PositiveIntegerField()
     name = models.CharField(max_length=80)
     mode = models.CharField(max_length=12, default='in_person')
-    scheduled_at = models.DateTimeField()
-    interviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    scheduled_at = models.DateTimeField(null=True, blank=True)  # blank = planned, not yet scheduled
+    interviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    location = models.CharField(max_length=200, blank=True)
+    event = models.ForeignKey('meetings.Event', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     result = models.CharField(max_length=10, default='pending')
     score = models.PositiveIntegerField(null=True, blank=True)  # out of 10
     feedback = models.CharField(max_length=2000, blank=True)
@@ -306,6 +327,7 @@ class InterviewRound(models.Model):
         unique_together = [('candidate', 'sequence')]
 
 
+from .hiring_models import *  # noqa: E402,F401,F403  offer / joining letters, background verification
 from .time_models import *  # noqa: E402,F401,F403  HR-10 / 11 / 13
 from .payroll_models import *  # noqa: E402,F401,F403  HR-05 / 08 / 12
 from .benefits_models import *  # noqa: E402,F401,F403

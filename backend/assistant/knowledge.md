@@ -908,3 +908,9 @@ Who can assign: admins / management (assign anyone), and managers, leads, approv
 Assign in three steps: what needs to be done → who (recent people first) → when (Today 6 PM / Tomorrow 6 PM default / This week / pick a date). Priority defaults to Normal; details and a record link are optional.
 Flow: Assigned (assignee gets an in-app notification + email) → Start → Mark done (optional note; the assigner is told) → assigner checks → "Checked — close", or Reopen with a note. Comments go to the other person. The assigner can Reassign or Cancel (cancel needs a note).
 Reminders: due within 24 h and overdue tasks create reminders for the assignee (email as per reminder settings). Lists: My tasks / Assigned by me / Everyone (admins), filtered Active / To check / Closed, overdue count shown.
+
+## Web Search — search the internet inside BridgeLink (22 Dec 2026)
+Path: Workspace → [Web Search](/search). From anywhere: press Ctrl K (⌘K on Mac), type, and pick "Search the web for …".
+What it shows: web results like Google (title, website, short text) with tabs All / News / Images and a time filter (past 24 hours, week, month, year). "More results" loads the next page; "Related searches" suggests other words. On the All tab, matching BridgeLink records you can open (MR, PO, vendor, employee…) appear first under "In BridgeLink".
+Good uses: IRC / IS code clauses, bridge design references, NHAI / PWD tender news, steel and cement rate news, supplier websites, photos of bridge types.
+Web results open in a new browser tab. BridgeLink does not save what you search. Results come from public search engines (Bing, Brave, DuckDuckGo); Google itself does not allow automated searching, so results can differ slightly from google.com. Available to all Apicon staff, not to vendor / contractor / client portal users. If it says "not answering", wait a minute and search again.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Input, Modal, Spin, type InputRef } from "antd";
-import { AppstoreOutlined, EnterOutlined, FileTextOutlined, HistoryOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, EnterOutlined, FileTextOutlined, GlobalOutlined, HistoryOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
 import { destinations } from "../lib/nav";
@@ -29,7 +29,8 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
       .map(d => ({ ...d, kind: "screen" }));
     const records = t.length >= 2 ? (rec.data?.items ?? []).map((r: any) => ({ key: r.link, label: r.documentNo, parent: [r.register, r.title, r.sub].filter(Boolean).join(" · "), status: r.status, kind: "record", ready: true, icon: <FileTextOutlined /> })) : [];
     const past = !t ? recent().map(r => ({ ...r, kind: "recent", icon: <HistoryOutlined />, ready: true })) : [];
-    return [...past, ...records, ...screens];
+    const webRow = t.length >= 2 && me?.modules?.includes("search") ? [{ key: `/search?q=${encodeURIComponent(q.trim())}`, label: `Search the web for “${q.trim()}”`, parent: "Internet + BridgeLink", kind: "web", ready: true, icon: <GlobalOutlined /> }] : [];
+    return [...past, ...records, ...screens, ...webRow];
   }, [q, me?.modules, rec.data]);
 
   useEffect(() => { if (open) { setQ(""); setIdx(0); setTimeout(() => input.current?.focus(), 50); } }, [open]);
@@ -44,7 +45,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
     if (e.key === "ArrowUp") { e.preventDefault(); setIdx((i) => Math.max(i - 1, 0)); }
     if (e.key === "Enter" && results[idx]) go(results[idx]);
   };
-  const heading = (kind: string) => kind === "record" ? "Records" : kind === "recent" ? "Recently opened" : "Screens & actions";
+  const heading = (kind: string) => kind === "web" ? "Web" : kind === "record" ? "Records" : kind === "recent" ? "Recently opened" : "Screens & actions";
 
   return (
     <Modal open={open} onCancel={onClose} footer={null} closable={false} width={640} className="cmdk" styles={{ content: { padding: 0 } }} destroyOnHidden>

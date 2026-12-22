@@ -133,7 +133,7 @@ REST_FRAMEWORK = {
     "EXCEPTION_HANDLER": "core.api.errors.exception_handler",
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_FILTER_BACKENDS": ["django_filters.rest_framework.DjangoFilterBackend"],
-    "DEFAULT_THROTTLE_RATES": {"qr": "30/min", "anon": "60/min", "careers": "120/min"},
+    "DEFAULT_THROTTLE_RATES": {"qr": "30/min", "anon": "60/min", "careers": "120/min", "websearch": "30/min"},
     "COERCE_DECIMAL_TO_STRING": True,
 }
 # Company website careers page (HR-02): the website server calls /public/careers/* with this shared key. Empty = switched off.
@@ -141,6 +141,7 @@ CAREERS_API_KEY = env("CAREERS_API_KEY", "")
 CAREERS_ENTITY_CODE = env("CAREERS_ENTITY_CODE", "")  # company for applications without a vacancy; empty = first active company
 # In-app assistant (SRS AI-01..03). Without a key the assistant answers offline from assistant/knowledge.md.
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
+SEARXNG_URL = os.environ.get("SEARXNG_URL", "")  # self-hosted web search (core.websearch); empty = off
 ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5")
 ASSISTANT_EFFORT = os.environ.get("ASSISTANT_EFFORT", "low")  # chat: low effort keeps replies fast
 

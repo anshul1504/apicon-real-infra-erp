@@ -456,3 +456,9 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Live check: `web/scripts/check-careers.py <output folder>` (ERP and website running locally).
 - The website header has a Login button that opens the ERP `/login` (website env `BRIDGELINK_LOGIN_URL`).
 - Tests run 2026-12-21: `hr/tests/test_careers.py` and `hr/tests/test_hr.py`, 11 passing. The full suite was stopped part way (slow password hashing): the first 135 tests passed, the rest were not run.
+
+## Web Search (2026-12-22)
+- `backend/core/websearch.py` → `GET /api/v1/web-search` (throttle `websearch` 30/min, cache 10 min). Setting `SEARXNG_URL` (empty = off, 503 SEARCH_OFF). Engine config `deploy/searxng/settings.yml` (Bing, Brave, DuckDuckGo; news: Bing/Brave; images: Bing/Brave). Dev compose service `searxng` (host port 8089 for debugging only); prod compose service `searxng` with `SEARXNG_SECRET`, no port published.
+- Web `pages/search/WebSearch.tsx` at `/search`, nav item "Web Search" (module `search`), ⌘K row "Search the web for …".
+- Tests: `core/tests/test_websearch.py` (4 passing). Browser check: desktop + mobile screenshots, no JS errors.
+

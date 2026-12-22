@@ -14,10 +14,16 @@ services:
     command: ["redis-server", "--appendonly", "yes"]
     volumes: [redis:/data]
     restart: unless-stopped
+  searxng:  # web search for the ERP: internal network only (no port published), no API key
+    image: searxng/searxng:latest
+    environment: {SEARXNG_SECRET: "${SEARXNG_SECRET:?set SEARXNG_SECRET}"}
+    volumes: [../searxng/settings.yml:/etc/searxng/settings.yml:ro]
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
   backend:
     <<: *backend
     volumes: [static:/app/staticfiles, media:/app/media]
-    depends_on: [redis]
+    depends_on: [redis, searxng]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/api/v1/health',timeout=5)"]
       interval: 30s

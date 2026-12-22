@@ -5,7 +5,7 @@ from rest_framework.routers import DefaultRouter
 from iam.session import BoundedRefreshView
 
 from core.api import views as core_views, workspace, quality_alerts
-from core import dashboard_api, search_api
+from core import dashboard_api, search_api, websearch
 from notify import api as notify_api
 from files import api as files_api, company_api, documents as files_documents
 from assistant import api as assistant_api
@@ -180,6 +180,7 @@ api = [
     path("workspace/overview", workspace.overview),
     path("dashboard/role", dashboard_api.role_dashboard),
     path("search", search_api.search),
+    path("web-search", websearch.web_search),
     path("notifications", notify_api.listing),
     path("notifications/read", notify_api.mark_read),
     path("notifications/preferences", notify_api.preferences),

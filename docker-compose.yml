@@ -14,6 +14,11 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+  searxng:  # web search for the ERP (internal only, no API key)
+    image: searxng/searxng:latest
+    environment: {SEARXNG_SECRET: "local-dev-only"}
+    volumes: ["./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro"]
+    ports: ["8089:8080"]
   mailpit:
     image: axllent/mailpit:latest
     ports: ["8025:8025", "1025:1025"]

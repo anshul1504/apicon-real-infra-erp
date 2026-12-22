@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import {
   AppstoreOutlined, AuditOutlined, CustomerServiceOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
   DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
-  UserOutlined, LayoutOutlined,
+  UserOutlined, LayoutOutlined, GlobalOutlined,
 } from "@ant-design/icons";
 
 export type NavLeaf = { key: string; label: string; ready?: boolean; group?: string; srs?: string };
@@ -31,6 +31,8 @@ export const NAV: NavSection[] = [
     { key: "/inbox", label: "Approvals", icon: <InboxOutlined />, ready: true, badge: "approvals" },
     { key: "/tasks", module: "tasks", label: "Work Tasks", icon: <CheckSquareOutlined />, ready: true, phase: "Live", color: "#8E5BD0",
       desc: "Assign work to your team, track progress and close it after checking" },
+    { key: "/search", module: "search", label: "Web Search", icon: <GlobalOutlined />, ready: true, phase: "Live", color: "#0E8C7F",
+      desc: "Search the internet and BridgeLink records in one place" },
   ] },
   { title: "Operations", items: [
     { key: "/procurement", module: "procurement", label: "Procurement & Stores", icon: <ShoppingCartOutlined />, phase: "Live", color: "#465AA3",

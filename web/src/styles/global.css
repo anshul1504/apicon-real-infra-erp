@@ -2003,3 +2003,50 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .mac-masonry { column-count: 2; column-gap: 16px; }
 .mac-masonry > .ant-card { break-inside: avoid; margin-bottom: 16px; display: inline-block; width: 100%; }
 @media (max-width: 991px) { .mac-masonry { column-count: 1; } }
+
+/* Web search (client request): Google-style results inside the ERP */
+.ws { max-width: 1180px; }
+.ws-bar { display: grid; gap: 12px; max-width: 760px; }
+.ws-bar--home { margin: 8vh auto 0; text-align: center; }
+.ws-hero { display: grid; justify-items: center; gap: 4px; margin-bottom: 8px; }
+.ws-hero .anticon { font-size: 34px; color: var(--bs-primary); }
+.ws-hero h1 { margin: 6px 0 0; font-size: 24px; font-weight: 600; color: var(--bs-ink); }
+.ws-hero p { margin: 0; color: var(--bs-gray); font-size: 14px; }
+.ws-bar .ant-input-search .ant-input { font-size: 15px; }
+.ws-tools { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ws-body { display: grid; grid-template-columns: minmax(0, 700px) 300px; gap: 40px; margin-top: 20px; align-items: start; }
+.ws-body--wide { grid-template-columns: minmax(0, 1fr); }
+.ws-main { min-width: 0; }
+.ws-did { margin: 0 0 14px; color: var(--bs-body); }
+.ws-erp { border: 1px solid var(--bs-border); border-radius: 12px; padding: 12px 14px 6px; margin-bottom: 20px; background: var(--bs-primary-soft); }
+.ws-erp h3 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--bs-primary); display: flex; gap: 6px; align-items: center; }
+.ws-erp h3 small { color: var(--bs-gray); font-weight: 400; }
+.ws-erp-row { display: flex; gap: 10px; align-items: center; padding: 7px 0; border-top: 1px solid rgba(70,90,163,.12); color: var(--bs-ink); font-size: 13.5px; }
+.ws-erp-row span { flex: 1; color: var(--bs-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-answer { padding: 12px 14px; border-left: 3px solid var(--bs-accent); background: var(--bs-smoke); margin-bottom: 18px; font-size: 14px; }
+.ws-results { display: grid; gap: 26px; }
+.ws-hit { min-width: 0; }
+.ws-site { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--bs-body); }
+.ws-site em { color: var(--bs-gray); font-style: normal; }
+.ws-site em::before { content: "· "; }
+.ws-fav { width: 22px; height: 22px; border-radius: 50%; background: var(--bs-surface); display: grid; place-items: center; font-size: 11px; font-weight: 600; color: var(--bs-primary); }
+.ws-title { display: block; margin: 4px 0 4px; font-size: 18px; line-height: 1.35; color: #2B3F8C; font-weight: 500; }
+.ws-title:hover { text-decoration: underline; }
+.ws-title:visited { color: #5E3F9E; }
+.ws-row { display: flex; gap: 14px; }
+.ws-row p { margin: 0; flex: 1; color: var(--bs-body); font-size: 13.5px; line-height: 1.6; }
+.ws-row img { width: 96px; height: 64px; object-fit: cover; border-radius: 8px; flex: none; }
+.ws-more { text-align: center; margin: 28px 0 8px; }
+.ws-sugg { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--bs-border); }
+.ws-sugg > span { width: 100%; font-weight: 600; color: var(--bs-ink); font-size: 14px; }
+.ws-chip { cursor: pointer; padding: 5px 12px; border-radius: 16px; font-size: 13px; }
+.ws-box { border: 1px solid var(--bs-border); border-radius: 12px; padding: 16px; display: grid; gap: 8px; position: sticky; top: 90px; }
+.ws-box img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; }
+.ws-box h3 { margin: 0; font-size: 17px; color: var(--bs-ink); }
+.ws-box p { margin: 0; font-size: 13px; line-height: 1.6; color: var(--bs-body); }
+.ws-images { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.ws-img { display: grid; gap: 4px; color: var(--bs-body); font-size: 12px; min-width: 0; }
+.ws-img img { width: 100%; height: 150px; object-fit: cover; border-radius: 10px; background: var(--bs-surface); }
+.ws-img span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-note { margin-top: 28px; font-size: 12px; color: var(--bs-gray); }
+@media (max-width: 991px) { .ws-body { grid-template-columns: minmax(0, 1fr); } .ws-box { position: static; order: -1; } .ws-bar--home { margin-top: 4vh; } }

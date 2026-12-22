@@ -242,3 +242,19 @@ def test_organisation_setup_snapshot_is_scoped_and_reports_missing_configuration
     result = c.get(f"{BASE}/organisation/setup").data
     assert not any(row["documentType"] == "SECRET" for row in result["numbering"])
     assert client_for("eng.sky").get(f"{BASE}/organisation/setup").status_code == 403
+
+
+def test_change_role_on_assignment_keeps_scope_and_history(client_for):
+    c = client_for("superadmin")
+    user = _user(c, "rolechange")
+    a = _assignment(c, user).data
+    r = c.patch(f"{BASE}/assignments/{a['id']}", {"expectedVersion": 1, "role": "STRUCTURAL_DESIGN_ENGINEER"}, format="json")
+    assert r.status_code == 200, r.data
+    assert r.data["id"] != a["id"] and r.data["role"] == "STRUCTURAL_DESIGN_ENGINEER"
+    old, new = RoleAssignment.objects.get(pk=a["id"]), RoleAssignment.objects.get(pk=r.data["id"])
+    assert old.is_revoked and not new.is_revoked
+    assert list(new.projects.values_list("code", flat=True)) == ["SKY"]
+    roles = Authz(User.objects.get(pk=user["id"])).roles()
+    assert "STRUCTURAL_DESIGN_ENGINEER" in roles and "SITE_ENGINEER" not in roles
+    assert AuditEvent.objects.filter(action="settings.revoke", reason__startswith="Role changed").exists()
+    assert c.patch(f"{BASE}/assignments/{a['id']}", {"expectedVersion": 2, "role": "SITE_ENGINEER"}, format="json").status_code == 409

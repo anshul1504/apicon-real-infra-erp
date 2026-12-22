@@ -354,7 +354,8 @@ class SettingsViewSet(viewsets.ViewSet):
             role = value("role")
             if not self.super_admin and role.code in {"SUPER_ADMIN", "ORG_ADMIN"}: raise Forbidden("Only a corporate administrator can grant administrator roles.")
             if role.is_external and not user.party_id: raise DomainError("External accounts require a verified party binding before assigning a role.")
-            if obj and (user.pk != obj.user_id or entity.pk != obj.entity_id or role.pk != obj.role_id): raise DomainError("Revoke this assignment and create a new one to change its user, role or entity.")
+            if obj and (user.pk != obj.user_id or entity.pk != obj.entity_id): raise DomainError("Revoke this assignment and create a new one to change its user or entity.")
+            if obj and role.pk != obj.role_id and obj.role_id in {"SUPER_ADMIN", "ORG_ADMIN"} and not self.super_admin: raise Forbidden("Only a corporate administrator can change an administrator role.")
             if obj and obj.is_revoked: raise DomainError("Revoked assignments cannot be edited.", code="NOT_EDITABLE", status=409)
             if obj and obj.user_id == request.user.pk: raise Forbidden("Another administrator must change your own authority.")
             all_projects = value("all_projects", False)
@@ -424,6 +425,7 @@ class SettingsViewSet(viewsets.ViewSet):
         if kind == "roles": raise Forbidden("Role templates are read-only. Manage scoped assignments instead.")
         obj = self.get_obj(pk, lock=True)
         data = self.validated(request, obj)
+        if kind == "assignments" and data.get("role") and data["role"].pk != obj.role_id: return self.change_role(obj, data)
         email_changed = kind == "users" and data.get("email", obj.email) != obj.email
         projects, sites = data.pop("projects", None), data.pop("sites", None)
         for key, value in data.items(): setattr(obj, key, value)
@@ -439,6 +441,28 @@ class SettingsViewSet(viewsets.ViewSet):
             OtpChallenge.objects.filter(user=obj, consumed_at__isnull=True).update(consumed_at=timezone.now())
         self.record_write(obj, "update")
         return Response(self.out(obj))
+
+    def change_role(self, old, data):
+        """Role change keeps history: the old assignment is revoked and a new one starts today with the same scope."""
+        request = self.request
+        projects, sites = data.pop("projects", None), data.pop("sites", None)
+        new_role = data["role"]
+        old.is_revoked = True; old.version += 1; old.save()
+        old.org_id = request.user.org_id
+        audit("settings.revoke", old, actor=request.user, reason=f"Role changed to {new_role.name}", role="SUPER_ADMIN" if self.super_admin else "ORG_ADMIN")
+        Delegation.objects.filter(assignment=old, is_revoked=False).update(is_revoked=True, version=F("version") + 1)
+        fields = {k: getattr(old, k) for k in ("user", "entity", "all_projects", "valid_from", "valid_to", "amount_ceiling")}
+        fields.update({k: v for k, v in data.items() if k in fields or k == "role"})
+        fields["valid_from"] = max(fields["valid_from"] or timezone.localdate(), timezone.localdate())
+        if fields["valid_to"] and fields["valid_to"] < fields["valid_from"]: raise DomainError("This assignment has already ended; create a new one instead.")
+        new = RoleAssignment.objects.create(org=request.user.org, granted_by=request.user, **fields)
+        new.projects.set(projects if projects is not None else old.projects.all())
+        new.sites.set(sites if sites is not None else old.sites.all())
+        if new_role.is_privileged or old.role.is_privileged:
+            User.objects.filter(pk=new.user_id).update(security_version=F("security_version") + 1, version=F("version") + 1)
+            TrustedDevice.objects.filter(user_id=new.user_id).delete()
+        self.record_write(new, "create")
+        return Response(self.out(new))
 
     @transaction.atomic
     def revoke(self, request, pk=None, kind=None):

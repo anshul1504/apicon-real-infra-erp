@@ -21,7 +21,7 @@ from iam.authz import Authz
 from iam.modules import EXTERNAL
 
 log = logging.getLogger(__name__)
-CATEGORIES = {"all": "general", "news": "news", "images": "images"}
+CATEGORIES = {"all": "general", "images": "images", "videos": "videos", "news": "news"}
 TIME_RANGES = {"", "day", "week", "month", "year"}
 CACHE_SECONDS = 600
 
@@ -72,24 +72,75 @@ def _shape(data, category):
             img = _https(r.get("img_src")); thumb = _https(r.get("thumbnail_src")) or img
             if not img: continue
             item.update(image=img, thumb=thumb, size=r.get("resolution") or "")
+        elif category == "videos":
+            item.update(thumb=_https(r.get("thumbnail")) or _https(r.get("thumbnail_src")), length=_clean(r.get("length"), 12),
+                        author=_clean(r.get("author"), 60))
         else:
             item["thumb"] = _https(r.get("thumbnail")) if category == "news" else ""
         items.append(item)
     box = None
     for ib in data.get("infoboxes", [])[:1]:
+        facts = [{"label": _clean(a.get("label"), 40), "value": _clean(a.get("value"), 120)} for a in ib.get("attributes", [])
+                 if a.get("label") and isinstance(a.get("value"), str) and a.get("value").strip()][:8]
+        links = [{"label": _clean(u.get("title"), 60), "url": _https(u.get("url"))} for u in ib.get("urls", [])
+                 if _https(u.get("url")) and not str(u.get("title") or "").startswith("P")][:5]
         box = {"title": _clean(ib.get("infobox"), 120), "text": _clean(ib.get("content"), 600), "image": _https(ib.get("img_src")),
-               "links": [{"label": _clean(u.get("title"), 60), "url": _https(u.get("url"))} for u in ib.get("urls", [])[:4] if _https(u.get("url"))]}
-    return {"items": items, "infobox": box,
-            "answers": [_clean(a if isinstance(a, str) else a.get("answer"), 400) for a in data.get("answers", [])][:2],
+               "facts": facts, "links": links}
+    answers = [_clean(a if isinstance(a, str) else a.get("answer"), 700) for a in data.get("answers", [])]
+    if box:  # Wikipedia's summary belongs in the side panel, like Google's knowledge panel, not as a big answer
+        for a in list(answers):
+            if a.endswith("More at Wikipedia"):
+                answers.remove(a)
+                if len(a) > len(box["text"]): box["text"] = _clean(a[:-len("More at Wikipedia")], 600)
+    return {"items": items, "infobox": box, "total": int(data.get("number_of_results") or 0),
+            "answers": [_clean(a, 400) for a in answers][:2],
             "suggestions": [_clean(s, 80) for s in data.get("suggestions", [])][:6],
             "corrections": [_clean(c, 80) for c in data.get("corrections", [])][:1]}
+
+
+def _staff_only(request):
+    roles = Authz(request.user).roles()
+    if roles and not (roles - EXTERNAL):
+        return _err("FORBIDDEN", "Web search is for Apicon staff.", status.HTTP_403_FORBIDDEN)
+    return None
+
+
+def _complete(q):
+    req = urllib.request.Request(f"{settings.SEARXNG_URL.rstrip('/')}/autocompleter?{urllib.parse.urlencode({'q': q})}",
+                                 headers={"Accept": "application/json", "X-Real-IP": "127.0.0.1"})
+    with urllib.request.urlopen(req, timeout=3) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+class SuggestThrottle(UserRateThrottle):
+    scope = "websuggest"
+
+
+@api_view(["GET"])
+@throttle_classes([SuggestThrottle])
+def web_suggest(request):
+    """Type-ahead suggestions while typing (like Google). Never an error page: on any problem the list is just empty."""
+    if (denied := _staff_only(request)): return denied
+    q = " ".join((request.query_params.get("q") or "").split())[:120]
+    if len(q) < 2 or not getattr(settings, "SEARXNG_URL", ""): return Response({"q": q, "items": []})
+    key = "websuggest:" + hashlib.sha256(q.lower().encode()).hexdigest()
+    items = cache.get(key)
+    if items is None:
+        try:
+            data = _complete(q)
+            raw = data[1] if isinstance(data, list) and len(data) > 1 else data
+            items = [_clean(s, 100) for s in raw if isinstance(s, str) and s.strip()][:8]
+        except Exception as e:
+            log.info("web suggest failed: %s", type(e).__name__)
+            return Response({"q": q, "items": []})
+        cache.set(key, items, 3600)
+    return Response({"q": q, "items": items})
 
 
 @api_view(["GET"])
 @throttle_classes([WebSearchThrottle])
 def web_search(request):
-    if Authz(request.user).roles() and not (Authz(request.user).roles() - EXTERNAL):
-        return _err("FORBIDDEN", "Web search is for Apicon staff.", status.HTTP_403_FORBIDDEN)
+    if (denied := _staff_only(request)): return denied
     q = " ".join((request.query_params.get("q") or "").split())
     if len(q) < 2: return Response({"code": "VALIDATION", "message": "Type at least 2 characters.", "fieldErrors": {"q": ["Type at least 2 characters."]}}, status=422)
     if len(q) > 200: return Response({"code": "VALIDATION", "message": "Search text is too long.", "fieldErrors": {"q": ["Keep it under 200 characters."]}}, status=422)

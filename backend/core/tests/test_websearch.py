@@ -57,7 +57,7 @@ def test_images_need_an_image_and_bad_input_is_refused(client_for, monkeypatch):
     assert [(i["image"], i["thumb"], i["size"]) for i in d["items"]] == [("https://example.org/a.jpg", "https://example.org/t.jpg", "1200 x 800")]
     assert c.get("/api/v1/web-search", {"q": "a"}).status_code == 422
     assert c.get("/api/v1/web-search", {"q": "x" * 201}).status_code == 422
-    assert c.get("/api/v1/web-search", {"q": "bridge", "tab": "videos"}).status_code == 422
+    assert c.get("/api/v1/web-search", {"q": "bridge", "tab": "maps"}).status_code == 422
 
 
 @override_settings(SEARXNG_URL="http://searxng:8080")
@@ -74,3 +74,42 @@ def test_switched_off_server_and_vendor_portal(client_for, monkeypatch):
     with override_settings(SEARXNG_URL="http://searxng:8080"):
         monkeypatch.setattr(websearch, "_fetch", lambda *a: FAKE)
         assert client_for("vendor.ganesh").get("/api/v1/web-search", {"q": "bridge"}).status_code == 403
+
+
+@override_settings(SEARXNG_URL="http://searxng:8080")
+def test_videos_tab_and_knowledge_panel_facts(client_for, monkeypatch):
+    monkeypatch.setattr(websearch, "_fetch", lambda q, cat, *a: {"results": [
+        {"title": "Box girder design", "url": "https://www.youtube.com/watch?v=x", "thumbnail": "https://i.ytimg.com/x.jpg", "length": "14:10", "author": "Bridge Lab"}],
+        "number_of_results": 1200,
+        "infoboxes": [{"infobox": "Box girder", "content": "A girder with a box section.", "attributes": [
+            {"label": "Material", "value": "Steel or concrete"}, {"label": "Image", "value": {"src": "x"}}],
+            "urls": [{"title": "Wikipedia (en)", "url": "https://en.wikipedia.org/wiki/Box_girder"}, {"title": "P18", "url": "https://commons.wikimedia.org/x"}]}]})
+    c = client_for("eng.sky")
+    d = c.get("/api/v1/web-search", {"q": "box girder", "tab": "videos"}).data
+    assert d["items"][0]["thumb"] == "https://i.ytimg.com/x.jpg" and d["items"][0]["length"] == "14:10" and d["items"][0]["author"] == "Bridge Lab"
+    d = c.get("/api/v1/web-search", {"q": "box girder"}).data
+    assert d["total"] == 1200
+    assert d["infobox"]["facts"] == [{"label": "Material", "value": "Steel or concrete"}]
+    assert [l["label"] for l in d["infobox"]["links"]] == ["Wikipedia (en)"]
+
+
+@override_settings(SEARXNG_URL="http://searxng:8080")
+def test_type_ahead_suggestions(client_for, monkeypatch):
+    calls = []
+    monkeypatch.setattr(websearch, "_complete", lambda q: calls.append(q) or ["irc 11", ["irc 112", "irc 112 pdf", ""]])
+    c = client_for("eng.sky")
+    assert c.get("/api/v1/web-search/suggest", {"q": "irc 11"}).data["items"] == ["irc 112", "irc 112 pdf"]
+    c.get("/api/v1/web-search/suggest", {"q": "IRC 11"})
+    assert calls == ["irc 11"]  # cached
+    assert c.get("/api/v1/web-search/suggest", {"q": "i"}).data["items"] == []
+    def boom(q): raise TimeoutError()
+    monkeypatch.setattr(websearch, "_complete", boom)
+    assert c.get("/api/v1/web-search/suggest", {"q": "girder"}).data["items"] == []  # engine down: empty, not an error
+    assert client_for("vendor.ganesh").get("/api/v1/web-search/suggest", {"q": "girder"}).status_code == 403
+
+
+@override_settings(SEARXNG_URL="http://searxng:8080")
+def test_wikipedia_summary_moves_to_side_panel(client_for, monkeypatch):
+    monkeypatch.setattr(websearch, "_fetch", lambda *a: {**FAKE, "answers": [{"answer": "A cable-stayed bridge has towers and cables. More at Wikipedia"}, "100 USD = 9244 INR"]})
+    d = client_for("eng.sky").get("/api/v1/web-search", {"q": "cable stayed"}).data
+    assert d["answers"] == ["100 USD = 9244 INR"] and d["infobox"]["text"] == "A cable-stayed bridge has towers and cables."

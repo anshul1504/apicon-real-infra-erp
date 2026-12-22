@@ -197,6 +197,7 @@ api = [
     path("dashboard/role", dashboard_api.role_dashboard),
     path("search", search_api.search),
     path("web-search", websearch.web_search),
+    path("web-search/suggest", websearch.web_suggest),
     path("notifications", notify_api.listing),
     path("notifications/read", notify_api.mark_read),
     path("notifications/preferences", notify_api.preferences),

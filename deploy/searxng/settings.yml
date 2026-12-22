@@ -2,13 +2,19 @@
 # Results come from public engines; no API key, no account. Queries are not stored here.
 use_default_settings:
   engines:
-    keep_only: [bing, duckduckgo, brave, bing news, brave.news, bing images, brave.images]
+    keep_only: [google, bing, duckduckgo, brave, yahoo, currency, wikipedia, wikidata,
+                google news, bing news, brave.news, yahoo news,
+                google images, bing images, brave.images,
+                google videos, bing videos, youtube, brave.videos]
 general:
   instance_name: BridgeLink search
   enable_metrics: false
+  contact_url: https://apicon.in/contact  # Wikipedia asks API users for a contact page
 search:
   safe_search: 1
-  autocomplete: ""
+  autocomplete: google        # type-ahead suggestions, no key needed
+  autocomplete_min: 2
+  favicon_resolver: ""
   default_lang: en-IN
   formats: [html, json]
 server:
@@ -23,7 +29,11 @@ outgoing:
   max_request_timeout: 8.0
 ui:
   query_in_title: false
-engines:  # Google refuses automated requests, so web results come from Bing, Brave and DuckDuckGo
+engines:  # Google first; if an engine refuses automated requests, the others (Brave, DuckDuckGo, Yahoo, Bing) still answer
+  - name: google
+    disabled: false
+  - name: google images
+    disabled: false
   - name: bing
     disabled: false
   - name: brave
@@ -31,4 +41,18 @@ engines:  # Google refuses automated requests, so web results come from Bing, Br
   - name: brave.news
     disabled: false
   - name: brave.images
+    disabled: false
+  - name: brave.videos
+    disabled: false
+  - name: yahoo
+    disabled: false
+  - name: yahoo news
+    disabled: false
+  - name: wikipedia
+    disabled: false
+  - name: wikidata
+    disabled: false
+  - name: youtube
+    disabled: false
+  - name: bing videos
     disabled: false

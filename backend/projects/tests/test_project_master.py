@@ -179,3 +179,10 @@ def test_suspension_truss_girder_and_fob_work_types(seeded, client_for):
         r = new(c, code=f'WT{i}', workType=wt)
         assert r.status_code == 201 and r.data['workType'] == wt
     assert {'SUSPENSION_BRIDGE', 'TRUSS_GIRDER_BRIDGE', 'FOB'} <= set(c.get(B).data['choices']['workTypes'])
+
+
+def test_project_location_map_link(seeded, client_for):
+    c = client_for('planner.sky')
+    assert new(c, code='MAP0', mapLink='javascript:alert(1)').status_code == 422
+    r = new(c, code='MAP1', mapLink='https://maps.app.goo.gl/abc123')
+    assert r.status_code == 201 and r.data['mapLink'] == 'https://maps.app.goo.gl/abc123'

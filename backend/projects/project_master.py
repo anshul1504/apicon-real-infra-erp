@@ -31,7 +31,7 @@ RESOURCE = 'project_master'
 EDITABLE = ('draft', 'returned', 'rejected')
 UNFINISHED = ('draft', 'returned', 'in_review', 'submitted')
 PROFILE_FIELDS = ['client_authority', 'client_division', 'contract_mode', 'work_type', 'contract_value', 'state', 'district',
-                  'location', 'chainage_from', 'chainage_to', 'engineer', 'description']
+                  'location', 'chainage_from', 'chainage_to', 'map_link', 'engineer', 'description']
 PROJECT_FIELDS = ['code', 'name', 'client_name', 'timezone', 'start_date', 'end_date']
 CORRECTION_MAX_DAYS = 30
 

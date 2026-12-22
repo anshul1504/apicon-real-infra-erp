@@ -520,3 +520,4 @@ Release gate (2026-12-09): Vendor VN-01–06 + debarment and Work & Contractors 
 | ACC-ROLES | Settings → Role assignments | `manage.py sync_roles` (deploy) | STRUCTURAL_DESIGN_ENGINEER, ASSISTANT_STRUCTURAL_DESIGNER | test_sync_roles_installs_structure_design_engineer | Done |
 | ACC-ROLE-CHANGE | Settings → Role assignments → Edit | `PATCH /api/v1/settings/assignments/{id}` with new `role` | SUPER_ADMIN, ORG_ADMIN | test_change_role_on_assignment_keeps_scope_and_history | Done |
 | PL-01-WT | Project master → Structure / work type | `POST/PATCH /api/v1/project-master` `workType` | PLANNER, PM | test_suspension_truss_girder_and_fob_work_types | Done |
+| PL-01-MAP | Project master → Location | `POST/PATCH /api/v1/project-master` `mapLink` | PLANNER, PM | test_project_location_map_link | Done |

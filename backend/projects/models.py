@@ -306,6 +306,7 @@ class ProjectProfile(models.Model):
     location = models.CharField(max_length=300, blank=True)
     chainage_from = models.CharField(max_length=30, blank=True)
     chainage_to = models.CharField(max_length=30, blank=True)
+    map_link = models.URLField(max_length=500, blank=True)  # Google Maps (or any map) link to the site
     engineer = models.CharField(max_length=200, blank=True)  # Independent / Authority Engineer
     description = models.TextField(blank=True)
 

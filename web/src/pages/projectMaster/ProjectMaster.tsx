@@ -83,8 +83,7 @@ export function ProjectMasterForm(){
    <Form.Item name="state" label="State"><Input maxLength={100}/></Form.Item>
    <Form.Item name="district" label="District"><Input maxLength={100}/></Form.Item>
    <Form.Item name="location" label="Location / river / crossing"><Input maxLength={300}/></Form.Item>
-   <Form.Item name="chainageFrom" label="Chainage from (km)"><Input maxLength={30} placeholder="120+500"/></Form.Item>
-   <Form.Item name="chainageTo" label="Chainage to (km)"><Input maxLength={30} placeholder="121+150"/></Form.Item>
+   <Form.Item name="mapLink" label="Location map link" rules={[{type:'url',message:'Paste a full link, e.g. https://maps.app.goo.gl/…'}]}><Input maxLength={500} placeholder="https://maps.app.goo.gl/…"/></Form.Item>
   </div>
   <Form.Item name="description" label="Scope summary"><Input.TextArea rows={3} maxLength={5000}/></Form.Item>
   {id&&<Form.Item name="reason" label="Reason for change"><Input maxLength={2000}/></Form.Item>}
@@ -214,7 +213,7 @@ export function ProjectMasterDetail(){
   <Card className="card" title="Project particulars"><Descriptions size="small" column={{xs:1,sm:2,lg:3}} items={[
    {key:'w',label:'Work type',children:label(d.workType)},{key:'m',label:'Contract mode',children:label(d.contractMode)},{key:'a',label:'Client agreement',children:d.agreementNo||'—'},
    {key:'div',label:'Department / circle',children:d.clientDivision||'—'},{key:'e',label:'Independent / Authority Engineer',children:d.engineer||'—'},{key:'loc',label:'Location',children:[d.location,d.district,d.state].filter(Boolean).join(', ')||'—'},
-   {key:'ch',label:'Chainage',children:d.chainageFrom||d.chainageTo?`${d.chainageFrom||'—'} to ${d.chainageTo||'—'}`:'—'},{key:'tz',label:'Timezone',children:d.timezone},{key:'ent',label:'Legal entity',children:`${d.entity} — ${d.entityName}`},
+   {key:'map',label:'Location map',children:d.mapLink?<a href={d.mapLink} target="_blank" rel="noopener noreferrer">Open map</a>:'—'},{key:'tz',label:'Timezone',children:d.timezone},{key:'ent',label:'Legal entity',children:`${d.entity} — ${d.entityName}`},
   ]}/>{d.description&&<p style={{marginTop:8}}>{d.description}</p>}</Card>
   <Tabs activeKey={tab} onChange={setTab} items={[
    {key:'setup',label:'Setup readiness',children:<Readiness d={d}/>},

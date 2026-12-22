@@ -41,6 +41,7 @@ class ProjectIn(serializers.Serializer):
     location = serializers.CharField(max_length=300, allow_blank=True, required=False)
     chainageFrom = serializers.CharField(source='chainage_from', max_length=30, allow_blank=True, required=False)
     chainageTo = serializers.CharField(source='chainage_to', max_length=30, allow_blank=True, required=False)
+    mapLink = serializers.URLField(source='map_link', max_length=500, allow_blank=True, required=False)
     engineer = serializers.CharField(max_length=200, allow_blank=True, required=False)
     description = serializers.CharField(max_length=5000, allow_blank=True, required=False)
     agreementId = serializers.PrimaryKeyRelatedField(source='agreement', queryset=ClientAgreement.objects.all(), required=False, allow_null=True)
@@ -158,7 +159,7 @@ class ProjectMasterViewSet(Base):
                'entity': p.entity.code, 'entityName': p.entity.name, 'clientName': p.client_name, 'timezone': p.timezone,
                'startDate': p.start_date, 'endDate': p.end_date, 'clientAuthority': prof.client_authority, 'clientDivision': prof.client_division,
                'contractMode': prof.contract_mode, 'workType': prof.work_type, 'contractValue': money(prof.contract_value), 'state': prof.state,
-               'district': prof.district, 'location': prof.location, 'chainageFrom': prof.chainage_from, 'chainageTo': prof.chainage_to,
+               'district': prof.district, 'location': prof.location, 'chainageFrom': prof.chainage_from, 'chainageTo': prof.chainage_to, 'mapLink': prof.map_link,
                'engineer': prof.engineer, 'description': prof.description, 'agreementId': str(prof.agreement_id) if prof.agreement_id else None,
                'agreementNo': prof.agreement.agreement_no if prof.agreement_id else None, 'currency': 'INR'}
         if counts is not None:

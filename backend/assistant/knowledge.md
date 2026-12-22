@@ -922,6 +922,7 @@ Web results open in a new browser tab. BridgeLink does not save what you search.
 Path: Workspace → [Team Chat](/chat). The sidebar shows how many unread messages you have.
 Start: the round chat button → "Person" (pick a colleague) or "Group" (give a name, tick people, Create). One chat per pair of people.
 In a chat: type and press Enter (Shift+Enter for a new line). 📎 sends a photo, PDF, Word, Excel, PowerPoint, text or CSV file up to 25 MB; you can also paste a screenshot. Hover a message (tap on the phone) for 🙂 reactions and ⋮ Reply, Copy, Edit (your own, within 24 hours) and Delete for everyone.
+Voice message: when the box is empty the 🎤 button shows instead of Send. Tap it (allow the microphone once), speak, then press Send; the bin icon discards. Up to 5 minutes. Others press ▶ to play it and can tap the bar to jump. Works on the phone browser too.
 Ticks on your messages: 🕓 sending, ✓ sent, blue ✓✓ seen by everyone in the chat. "typing…" and a green online dot show who is active.
 Groups: type @ followed by the person's name to mention them (they get a bell notification). Group info (click the name at the top): rename, add people, make or remove admin, remove someone, Pin, Mute, Leave group. A group always keeps at least one admin. People added later do not see older messages.
 Notifications: a direct message or an @mention gives a bell notification when you are not in chat (at most one per chat per hour; no email). Muted chats only notify on @mentions.

@@ -2294,6 +2294,17 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .ch-reply-bar span { flex: 1; display: grid; font-size: 13px; color: var(--bs-body); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ch-reply-bar b { color: var(--bs-primary); font-weight: 600; font-size: 12.5px; }
 .ch-input { display: flex; align-items: flex-end; gap: 8px; }
+.ch-rec { align-items: center; background: #fff; border: 1px solid var(--bs-border); border-radius: 22px; padding: 3px 4px; }
+.ch-rec-live { flex: 1; display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--bs-ink); font-variant-numeric: tabular-nums; }
+.ch-rec-live i { width: 10px; height: 10px; border-radius: 50%; background: var(--bs-danger); animation: chRec 1s infinite; }
+.ch-rec-live small { color: var(--bs-gray); font-weight: 400; font-size: 12px; }
+@keyframes chRec { 50% { opacity: .25; } }
+.ch-voice { display: flex; align-items: center; gap: 10px; width: 250px; max-width: 100%; padding: 2px 0 4px; }
+.ch-voice-bar { flex: 1; height: 18px; position: relative; cursor: pointer; }
+.ch-voice-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 3px; border-radius: 2px; background: rgba(0,0,0,.15); }
+.ch-voice-bar span { position: absolute; left: 0; top: 8px; height: 3px; border-radius: 2px; background: var(--bs-primary); }
+.ch-voice-bar i { position: absolute; top: 4px; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: var(--bs-primary); }
+.ch-voice small { color: var(--bs-gray); font-size: 12px; min-width: 30px; font-variant-numeric: tabular-nums; }
 .ch-input textarea { border-radius: 20px !important; padding: 9px 16px !important; font-size: 14.5px; }
 .ch-empty { margin: auto; text-align: center; max-width: 380px; padding: 20px; display: grid; justify-items: center; gap: 8px; }
 .ch-empty-ic { width: 72px; height: 72px; border-radius: 50%; background: #fff; display: grid; place-items: center; font-size: 30px; color: var(--bs-primary); box-shadow: 0 4px 16px rgba(14,18,29,.06); }

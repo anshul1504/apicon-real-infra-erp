@@ -480,5 +480,6 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 ## Team Chat (2026-12-22)
 - Backend app `chat` (models Conversation / Member / Message / Reaction, Postgres sequence `chat_change_seq` created in `chat.0001`), `chat/services.py` (rules), `chat/api.py` (endpoints listed in its docstring). `notify` category `chat` (migration notify 0003). Module `chat` for every internal user (`iam/modules.py`). Files stored under `chat/` in default storage (S3 in production).
 - Web `pages/chat/Chat.tsx` at `/chat`; sidebar badge via `lib/chat.ts` (`/chat/unread` every 30 s); the Ask Span floating button is hidden on `/chat`.
-- Tests: `chat/tests/test_chat.py` (5 passing). Browser check with two users (message, reply, photo, blue ticks, group, mention, mobile): no JS errors.
+- Voice messages: `Message.kind="voice"` + `duration` (chat 0002). Browser MediaRecorder (WebM/Opus; MP4 on Safari) → multipart `voice=1&duration=`; server checks the audio signature (WebM/Ogg/MP4), 1–300 s, 10 MB. Player in `VoiceNote` (Chat.tsx) loads the file only on first ▶.
+- Tests: `chat/tests/test_chat.py` (6 passing). Browser check with two users (message, reply, photo, blue ticks, group, mention, mobile): no JS errors.
 

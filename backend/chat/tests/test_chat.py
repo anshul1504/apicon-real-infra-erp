@@ -132,3 +132,21 @@ def test_privacy_and_external_users(client_for):
     assert pm.post("/api/v1/chat/conversations", {"kind": "direct", "userId": uid("vendor.ganesh")}, format="json").status_code == 422
     people = pm.get("/api/v1/chat/people", {"q": ""}).data["items"]
     assert all(p["id"] != uid("vendor.ganesh") for p in people) and all(p["id"] != uid("pm.sky") for p in people)
+
+
+def test_voice_message(client_for):
+    pm, eng = client_for("pm.sky"), client_for("eng.sky")
+    cid = pm.post("/api/v1/chat/conversations", {"kind": "direct", "userId": uid("eng.sky")}, format="json").data["id"]
+    webm = SimpleUploadedFile("voice.webm", b"\x1aE\xdf\xa3" + b"\x00" * 400, content_type="audio/webm")
+    m = pm.post(f"/api/v1/chat/conversations/{cid}/messages", {"file": webm, "voice": "1", "duration": "12.4"}, format="multipart").data
+    assert m["kind"] == "voice" and m["file"]["voice"] and m["file"]["duration"] == 12 and m["file"]["type"] == "audio/webm"
+    r = eng.get(f"/api/v1/chat/files/{m['id']}", {"inline": "1"})
+    assert r.status_code == 200 and r["Content-Type"] == "audio/webm" and "inline" in r["Content-Disposition"]
+    conv = [c for c in eng.get("/api/v1/chat/conversations").data["items"] if c["id"] == cid][0]
+    assert conv["lastMessage"]["text"].startswith("🎤 Voice message (0:12)")
+    m4a = SimpleUploadedFile("v.m4a", b"\x00\x00\x00\x20ftypM4A " + b"\x00" * 300, content_type="audio/mp4")
+    assert pm.post(f"/api/v1/chat/conversations/{cid}/messages", {"file": m4a, "voice": "1", "duration": "3"}, format="multipart").data["file"]["type"] == "audio/mp4"
+    junk = SimpleUploadedFile("v.webm", b"MZ\x90\x00 not audio", content_type="audio/webm")
+    assert pm.post(f"/api/v1/chat/conversations/{cid}/messages", {"file": junk, "voice": "1", "duration": "3"}, format="multipart").status_code == 422
+    long = SimpleUploadedFile("v.webm", b"\x1aE\xdf\xa3" + b"\x00" * 40, content_type="audio/webm")
+    assert pm.post(f"/api/v1/chat/conversations/{cid}/messages", {"file": long, "voice": "1", "duration": "301"}, format="multipart").status_code == 422

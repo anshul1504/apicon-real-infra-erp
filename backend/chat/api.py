@@ -50,7 +50,8 @@ def _person(u, online=None, now=0):
 
 def _preview(m):
     if not m: return None
-    text = "This message was deleted" if m.deleted_at else (m.body or (f"📎 {m.file_name}" if m.file_name else ""))
+    text = "This message was deleted" if m.deleted_at else (m.body or (f"🎤 Voice message ({m.duration // 60}:{m.duration % 60:02d})" if m.kind == "voice"
+                                                                     else f"📎 {m.file_name}" if m.file_name else ""))
     return {"id": str(m.pk), "text": text[:120], "kind": m.kind, "senderId": str(m.sender_id) if m.sender_id else None,
             "senderName": svc.name(m.sender), "at": m.created_at, "deleted": bool(m.deleted_at)}
 
@@ -62,9 +63,10 @@ def msg_out(m, user):
            "editedAt": m.edited_at, "mentions": m.mentions, "seq": m.change_seq, "replyTo": None, "file": None, "reactions": []}
     if m.reply_to_id:
         r = m.reply_to
-        out["replyTo"] = {"id": str(r.pk), "senderName": svc.name(r.sender), "text": "This message was deleted" if r.deleted_at else (r.body[:140] or f"📎 {r.file_name}")} if r else None
+        out["replyTo"] = {"id": str(r.pk), "senderName": svc.name(r.sender), "text": "This message was deleted" if r.deleted_at else (r.body[:140] or ("🎤 Voice message" if r.kind == "voice" else f"📎 {r.file_name}"))} if r else None
     if m.file and not deleted:
-        out["file"] = {"name": m.file_name, "size": m.file_size, "type": m.file_type, "image": m.file_type.startswith("image/"), "url": f"/chat/files/{m.pk}"}
+        out["file"] = {"name": m.file_name, "size": m.file_size, "type": m.file_type, "image": m.file_type.startswith("image/"), "url": f"/chat/files/{m.pk}",
+                       "voice": m.kind == "voice", "duration": m.duration}
     if not deleted:
         groups = {}
         for x in m.reactions.all():
@@ -180,7 +182,11 @@ def messages(request, pk):
         reply = d.get("replyTo")
         try: reply = int(reply) if reply else None
         except ValueError: raise DomainError("Unknown message to reply to.", field_errors={"replyTo": ["Invalid"]})
-        try: m = svc.send(u, pk, d.get("body") or "", reply, _uuid(d.get("clientId")), request.FILES.get("file"))
+        voice = None
+        if d.get("voice") in ("1", "true", True):
+            try: voice = int(round(float(d.get("duration") or 0)))
+            except ValueError: raise DomainError("Unknown length.", field_errors={"duration": ["Invalid"]})
+        try: m = svc.send(u, pk, d.get("body") or "", reply, _uuid(d.get("clientId")), request.FILES.get("file"), voice)
         except Conversation.DoesNotExist: raise Http404
         return Response(msg_out(_messages(Message.objects.filter(pk=m.pk)).get(), u), status=201)
     qs = Message.objects.filter(conversation_id=pk, id__gt=mem.history_from)
@@ -235,7 +241,7 @@ def file(request, mid):
     if not m or not Member.objects.filter(conversation_id=m.conversation_id, user=u, left_at__isnull=True, history_from__lt=m.pk).exists(): raise Http404
     try: handle = m.file.open("rb")
     except FileNotFoundError: raise Http404
-    inline = request.query_params.get("inline") == "1" and m.file_type.startswith("image/")
+    inline = request.query_params.get("inline") == "1" and m.file_type.startswith(("image/", "audio/"))
     r = FileResponse(handle, as_attachment=not inline, filename=m.file_name, content_type=m.file_type)
     r["Cache-Control"] = "private, max-age=86400"
     r["X-Content-Type-Options"] = "nosniff"

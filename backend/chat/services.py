@@ -216,6 +216,20 @@ def check_file(up):
     return mime, ext
 
 
+VOICE_MAX, VOICE_SECONDS = 10 * 1024 * 1024, 300
+
+
+def check_voice(up, seconds):
+    """Recorded voice note from the browser or phone: WebM/Opus (Chrome, Android), MP4/AAC (Safari, iPhone) or Ogg. Up to 5 minutes."""
+    if not up or not up.size or up.size > VOICE_MAX: raise DomainError("Voice message is empty or too long.", field_errors={"file": ["Missing or too large"]})
+    if not 1 <= seconds <= VOICE_SECONDS: raise DomainError("A voice message can be 1 second to 5 minutes long.", field_errors={"duration": ["1-300"]})
+    head = up.read(12); up.seek(0)
+    if head.startswith(b"\x1aE\xdf\xa3"): return "audio/webm", ".webm"
+    if head.startswith(b"OggS"): return "audio/ogg", ".ogg"
+    if head[4:8] == b"ftyp": return "audio/mp4", ".m4a"
+    raise DomainError("That recording could not be read. Try again.", code="FILE_TYPE", field_errors={"file": ["Not audio"]})
+
+
 def _mentions(conv, body):
     if "@" not in body: return []
     low = body.lower()
@@ -224,7 +238,7 @@ def _mentions(conv, body):
 
 
 @transaction.atomic
-def send(user, conv_id, body="", reply_to=None, client_id=None, upload=None):
+def send(user, conv_id, body="", reply_to=None, client_id=None, upload=None, voice=None):
     me = membership(user, conv_id, lock=True)
     conv = me.conversation
     body = (body or "").strip()
@@ -240,10 +254,15 @@ def send(user, conv_id, body="", reply_to=None, client_id=None, upload=None):
         parent = conv.messages.filter(pk=reply_to).first()
         if not parent: raise DomainError("The message you replied to is not in this chat.", field_errors={"replyTo": ["Not found"]})
     msg = Message(conversation=conv, sender=user, body=body, reply_to=parent, client_id=client_id, mentions=_mentions(conv, body))
-    if upload:
+    if upload and voice is not None:
+        mime, ext = check_voice(upload, voice)
+        msg.kind, msg.file_type, msg.file_size, msg.duration = "voice", mime, upload.size, voice
+        msg.file_name = f"Voice message {timezone.localtime():%d-%m-%Y %H%M}{ext}"
+    elif upload:
         mime, ext = check_file(upload)
         msg.kind, msg.file_type, msg.file_size = "file", mime, upload.size
         msg.file_name = Path(upload.name).name[:255]
+    if upload:
         msg.file.save(f"{conv.org_id}/{uuid.uuid4()}{ext}", upload, save=False)
     try:
         msg.change_seq = next_seq()  # after the (slow) file upload, so the change number is committed quickly
@@ -274,7 +293,7 @@ def notify(message_id):
         if conv.kind == "group" and str(m.user_id) not in msg.mentions: continue
         who = name(msg.sender)
         title = f"{who} mentioned you in {conv.title}" if conv.kind == "group" else f"New message from {who}"
-        text = msg.body[:140] if msg.body else f"Sent a file: {msg.file_name}"
+        text = msg.body[:140] if msg.body else ("Sent a voice message" if msg.kind == "voice" else f"Sent a file: {msg.file_name}")
         _add(m.user, f"chat:{conv.pk}:{m.user_id}:{hour}", "chat", title, text, f"/chat?c={conv.pk}")
 
 

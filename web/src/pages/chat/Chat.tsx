@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Drawer, Dropdown, Empty, Image, Input, Modal, Popover, Segmented, Spin, Tooltip } from "antd";
 import {
-  ArrowLeftOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, FileOutlined, MessageOutlined, MoreOutlined,
+  ArrowLeftOutlined, AudioOutlined, CaretRightFilled, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, FileOutlined, MessageOutlined, MoreOutlined, PauseOutlined,
   PaperClipOutlined, PushpinOutlined, SearchOutlined, SendOutlined, SmileOutlined, SoundOutlined, TeamOutlined, UsergroupAddOutlined,
 } from "@ant-design/icons";
 import { useSearchParams } from "react-router-dom";
@@ -12,9 +12,9 @@ import { useDocumentTitle } from "../../lib/title";
 import UserAvatar from "../../components/UserAvatar";
 
 type Person = { id: string; name: string; jobTitle?: string; hasAvatar?: boolean; version?: number; online?: boolean };
-type Msg = { id: string; conversationId: string; kind: "text" | "file" | "system"; body: string; deleted: boolean; sender: Person | null; mine: boolean; at: string;
+type Msg = { id: string; conversationId: string; kind: "text" | "file" | "voice" | "system"; body: string; deleted: boolean; sender: Person | null; mine: boolean; at: string;
   editedAt?: string; mentions: string[]; seq: number; replyTo?: { id: string; senderName: string; text: string } | null;
-  file?: { name: string; size: number; type: string; image: boolean; url: string } | null; reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
+  file?: { name: string; size: number; type: string; image: boolean; url: string; voice?: boolean; duration?: number } | null; reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
   pending?: boolean; failed?: boolean; clientId?: string };
 type Conv = { id: string; kind: "direct" | "group"; title: string; description?: string; person?: Person | null; memberCount: number; unread: number; muted: boolean;
   pinned: boolean; role: string; lastMessage?: { id: string; text: string; senderName: string; senderId?: string; at: string; kind: string } | null; lastMessageAt: string;
@@ -25,6 +25,9 @@ const uuid = () => crypto.randomUUID?.() ?? "10000000-1000-4000-8000-10000000000
 const size = (n: number) => n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 const when = (t?: string) => { if (!t) return ""; const d = dayjs(t); return d.isSame(dayjs(), "day") ? d.format("h:mm A") : d.isSame(dayjs().subtract(1, "day"), "day") ? "Yesterday" : d.isSame(dayjs(), "year") ? d.format("DD MMM") : d.format("DD/MM/YY"); };
 const dayLabel = (t: string) => { const d = dayjs(t); return d.isSame(dayjs(), "day") ? "Today" : d.isSame(dayjs().subtract(1, "day"), "day") ? "Yesterday" : d.format("dddd, DD MMM YYYY"); };
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+const VOICE_MAX = 300;
+const voiceMime = () => typeof MediaRecorder === "undefined" ? "" : ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg;codecs=opus"].find(t => MediaRecorder.isTypeSupported?.(t)) ?? "";
 const last = <T,>(a?: T[]) => (a && a.length ? a[a.length - 1] : undefined);
 const sortConvs = (a: Conv, b: Conv) => Number(b.pinned) - Number(a.pinned) || dayjs(b.lastMessageAt).valueOf() - dayjs(a.lastMessageAt).valueOf();
 
@@ -187,6 +190,8 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
   const [older, setOlder] = useState(false);
   const box = useRef<HTMLDivElement>(null), input = useRef<any>(null), fileIn = useRef<HTMLInputElement>(null);
   const atBottom = useRef(true), lastTyping = useRef(0);
+  const [rec, setRec] = useState<number | null>(null);  // seconds recorded, null when not recording
+  const recorder = useRef<MediaRecorder | null>(null), recStart = useRef(0), recKeep = useRef(true), recTimer = useRef<number>();
   const others = Object.values(reads);
   const seenUpTo = others.length ? Math.min(...others) : 0;
 
@@ -200,7 +205,30 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
 
   const ping = () => { if (Date.now() - lastTyping.current > 3000) { lastTyping.current = Date.now(); api(`/chat/conversations/${conv.id}/typing`, { method: "POST" }).catch(() => {}); } };
 
-  const send = async (file?: File) => {
+  const stopRec = (keep: boolean) => { recKeep.current = keep; if (recorder.current?.state === "recording") recorder.current.stop(); };
+  useEffect(() => () => stopRec(false), []);
+  const startRec = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") { toast.error("This browser cannot record voice"); return; }
+    let stream: MediaStream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { toast.error("Allow the microphone to record a voice message"); return; }
+    const mime = voiceMime();
+    const r = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined), parts: Blob[] = [];
+    r.ondataavailable = e => { if (e.data.size) parts.push(e.data); };
+    r.onstop = () => {
+      stream.getTracks().forEach(t => t.stop()); window.clearInterval(recTimer.current); setRec(null); recorder.current = null;
+      const secs = Math.min(VOICE_MAX, Math.round((Date.now() - recStart.current) / 1000));
+      if (!recKeep.current) return;
+      if (secs < 1 || !parts.length) { toast.info("Hold on a little longer to record"); return; }
+      const type = (r.mimeType || mime || "audio/webm").split(";")[0], ext = type.includes("mp4") ? "m4a" : type.includes("ogg") ? "ogg" : "webm";
+      send(new File(parts, `voice.${ext}`, { type }), secs);
+    };
+    recorder.current = r; recKeep.current = true; recStart.current = Date.now(); setRec(0);
+    r.start(1000);
+    recTimer.current = window.setInterval(() => { const s = Math.floor((Date.now() - recStart.current) / 1000); setRec(s); if (s >= VOICE_MAX) stopRec(true); }, 250);
+  };
+
+  const send = async (file?: File, voice?: number) => {
     const body = text.trim();
     if (editing) {
       if (!body) return;
@@ -209,13 +237,15 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
     }
     if (!body && !file) return;
     const clientId = uuid();
-    addPending({ id: `p-${clientId}`, conversationId: conv.id, kind: file ? "file" : "text", body, deleted: false, sender: null, mine: true, at: new Date().toISOString(), mentions: [], seq: 0,
+    addPending({ id: `p-${clientId}`, conversationId: conv.id, kind: voice ? "voice" : file ? "file" : "text", body: voice ? "" : body, deleted: false, sender: null, mine: true, at: new Date().toISOString(), mentions: [], seq: 0,
       replyTo: reply ? { id: reply.id, senderName: reply.sender?.name || "", text: reply.body } : null, reactions: [], pending: true, clientId,
-      file: file ? { name: file.name, size: file.size, type: file.type, image: false, url: "" } : null });
-    setText(""); setReply(null); atBottom.current = true;
+      file: file ? { name: file.name, size: file.size, type: file.type, image: false, url: "", voice: !!voice, duration: voice } : null });
+    if (!voice) setText("");
+    setReply(null); atBottom.current = true;
     try {
       let saved: Msg;
-      if (file) { const f = new FormData(); f.append("file", file); if (body) f.append("body", body); if (reply) f.append("replyTo", reply.id); f.append("clientId", clientId);
+      if (file) { const f = new FormData(); f.append("file", file); if (body && !voice) f.append("body", body); if (reply) f.append("replyTo", reply.id); f.append("clientId", clientId);
+        if (voice) { f.append("voice", "1"); f.append("duration", String(voice)); }
         saved = await api<Msg>(`/chat/conversations/${conv.id}/messages`, { method: "POST", body: f }); }
       else saved = await api<Msg>(`/chat/conversations/${conv.id}/messages`, { method: "POST", body: { body, replyTo: reply?.id, clientId } });
       dropPending(clientId, false); put([saved]);
@@ -262,7 +292,11 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
           <span><b>{editing ? "Edit message" : `Replying to ${reply?.mine ? "yourself" : reply?.sender?.name}`}</b>{(editing || reply)?.body || (reply?.file?.name ?? "")}</span>
           <Button type="text" size="small" icon={<CloseOutlined />} onClick={() => { setReply(null); if (editing) { setEditing(null); setText(""); } }} />
         </div>}
-        <div className="ch-input">
+        {rec !== null ? <div className="ch-input ch-rec">
+          <Tooltip title="Discard"><Button type="text" danger icon={<DeleteOutlined />} onClick={() => stopRec(false)} aria-label="Discard recording" /></Tooltip>
+          <span className="ch-rec-live"><i />{clock(rec)}<small>Recording… max {clock(VOICE_MAX)}</small></span>
+          <Button type="primary" shape="circle" icon={<SendOutlined />} onClick={() => stopRec(true)} aria-label="Send voice message" />
+        </div> : <div className="ch-input">
           {!editing && <Tooltip title="Send a photo or file (max 25 MB)"><Button type="text" icon={<PaperClipOutlined />} onClick={() => fileIn.current?.click()} /></Tooltip>}
           <input ref={fileIn} type="file" hidden accept="image/jpeg,image/png,image/webp,application/pdf,.docx,.xlsx,.pptx,.txt,.csv"
             onChange={e => { const f = e.target.files?.[0]; e.target.value = ""; if (f) { if (f.size > 25 * 1048576) toast.error("Choose a file up to 25 MB"); else send(f); } }} />
@@ -270,8 +304,10 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
             onChange={e => { setText(e.target.value); ping(); }}
             onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } if (e.key === "Escape") { setReply(null); setEditing(null); } }}
             onPaste={e => { const f = Array.from(e.clipboardData.files)[0]; if (f) { e.preventDefault(); send(f); } }} />
-          <Button type="primary" shape="circle" icon={editing ? <CheckOutlined /> : <SendOutlined />} disabled={!text.trim()} onClick={() => send()} aria-label="Send" />
-        </div>
+          {!text.trim() && !editing
+            ? <Tooltip title="Record a voice message"><Button type="primary" shape="circle" icon={<AudioOutlined />} onClick={startRec} aria-label="Record voice message" /></Tooltip>
+            : <Button type="primary" shape="circle" icon={editing ? <CheckOutlined /> : <SendOutlined />} disabled={!text.trim()} onClick={() => send()} aria-label="Send" />}
+        </div>}
       </footer>
     </>
   );
@@ -288,7 +324,7 @@ function Bubble({ m, group, grouped, seen, meId, onAct, onReact }: { m: Msg; gro
         {group && !m.mine && !grouped && <div className="ch-b-who">{m.sender?.name}</div>}
         {m.replyTo && <div className="ch-b-quote"><b>{m.replyTo.senderName}</b><span>{m.replyTo.text}</span></div>}
         {m.deleted ? <i>This message was deleted</i> : <>
-          {m.file && (m.file.image ? <ChatImage m={m} /> : <FileCard m={m} />)}
+          {m.file && (m.file.voice ? <VoiceNote m={m} /> : m.file.image ? <ChatImage m={m} /> : <FileCard m={m} />)}
           {m.body && <div className="ch-b-text">{body}</div>}
         </>}
         <span className="ch-b-meta">{m.editedAt && !m.deleted && "edited · "}{dayjs(m.at).format("h:mm A")}
@@ -314,6 +350,40 @@ function useBlob(url?: string) {
 function ChatImage({ m }: { m: Msg }) {
   const src = useBlob(m.file?.url ? `${m.file.url}?inline=1` : undefined);
   return <div className="ch-img">{src ? <Image src={src} alt={m.file?.name} /> : <Spin size="small" />}</div>;
+}
+
+function VoiceNote({ m }: { m: Msg }) {
+  const { message: toast } = App.useApp();
+  const audio = useRef<HTMLAudioElement | null>(null), url = useRef("");
+  const [playing, setPlaying] = useState(false), [at, setAt] = useState(0), [loading, setLoading] = useState(false);
+  const total = m.file?.duration || 0;
+  useEffect(() => () => { audio.current?.pause(); if (url.current) URL.revokeObjectURL(url.current); }, []);
+  const toggle = async () => {
+    if (!m.file?.url) return;
+    if (!audio.current) {
+      setLoading(true);
+      try {
+        url.current = URL.createObjectURL(await api<Blob>(`${m.file.url}?inline=1`, { responseType: "blob" }));
+        const a = new Audio(url.current);
+        a.ontimeupdate = () => setAt(a.currentTime);
+        a.onended = () => { setPlaying(false); setAt(0); };
+        a.onpause = () => setPlaying(false); a.onplay = () => setPlaying(true);
+        audio.current = a;
+      } catch (e) { toast.error(errorText(e)); return; } finally { setLoading(false); }
+    }
+    const a = audio.current;
+    if (a.paused) { document.querySelectorAll("audio").forEach(x => x !== a && x.pause()); a.play().catch(() => toast.error("Could not play this voice message")); } else a.pause();
+  };
+  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
+    const a = audio.current; if (!a || !total) return;
+    const r = e.currentTarget.getBoundingClientRect(); a.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * total;
+  };
+  const pct = total ? Math.min(100, (at / total) * 100) : 0;
+  return <div className="ch-voice">
+    <Button shape="circle" type="primary" loading={loading} disabled={!m.file?.url} icon={playing ? <PauseOutlined /> : <CaretRightFilled />} onClick={toggle} aria-label={playing ? "Pause" : "Play voice message"} />
+    <div className="ch-voice-bar" onClick={seek}><span style={{ width: `${pct}%` }} /><i style={{ left: `${pct}%` }} /></div>
+    <small>{m.file?.url ? clock(playing || at ? at : total) : "Sending…"}</small>
+  </div>;
 }
 
 function FileCard({ m }: { m: Msg }) {

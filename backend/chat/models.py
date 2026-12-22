@@ -59,6 +59,7 @@ class Message(models.Model):
     class Kind(models.TextChoices):
         TEXT = "text", "Text"
         FILE = "file", "File"
+        VOICE = "voice", "Voice"
         SYSTEM = "system", "System"
 
     id = models.BigAutoField(primary_key=True)
@@ -72,6 +73,7 @@ class Message(models.Model):
     file_name = models.CharField(max_length=255, blank=True)
     file_size = models.PositiveIntegerField(default=0)
     file_type = models.CharField(max_length=100, blank=True)
+    duration = models.PositiveSmallIntegerField(default=0)  # voice message length in seconds
     mentions = models.JSONField(default=list, blank=True)  # user ids
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)

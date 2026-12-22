@@ -285,3 +285,20 @@ def test_hr_creates_login_for_active_employee_only_inside_erp(client_for, mailou
     assert again.status_code == 409
     from rest_framework.test import APIClient
     assert APIClient().post('/api/v1/auth/login', {'email': u.email, 'password': ''}, format='json').status_code in (400, 401, 422)
+
+
+def test_hr_admin_edits_details_of_active_employee_with_audit(client_for):
+    """HR admin corrects an active employee in place (no draft); others cannot; sensitive values never land in the audit."""
+    from core.models import AuditEvent
+    e = employee(client_for, first='Ramesh')
+    hr = client_for('hr.admin')
+    assert e['status'] == 'active' and e['canCorrect']
+    assert client_for('eng.sky').post(f"/api/v1/employees/{e['id']}/correct", {'expectedVersion': e['version'], 'designation': 'X'}, format='json').status_code in (403, 404)
+    r = hr.post(f"/api/v1/employees/{e['id']}/correct", {'expectedVersion': e['version'], 'designation': 'Senior Site Engineer', 'dateOfJoining': '2024-04-01',
+                                                         'bankAccount': '123456789012', 'reason': 'Joining date from appointment letter'}, format='json')
+    assert r.status_code == 200, r.data
+    assert r.data['designation'] == 'Senior Site Engineer' and str(r.data['dateOfJoining']) == '2024-04-01' and r.data['status'] == 'active'
+    ev = AuditEvent.objects.filter(action='employee.correct').latest('at')
+    assert ev.data['fields']['designation'][1] == 'Senior Site Engineer' and ev.data['fields']['bank_account'] is None and '123456789012' not in str(ev.data)
+    stale = hr.post(f"/api/v1/employees/{e['id']}/correct", {'expectedVersion': e['version'], 'designation': 'Y'}, format='json')
+    assert stale.status_code == 409

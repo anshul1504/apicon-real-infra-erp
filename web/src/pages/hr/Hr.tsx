@@ -97,18 +97,23 @@ export function MyProfile(){
 export function EmployeeForm(){
  const {id}=useParams(),[sp]=useSearchParams(),{entity,project}=useCtx(),[form]=Form.useForm(),nav=useNavigate(),ch=useEmpChoices(),c=ch.data;
  const r=useQuery({queryKey:['employee',id],queryFn:()=>api(`/employees/${id}`),enabled:!!id});useRecordContext(id,r.data?.projectId,undefined,r.data?.entityId);
- const {save,busy,error}=useSave('/employees','/hr/employees',id,r.data?.version);
+ const {save,busy,error}=useSave('/employees','/hr/employees',id,r.data?.version),qc=useQueryClient(),{message}=App.useApp();
+ const correcting=!!id&&!!r.data&&!['draft','returned','rejected'].includes(r.data.status)&&!!r.data.canCorrect;
+ const [cBusy,setCBusy]=useState(false),[cErr,setCErr]=useState('');
  const eid=Form.useWatch('entityId',form),pid=Form.useWatch('projectId',form),type=Form.useWatch('employmentType',form);
  const money=['ctcAnnual','basicMonthly','hraMonthly','conveyanceMonthly','specialMonthly','otherMonthly'];
  useEffect(()=>{if(r.data){const d=r.data;form.setFieldsValue({...d,supervisorId:d.supervisor?.id??null,userId:d.user?.id??null,aadhaar:'',...Object.fromEntries(money.map(k=>[k,d[k]?Number(d[k]):0]))});}},[r.data,form]);
  useEffect(()=>{if(!id&&c&&!form.getFieldValue('entityId')){const e=(c.entities??[]).find((x:any)=>x.id===entity?.id)??c.entities?.[0];if(e)form.setFieldValue('entityId',e.id);if(project&&(c.projects??[]).some((p:any)=>p.id===project.id))form.setFieldValue('projectId',project.id);}},[id,c,entity?.id,project,form]);
- const submit=(v:any)=>{const b=nullify(strs({...v},money),['siteId','projectId','supervisorId','userId','probationEnd','contractEnd','dateOfBirth']);if(!b.aadhaar)delete b.aadhaar;if(id)delete b.entityId;save(b);};
+ const submit=(v:any)=>{const b=nullify(strs({...v},money),['siteId','projectId','supervisorId','userId','probationEnd','contractEnd','dateOfBirth']);if(!b.aadhaar)delete b.aadhaar;if(id)delete b.entityId;
+  if(correcting){for(const k of ['code','projectId','siteId','userId'])delete b[k];setCErr('');setCBusy(true);
+   api(`/employees/${id}/correct`,{method:'POST',body:{...b,expectedVersion:r.data.version}}).then(async()=>{await qc.invalidateQueries();message.success('Employee details updated');nav(`/hr/employees/${id}`);}).catch(e=>setCErr(errorText(e))).finally(()=>setCBusy(false));return;}
+  save(b);};
  const sites=(c?.projects??[]).find((p:any)=>p.id===pid)?.sites??[];
- return <Space direction="vertical" className="full-width"><PageHeader title={id?`Edit ${r.data?.code??''}`:'New employee'} sub="Saved as a draft; a second HR admin verifies before the employee is activated (and their login gets self-service)." crumbs={[CRUMB,{label:'Employees',to:'/hr/employees'}]}/>{error&&<Alert type="error" showIcon message={error}/>}
+ return <Space direction="vertical" className="full-width"><PageHeader title={id?`Edit ${r.data?.code??''}`:'New employee'} sub={correcting?'Corrections apply immediately and are recorded in the audit trail. Use Transfer to move the employee to another project.':'Saved as a draft; a second HR admin verifies before the employee is activated (and their login gets self-service).'} crumbs={[CRUMB,{label:'Employees',to:'/hr/employees'}]}/>{(error||cErr)&&<Alert type="error" showIcon message={cErr||error}/>}
  <Card className="card"><Form form={form} layout="vertical" onFinish={submit} initialValues={{department:'execution',employmentType:sp.get('type')??'permanent',pfApplicable:true,pfWageCeiling:true,esiApplicable:false,dateOfJoining:TODAY(),...Object.fromEntries(money.map(k=>[k,0]))}}>
  <Card size="small" title="Employment & assignment" className="nested-card"><div className="wo-form-grid">
  {!id&&<Form.Item name="entityId" label="Company" rules={[{required:true}]}><Select options={(c?.entities??[]).map((e:any)=>({value:e.id,label:e.name}))}/></Form.Item>}
- <Form.Item name="code" label="Employee ID" extra="Leave blank to number automatically"><Input maxLength={30} style={{textTransform:'uppercase'}}/></Form.Item>
+ {!correcting&&<Form.Item name="code" label="Employee ID" extra="Leave blank to number automatically"><Input maxLength={30} style={{textTransform:'uppercase'}}/></Form.Item>}
  <Form.Item name="firstName" label="First name" rules={[{required:true}]}><Input maxLength={80}/></Form.Item><Form.Item name="lastName" label="Last name"><Input maxLength={80}/></Form.Item>
  <Form.Item name="designation" label="Designation" rules={[{required:true}]}><Input maxLength={120} placeholder="Site Engineer (Structures)"/></Form.Item>
  <Form.Item name="department" label="Department"><Select options={opt(c?.departments,DEPT)}/></Form.Item><Form.Item name="grade" label="Grade"><Select allowClear options={opt(c?.grades)}/></Form.Item>
@@ -116,11 +121,11 @@ export function EmployeeForm(){
  <Form.Item name="dateOfJoining" label="Date of joining" rules={[{required:true}]}><Input type="date"/></Form.Item>
  <Form.Item name="probationEnd" label="Probation ends"><Input type="date"/></Form.Item>
  {['contract','fixed_term'].includes(type)&&<Form.Item name="contractEnd" label="Contract ends" rules={[{required:true}]}><Input type="date"/></Form.Item>}
- <Form.Item name="projectId" label="Project (blank = head office)"><Select allowClear options={(c?.projects??[]).filter((p:any)=>!eid||p.entityId===eid).map((p:any)=>({value:p.id,label:`${p.code} · ${p.name}`}))} onChange={()=>form.setFieldValue('siteId',null)}/></Form.Item>
- <Form.Item name="siteId" label="Site"><Select allowClear disabled={!pid} options={sites.map((s:any)=>({value:s.id,label:`${s.code} · ${s.name}`}))}/></Form.Item>
+ {!correcting&&<><Form.Item name="projectId" label="Project (blank = head office)"><Select allowClear options={(c?.projects??[]).filter((p:any)=>!eid||p.entityId===eid).map((p:any)=>({value:p.id,label:`${p.code} · ${p.name}`}))} onChange={()=>form.setFieldValue('siteId',null)}/></Form.Item>
+ <Form.Item name="siteId" label="Site"><Select allowClear disabled={!pid} options={sites.map((s:any)=>({value:s.id,label:`${s.code} · ${s.name}`}))}/></Form.Item></>}
  <Form.Item name="supervisorId" label="Reports to"><Select allowClear showSearch optionFilterProp="label" options={empOptions((c?.supervisors??[]).filter((e:any)=>e.id!==id))}/></Form.Item>
  <Form.Item name="workLocation" label="Work location"><Input maxLength={160}/></Form.Item>
- <Form.Item name="userId" label="Login (self-service)" extra="Activation gives this login employee self-service"><Select allowClear showSearch optionFilterProp="label" options={(c?.users??[]).map((u:any)=>({value:u.id,label:u.name}))}/></Form.Item>
+ {!correcting&&<Form.Item name="userId" label="Login (self-service)" extra="Activation gives this login employee self-service"><Select allowClear showSearch optionFilterProp="label" options={(c?.users??[]).map((u:any)=>({value:u.id,label:u.name}))}/></Form.Item>}
  <Form.Item name="mobile" label="Mobile"><Input maxLength={10} inputMode="numeric"/></Form.Item><Form.Item name="officialEmail" label="Official email"><Input type="email"/></Form.Item></div></Card>
  <Card size="small" title="Personal & identity (HR only)" className="nested-card"><div className="wo-form-grid">
  <Form.Item name="dateOfBirth" label="Date of birth"><Input type="date"/></Form.Item><Form.Item name="gender" label="Gender"><Select allowClear options={opt(c?.genders)}/></Form.Item>
@@ -138,7 +143,7 @@ export function EmployeeForm(){
  <Form.Item name="uan" label="UAN"><Input maxLength={12} inputMode="numeric"/></Form.Item><Form.Item name="esicNo" label="ESIC IP no."><Input maxLength={17} inputMode="numeric"/></Form.Item>
  <Form.Item name="bankName" label="Bank"><Input maxLength={80}/></Form.Item><Form.Item name="bankAccount" label="Account no."><Input maxLength={18} inputMode="numeric"/></Form.Item><Form.Item name="ifsc" label="IFSC"><Input maxLength={11} style={{textTransform:'uppercase'}}/></Form.Item></div>
  <Form.Item name="notes" label="Notes"><Input.TextArea rows={2} maxLength={1000}/></Form.Item></Card>
- <Space><Button type="primary" htmlType="submit" loading={busy}>Save draft</Button><Button onClick={()=>nav(id?`/hr/employees/${id}`:'/hr/employees')}>Cancel</Button></Space></Form></Card></Space>;
+ <Space><Button type="primary" htmlType="submit" loading={busy||cBusy}>{correcting?'Save changes':'Save draft'}</Button><Button onClick={()=>nav(id?`/hr/employees/${id}`:'/hr/employees')}>Cancel</Button></Space></Form></Card></Space>;
 }
 
 function LinkUserModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
@@ -162,6 +167,7 @@ export function EmployeeDetail(){
  const has=(s:string)=>d.sections.includes(s),go=(p:string)=>nav(`${p}?employee=${id}`);
  return <Space direction="vertical" className="full-width"><PageHeader title={`${d.code} · ${d.name}`} sub={`${d.designation} · ${dept(d.department)}${d.grade?` · ${d.grade}`:''} · ${label(d.employmentType)}${d.isSelf?' · your record':''}`} crumbs={[CRUMB,{label:'Employees',to:'/hr/employees'},{label:d.code}]}
   actions={<Space wrap>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/employees/${id}/edit`)}>Edit draft</Button>}
+  {!d.canEdit&&d.canCorrect&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/employees/${id}/edit`)}>Edit details</Button>}
   {d.can?.change&&<Button icon={<DiffOutlined/>} onClick={()=>go('/hr/changes/new')}>{d.isSelf?'Request change':'Effective-dated change'}</Button>}
   {d.can?.document&&<Button icon={<FileProtectOutlined/>} onClick={()=>go('/hr/documents/new')}>Add document</Button>}
   {d.can?.transfer&&<Button icon={<SwapOutlined/>} onClick={()=>go('/hr/transfers/new')}>Transfer</Button>}

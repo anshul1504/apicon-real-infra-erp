@@ -280,7 +280,8 @@ class EmployeeViewSet(Base):
              'probationEnd': e.probation_end, 'contractEnd': e.contract_end, 'supervisor': emp_ref(e.supervisor), 'workLocation': e.work_location,
              'mobile': e.mobile, 'officialEmail': e.official_email, 'user': user_ref(e.user), 'exitDate': e.exit_date, 'exitType': e.exit_type,
              'isSelf': acc.is_self(self.authz, e), 'sections': [k for k, v in sec.items() if v],
-             'canLinkUser': e.status in ('active', 'notice') and acc.can(self.authz, 'employee', 'link_user', e)}
+             'canLinkUser': e.status in ('active', 'notice') and acc.can(self.authz, 'employee', 'link_user', e),
+             'canCorrect': svc.can_correct(self.authz, e)}
         if sec['personal']:
             d.update({'personalEmail': e.personal_email, 'dateOfBirth': e.date_of_birth, 'gender': e.gender, 'maritalStatus': e.marital_status,
                       'bloodGroup': e.blood_group, 'fatherName': e.father_name, 'address': e.address, 'emergencyName': e.emergency_name,
@@ -322,6 +323,14 @@ class EmployeeViewSet(Base):
         qs = self.filtered()
         if not request.query_params.get('status') and not request.query_params.get('all'): qs = qs.exclude(status__in=['cancelled', 'rejected'])
         return Response({'items': [self.out(x) for x in qs[:2000]], 'nextCursor': None})
+
+    @action(detail=True, methods=['post'])
+    def correct(self, request, pk=None):
+        ser = self.serializer(data=request.data, partial=True); ser.is_valid(raise_exception=True)
+        d = self.resolve(dict(ser.validated_data))
+        version = d.pop('expectedVersion', None) or request.data.get('expectedVersion')
+        e = svc.employee_correct(request.user, self.authz, self._get(pk), version, d, request.data.get('reason', ''))
+        return Response(self.out(self._get(e.pk), True))
 
     @action(detail=False, methods=['get'])
     def me(self, request):

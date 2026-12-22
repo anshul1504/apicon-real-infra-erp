@@ -247,6 +247,37 @@ def employee_update(user, authz, e, version, d):
     return stamp(e, user, 'update')
 
 
+PERSONAL_FIELDS = {'personal_email', 'date_of_birth', 'gender', 'marital_status', 'blood_group', 'father_name', 'address', 'emergency_name', 'emergency_phone', 'pan', 'aadhaar'}
+PAY_FIELDS = {'uan', 'esic_no', 'bank_name', 'bank_account', 'ifsc', 'pf_applicable', 'pf_wage_ceiling', 'esi_applicable', *MONEY}
+SENSITIVE = {'pan', 'aadhaar', 'bank_account', 'ifsc', 'uan', 'esic_no', *MONEY}
+
+
+def can_correct(authz, e):
+    return e.status in ('active', 'notice', 'separated') and acc.can(authz, 'employee', 'approve', e)
+
+
+@transaction.atomic
+def employee_correct(user, authz, e, version, d, reason=''):
+    """HR admin corrects the master record of a current (or separated) employee in place — data-entry fixes such as a joining
+    date, name spelling or bank details. Placement moves stay with transfers; only changed field names are audited for
+    identity / pay fields, never their values."""
+    e = lock(e)
+    check_version(e, version)
+    if not can_correct(authz, e): raise Forbidden('Only HR admin can correct employee details')
+    for k in ('project', 'site', 'user', 'code'): d.pop(k, None)
+    sec = acc.sections(authz, e)
+    if not sec['personal'] and PERSONAL_FIELDS & set(d): raise Forbidden('You cannot edit personal details of this employee')
+    if not sec['pay'] and PAY_FIELDS & set(d): raise Forbidden('You cannot edit pay details of this employee')
+    before = {k: getattr(e, k) for k in FIELDS if k in d}
+    old_aadhaar = e.aadhaar_hash
+    _employee_fields(e, d)
+    _save_unique(e, UNIQUE)
+    changed = {k: (None if k in SENSITIVE else [str(v), str(getattr(e, k))]) for k, v in before.items() if v != getattr(e, k)}
+    if e.aadhaar_hash != old_aadhaar: changed['aadhaar'] = None
+    if not changed: return e
+    return stamp(e, user, 'correct', note=(reason or '').strip()[:500], data={'fields': changed})
+
+
 def _grant_self_service(e, user, on):
     """Activation gives the linked login the employee self-service role (from the joining date)."""
     if not e.user_id: return

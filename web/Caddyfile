@@ -1,5 +1,12 @@
 # BridgeLink production edge. DOMAIN comes from the environment (e.g. erp.apicon.in); Caddy obtains and renews the TLS
-# certificate automatically. Use DOMAIN=:80 behind an AWS load balancer that terminates TLS.
+# certificate automatically. Use DOMAIN=:80 behind another proxy that terminates TLS (load balancer, or the apicon.in Caddy
+# on a shared server); the scheme it forwards (X-Forwarded-Proto) is trusted only from private addresses.
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
 {$DOMAIN} {
 	encode zstd gzip
 	header {

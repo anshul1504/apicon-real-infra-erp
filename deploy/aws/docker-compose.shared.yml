@@ -1,0 +1,50 @@
+# Small-server mode: BridgeLink on the same EC2 host as apicon.in (t3.small, 2 GB + swap).
+# Use together with docker-compose.prod.yml:
+#   docker compose -f deploy/aws/docker-compose.prod.yml -f deploy/aws/docker-compose.shared.yml --env-file deploy/aws/.env.production ...
+# - PostgreSQL runs here in a container (no RDS); daily dump by deploy/aws/backup-shared.sh.
+# - The website's Caddy owns ports 80/443 and forwards erp.apicon.in to the "bridgelink-web" container on its network.
+# - Fewer gunicorn/celery processes to fit the memory.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: "${POSTGRES_DB:?set POSTGRES_DB}"
+      POSTGRES_USER: "${POSTGRES_USER:?set POSTGRES_USER}"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}"
+    command: ["postgres", "-c", "shared_buffers=96MB", "-c", "work_mem=4MB", "-c", "max_connections=40"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    logging: {driver: json-file, options: {max-size: "10m", max-file: "3"}}
+  redis:
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+  backend:
+    command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4",
+              "--timeout", "120", "--max-requests", "500", "--max-requests-jitter", "50", "--access-logfile", "-"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+      searxng: {condition: service_started}
+  worker:
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency=1", "--max-tasks-per-child=50"]
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+  beat:
+    depends_on:
+      db: {condition: service_healthy}
+      redis: {condition: service_started}
+  web:
+    ports: !reset []
+    container_name: bridgelink-web
+    networks: [default, edge]
+networks:
+  edge:
+    name: apicon-website_default
+    external: true
+volumes:
+  pgdata:

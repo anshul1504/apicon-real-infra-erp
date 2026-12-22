@@ -5,7 +5,7 @@ import type { Field, Kind } from "./settingsConfig";
 
 export type FieldSchema = { required: boolean; hasDefault: boolean; type: string; allowNull: boolean; min_length?: number; max_length?: number; min_value?: number; max_value?: number; decimal_places?: number; pattern?: string };
 export function fieldRules(field: Field, meta: FieldSchema | undefined, kind: Kind, form: FormInstance, allProjects: boolean): Rule[] {
-  const required = field.type === "switch" ? false : field.key === "projects" && kind === "assignments" ? !allProjects : !!(field.required || meta?.required || meta?.hasDefault);
+  const required = field.type === "switch" ? false : field.key === "projects" && kind === "assignments" ? !allProjects : field.key === "sites" && kind === "assignments" ? false : !!(field.required || meta?.required || meta?.hasDefault);
   const rules: Rule[] = [{ required, ...(!field.type || field.type === "textarea" || field.type === "password" ? { whitespace: true } : {}), ...(field.type === "switch" ? { type: "boolean" as const } : field.type === "multi" ? { type: "array" as const } : {}), message: field.key === "projects" ? "Select at least one project" : `${field.label} is required` }];
   if (meta?.type === "email") rules.push({ type: "email", message: "Enter a valid email address" });
   if (meta?.type === "url") rules.push({ type: "url", message: "Enter a valid URL, including https://" });

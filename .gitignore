@@ -22,3 +22,7 @@ backups/
 
 # Production secrets (server only)
 deploy/aws/.env.production
+
+# pip installs made inside the dev container
+backend/.cache/
+backend/.local/

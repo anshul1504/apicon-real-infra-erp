@@ -7,11 +7,11 @@ import { useCtx } from "../lib/context";
 import { initials, isActive, navFor, roleLabel, type NavItem } from "../lib/nav";
 import ProfileMenu from "./ProfileMenu";
 
-type Props = { collapsed: boolean; onNavigate?: () => void; pending: number };
+type Props = { collapsed: boolean; onNavigate?: () => void; pending: number; chat?: number };
 const SCROLL_KEY = "bs.sbScroll";
 
 /** Dark sidebar. Modules with screens open a flyout panel beside the sidebar (closes on pick / outside click). */
-export default function Sidebar({ collapsed, onNavigate, pending }: Props) {
+export default function Sidebar({ collapsed, onNavigate, pending, chat = 0 }: Props) {
   const nav = useNavigate();
   const { pathname } = useLocation();
   const { me } = useCtx();
@@ -75,7 +75,7 @@ export default function Sidebar({ collapsed, onNavigate, pending }: Props) {
 
   const item = (i: NavItem) => {
     const active = isActive(i.key, pathname);
-    const badge = i.badge === "approvals" && pending > 0 ? pending : 0;
+    const badge = i.badge === "approvals" && pending > 0 ? pending : i.badge === "chat" && chat > 0 ? chat : 0;
     const btn = (
       <button className={`sb-item ${active ? "on" : ""} ${fly === i.key ? "fly-open" : ""}`} onClick={() => (i.children ? undefined : go(i.key))}>
         <span className="ic">{i.icon}{collapsed && badge > 0 && <i className="dot" />}</span>

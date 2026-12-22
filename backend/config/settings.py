@@ -64,6 +64,7 @@ INSTALLED_APPS = [
     "autofill.apps.AutofillConfig",
     "notify.apps.NotifyConfig",
     "worktasks.apps.WorktasksConfig",
+    "chat.apps.ChatConfig",
 ]
 
 MIDDLEWARE = [

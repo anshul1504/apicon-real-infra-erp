@@ -462,3 +462,8 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Web `pages/search/WebSearch.tsx` at `/search`, nav item "Web Search" (module `search`), ⌘K row "Search the web for …".
 - Tests: `core/tests/test_websearch.py` (4 passing). Browser check: desktop + mobile screenshots, no JS errors.
 
+## Team Chat (2026-12-22)
+- Backend app `chat` (models Conversation / Member / Message / Reaction, Postgres sequence `chat_change_seq` created in `chat.0001`), `chat/services.py` (rules), `chat/api.py` (endpoints listed in its docstring). `notify` category `chat` (migration notify 0003). Module `chat` for every internal user (`iam/modules.py`). Files stored under `chat/` in default storage (S3 in production).
+- Web `pages/chat/Chat.tsx` at `/chat`; sidebar badge via `lib/chat.ts` (`/chat/unread` every 30 s); the Ask Span floating button is hidden on `/chat`.
+- Tests: `chat/tests/test_chat.py` (5 passing). Browser check with two users (message, reply, photo, blue ticks, group, mention, mobile): no JS errors.
+

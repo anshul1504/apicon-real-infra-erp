@@ -71,6 +71,7 @@ import QrLanding from "./pages/QrLanding";
 import VendorQuote from "./pages/quote/VendorQuote";
 import Tasks from "./pages/tasks/Tasks";
 import WebSearch from "./pages/search/WebSearch";
+import Chat from "./pages/chat/Chat";
 import Dashboard from "./pages/Dashboard";
 import MyProfile from "./pages/MyProfile";
 import Launcher from "./pages/Launcher";
@@ -686,6 +687,7 @@ export default function App() {
                 <Route path="/reports/audit" element={<AuditTrail/>}/>
                 <Route path="/tasks" element={<Tasks/>}/>
                 <Route path="/search" element={<WebSearch/>}/>
+                <Route path="/chat" element={<Chat/>}/>
                 <Route path="/helpdesk/tickets" element={<ItTickets/>}/>
                 <Route path="/helpdesk/tickets/:id/*" element={<ItTicketDetail/>}/>
                 <Route path="/helpdesk/access" element={<AccessRequests/>}/>

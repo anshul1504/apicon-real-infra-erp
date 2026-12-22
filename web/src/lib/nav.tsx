@@ -2,12 +2,12 @@ import type { ReactNode } from "react";
 import {
   AppstoreOutlined, AuditOutlined, CustomerServiceOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
   DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
-  UserOutlined, LayoutOutlined, GlobalOutlined,
+  UserOutlined, LayoutOutlined, GlobalOutlined, MessageOutlined,
 } from "@ant-design/icons";
 
 export type NavLeaf = { key: string; label: string; ready?: boolean; group?: string; srs?: string };
 export type NavItem = {
-  key: string; label: string; icon: ReactNode; children?: NavLeaf[]; ready?: boolean; badge?: "approvals";
+  key: string; label: string; icon: ReactNode; children?: NavLeaf[]; ready?: boolean; badge?: "approvals" | "chat";
   /** backend module code (iam/modules.py) — item shown only when the user's roles include it */
   module?: string; desc?: string; phase?: string; color?: string;
 };
@@ -31,6 +31,8 @@ export const NAV: NavSection[] = [
     { key: "/inbox", label: "Approvals", icon: <InboxOutlined />, ready: true, badge: "approvals" },
     { key: "/tasks", module: "tasks", label: "Work Tasks", icon: <CheckSquareOutlined />, ready: true, phase: "Live", color: "#8E5BD0",
       desc: "Assign work to your team, track progress and close it after checking" },
+    { key: "/chat", module: "chat", label: "Team Chat", icon: <MessageOutlined />, ready: true, phase: "Live", color: "#1E8E4E", badge: "chat",
+      desc: "Message colleagues and project teams, share photos and files" },
     { key: "/search", module: "search", label: "Web Search", icon: <GlobalOutlined />, ready: true, phase: "Live", color: "#0E8C7F",
       desc: "Search the internet and BridgeLink records in one place" },
   ] },

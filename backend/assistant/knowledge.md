@@ -914,3 +914,13 @@ Path: Workspace → [Web Search](/search). From anywhere: press Ctrl K (⌘K on 
 What it shows: web results like Google (title, website, short text) with tabs All / News / Images and a time filter (past 24 hours, week, month, year). "More results" loads the next page; "Related searches" suggests other words. On the All tab, matching BridgeLink records you can open (MR, PO, vendor, employee…) appear first under "In BridgeLink".
 Good uses: IRC / IS code clauses, bridge design references, NHAI / PWD tender news, steel and cement rate news, supplier websites, photos of bridge types.
 Web results open in a new browser tab. BridgeLink does not save what you search. Results come from public search engines (Bing, Brave, DuckDuckGo); Google itself does not allow automated searching, so results can differ slightly from google.com. Available to all Apicon staff, not to vendor / contractor / client portal users. If it says "not answering", wait a minute and search again.
+
+## Team Chat — message colleagues inside BridgeLink (22 Dec 2026)
+Path: Workspace → [Team Chat](/chat). The sidebar shows how many unread messages you have.
+Start: the round chat button → "Person" (pick a colleague) or "Group" (give a name, tick people, Create). One chat per pair of people.
+In a chat: type and press Enter (Shift+Enter for a new line). 📎 sends a photo, PDF, Word, Excel, PowerPoint, text or CSV file up to 25 MB; you can also paste a screenshot. Hover a message (tap on the phone) for 🙂 reactions and ⋮ Reply, Copy, Edit (your own, within 24 hours) and Delete for everyone.
+Ticks on your messages: 🕓 sending, ✓ sent, blue ✓✓ seen by everyone in the chat. "typing…" and a green online dot show who is active.
+Groups: type @ followed by the person's name to mention them (they get a bell notification). Group info (click the name at the top): rename, add people, make or remove admin, remove someone, Pin, Mute, Leave group. A group always keeps at least one admin. People added later do not see older messages.
+Notifications: a direct message or an @mention gives a bell notification when you are not in chat (at most one per chat per hour; no email). Muted chats only notify on @mentions.
+Search: the box at the top of the chat list finds chats by name and your messages by text.
+Only Apicon staff can use chat; vendors, contractors and clients cannot. Messages are visible only to people in that chat.

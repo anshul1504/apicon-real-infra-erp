@@ -19,6 +19,7 @@ import { initials, isPortalOnly, moduleOfPath, roleLabel } from "./lib/nav";
 import { routeTitle, tabTitle } from "./lib/title";
 const IN_APP = typeof navigator !== "undefined" && /BridgeLinkApp\//.test(navigator.userAgent);
 import { api, auth } from "./lib/api";
+import { useChatBadge } from "./lib/chat";
 
 export default function Shell({ children }: { children: ReactNode }) {
   const nav = useNavigate();
@@ -31,6 +32,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const [cmdk, setCmdk] = useState(false);
   const inbox = useQuery({ queryKey: ["inbox"], queryFn: () => api<any>("/me/approvals"), refetchInterval: 60_000 });
   const tasks: any[] = inbox.data?.items ?? [];
+  const chatUnread = useChatBadge(!!me?.modules?.includes("chat") && pathname !== "/chat");
 
   const toggle = () => setCollapsed((c) => { localStorage.setItem("bs.sbCollapsed", c ? "0" : "1"); return !c; });
 
@@ -60,7 +62,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   const canProcure = !!me?.modules?.includes("procurement");
 
   const sidebar = (
-    <Sidebar collapsed={!mobile && collapsed} onNavigate={() => setDrawer(false)} pending={tasks.length} />
+    <Sidebar collapsed={!mobile && collapsed} onNavigate={() => setDrawer(false)} pending={tasks.length} chat={chatUnread} />
   );
 
   // Inside the BridgeLink Android app the phone shows its own header, navigation and assistant: render only the page.
@@ -74,7 +76,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   );
 
   return (
-    <div className={`app ${!mobile && collapsed ? "sb-collapsed" : ""}`}>
+    <div className={`app ${!mobile && collapsed ? "sb-collapsed" : ""} ${pathname === "/chat" ? "on-chat" : ""}`}>
       {mobile ? (
         <Drawer open={drawer} onClose={() => setDrawer(false)} placement="left" width={280} closable={false} styles={{ body: { padding: 0 } }}>{sidebar}</Drawer>
       ) : <aside className="app-sider">{sidebar}</aside>}

@@ -11,6 +11,7 @@ from files import api as files_api, company_api, documents as files_documents
 from assistant import api as assistant_api
 from core import app_config, health, mobile_api
 from worktasks import api as worktask_api
+from chat import api as chat_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
@@ -163,6 +164,21 @@ api = [
     path("auth/password/reset", auth_api.reset),
     path("auth/logout", auth_api.logout),
     path("auth/refresh", BoundedRefreshView.as_view()),
+    path("chat/conversations", chat_api.conversations),
+    path("chat/conversations/<uuid:pk>", chat_api.conversation),
+    path("chat/conversations/<uuid:pk>/members", chat_api.members),
+    path("chat/conversations/<uuid:pk>/members/<uuid:uid>", chat_api.members),
+    path("chat/conversations/<uuid:pk>/leave", chat_api.leave),
+    path("chat/conversations/<uuid:pk>/messages", chat_api.messages),
+    path("chat/conversations/<uuid:pk>/read", chat_api.read),
+    path("chat/conversations/<uuid:pk>/typing", chat_api.typing),
+    path("chat/messages/<int:mid>", chat_api.message),
+    path("chat/messages/<int:mid>/react", chat_api.react),
+    path("chat/files/<int:mid>", chat_api.file),
+    path("chat/updates", chat_api.updates),
+    path("chat/people", chat_api.people),
+    path("chat/search", chat_api.search),
+    path("chat/unread", chat_api.unread),
     path("work-tasks", worktask_api.tasks),
     path("work-tasks/people", worktask_api.people),
     path("work-tasks/<uuid:pk>", worktask_api.task),

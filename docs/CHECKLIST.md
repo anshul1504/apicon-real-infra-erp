@@ -33,6 +33,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~HR admin edits details of an active employee directly (audited corrections; Transfer / effective-dated change stay for moves and future pay)~~ ✅
 - ~~Role templates: Structure design engineer and Assistant structure designer (drawings / estimates drafting); roles synced on every deploy~~ ✅
 - ~~Change a user's role from the role assignment edit screen (old assignment revoked with history, same scope carried over)~~ ✅
+- ~~Project work types: Suspension bridge, Truss girder bridge, Foot over bridge (FOB)~~ ✅
 - ~~Masters: items, categories, UOM, conversions, warehouses, bins, WBS, accounts skeleton~~ ✅
 - ~~Document numbering (PREFIX/ENTITY/FY/#####)~~ ✅
 - ~~Approval workflow engine (templates, stages, SLA, self-approval block)~~ ✅

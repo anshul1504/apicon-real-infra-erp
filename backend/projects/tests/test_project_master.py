@@ -171,3 +171,11 @@ def test_closure_review_blocks_open_items_then_freezes_until_approved_correction
         WbsNode.objects.create(project=sky, code='10', name='After window')
     kinds = set(ProjectLifecycleEvent.objects.filter(project=sky).values_list('kind', flat=True))
     assert {'closed', 'correction_opened', 'correction_ended'} <= kinds
+
+
+def test_suspension_truss_girder_and_fob_work_types(seeded, client_for):
+    c = client_for('planner.sky')
+    for i, wt in enumerate(['SUSPENSION_BRIDGE', 'TRUSS_GIRDER_BRIDGE', 'FOB']):
+        r = new(c, code=f'WT{i}', workType=wt)
+        assert r.status_code == 201 and r.data['workType'] == wt
+    assert {'SUSPENSION_BRIDGE', 'TRUSS_GIRDER_BRIDGE', 'FOB'} <= set(c.get(B).data['choices']['workTypes'])

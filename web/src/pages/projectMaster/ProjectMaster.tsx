@@ -11,7 +11,7 @@ import RegisterOverview,{RegisterToolbar,searchRows,titleStatus} from '../../com
 
 const BASE='/projects/master';
 const money=(v:any)=>v==null||v===''?'—':Number(v).toLocaleString('en-IN',{style:'currency',currency:'INR',maximumFractionDigits:0});
-const label=(v?:string)=>v?titleStatus(v.toLowerCase()).replace(/\bNhai\b/,'NHAI').replace(/\bMorth\b/,'MoRTH').replace(/\bNhidcl\b/,'NHIDCL').replace(/\bPwd\b/,'PWD').replace(/\bRdc\b/,'RDC').replace(/\bRvnl\b/,'RVNL').replace(/\bRob\b/,'ROB').replace(/\bRub\b/,'RUB').replace(/\bEpc\b/,'EPC').replace(/\bHam\b/,'HAM').replace(/\bBot\b/,'BOT'):'—';
+const label=(v?:string)=>v?titleStatus(v.toLowerCase()).replace(/\bNhai\b/,'NHAI').replace(/\bMorth\b/,'MoRTH').replace(/\bNhidcl\b/,'NHIDCL').replace(/\bPwd\b/,'PWD').replace(/\bRdc\b/,'RDC').replace(/\bRvnl\b/,'RVNL').replace(/\bRob\b/,'ROB').replace(/\bRub\b/,'RUB').replace(/\bEpc\b/,'EPC').replace(/\bHam\b/,'HAM').replace(/\bBot\b/,'BOT').replace(/^Fob$/,'Foot over bridge (FOB)'):'—';
 const State=({value}:{value:string})=><Tag color={value==='active'?'green':value==='closed'?'default':value==='approved'?'green':['rejected','cancelled'].includes(value)?'red':value==='in_review'?'gold':'blue'}>{titleStatus(value)}</Tag>;
 const DAYS=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const when=(v:string)=>v?new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'—';

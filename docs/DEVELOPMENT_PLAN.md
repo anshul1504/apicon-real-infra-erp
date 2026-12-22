@@ -307,3 +307,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-22 | Client asked that HR admin can edit an active employee's details: added in-place, audited correction (`POST /employees/{id}/correct`, HR approve right) beside the effective-dated change flow, mainly to fix imported master data. Role-assignment form no longer requires Sites. | HR-01 |
 | 2026-12-22 | Client roles added: Structure design engineer (draft + submit drawings / estimates) and Assistant structure designer (drafts only). Deploy now runs `sync_roles` so new role templates reach live without re-running bootstrap. | RBAC |
 | 2026-12-22 | Role assignment's role is now editable: saving a new role revokes the old assignment (audited) and creates a new one with the same scope from today, instead of forcing revoke + recreate. | RBAC |
+| 2026-12-22 | Client-requested project work types added: SUSPENSION_BRIDGE, TRUSS_GIRDER_BRIDGE, FOB. | Projects |

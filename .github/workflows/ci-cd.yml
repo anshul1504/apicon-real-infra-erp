@@ -74,7 +74,7 @@ jobs:
     timeout-minutes: 30
     environment:
       name: production
-      url: https://bridgelink.apicon.in
+      url: ${{ vars.PUBLIC_URL || 'https://bridgelink.apicon.in' }}
     permissions:
       contents: read
       id-token: write
@@ -124,8 +124,10 @@ jobs:
           aws ssm get-command-invocation --command-id "$id" --instance-id "$INSTANCE" --query StandardErrorContent --output text | tail -20
           echo "Status: $status"; [ "$status" = Success ]
       - name: Public health check
+        env:
+          URL: ${{ vars.PUBLIC_URL || 'https://bridgelink.apicon.in' }}
         run: |
           for i in $(seq 1 12); do
-            curl -fsS https://bridgelink.apicon.in/api/v1/health && exit 0; sleep 5
+            curl -fsS "$URL/api/v1/health" && exit 0; sleep 5
           done
           exit 1

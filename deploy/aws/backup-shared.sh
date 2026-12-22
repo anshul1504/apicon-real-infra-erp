@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 ENV=deploy/aws/.env.production
-set -a; . "$ENV"; set +a
+BACKUP_BUCKET=$(grep "^BACKUP_BUCKET=" "$ENV" | cut -d= -f2- || true)  # not sourced: values like "Name <mail>" are not shell-safe
 DC="docker compose -f deploy/aws/docker-compose.prod.yml -f deploy/aws/docker-compose.shared.yml --env-file $ENV"
 day=$(date +%F); out=$HOME/bridgelink-backups; mkdir -p "$out"; chmod 700 "$out"
 $DC exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' > "$out/db-$day.dump"

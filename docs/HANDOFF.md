@@ -496,3 +496,11 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - `ErpWeb.kt`: `onPermissionRequest` grants only RESOURCE_AUDIO_CAPTURE for our origin after the RECORD_AUDIO runtime prompt (`MicPermission`, MainActivity); `DownloadBridge` JS interface + shim turns `<a download href="blob:">` into a file in Downloads (MediaStore, API 29+; app files dir below).
 - Microphone in a WebView needs a secure page: works on https (release) and on `127.0.0.1` with `adb reverse`; not on `http://10.0.2.2`.
 - Build: JDK 17 (`/opt/homebrew/opt/openjdk@17`), `ANDROID_HOME=~/Library/Android/sdk`; `./gradlew assembleDebug testDebugUnitTest` passes. Not yet checked on a device (the running emulator was stuck on a system update screen).
+
+## Live: bridgelink.apicon.in (2026-12-22)
+- Runs on the apicon.in EC2 (ap-south-1, t3.small) beside the website: `~/bridgelink` with `deploy/aws/docker-compose.prod.yml` + `docker-compose.shared.yml` (db, redis, searxng, backend, worker, beat, web). Secrets only in `~/bridgelink/deploy/aws/.env.production` (mode 600, generated on the server).
+- The website's Caddy (`Apicon Website/deploy/Caddyfile`) holds 80/443 and forwards `bridgelink.apicon.in` to the `bridgelink-web` container on the `apicon-website_default` network.
+- **CI/CD** `.github/workflows/ci-cd.yml`: web build + backend checks/tests in the production image on every push/PR; on `main` it pushes images to ECR (`bridgelink-backend`, `bridgelink-web`, last 5 kept) and runs `deploy/aws/deploy-shared.sh <registry> <sha>` on the server through SSM (pull → check --deploy → migrate → collectstatic → up → health). Repo variables `AWS_DEPLOY_ROLE`, `DEPLOY_INSTANCE_ID`; IAM role `bridgelink-github-deploy` trusts only `repo:anshul1504/apicon-real-infra-erp:environment:production`.
+- Backup: cron 03:30 IST `deploy/aws/backup-shared.sh` → `~/bridgelink-backups` (14 days) and S3 `bridgelink/`.
+- Live DB was set up with `bootstrap_live` (no demo data). Super admin: info@apicon.in, password set by the owner through Forgot password. After releases that add roles/templates, re-run `bootstrap_live` with the same arguments.
+- Manual roll-out if CI is down: build amd64 images, push to ECR with a tag, then on the server `deploy/aws/deploy-shared.sh <registry> <tag>`.

@@ -98,3 +98,8 @@ Migrations run before the new containers start. After a release that adds module
 - [ ] Android release build signs in against production
 - [ ] RDS snapshot restore tested once
 - [ ] Demo data absent (`bootstrap_live` used, not `seed_demo`)
+
+## Current setup: small-server mode (bridgelink.apicon.in)
+BridgeLink currently runs on the apicon.in EC2 next to the website (no RDS/S3), using `docker-compose.shared.yml` on top of
+`docker-compose.prod.yml`. Releases are automatic: push to `main` → GitHub Actions tests → ECR → SSM runs
+`deploy/aws/deploy-shared.sh` on the server. Daily backup: `deploy/aws/backup-shared.sh` (cron 03:30 IST). See docs/HANDOFF.md.

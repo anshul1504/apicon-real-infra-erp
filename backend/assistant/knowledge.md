@@ -937,3 +937,14 @@ Actions: hover a mail for Archive, Delete and Read/Unread; tick several mails fo
 Writing: Compose (or Reply / Reply all / Forward under a mail). To, "Cc Bcc", Subject, message, 📎 files up to 25 MB in total; Ctrl + Enter sends. Forward carries the original attachments. A copy is put in your Sent folder. Your signature is added at the end.
 Settings: the mailbox name at the bottom left → Mailbox settings: name shown to people, signature, new password (when you change it on the mail server), add another mailbox, make default, disconnect. If the mail server rejects the password the page shows "Sign-in to the mailbox failed" with an Update password button.
 Only Apicon staff can use Mail, and each person sees only their own mailboxes.
+
+## Calendar and online meetings (22 Dec 2026)
+Path: Workspace → [Calendar](/calendar). Views: Day, Week, Month and List (next 30 days); Today and the arrows move the dates. Today's meetings show as pills at the top; a meeting that has started turns green.
+New event: the New button, or click an empty time in Week/Day (a day in Month). Enter a title, the date and start time, pick a length (15 min, 30 min, 1 h, 1½ h, 2 h) or tick All day, add people (Apicon staff only), keep "Online meeting (Jitsi link)" on for a video call, and add a place. "+ Repeat, reminder, notes" gives: repeat (every day, every weekday, every week, every month, with an optional end date), reminder (none, 5/10/15/30 minutes, 1 hour or 1 day before; default 15 minutes), agenda/notes and a colour. If someone you add already has something at that time, the form shows "Busy at this time: name" (only times are shared, never the other event's title).
+Invites: people you add get a bell notification. They open the event and answer Going? Yes / Maybe / No; the organiser is told when someone says No or Maybe. Events you said No to are hidden from your calendar. Changing the time asks everyone to answer again; people added or removed are told.
+Join: open the event → Join meeting opens the Jitsi video room in a new tab with your name filled in (free, no account or app needed on a computer; the Jitsi Meet app on phones). Copy link shares it. Meet now (top bar) starts a 30-minute online meeting at once and notifies the people you pick.
+Cancel: the organiser opens the event → bin button. For a repeating event choose "Only this day" or "All days". Everyone invited is told.
+Add to phone calendar downloads an .ics file for Google Calendar, Outlook or the phone calendar.
+The Tasks tick box also shows your open work tasks (at their due time) and your to-dos with a due date on the calendar; clicking one opens Work Tasks.
+Privacy: each person sees only events they organise or are invited to (admins too). Vendors, contractors and clients cannot use the calendar.
+

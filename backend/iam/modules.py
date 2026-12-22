@@ -29,6 +29,7 @@ MODULES: dict[str, set[str]] = {
     "reports": set(),  # every internal user: Report Center lists only their modules; exports are personal; audit trail needs a grant
     "tasks": set(),  # work tasks: every internal user receives work; managers / admins also assign (worktasks.services)
     "chat": set(),  # team chat (client request): every internal user
+    "calendar": set(),  # calendar and online meetings (client request): every internal user, own events only
     "mail": set(),  # email inbox inside the ERP (client request): every internal user, own mailboxes only
     "search": set(),  # web search inside the ERP (client request): every internal user
     "helpdesk": set(),  # ⭐ IT helpdesk: every internal user (report issues, own tickets, access requests); see for_roles
@@ -42,5 +43,5 @@ def for_roles(roles) -> list[str]:
     if "SUPER_ADMIN" in roles:
         return [m for m in MODULES if m != "portal"]  # includes helpdesk
     out = [m for m, allowed in MODULES.items() if roles & allowed]
-    if roles - EXTERNAL: out += ["tasks", "reports", "chat", "mail", "search", "helpdesk"]  # internal staff only; external parties use their own portal / contacts
+    if roles - EXTERNAL: out += ["tasks", "reports", "chat", "calendar", "mail", "search", "helpdesk"]  # internal staff only; external parties use their own portal / contacts
     return out

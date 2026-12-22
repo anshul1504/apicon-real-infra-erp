@@ -66,6 +66,7 @@ INSTALLED_APPS = [
     "worktasks.apps.WorktasksConfig",
     "chat.apps.ChatConfig",
     "mail.apps.MailConfig",
+    "meetings.apps.MeetingsConfig",
 ]
 
 MIDDLEWARE = [
@@ -145,6 +146,7 @@ CAREERS_ENTITY_CODE = env("CAREERS_ENTITY_CODE", "")  # company for applications
 ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 MAIL_SECRET_KEY = os.environ.get("MAIL_SECRET_KEY", "")  # encrypts saved mailbox passwords (mail.crypto); empty = derived from SECRET_KEY
 MAIL_ALLOW_PRIVATE_HOSTS = os.environ.get("MAIL_ALLOW_PRIVATE_HOSTS", "0") == "1"  # local test mail servers only; never on live
+JITSI_URL = os.environ.get("JITSI_URL", "https://meet.jit.si")  # online meeting rooms (meetings app); a self-hosted Jitsi can replace it
 SEARXNG_URL = os.environ.get("SEARXNG_URL", "")  # self-hosted web search (core.websearch); empty = off
 ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5")
 ASSISTANT_EFFORT = os.environ.get("ASSISTANT_EFFORT", "low")  # chat: low effort keeps replies fast

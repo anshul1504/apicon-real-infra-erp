@@ -14,6 +14,7 @@ class Notification(models.Model):
         HELPDESK = 'helpdesk', 'IT helpdesk'
         TASK = 'task', 'Work task'
         CHAT = 'chat', 'Team chat'
+        MEETING = 'meeting', 'Calendar and meetings'
         SYSTEM = 'system', 'System'
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)

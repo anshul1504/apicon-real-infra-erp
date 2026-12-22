@@ -13,6 +13,7 @@ from core import app_config, health, mobile_api
 from worktasks import api as worktask_api
 from chat import api as chat_api
 from mail import api as mail_api
+from meetings import api as meet_api
 from iam import auth_api, settings_api, profile_api, foundation_api
 from masters import api as masters_api
 from procurement import api as proc_api
@@ -189,6 +190,14 @@ api = [
     path("mail/accounts/<uuid:pk>/attachment", mail_api.attachment),
     path("mail/accounts/<uuid:pk>/send", mail_api.send),
     path("mail/unread", mail_api.unread),
+    path("calendar/events", meet_api.events),
+    path("calendar/events/<uuid:pk>", meet_api.event),
+    path("calendar/events/<uuid:pk>/cancel", meet_api.cancel),
+    path("calendar/events/<uuid:pk>/respond", meet_api.respond),
+    path("calendar/events/<uuid:pk>/ics", meet_api.ics),
+    path("calendar/busy", meet_api.busy),
+    path("calendar/meet-now", meet_api.meet_now),
+    path("calendar/people", meet_api.people),
     path("work-tasks", worktask_api.tasks),
     path("work-tasks/people", worktask_api.people),
     path("work-tasks/<uuid:pk>", worktask_api.task),

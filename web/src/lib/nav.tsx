@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import {
   AppstoreOutlined, AuditOutlined, CustomerServiceOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
   DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
-  UserOutlined, LayoutOutlined, GlobalOutlined, MessageOutlined, MailOutlined,
+  UserOutlined, LayoutOutlined, GlobalOutlined, MessageOutlined, MailOutlined, CalendarOutlined,
 } from "@ant-design/icons";
 
 export type NavLeaf = { key: string; label: string; ready?: boolean; group?: string; srs?: string };
@@ -33,6 +33,8 @@ export const NAV: NavSection[] = [
       desc: "Assign work to your team, track progress and close it after checking" },
     { key: "/chat", module: "chat", label: "Team Chat", icon: <MessageOutlined />, ready: true, phase: "Live", color: "#1E8E4E", badge: "chat",
       desc: "Message colleagues and project teams, share photos and files" },
+    { key: "/calendar", module: "calendar", label: "Calendar", icon: <CalendarOutlined />, ready: true, phase: "Live", color: "#0B7BC1",
+      desc: "Meetings, online video calls, reminders and your task due dates" },
     { key: "/mail", module: "mail", label: "Mail", icon: <MailOutlined />, ready: true, phase: "Live", color: "#C5532F", badge: "mail",
       desc: "Read and send your Apicon or Gmail email inside BridgeLink" },
     { key: "/search", module: "search", label: "Web Search", icon: <GlobalOutlined />, ready: true, phase: "Live", color: "#0E8C7F",

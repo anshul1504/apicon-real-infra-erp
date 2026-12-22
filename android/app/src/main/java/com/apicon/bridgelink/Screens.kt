@@ -191,6 +191,35 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
     }
 }
 
+// ---------------------------------------------- WORKSPACE ----------------------------------------------
+/** Team Chat, Mail, Calendar, Web Search and To-Do — the same screens as the web ERP, opened in the in-app viewer. */
+@Composable fun WorkspaceCard(vm: BridgeViewModel, web: (String) -> Unit) {
+    val mods = vm.me.optJSONArray("modules")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
+    val items = listOfNotNull(
+        if ("chat" in mods || mods.isEmpty()) listOf("Team Chat", "/chat", "chat") else null,
+        if ("mail" in mods || mods.isEmpty()) listOf("Mail", "/mail", "mail") else null,
+        if ("calendar" in mods || mods.isEmpty()) listOf("Calendar", "/calendar", "calendar") else null,
+        listOf("To-Do", "/tasks?view=todo", "todo"),
+        listOf("Web Search", "/search", "search"))
+    val icon = mapOf("chat" to Icons.Default.Send, "mail" to Icons.Default.Email, "calendar" to Icons.Default.DateRange, "todo" to Icons.Default.CheckCircle, "search" to Icons.Default.Search)
+    val tint = mapOf("chat" to Color(0xFF367A3F), "mail" to Color(0xFFDC3545), "calendar" to Color(0xFF0B7BC1), "todo" to Color(0xFF8E5BD0), "search" to Brand.Primary)
+    SectionCard("Workspace") {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            items.forEach { (label, path, key) ->
+                val c = tint.getValue(key); val n = vm.badges[key] ?: 0
+                Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { web(path) }.padding(vertical = 4.dp).testTag("ws_$key"), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(contentAlignment = Alignment.TopEnd) {
+                        Box(Modifier.size(50.dp).clip(RoundedCornerShape(17.dp)).background(Brush.linearGradient(listOf(c.copy(alpha = .16f), c.copy(alpha = .06f)))), contentAlignment = Alignment.Center) { Icon(icon.getValue(key), null, tint = c) }
+                        if (n > 0) Text(if (n > 99) "99+" else "$n", color = Color.White, style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.offset(x = 6.dp, y = (-4).dp).clip(CircleShape).background(Brand.Danger).padding(horizontal = 6.dp, vertical = 1.dp))
+                    }
+                    Spacer(Modifier.height(6.dp)); Text(label, style = MaterialTheme.typography.labelSmall, color = Brand.Ink, maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+        }
+    }
+}
+
 // ---------------------------------------------- HOME ----------------------------------------------
 @Composable fun HomeScreen(vm: BridgeViewModel, scan: () -> Unit, web: (String) -> Unit) {
     val d = vm.dashboard
@@ -231,6 +260,7 @@ val TABS = listOf(TabDef("home", "Home", Icons.Default.Home), TabDef("modules", 
         item {
             Column(Modifier.padding(horizontal = 16.dp).offset(y = (-36).dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (vm.feature("askSpan")) SpanCard { vm.open("span") }
+                WorkspaceCard(vm, web)
                 SectionCard("Quick actions") {
                     val mods = vm.me.optJSONArray("modules")?.let { m -> (0 until m.length()).map { m.getString(it) } } ?: emptyList()
                     val server = vm.cfg.rows("quickActions")  // MB-ADMIN: admin-chosen, role-filtered on the server

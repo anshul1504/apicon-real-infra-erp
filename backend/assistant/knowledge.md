@@ -957,3 +957,5 @@ Add to phone calendar downloads an .ics file for Google Calendar, Outlook or the
 The Tasks tick box also shows your open work tasks (at their due time) and your to-dos with a due date on the calendar; clicking one opens Work Tasks.
 Privacy: each person sees only events they organise or are invited to (admins too). Vendors, contractors and clients cannot use the calendar.
 
+## Android app — Workspace (22 Dec 2026)
+On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do and Web Search, with red unread counts on Team Chat and Mail. They open the same screens as the website inside the app (already signed in). Voice messages: the first time you tap 🎤 the phone asks for microphone permission — allow it. Files you download (chat files, mail attachments) are saved in the phone's Downloads and opened.

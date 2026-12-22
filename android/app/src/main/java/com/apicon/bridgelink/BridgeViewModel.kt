@@ -42,6 +42,8 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
     // ---- app shell (signed in) ----
     var tab by mutableStateOf("home"); private set
     var dashboard by mutableStateOf(JSONObject()); private set
+    /** Unread counts for the Workspace tiles (Team Chat, Mail). */
+    var badges by mutableStateOf(mapOf<String, Int>()); private set
     var notifications by mutableStateOf(JSONObject()); private set
     var notifyTab by mutableStateOf("all"); private set
     var results by mutableStateOf(emptyList<JSONObject>()); private set
@@ -219,7 +221,10 @@ class BridgeViewModel(app: Application) : AndroidViewModel(app) {
         val d = async { api.call("dashboard/role" + ctxQuery()) }
         val a = async { api.call("me/approvals").rows("items") }
         val n = async { api.call("notifications?tab=$notifyTab&limit=40") }
+        val chatN = async { runCatching { api.call("chat/unread").optInt("total") }.getOrDefault(0) }
+        val mailN = async { runCatching { api.call("mail/unread").optInt("total") }.getOrDefault(0) }
         approvals = a.await(); notifications = n.await(); dashboard = d.await()
+        badges = mapOf("chat" to chatN.await(), "mail" to mailN.await())
     }
     fun open(target: String) {
         tab = target; error = ""; notice = ""

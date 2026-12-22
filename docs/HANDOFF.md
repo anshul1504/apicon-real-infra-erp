@@ -490,3 +490,9 @@ Vendor VN-01–06 plus debarment and Work & Contractors WK-01–10 are complete 
 - Web: `pages/hr/Hiring.tsx` (MatchCard, RoundsPanel, LettersPanel, BgvPanel, ScreeningCard, LetterTemplates), `pages/careers/CandidatePortal.tsx` at `/join/:token`.
 - Mails go to candidates only for mailable addresses (example.com / .demo never mailed); if not mailed, HR gets the link to share. Dev backend points at the real SMTP — use example.com addresses in checks.
 - Tests: `hr/tests/test_hiring.py` (5). Browser check: auto shortlist 98% / auto reject 10%, plan + schedule 3 rounds (one video), results, offer sent, candidate accepted on a 390 px phone, joining letter, 7 documents uploaded, verified, cleared → confirmed; no JS errors.
+
+## Android — Workspace tiles (2026-12-22)
+- `Screens.kt` `WorkspaceCard` (Chat, Mail, Calendar, To-Do `/tasks?view=todo`, Web Search) opens routes in the in-app viewer; `BridgeViewModel.badges` from `chat/unread` + `mail/unread` on dashboard load.
+- `ErpWeb.kt`: `onPermissionRequest` grants only RESOURCE_AUDIO_CAPTURE for our origin after the RECORD_AUDIO runtime prompt (`MicPermission`, MainActivity); `DownloadBridge` JS interface + shim turns `<a download href="blob:">` into a file in Downloads (MediaStore, API 29+; app files dir below).
+- Microphone in a WebView needs a secure page: works on https (release) and on `127.0.0.1` with `adb reverse`; not on `http://10.0.2.2`.
+- Build: JDK 17 (`/opt/homebrew/opt/openjdk@17`), `ANDROID_HOME=~/Library/Android/sdk`; `./gradlew assembleDebug testDebugUnitTest` passes. Not yet checked on a device (the running emulator was stuck on a system update screen).

@@ -24,9 +24,15 @@ class MainActivity : ComponentActivity() {
     private val pickFiles = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.GetMultipleContents()) { uris ->
         pending?.onReceiveValue(uris.toTypedArray()); pending = null
     }
+    private var micAnswer: ((Boolean) -> Unit)? = null
+    private val askMic = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { ok -> micAnswer?.invoke(ok); micAnswer = null }
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge(statusBarStyle = SystemBarStyle.dark(Brand.Dark.toArgb()))
         super.onCreate(savedInstanceState)
+        MicPermission.ask = { answer ->
+            if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) answer(true)
+            else { micAnswer = answer; askMic.launch(android.Manifest.permission.RECORD_AUDIO) }
+        }
         FilePick.launch = { cb -> pending?.onReceiveValue(null); pending = cb; pickFiles.launch("*/*") }
         setContent {
             BridgeTheme {

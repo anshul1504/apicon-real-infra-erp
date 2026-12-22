@@ -34,6 +34,40 @@ import java.net.URI
 /** Bridge for <input type=file> inside the in-app ERP viewer (set by MainActivity). */
 object FilePick { var launch: ((ValueCallback<Array<Uri>>) -> Unit)? = null }
 
+/** Microphone for voice messages in Team Chat: asks Android for RECORD_AUDIO, then answers the page (set by MainActivity). */
+object MicPermission { var ask: (((Boolean) -> Unit) -> Unit)? = null }
+
+/** Pages save files with <a download href="blob:…">, which a WebView ignores. This shim hands the bytes to the app instead. */
+private const val DOWNLOAD_SHIM = """(function(){if(window.__blDl)return;window.__blDl=1;var c=HTMLAnchorElement.prototype.click;
+HTMLAnchorElement.prototype.click=function(){var h=this.href||'';if(this.hasAttribute('download')&&h.indexOf('blob:')===0&&window.BridgeLinkApp){var n=this.getAttribute('download')||'file';
+fetch(h).then(function(r){return r.blob()}).then(function(b){var f=new FileReader();f.onload=function(){var s=String(f.result);BridgeLinkApp.save(s.substring(s.indexOf(',')+1),n,b.type||'application/octet-stream')};f.readAsDataURL(b)});return}return c.call(this)}})();"""
+
+/** Receives files from the page and puts them in the phone's Downloads, then opens them. */
+class DownloadBridge(private val ctx: android.content.Context) {
+    @android.webkit.JavascriptInterface fun save(base64: String, name: String, mime: String) {
+        val clean = name.replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120).ifBlank { "file" }
+        val main = android.os.Handler(android.os.Looper.getMainLooper())
+        runCatching {
+            val bytes = android.util.Base64.decode(base64, android.util.Base64.DEFAULT)
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.Downloads.DISPLAY_NAME, clean); put(android.provider.MediaStore.Downloads.MIME_TYPE, mime)
+                }
+                val uri = ctx.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: error("no uri")
+                ctx.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                main.post {
+                    android.widget.Toast.makeText(ctx, "Saved to Downloads: $clean", android.widget.Toast.LENGTH_SHORT).show()
+                    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }
+            } else {
+                val dir = ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_DOWNLOADS) ?: ctx.filesDir
+                java.io.File(dir, clean).writeBytes(bytes)
+                main.post { android.widget.Toast.makeText(ctx, "Saved in BridgeLink downloads: $clean", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }.onFailure { main.post { android.widget.Toast.makeText(ctx, "Could not save the file", android.widget.Toast.LENGTH_SHORT).show() } }
+    }
+}
+
 /**
  * In-app ERP viewer: every ERP form / record opens here, signed in with the app's session, instead of an external
  * browser. Only this server's origin loads inside; any other link goes to the system browser. The access token is
@@ -76,6 +110,8 @@ object FilePick { var launch: ((ValueCallback<Array<Uri>>) -> Unit)? = null }
                     settings.allowContentAccess = true
                     settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                     settings.userAgentString = settings.userAgentString + " BridgeLinkApp/${BuildConfig.VERSION_NAME}"
+                    settings.mediaPlaybackRequiresUserGesture = true
+                    addJavascriptInterface(DownloadBridge(ctx.applicationContext), "BridgeLinkApp")
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                             val u = req.url
@@ -91,10 +127,20 @@ object FilePick { var launch: ((ValueCallback<Array<Uri>>) -> Unit)? = null }
                             }
                         }
                         override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) { canBack = view.canGoBack() }
+                        override fun onPageFinished(view: WebView, url: String?) {
+                            if (url != null && sameOrigin(Uri.parse(url))) view.evaluateJavascript(DOWNLOAD_SHIM, null)
+                        }
                     }
                     webChromeClient = object : WebChromeClient() {
                         override fun onProgressChanged(view: WebView, p: Int) { progress = p }
                         override fun onReceivedTitle(view: WebView, t: String?) { if (!t.isNullOrBlank() && !t.startsWith("http")) title = t }
+                        override fun onPermissionRequest(request: android.webkit.PermissionRequest) {
+                            // only our own ERP pages, and only the microphone (voice messages)
+                            val mic = android.webkit.PermissionRequest.RESOURCE_AUDIO_CAPTURE
+                            if (!sameOrigin(request.origin) || request.resources.any { it != mic }) { request.deny(); return }
+                            val ask = MicPermission.ask ?: run { request.deny(); return }
+                            ask { ok -> if (ok) request.grant(arrayOf(mic)) else request.deny() }
+                        }
                         override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                             val l = FilePick.launch ?: return false
                             l(cb); return true

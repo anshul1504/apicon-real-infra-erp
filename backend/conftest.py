@@ -22,3 +22,17 @@ def client_for(seeded):
         c.force_authenticate(User.objects.get(username=username))
         return c
     return make
+
+
+def pytest_collection_modifyitems(config, items):
+    """CI sharding: CI_SHARD="i/n" keeps the test files whose stable hash falls in shard i of n."""
+    shard = os.environ.get("CI_SHARD", "")
+    if "/" not in shard: return
+    import zlib
+    i, n = (int(x) for x in shard.split("/"))
+    keep, drop = [], []
+    for item in items:
+        (keep if zlib.crc32(item.nodeid.split("::")[0].encode()) % n == i else drop).append(item)
+    if drop:
+        config.hook.pytest_deselected(items=drop)
+        items[:] = keep

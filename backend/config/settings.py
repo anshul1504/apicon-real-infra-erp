@@ -197,7 +197,7 @@ QR_PUBLIC_BASE_URL = env("QR_PUBLIC_BASE_URL", "http://localhost:8000")
 WEB_APP_URL = env("WEB_APP_URL", "http://localhost:5173")
 
 # Email (OTP delivery). Dev: Mailpit at http://localhost:8025. Prod: real SMTP via env.
-EMAIL_BACKEND = env("EMAIL_BACKEND", "django.core.mail.backends.smtp.EmailBackend")
+EMAIL_BACKEND = env("EMAIL_BACKEND", "core.mail_routing.RoutingBackend")  # plain SMTP unless SES_SMTP_* are set
 EMAIL_HOST = env("EMAIL_HOST", "localhost")
 EMAIL_PORT = int(env("EMAIL_PORT", "1025"))
 EMAIL_HOST_USER = env("EMAIL_HOST_USER", "")

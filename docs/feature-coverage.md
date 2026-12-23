@@ -521,3 +521,4 @@ Release gate (2026-12-09): Vendor VN-01–06 + debarment and Work & Contractors 
 | ACC-ROLE-CHANGE | Settings → Role assignments → Edit | `PATCH /api/v1/settings/assignments/{id}` with new `role` | SUPER_ADMIN, ORG_ADMIN | test_change_role_on_assignment_keeps_scope_and_history | Done |
 | PL-01-WT | Project master → Structure / work type | `POST/PATCH /api/v1/project-master` `workType` | PLANNER, PM | test_suspension_truss_girder_and_fob_work_types | Done |
 | PL-01-MAP | Project master → Location | `POST/PATCH /api/v1/project-master` `mapLink` | PLANNER, PM | test_project_location_map_link | Done |
+| PL-01-WTF | Projects register → Work type filter | `GET /api/v1/project-master` (`choices.workTypes`) | all project viewers | UI filter (no API change); covered by test_suspension_truss_girder_and_fob_work_types | Done |

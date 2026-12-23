@@ -18,9 +18,9 @@ const when=(v:string)=>v?new Date(v).toLocaleString('en-IN',{timeZone:'Asia/Kolk
 async function download(){const blob=await api<Blob>('/project-master/export',{responseType:'blob'});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download='project-master.csv';a.click();setTimeout(()=>URL.revokeObjectURL(u),1000);}
 
 export function ProjectMasterList(){
- const {entity}=useCtx();const [text,setText]=useState(''),[status,setStatus]=useState('all');
+ const {entity}=useCtx();const [text,setText]=useState(''),[status,setStatus]=useState('all'),[workType,setWorkType]=useState('all');
  const q=useQuery({queryKey:['project-master',entity?.id],queryFn:()=>api(`/project-master${entity?`?entity=${entity.id}`:''}`)});
- const rows:any[]=q.data?.items??[];const visible=searchRows(status==='all'?rows:rows.filter(r=>r.status===status),text);
+ const rows:any[]=q.data?.items??[];const visible=searchRows(rows.filter(r=>(status==='all'||r.status===status)&&(workType==='all'||r.workType===workType)),text);
  const canCreate=(q.data?.permissions.createEntities??[]).length>0;
  return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader title="Projects" sub="Project master — client authority, package, sites, stores, team and calendar; activated after setup review, closed after open-item review." actions={<Space wrap><Button icon={<DownloadOutlined/>} onClick={()=>download()}>Export CSV</Button>{canCreate&&<Link to={BASE+'/new'}><Button type="primary" icon={<PlusOutlined/>}>New project</Button></Link>}</Space>}/>
  <RegisterOverview loading={q.isLoading} metrics={[
@@ -29,7 +29,7 @@ export function ProjectMasterList(){
   {label:'Active',value:rows.filter(r=>r.status==='active').length,hint:'Open for transactions',tone:'green',onClick:()=>setStatus('active')},
   {label:'Contract value',value:money(rows.filter(r=>r.status!=='closed').reduce((n,r)=>n+Number(r.contractValue||0),0)),hint:'Draft + active · INR',tone:'slate'},
  ]}/>
- <Card className="card register-card">{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterToolbar title="Project register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="Project status" value={status} onChange={setStatus} style={{minWidth:160}} options={[{value:'all',label:'All statuses'},{value:'draft',label:'Draft'},{value:'active',label:'Active'},{value:'closed',label:'Closed'}]}/></RegisterToolbar>
+ <Card className="card register-card">{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterToolbar title="Project register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="Project status" value={status} onChange={setStatus} style={{minWidth:160}} options={[{value:'all',label:'All statuses'},{value:'draft',label:'Draft'},{value:'active',label:'Active'},{value:'closed',label:'Closed'}]}/><Select aria-label="Work type" value={workType} onChange={setWorkType} style={{minWidth:200}} options={[{value:'all',label:'All work types'},...((q.data?.choices?.workTypes??[]) as string[]).map(v=>({value:v,label:label(v)}))]}/></RegisterToolbar>
  <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:1000}} pagination={{pageSize:20,hideOnSinglePage:true}} columns={[
   {title:'Project',render:(_,r:any)=><div className="vd-name"><Link to={`${BASE}/${r.id}`}><b>{r.code}</b></Link><small>{r.name}</small></div>},
   {title:'Client',render:(_,r:any)=><div className="vd-name"><span>{label(r.clientAuthority)}</span><small>{r.clientName||'—'}</small></div>},

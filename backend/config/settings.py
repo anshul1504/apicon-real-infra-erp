@@ -206,6 +206,12 @@ EMAIL_USE_TLS = env("EMAIL_USE_TLS", "0") == "1"
 EMAIL_USE_SSL = env("EMAIL_USE_SSL", "0") == "1"
 EMAIL_TIMEOUT = 20
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", "BridgeLink ERP <no-reply@apicon.local>")
+# outside addresses via AWS SES when EMAIL_BACKEND=core.mail_routing.RoutingBackend (see that module)
+SES_SMTP_HOST = env("SES_SMTP_HOST", "")
+SES_SMTP_PORT = int(env("SES_SMTP_PORT", "465"))
+SES_SMTP_USER = env("SES_SMTP_USER", "")
+SES_SMTP_PASSWORD = env("SES_SMTP_PASSWORD", "")
+MAIL_LOCAL_DOMAINS = env("MAIL_LOCAL_DOMAINS", "apicon.in").split(",")
 
 CACHES = {"default": {"BACKEND": "django.core.cache.backends.redis.RedisCache", "LOCATION": env("REDIS_URL", "redis://localhost:6379/1")}}
 _XDIST = os.environ.get("PYTEST_XDIST_WORKER", "")  # parallel test workers: one Redis database each (cache.clear() flushes a whole db)

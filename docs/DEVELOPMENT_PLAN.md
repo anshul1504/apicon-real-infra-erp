@@ -309,3 +309,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-22 | Role assignment's role is now editable: saving a new role revokes the old assignment (audited) and creates a new one with the same scope from today, instead of forcing revoke + recreate. | RBAC |
 | 2026-12-22 | Client-requested project work types added: SUSPENSION_BRIDGE, TRUSS_GIRDER_BRIDGE, FOB. | Projects |
 | 2026-12-22 | Client request: project form drops chainage from/to (columns kept for old data) and adds a location map link (http/https URL only). | Projects |
+| 2026-12-23 | Role access audit: module visibility now follows register grants (design roles, store keeper, QA inspector/lead, accountant, org admin had grants without the module in their menu). Automated all-role audit test added. | RBAC |

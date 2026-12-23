@@ -522,3 +522,4 @@ Release gate (2026-12-09): Vendor VN-01–06 + debarment and Work & Contractors 
 | PL-01-WT | Project master → Structure / work type | `POST/PATCH /api/v1/project-master` `workType` | PLANNER, PM | test_suspension_truss_girder_and_fob_work_types | Done |
 | PL-01-MAP | Project master → Location | `POST/PATCH /api/v1/project-master` `mapLink` | PLANNER, PM | test_project_location_map_link | Done |
 | PL-01-WTF | Projects register → Work type filter | `GET /api/v1/project-master` (`choices.workTypes`) | all project viewers | UI filter (no API change); covered by test_suspension_truss_girder_and_fob_work_types | Done |
+| ACC-AUDIT | Sidebar / module launcher, all registers | `GET /api/v1/me`, `GET /api/v1/mobile/registers/{resource}` | all 42 roles | test_every_role_sees_the_modules_of_its_register_grants, test_every_role_opens_its_registers_and_nothing_else | Done |

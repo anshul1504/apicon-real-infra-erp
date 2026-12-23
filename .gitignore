@@ -22,6 +22,7 @@ backups/
 
 # Production secrets (server only)
 deploy/aws/.env.production
+deploy/aws/ses-smtp.env
 
 # pip installs made inside the dev container
 backend/.cache/

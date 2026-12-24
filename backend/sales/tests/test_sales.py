@@ -317,3 +317,20 @@ def test_assistant_search_sales_is_scoped_and_lists_outstanding_certificates(see
     assert hit and Decimal(hit[0]['outstandingINR']) == Decimal(x['outstanding']) and hit[0]['link'].startswith('/sales/certified/')
     assert run(User.objects.get(username='pm.met'), 'search_sales', {'kind': 'bills'}) == []
     assert run(User.objects.get(username='accounts'), 'search_sales', {'kind': 'measurements'}) == []
+
+
+def test_einvoice_json_and_irn_on_approved_bill(seeded, client_for):
+    from core.models import LegalEntity
+    from sales.models import RaBill, SalesOrder
+    a = agreement_with_boq(client_for); approved_order(client_for, a)
+    b = approved_bill(client_for, a, [measured(client_for, a, 4)]); c = client_for('billing.sky')
+    rb = RaBill.objects.get(pk=b['id'])
+    LegalEntity.objects.filter(pk=rb.entity_id).update(gstin='08AABCA1234F1Z5', pincode='302001', city='Jaipur')
+    SalesOrder.objects.filter(pk=rb.order_id).update(client_gstin='')
+    assert c.get(f"/api/v1/ra-bills/{b['id']}/einvoice").status_code == 409            # client GSTIN missing → not ready
+    SalesOrder.objects.filter(pk=rb.order_id).update(client_gstin='08AAAGP0001A1Z9')
+    j = c.get(f"/api/v1/ra-bills/{b['id']}/einvoice").data
+    assert j['ItemList'][0]['HsnCd'] == '9954' and j['ValDtls']['IgstVal'] == 0 and j['ValDtls']['CgstVal'] + j['ValDtls']['SgstVal'] == float(rb.gst_amount)
+    assert c.post(f"/api/v1/ra-bills/{b['id']}/einvoice", {'irn': 'x', 'ackNo': '1', 'ackDate': TODAY()}, format='json').status_code in (400, 422)
+    r = c.post(f"/api/v1/ra-bills/{b['id']}/einvoice", {'irn': 'a' * 64, 'ackNo': '112410000123456', 'ackDate': TODAY(), 'signedQr': 'eyJ.x.y'}, format='json')
+    assert r.status_code == 200 and r.data['einvoice']['irn'] == 'a' * 64 and not r.data['einvoice']['canRecord']

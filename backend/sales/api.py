@@ -12,7 +12,7 @@ from rest_framework.response import Response
 from core.api.idempotency import idempotent
 from core.api.scoped import ScopedViewSetMixin
 from core.models import Project, Site
-from core.services import DomainError
+from core.services import DomainError, audit
 from projects.models import ClientAgreement, BillOfQuantities, PriceVariationClaim, ContractAdvance
 from workflow import engine
 from . import services as svc
@@ -361,11 +361,25 @@ class RaBillViewSet(Base):
                       'client': {'name': b.order.client_name, 'division': b.order.client_division, 'gstin': b.order.client_gstin, 'contractRef': b.order.contract_ref},
                       'company': {'name': b.entity.name, 'address': b.entity.address, 'city': b.entity.city, 'state': b.entity.state, 'gstin': b.entity.gstin, 'pan': b.entity.pan},
                       'agreement': {'agreementNo': b.agreement.agreement_no, 'loaNo': b.agreement.loa_no, 'contractValue': s(b.agreement.contract_value), 'name': b.project.name},
-                      'approvals': self.approvals(b), 'files': files(b)})
+                      'approvals': self.approvals(b), 'files': files(b),
+                      'einvoice': {'irn': b.irn, 'ackNo': b.irn_ack_no, 'ackDate': b.irn_ack_date, 'signedQr': b.irn_signed_qr,
+                                   'canRecord': b.status == 'approved' and not b.irn and can_dispatch}})
         return d
 
     def list(self, request): return Response({'items': [self.out(b) for b in self.filtered()], 'nextCursor': None})
     def retrieve(self, request, pk=None): return Response(self.out(self._get(pk), True))
+
+    @action(detail=True, methods=['get', 'post'])
+    def einvoice(self, request, pk=None):
+        # ⭐ GET: NIC IRP schema JSON for upload; POST: record IRN / ack / signed QR returned by the IRP
+        from . import einvoice as ei
+        b = self._get(pk)
+        if request.method == 'GET': return Response(ei.payload(b))
+        if not self.authz.can('ra_bill', 'dispatch', b).allowed: raise DomainError('Not allowed', code='FORBIDDEN', status=403)
+        if b.status != 'approved': raise DomainError('Only an approved bill can carry an IRN', code='NOT_APPROVED', status=409)
+        ei.record(b, request.data)
+        audit('ra_bill.irn_recorded', b, actor=request.user, data={'irn': b.irn, 'ackNo': b.irn_ack_no})
+        return Response(self.out(self._get(pk), True))
 
     @action(detail=False, methods=['get'])
     def available(self, request):

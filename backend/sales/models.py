@@ -125,6 +125,11 @@ class RaBill(Envelope):
     abstract_hash = models.CharField(max_length=64, blank=True)
     remarks = models.TextField(blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
+    # ⭐ GST e-invoice (IRP): IRN, acknowledgement and the signed QR string returned by the portal
+    irn = models.CharField(max_length=64, blank=True)
+    irn_ack_no = models.CharField(max_length=20, blank=True)
+    irn_ack_date = models.DateTimeField(null=True, blank=True)
+    irn_signed_qr = models.TextField(blank=True)
 
     class Meta(Envelope.Meta):
         constraints = [models.UniqueConstraint(fields=['agreement', 'ra_no', 'revision'], name='unique_ra_bill_revision'),

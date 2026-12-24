@@ -331,3 +331,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | LWF in payroll configuration and runs. Migration hr 0010. Indian-company gap audit. |
 | 2026-12-24 | GSTR-2B reconciliation upload (JSON / Excel / CSV) against posted bills. Indian-company gap audit. |
 | 2026-12-24 | Completion certificate + DLP tracking with retention / guarantee reminders. Migration projects 0018. Indian govt-contract gap audit. |
+| 2026-12-24 | GST e-invoice (IRN) on RA bills | Indian GST compliance (turnover > ₹5 Cr) beyond SRS; offline IRP JSON + manual IRN capture, no GSP credentials stored | Billing |

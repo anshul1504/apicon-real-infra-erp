@@ -50,6 +50,10 @@ class PayrollConfig(Envelope):
     esi_wage_limit = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('21000'))
     pt_state = models.CharField(max_length=60, default='Maharashtra')
     pt_slabs = models.JSONField(default=list)
+    # ⭐ Labour Welfare Fund (state act): fixed contribution deducted in the listed months (e.g. Maharashtra June & December)
+    lwf_employee = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0'))
+    lwf_employer = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0'))
+    lwf_months = models.JSONField(default=list)
     ot_basis = models.CharField(max_length=10, default='basic')  # hourly rate from basic or full gross
     ot_divisor_days = models.PositiveIntegerField(default=26)
     ot_hours_per_day = models.PositiveIntegerField(default=8)

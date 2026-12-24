@@ -271,6 +271,9 @@ export function PayrollConfigForm(){
   <Form.Item name="otBasis" label="OT hourly rate from"><Select options={[{value:'basic',label:'Basic'},{value:'gross',label:'Gross'}]}/></Form.Item>
   <Form.Item name="otDivisorDays" label="OT divisor days"><InputNumber min={1} max={31} className="full-width"/></Form.Item><Form.Item name="otHoursPerDay" label="Hours per day"><InputNumber min={1} max={12} className="full-width"/></Form.Item>
   <Form.Item name="ptState" label="Profession tax state"><Input maxLength={60}/></Form.Item></div>
+ <div className="wo-form-grid"><Form.Item name="lwfEmployee" label="LWF — employee ₹" extra="State Labour Welfare Fund; 0 = not applicable"><InputNumber min={0} style={{width:'100%'}}/></Form.Item>
+  <Form.Item name="lwfEmployer" label="LWF — employer ₹"><InputNumber min={0} style={{width:'100%'}}/></Form.Item>
+  <Form.Item name="lwfMonths" label="LWF deducted in" extra="e.g. Maharashtra: June & December"><Select mode="multiple" options={['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m,i)=>({value:i+1,label:m}))}/></Form.Item></div>
  <Card size="small" title="Profession tax slabs (monthly gross)" className="nested-card" style={{marginBottom:12}}><Form.List name="ptSlabs">{(fields,{add,remove})=><>{fields.map(f=><Space key={f.key} align="baseline" wrap>
    <Form.Item name={[f.name,'upTo']} label="Gross up to (blank = above)"><InputNumber min={0} style={{width:180}}/></Form.Item><Form.Item name={[f.name,'amount']} label="PT ₹" rules={[{required:true}]}><InputNumber min={0} max={2500} style={{width:120}}/></Form.Item>
    <Form.Item name={[f.name,'february']} label="February ₹ (if different)"><InputNumber min={0} max={2500} style={{width:160}}/></Form.Item><Button danger onClick={()=>remove(f.name)}>Remove</Button></Space>)}
@@ -287,6 +290,6 @@ export function PayrollConfigDetail(){
  <DocSteps steps={[{key:'draft',label:'Draft'},{key:'in_review',label:'Payroll checker'},{key:'approved',label:'Signed off'}]} status={d.status}/>
  {d.inUse&&<Alert type="success" showIcon message="This version is used by payroll runs from its effective month"/>}
  <Card className="card"><Descriptions bordered size="small" column={{xs:1,md:3}} items={[...PCT.map(([k,l])=>({label:l,children:`${d[k]} %`})),{label:'PF / EPS ceiling',children:inr(d.pfCeiling)},{label:'EPS stops at age',children:d.epsAgeLimit},{label:'ESI wage limit',children:inr(d.esiWageLimit)},
-  {label:'OT rate',children:`${label(d.otBasis)} ÷ ${d.otDivisorDays} × ${d.otHoursPerDay} h`},{label:'PT state',children:d.ptState},{label:'PT slabs',span:3,children:d.ptSlabs.map((s:any)=>`${s.upTo?`≤ ${inr(s.upTo)}`:'above'}: ${inr(s.amount)}${s.february?` (Feb ${inr(s.february)})`:''}`).join(' · ')},{label:'Notes',span:3,children:d.notes||'—'}]}/></Card>
+  {label:'OT rate',children:`${label(d.otBasis)} ÷ ${d.otDivisorDays} × ${d.otHoursPerDay} h`},{label:'PT state',children:d.ptState},{label:'LWF',children:Number(d.lwfEmployee)?`₹${d.lwfEmployee} + ₹${d.lwfEmployer} employer · months ${(d.lwfMonths??[]).join(', ')}`:'Not applicable'},{label:'PT slabs',span:3,children:d.ptSlabs.map((s:any)=>`${s.upTo?`≤ ${inr(s.upTo)}`:'above'}: ${inr(s.amount)}${s.february?` (Feb ${inr(s.february)})`:''}`).join(' · ')},{label:'Notes',span:3,children:d.notes||'—'}]}/></Card>
  <Card className="card" title="Approval trail"><ApprovalHistory items={d.approvals}/></Card></Space>;
 }

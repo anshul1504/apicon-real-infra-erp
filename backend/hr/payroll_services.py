@@ -30,7 +30,7 @@ LIVE = ('active', 'notice')
 NOT_ESI = {'reimbursement'}  # reimbursements are not wages (ESI Act s.2(22))
 LABELS = {'basic': 'Basic', 'hra': 'HRA', 'conveyance': 'Conveyance', 'special': 'Special allowance', 'other': 'Other allowance', 'ot': 'Overtime',
           'pf': 'Provident fund (employee)', 'esi': 'ESI (employee)', 'pt': 'Profession tax', 'loan': 'Loan / advance recovery',
-          'pf_er': 'EPF (employer)', 'eps': 'EPS (employer)', 'edli': 'EDLI', 'pf_admin': 'PF admin charges', 'esi_er': 'ESI (employer)'}
+          'pf_er': 'EPF (employer)', 'eps': 'EPS (employer)', 'edli': 'EDLI', 'pf_admin': 'PF admin charges', 'esi_er': 'ESI (employer)', 'lwf': 'Labour welfare fund', 'lwf_er': 'Labour welfare fund (employer)'}
 EXC = {'NO_PAY_STRUCTURE': 'Salary structure missing', 'UAN_MISSING': 'PF applicable but UAN missing', 'ESIC_MISSING': 'ESI applicable but ESIC number missing',
        'NO_BANK': 'Bank account / IFSC missing', 'NEGATIVE_NET': 'Deductions exceed earnings', 'NO_ATTENDANCE': 'No frozen attendance in this month',
        'LOAN_CAPPED': 'Loan recovery reduced to the deduction limit', 'ESI_REVIEW': 'Gross within ESI limit but ESI not applicable — review coverage',
@@ -59,7 +59,7 @@ def _save(obj, msgs):
 
 # ---- HR-08 statutory configuration ---------------------------------------------------------------------------------------
 CONFIG_FIELDS = ['name', 'pf_employee_pct', 'pf_employer_pct', 'eps_pct', 'pf_ceiling', 'edli_pct', 'pf_admin_pct', 'eps_age_limit', 'esi_employee_pct',
-                 'esi_employer_pct', 'esi_wage_limit', 'pt_state', 'pt_slabs', 'ot_basis', 'ot_divisor_days', 'ot_hours_per_day', 'max_deduction_pct', 'notes',
+                 'esi_employer_pct', 'esi_wage_limit', 'pt_state', 'pt_slabs', 'lwf_employee', 'lwf_employer', 'lwf_months', 'ot_basis', 'ot_divisor_days', 'ot_hours_per_day', 'max_deduction_pct', 'notes',
                  'effective_date']
 
 
@@ -140,7 +140,7 @@ def config_snapshot(c):
                                                   ('epsAgeLimit', 'eps_age_limit'), ('esiEmployeePct', 'esi_employee_pct'), ('esiEmployerPct', 'esi_employer_pct'),
                                                   ('esiWageLimit', 'esi_wage_limit'), ('otBasis', 'ot_basis'), ('otDivisorDays', 'ot_divisor_days'),
                                                   ('otHoursPerDay', 'ot_hours_per_day'), ('maxDeductionPct', 'max_deduction_pct'), ('ptState', 'pt_state')]},
-            'ptSlabs': c.pt_slabs}
+            'ptSlabs': c.pt_slabs, 'lwfEmployee': str(c.lwf_employee), 'lwfEmployer': str(c.lwf_employer), 'lwfMonths': c.lwf_months or []}
 
 
 def pt_for(slabs, gross, month):
@@ -501,6 +501,9 @@ def calc_line(run, emp, cfg, adjustments, hold=''):
         if regular and gross - reimb:
             pt = pt_for(cfg.pt_slabs, gross - reimb, s.month)
             if pt: deductions.append({'code': 'pt', 'label': f'{LABELS["pt"]} ({cfg.pt_state})', 'amount': s2(pt)})
+        if regular and cfg.lwf_employee and s.month in (cfg.lwf_months or []):
+            deductions.append({'code': 'lwf', 'label': LABELS['lwf'], 'amount': s2(cfg.lwf_employee)})
+            if cfg.lwf_employer: employer.append({'code': 'lwf_er', 'label': LABELS['lwf_er'], 'amount': s2(cfg.lwf_employer)})
     # ⭐ TDS on salary: auto-computed on regular runs unless HR entered a manual TDS adjustment
     if regular and gross - reimb and not any(x['code'] == 'tds' for x in deductions):
         from .income_tax import monthly_tds
@@ -719,8 +722,9 @@ def journal(run):
         parts = [((p['projectId'], p['code']), Decimal(p['days'])) for p in L.projects]
         er_pf = sum((Decimal(x['amount']) for x in L.employer if x['code'] in ('pf_er', 'eps', 'edli', 'pf_admin')), Z)
         er_esi = sum((Decimal(x['amount']) for x in L.employer if x['code'] == 'esi_er'), Z)
+        er_lwf = sum((Decimal(x['amount']) for x in L.employer if x['code'] == 'lwf_er'), Z)
         reimb = sum((Decimal(x['amount']) for x in L.earnings if x['code'] == 'reimbursement'), Z)
-        for acct, amt in [('SALARY_AND_WAGES', L.gross - reimb), ('STAFF_REIMBURSEMENTS', reimb), ('EMPLOYER_PF_CONTRIBUTION', er_pf), ('EMPLOYER_ESI_CONTRIBUTION', er_esi)]:
+        for acct, amt in [('SALARY_AND_WAGES', L.gross - reimb + er_lwf), ('STAFF_REIMBURSEMENTS', reimb), ('EMPLOYER_PF_CONTRIBUTION', er_pf), ('EMPLOYER_ESI_CONTRIBUTION', er_esi)]:
             for k, a in _split(amt, parts): add(dr, (acct, k), a)
         add(cr, ('NET_SALARY_PAYABLE', None), L.net)
         for x in L.deductions:
@@ -728,6 +732,7 @@ def journal(run):
             add(cr, (acct, None), x['amount'])
         add(cr, ('PF_PAYABLE', None), er_pf)
         add(cr, ('ESI_PAYABLE', None), er_esi)
+        add(cr, ('OTHER_RECOVERIES', None), er_lwf)  # LWF payable (employee + employer share) to the state board
     rows = [row(a, debit=v, project=(k if k and k[1] != 'HO' else (None, 'HO'))) for (a, k), v in sorted(dr.items(), key=lambda kv: (kv[0][0], kv[0][1][1] or ''))]
     rows += [row(a, credit=v) for (a, _), v in sorted(cr.items())]
     return rows

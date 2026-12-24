@@ -1,8 +1,8 @@
 import {Fragment,useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,DatePicker,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tabs,Tag,Timeline,Tooltip,Typography} from 'antd';
-import {CheckCircleOutlined,DownloadOutlined,EditOutlined,FileExcelOutlined,MinusCircleOutlined,PlusOutlined,SafetyCertificateOutlined,SyncOutlined,WarningOutlined} from '@ant-design/icons';
+import {Alert,App,Button,Card,DatePicker,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tabs,Tag,Timeline,Tooltip,Typography,Upload} from 'antd';
+import {CheckCircleOutlined,DownloadOutlined,EditOutlined,FileExcelOutlined,MinusCircleOutlined,PlusOutlined,SafetyCertificateOutlined,SyncOutlined,UploadOutlined,WarningOutlined} from '@ant-design/icons';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
@@ -185,6 +185,7 @@ export function TaxWorking({kind}:{kind:'gst'|'tds'}){
   sub={kind==='gst'?'Monthly working schedules from approved client certificates (outward) and posted supplier / contractor bills (inward reference), reconciled to the GST ledgers. Match the inward schedule with the portal GSTR-2B before claiming ITC.':'TDS deducted by us under 194C (contractors), 194Q (goods) and 192 (salary), reconciled to the TDS ledgers, plus income-tax TDS and GST-TDS deducted from our bills by government clients.'}
   actions={<Space><DatePicker picker="month" value={dayjs(`${month}-01`)} format="MMM YYYY" allowClear={false} disabledDate={c=>c.isAfter(dayjs(),'month')} onChange={x=>x&&setMonth(x.format('YYYY-MM'))}/>{d?.canPrepare&&<Button type="primary" icon={<SafetyCertificateOutlined/>} loading={busy} onClick={prepare}>Prepare working paper</Button>}</Space>}>
   {!d?<Loading r={r} what="working"/>:<TaxBody kind={kind} d={d}/>}
+  {kind==='gst'&&<Gstr2bRecon entityId={d?.entity?.id} month={month}/>}
   {d?.papers?.length>0&&<Card className="card" title="Working papers for this month"><Table size="small" rowKey="id" pagination={false} dataSource={d.papers} columns={[{title:'Paper',render:(_:any,x:any)=><Link to={`/accounts/tax/${x.id}`}>{x.documentNo}</Link>},{title:'Prepared',render:(_:any,x:any)=>dt(x.generatedAt)},{title:'Reconciled',render:(_:any,x:any)=>x.reconciled?<Tag color="green">Yes</Tag>:<Tag color="gold">Open items {x.unresolved}</Tag>},{title:'State',dataIndex:'status',render:tag}]}/></Card>}
  </Shell>;
 }
@@ -356,4 +357,23 @@ export function ComplianceCalendar(){
    <Form form={form} layout="vertical" onFinish={save}><Form.Item name="filedOn" label="Filed / paid on" rules={[{required:true}]}><DatePicker format="DD MMM YYYY" disabledDate={c=>c.isAfter(dayjs(),'day')} style={{width:'100%'}}/></Form.Item>
     <Form.Item name="ackNo" label="ARN / acknowledgement / challan no."><Input maxLength={60}/></Form.Item><Form.Item name="amount" label="Amount paid (₹)"><InputNumber min={0} style={{width:'100%'}}/></Form.Item><Form.Item name="note" label="Note"><Input maxLength={300}/></Form.Item></Form></Modal>
  </Shell>;
+}
+
+// ---- ⭐ GSTR-2B reconciliation -------------------------------------------------------------------------------------------
+const R2B:Record<string,[string,string]>={matched:['green','Matched'],mismatch:['orange','Amount differs'],only_books:['red','Not in 2B — ITC at risk'],only_2b:['blue','In 2B, not booked']};
+function Gstr2bRecon({entityId,month}:{entityId?:string;month:string}){
+ const {message}=App.useApp(),[busy,setBusy]=useState(false),[res,setRes]=useState<any>(null),[show,setShow]=useState('issues');
+ const run=async(file:File)=>{setBusy(true);try{const b=new FormData();b.append('file',file);if(entityId)b.append('entityId',entityId);b.append('month',`${month}-01`);setRes(await api('/tax-working/gstr2b',{method:'POST',body:b}));}catch(e){message.error(errorText(e));}finally{setBusy(false);}return false;};
+ const rows=(res?.rows??[]).filter((r:any)=>show==='all'||(show==='issues'?r.state!=='matched':r.state===show));
+ return <Card className="card" title="GSTR-2B reconciliation" extra={<Upload accept=".json,.xlsx,.csv" showUploadList={false} beforeUpload={run}><Button icon={<UploadOutlined/>} loading={busy}>Upload GSTR-2B ({dayjs(`${month}-01`).format('MMM YYYY')})</Button></Upload>}>
+  {!res?<p className="muted" style={{margin:0}}>GST portal → Returns → GSTR-2B → download <b>JSON</b> (or Excel) for this month and upload it here. Each supplier invoice is matched with posted supplier / contractor bills by GSTIN + invoice no.</p>:<>
+   <RegisterOverview metrics={[{label:'ITC safe (matched)',value:`₹${money(res.summary.itcSafe)}`,tone:'green',hint:`${res.summary.matched} invoices`},{label:'ITC at risk',value:`₹${money(res.summary.itcAtRisk)}`,tone:'amber',hint:`${res.summary.onlyBooks} bills not in 2B — supplier not filed`},{label:'In 2B, not booked',value:`₹${money(res.summary.itcNotBooked)}`,hint:`${res.summary.only2b} invoices`},{label:'Amount differs',value:res.summary.mismatch,hint:'Check rate / taxable'}]}/>
+   <Space style={{margin:'12px 0'}}><Select value={show} onChange={setShow} style={{width:220}} options={[{value:'issues',label:'Needs action'},{value:'only_books',label:'Not in 2B (ITC at risk)'},{value:'only_2b',label:'In 2B, not booked'},{value:'mismatch',label:'Amount differs'},{value:'matched',label:'Matched'},{value:'all',label:'All'}]}/></Space>
+   <Table size="small" rowKey={(r:any)=>r.state+r.gstin+r.invoiceNo} pagination={{pageSize:50,hideOnSinglePage:true}} scroll={{x:1000}} dataSource={rows} columns={[
+    {title:'Status',width:190,render:(_:any,r:any)=><Tag color={R2B[r.state][0]}>{R2B[r.state][1]}</Tag>},
+    {title:'Supplier',render:(_:any,r:any)=><div className="vd-name"><span>{r.supplier||'—'}</span><small>{r.gstin}</small></div>},
+    {title:'Invoice',render:(_:any,r:any)=><div className="vd-name"><span>{r.invoiceNo}</span><small>{r.date?dayjs(r.date).format('DD MMM YYYY'):''}</small></div>},
+    {title:'Tax in 2B',dataIndex:'tax2b',align:'right' as const,render:money},{title:'Tax in books',dataIndex:'taxBooks',align:'right' as const,render:money},
+    {title:'Bill',render:(_:any,r:any)=>r.link?<Link to={r.link}>{r.documentNo}</Link>:'—'},{title:'Action',dataIndex:'note'}]}/></>}
+ </Card>;
 }

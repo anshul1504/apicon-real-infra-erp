@@ -329,3 +329,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | Full & final settlement working on exits (gratuity, leave encashment, notice recovery, loans, claims). Indian-company gap audit. |
 | 2026-12-24 | Minimum wages master; labour rate cards below the notified rate are blocked. Migration labour 0003. Indian-company gap audit. |
 | 2026-12-24 | LWF in payroll configuration and runs. Migration hr 0010. Indian-company gap audit. |
+| 2026-12-24 | GSTR-2B reconciliation upload (JSON / Excel / CSV) against posted bills. Indian-company gap audit. |

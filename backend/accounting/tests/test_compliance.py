@@ -38,3 +38,23 @@ def test_mark_done_undo_and_reminders(client_for):
     n = cmp.send_reminders()
     assert n > 0 and Notification.objects.filter(source_key__startswith=f'compliance:{e.pk}:').exists()
     assert cmp.send_reminders() == 0
+
+
+def test_gstr2b_json_and_csv_parse_and_reconcile(client_for):
+    import json as _j
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from accounting import gstr2b
+    js = {'data': {'docdata': {'b2b': [{'ctin': '27AAACB1234C1Z5', 'trdnm': 'Steel Traders', 'inv': [
+        {'inum': 'ST/0042', 'dt': '05-11-2026', 'val': 118000, 'itcavl': 'Y', 'rev': 'N', 'items': [{'txval': 100000, 'igst': 0, 'cgst': 9000, 'sgst': 9000}]}]}]}}}
+    rows = gstr2b.parse(SimpleUploadedFile('2b.json', _j.dumps(js).encode()))
+    assert rows[0]['gstin'] == '27AAACB1234C1Z5' and rows[0]['cgst'] == 9000 and rows[0]['date'] == date(2026, 11, 5)
+    csv_text = ('Goods and Services Tax - GSTR 2B\n\nGSTIN of supplier,Trade/Legal name,Invoice number,Invoice type,Invoice Date,Invoice Value,Place of supply,'
+                'Supply Attract Reverse Charge,Taxable Value,Integrated Tax,Central Tax,State/UT Tax,Cess,ITC Availability\n'
+                '27AAACB1234C1Z5,Steel Traders,ST/0042,Regular,05-11-2026,118000,Maharashtra,No,100000,0,9000,9000,0,Yes\n')
+    rows = gstr2b.parse(SimpleUploadedFile('2b.csv', csv_text.encode()))
+    assert len(rows) == 1 and rows[0]['taxable'] == 100000 and rows[0]['sgst'] == 9000
+    assert gstr2b.key('27aaacb1234c1z5', 'st/0042') == gstr2b.key('27AAACB1234C1Z5', 'ST-042')
+    acc, fin = ready(client_for)
+    r = acc.post('/api/v1/tax-working/gstr2b', {'entityId': str(ent().pk), 'month': '2026-11', 'file': SimpleUploadedFile('2b.json', _j.dumps(js).encode())}, format='multipart')
+    assert r.status_code == 200, r.data
+    assert r.data['summary']['portalInvoices'] == 1 and any(x['state'] == 'only_2b' and x['invoiceNo'] == 'ST/0042' for x in r.data['rows'])

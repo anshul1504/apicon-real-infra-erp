@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.http import Http404, HttpResponse
 from rest_framework import serializers
 from rest_framework.decorators import action
+from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
 from core.api.idempotency import idempotent
@@ -211,6 +212,16 @@ class TaxViewSet(Base):
         return Response({**d, 'kind': kind, 'entity': {'id': str(e.pk), 'code': e.code, 'name': e.name, 'gstin': e.gstin}, 'entities': self.entities(),
                          'canPrepare': self.authz.check('tax_working', 'create_draft', entity_id=e.pk).allowed,
                          'papers': [self.out(o) for o in TaxWorkingPaper.objects.filter(entity=e, kind=kind, period_start=m).select_related('entity', 'created_by').order_by('-created_at')]})
+
+    @action(detail=False, methods=['post'], url_path='gstr2b', parser_classes=[MultiPartParser, FormParser])
+    def gstr2b(self, request):
+        """⭐ Upload the portal GSTR-2B (JSON / Excel / CSV) for a month and reconcile it with posted bills."""
+        from . import gstr2b as g2
+        e = self.entity(request.data.get('entityId') or request.query_params.get('entity'))
+        up = request.FILES.get('file')
+        if not up or up.size > 20 * 1024 * 1024: raise DomainError('Choose the GSTR-2B file (JSON, Excel or CSV, up to 20 MB)', field_errors={'file': ['Missing']})
+        try: return Response({'month': _month(request), **g2.reconcile(e, _month(request), up)})
+        except (ValueError, KeyError) as x: raise DomainError(f'Could not read this GSTR-2B file ({x.__class__.__name__}). Download the JSON from the GST portal and try again.', code='BAD_FILE')
 
     @action(detail=False, methods=['get', 'post', 'delete'], url_path='compliance')
     def compliance(self, request):

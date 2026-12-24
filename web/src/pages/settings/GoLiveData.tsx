@@ -121,7 +121,7 @@ export default function GoLiveData({ dept }: { dept?: string }) {
         <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUpload("All departments")}>Upload file</Button></Space> : undefined} />
     {q.isError && <Alert type="error" showIcon message={errorText(q.error)} />}
     {!dept && q.data && <Card className="card">
-      <Row gutter={[24, 16]} align="middle">
+      <Row gutter={[24, 16]} align="middle" wrap={false}>
         <Col flex="none"><Progress type="dashboard" percent={q.data.score} size={120} strokeColor={tone(q.data.score)} format={p => <span style={{ fontSize: 26, fontWeight: 600 }}>{p}%</span>} /></Col>
         <Col flex="auto">
           <Typography.Title level={4} style={{ marginTop: 0 }}>Go-live readiness</Typography.Title>

@@ -23,7 +23,6 @@ from iam.authz import Authz
 from . import imports as im
 from .models import ImportJob
 
-UPLOAD_ROLES = ('SUPER_ADMIN', 'ORG_ADMIN', 'HR_ADMIN')
 BRAND = '465AA3'
 
 
@@ -391,9 +390,97 @@ class SheetWorkerKind(im.WorkerKind):
     def allowed(self, user, authz, job): return True  # per row: labour create permission on that project
 
 
-SHEETS = [CompanyKind(), ProjectKind(), SiteKind(), EmployeeKind(), LeaveOpeningKind(), HolidayKind(), VendorKind(), SheetItemKind(), SheetWorkerKind()]
+class UnitKind:
+    label, sheet, dept = 'Units of measure', 'Units', 'Stores'
+    columns = [('code', 'Unit code', True, 'e.g. MT, CUM, RMT, BAG'), ('name', 'Unit name', True, 'e.g. Metric tonne'), ('decimals', 'Decimals', False, '0–6 (default 3)')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return authz.has_any_role('SUPER_ADMIN')  # corporate master, as Settings → Items & UOM
+
+    def create(self, user, authz, job, r):
+        from masters.models import Uom
+        code = (r.get('code') or '').strip().upper()
+        if not code or not r.get('name'): raise DomainError('Row has errors', field_errors={k: ['Required'] for k in ('code', 'name') if not r.get(k)})
+        if not re.fullmatch(r'[A-Z0-9./_-]{1,10}', code): raise DomainError('Row has errors', field_errors={'code': ['Up to 10 letters / digits']})
+        if Uom.objects.filter(org_id=user.org_id, code__iexact=code).exists(): raise im.Exists(code)
+        dec = 3
+        if r.get('decimals'):
+            try: dec = int(Decimal(r['decimals']))
+            except (InvalidOperation, ValueError): dec = -1
+            if not 0 <= dec <= 6: raise DomainError('Row has errors', field_errors={'decimals': ['0 to 6']})
+        u = Uom.objects.create(org_id=user.org_id, code=code, name=r['name'][:50], decimals=dec)
+        audit('uom.create', u, actor=user, data={'source': 'go-live import'})
+        return u.pk, u.code
+
+
+class CategoryKind:
+    label, sheet, dept = 'Item categories', 'Item categories', 'Stores'
+    columns = [('code', 'Category code', True, 'e.g. CEM, STEEL, SHUT'), ('name', 'Category name', True, 'e.g. Cement, Reinforcement steel')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return authz.has_any_role('SUPER_ADMIN')
+
+    def create(self, user, authz, job, r):
+        from masters.models import ItemCategory
+        code = (r.get('code') or '').strip().upper()
+        if not code or not r.get('name'): raise DomainError('Row has errors', field_errors={k: ['Required'] for k in ('code', 'name') if not r.get(k)})
+        if not re.fullmatch(r'[A-Z0-9_-]{1,20}', code): raise DomainError('Row has errors', field_errors={'code': ['Up to 20 letters / digits']})
+        if ItemCategory.objects.filter(org_id=user.org_id, code__iexact=code).exists() or ItemCategory.objects.filter(org_id=user.org_id, name__iexact=r['name'].strip()).exists():
+            raise im.Exists(code)
+        c = ItemCategory.objects.create(org_id=user.org_id, code=code, name=r['name'].strip()[:100])
+        audit('item_category.create', c, actor=user, data={'source': 'go-live import'})
+        return c.pk, c.code
+
+
+class StoreKind:
+    label, sheet, dept = 'Stores / warehouses', 'Stores', 'Stores'
+    columns = [('company', 'Company', True, ''), ('storecode', 'Store code', True, 'e.g. OMK-MAIN'), ('storename', 'Store name', True, 'e.g. Omkareshwar site store'),
+               ('project', 'Project code', False, 'Blank = central store'), ('site', 'Site code', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return authz.has_any_role('SUPER_ADMIN', 'ORG_ADMIN')
+
+    def create(self, user, authz, job, r):
+        from masters.models import Warehouse
+        e = _entity(user, r.get('company'))
+        code = (r.get('storecode') or '').strip().upper()
+        if not code or not r.get('storename'): raise DomainError('Row has errors', field_errors={k: ['Required'] for k in ('storecode', 'storename') if not r.get(k)})
+        if not re.fullmatch(r'[A-Z0-9_-]{1,20}', code): raise DomainError('Row has errors', field_errors={'storecode': ['Up to 20 letters / digits']})
+        if Warehouse.objects.filter(entity=e, code__iexact=code).exists(): raise im.Exists(code)
+        p = _project(user, r['project']) if r.get('project') else None
+        if p and p.entity_id != e.pk: raise DomainError('Row has errors', field_errors={'project': ['Project belongs to another company']})
+        s = _site(p, r.get('site')) if p else None
+        w = Warehouse.objects.create(org_id=user.org_id, entity=e, project=p, site=s, code=code, name=r['storename'].strip()[:100])
+        audit('warehouse.create', w, actor=user, data={'source': 'go-live import'})
+        return w.pk, w.code
+
+
+SHEETS = [CompanyKind(), ProjectKind(), SiteKind(), EmployeeKind(), LeaveOpeningKind(), HolidayKind(), VendorKind(), UnitKind(), CategoryKind(), SheetItemKind(),
+          StoreKind(), SheetWorkerKind()]
 KIND_OF = {'Company': 'company', 'Projects': 'projects', 'Sites': 'sites', 'Employees': 'employees', 'Leave opening': 'leave_opening', 'Holidays': 'holidays',
-           'Vendors': 'vendors', 'Items': 'items', 'Labour workers': 'labour_workers_sheet'}
+           'Vendors': 'vendors', 'Units': 'units', 'Item categories': 'item_categories', 'Items': 'items', 'Stores': 'stores', 'Labour workers': 'labour_workers_sheet'}
+ADMINS = ('SUPER_ADMIN', 'ORG_ADMIN')
+# department → who downloads / uploads its sheets (admins always can); the services still check every row
+DEPTS = [
+    {'key': 'management', 'label': 'Company & projects', 'owner': 'Management / Planning', 'sheets': ['Company', 'Projects', 'Sites'],
+     'roles': ('PROJECT_MANAGER', 'PMO_PLANNER')},
+    {'key': 'hr', 'label': 'HR & payroll', 'owner': 'HR', 'sheets': ['Employees', 'Leave opening', 'Holidays'], 'roles': ('HR_ADMIN', 'PAYROLL_MAKER')},
+    {'key': 'purchase', 'label': 'Vendors & contractors', 'owner': 'Purchase / Contracts', 'sheets': ['Vendors'],
+     'roles': ('VENDOR_ADMIN', 'PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'CONTRACTS_MAKER')},
+    {'key': 'stores', 'label': 'Item master & stores', 'owner': 'Stores', 'sheets': ['Units', 'Item categories', 'Items', 'Stores'],
+     'roles': ('STORE_KEEPER', 'STORE_CHECKER', 'PROCUREMENT_BUYER')},
+    {'key': 'labour', 'label': 'Site labour', 'owner': 'Site / Labour', 'sheets': ['Labour workers'], 'roles': ('LABOUR_SUPERVISOR', 'SITE_ENGINEER', 'PROJECT_MANAGER', 'HR_ADMIN')},
+]
+DEPT_OF = {sh: d for d in DEPTS for sh in d['sheets']}
+
+
+def sheet_ok(authz, sheet): return authz.has_any_role(*ADMINS, *DEPT_OF[sheet]['roles'])
+
+
+def my_sheets(authz, dept=None):
+    out = [k for k in SHEETS if sheet_ok(authz, k.sheet) and (not dept or DEPT_OF[k.sheet]['key'] == dept)]
+    if dept and dept not in {d['key'] for d in DEPTS}: raise DomainError('Unknown department', field_errors={'dept': ['Unknown']})
+    return out
 
 
 def register():
@@ -404,7 +491,7 @@ register()
 
 
 # ---- workbook ------------------------------------------------------------------------------------------------------------
-def _can_download(authz): return authz.has_any_role(*UPLOAD_ROLES)
+def _can_download(authz): return bool(my_sheets(authz))
 
 
 def _missing(e):
@@ -418,9 +505,10 @@ def _missing(e):
     return ', '.join(m)
 
 
-def _prefill(user):
+def _prefill(user, names):
     from core.models import LegalEntity
     from hr.models import Employee
+    if not names & {'Company', 'Employees', 'Leave opening'}: return {}
     ents = list(LegalEntity.objects.filter(org_id=user.org_id, is_active=True).order_by('code'))
     company = [[x.code, x.name, x.legal_type, x.gstin, x.pan, x.cin, x.registration_number, x.address, x.city, x.state, x.pincode, x.email, x.phone, x.website] for x in ents]
     emps = list(Employee.objects.filter(org_id=user.org_id, status__in=['active', 'notice', 'draft']).select_related('entity', 'project', 'site').order_by('entity__code', 'code'))
@@ -458,26 +546,29 @@ DROPDOWNS = {'clientauthority': 'Client authority', 'worktype': 'Work type', 'co
              'company': 'Company', 'project': 'Project', 'lottracked': 'Yes / no', 'pfapplicable_': 'Yes / no', 'esiapplicable_': 'Yes / no'}
 
 
-def workbook(user):
+def workbook(user, dept=None):
     from openpyxl import Workbook
     from openpyxl.comments import Comment
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
     from openpyxl.worksheet.datavalidation import DataValidation
-    if not _can_download(Authz(user)): raise DomainError('Only super admin, company admin or HR admin can download the go-live workbook', code='FORBIDDEN', status=403)
+    sheets = my_sheets(Authz(user), dept)
+    if not sheets: raise DomainError('Your role has no go-live sheet to fill here', code='FORBIDDEN', status=403)
+    names = {k.sheet for k in sheets}
+    title = next(d['label'] for d in DEPTS if d['key'] == dept) if dept else 'All departments'
     wb = Workbook()
     head = Font(name='Poppins', bold=True, color='FFFFFF')
     fill, req_fill = PatternFill('solid', fgColor=BRAND), PatternFill('solid', fgColor='0E121D')
     readme = wb.active
     readme.title = 'Read me'
-    lines = [('BridgeLink go-live data workbook', True), (f'Downloaded {timezone.localtime():%d-%m-%Y %H:%M} by {user.get_full_name() or user.email}', False), ('', False),
+    lines = [(f'BridgeLink go-live data — {title}', True), (f'Downloaded {timezone.localtime():%d-%m-%Y %H:%M} by {user.get_full_name() or user.email}', False), ('', False),
              ('How to use', True), ('1. Each sheet belongs to one department (below). Send the sheet to that department; they fill one row per record.', False),
              ('2. Dark header = required column. Hover a header for help. Valid codes are on the Lists sheet (dropdowns in most columns).', False),
              ('3. Company and Employees already show what BridgeLink has. Fill only the blank cells — a blank cell never clears a value.', False),
              ('4. Dates as DD-MM-YYYY. Amounts as plain numbers (no ₹ or commas needed).', False),
-             ('5. Put all sheets back in this one file and upload it at Settings → Go-live data import. Check shows every error per row; nothing is saved until you import.', False),
+             ('5. Upload the filled file at Settings → Go-live data (or the Data import page of your module). Check shows every error per row; nothing is saved until you import.', False),
              ('6. Fix errors and upload the same file again — rows already imported are skipped.', False), ('', False), ('Sheet → department', True)]
-    lines += [(f'{k.sheet}  →  {k.dept}   ({k.label})', False) for k in SHEETS]
+    lines += [(f'{k.sheet}  →  {DEPT_OF[k.sheet]["owner"]}   ({k.label})', False) for k in sheets]
     lines += [('', False), ('Salary needs: Employees (basic + allowances, PF/ESI, bank, UAN), Leave opening, Holidays. Attendance needs: Employees + Sites (radius).', False)]
     for i, (t, b) in enumerate(lines, start=1):
         c = readme.cell(row=i, column=1, value=t)
@@ -492,8 +583,8 @@ def workbook(user):
         col = get_column_letter(ci)
         ls.column_dimensions[col].width = max(14, min(40, max([len(name)] + [len(str(v)) for v in vals]) + 2))
         if vals: ref[name] = f"Lists!${col}$2:${col}${len(vals) + 1}"
-    pre = _prefill(user)
-    for k in SHEETS:
+    pre = _prefill(user, names)
+    for k in sheets:
         ws = wb.create_sheet(k.sheet, index=len(wb.sheetnames) - 1)
         for ci, (key, title, req, hint) in enumerate(k.columns, start=1):
             c = ws.cell(row=1, column=ci, value=title + (' *' if req else ''))
@@ -511,7 +602,7 @@ def workbook(user):
         ws.row_dimensions[1].height = 32
     buf = io.BytesIO()
     wb.save(buf)
-    audit('import.workbook_downloaded', None, actor=user, org_id=user.org_id, object_type='autofill.importjob', object_id='workbook', data={})
+    audit('import.workbook_downloaded', None, actor=user, org_id=user.org_id, object_type='autofill.importjob', object_id='workbook', data={'sheets': sorted(names)})
     return buf.getvalue()
 
 
@@ -562,7 +653,7 @@ def _run(user, jobs_rows, commit):
 
 def check(user, filename, content):
     authz = Authz(user)
-    if not _can_download(authz): raise DomainError('Only super admin, company admin or HR admin can import the go-live workbook', code='FORBIDDEN', status=403)
+    if not _can_download(authz): raise DomainError('Your role has no go-live sheet to import', code='FORBIDDEN', status=403)
     sheets = read_sheets(filename, content)
     sha = hashlib.sha256(content).hexdigest()
     jobs_rows = []
@@ -574,8 +665,9 @@ def check(user, filename, content):
     results = _run(user, jobs_rows, commit=False)
     out = []
     for (job, _), res in zip(jobs_rows, results):
-        if not im.KINDS[job.kind].allowed(user, authz, job):
-            for r in res: r.update(status='error', errors=[{'field': '', 'message': 'You cannot import this sheet'}], record_id=None, record_ref='')
+        sheet = next(k.sheet for k in SHEETS if KIND_OF[k.sheet] == job.kind)
+        if not sheet_ok(authz, sheet) or not im.KINDS[job.kind].allowed(user, authz, job):
+            for r in res: r.update(status='error', errors=[{'field': '', 'message': f'{sheet} is filled by {DEPT_OF[sheet]["owner"]} — your role cannot import it'}], record_id=None, record_ref='')
         job.save()
         im._store(job, res)
         job.save()
@@ -595,7 +687,7 @@ def commit(user, job_ids, filename, content):
         if any(j.file_sha256 != sha for j in jobs.values()): raise DomainError('This is not the file that was checked; check it again', code='FILE_CHANGED', status=409)
         by_kind = {j.kind: j for j in jobs.values()}
         jobs_rows = [(by_kind[KIND_OF[k.sheet]], rows) for k, rows, _ in read_sheets(filename, content) if KIND_OF[k.sheet] in by_kind
-                     and im.KINDS[KIND_OF[k.sheet]].allowed(user, authz, by_kind[KIND_OF[k.sheet]])]
+                     and sheet_ok(authz, k.sheet) and im.KINDS[KIND_OF[k.sheet]].allowed(user, authz, by_kind[KIND_OF[k.sheet]])]
         for (job, _), res in zip(jobs_rows, _run(user, jobs_rows, commit=True)):
             im._store(job, res)
             job.status, job.committed_at = 'committed', timezone.now()
@@ -606,3 +698,58 @@ def commit(user, job_ids, filename, content):
               data={'created': sum(j.created for j in jobs.values()), 'failed': sum(j.errors for j in jobs.values())})
     order = [KIND_OF[k.sheet] for k in SHEETS]
     return sorted(jobs.values(), key=lambda j: order.index(j.kind) if j.kind in order else 99)
+
+
+# ---- overview ------------------------------------------------------------------------------------------------------------
+def _m(label, done, total=None, hint=''):
+    return {'label': label, 'done': done, 'total': total, 'hint': hint}
+
+
+def status(user):
+    """Readiness per department for the overview page: what is already in BridgeLink and what is still missing."""
+    from django.db.models import Q
+    from core.models import LegalEntity, Project, Site
+    from hr.models import Employee
+    from hr.time_models import Holiday, LeaveLedger, Shift
+    from labour.models import LabourTrade, LabourWorker
+    from masters.models import Item, ItemCategory, Uom, Warehouse
+    from vendors.models import Vendor
+    authz, o = Authz(user), user.org_id
+    today = timezone.localdate()
+    ents = LegalEntity.objects.filter(org_id=o, is_active=True)
+    sites = Site.objects.filter(project__org_id=o)
+    emp = Employee.objects.filter(org_id=o, status__in=['active', 'notice'])
+    n = emp.count()
+    vend = Vendor.objects.filter(org_id=o)
+    items = Item.objects.filter(org_id=o, is_active=True)
+    metrics = {
+        'management': [_m('Companies with GSTIN, PAN & address', ents.exclude(gstin='').exclude(pan='').exclude(address='').count(), ents.count()),
+                       _m('Projects', Project.objects.filter(org_id=o).count(), hint='Every running project'),
+                       _m('Sites', sites.count(), hint='Each work front / casting yard'),
+                       _m('Sites with location for attendance', sites.exclude(latitude=None).count(), sites.count())],
+        'hr': [_m('Active employees', n), _m('Salary entered', emp.filter(basic_monthly__gt=0).count(), n), _m('Bank account', emp.exclude(bank_account='').count(), n),
+               _m('UAN (PF members)', emp.filter(pf_applicable=True).exclude(uan='').count(), emp.filter(pf_applicable=True).count()),
+               _m('Mobile', emp.exclude(mobile='').count(), n), _m('Placed on a project', emp.exclude(project=None).count(), n),
+               _m('Login for attendance', emp.exclude(user=None).count(), n),
+               _m('Leave opening entered', LeaveLedger.objects.filter(employee__in=emp, kind='opening').values('employee').distinct().count(), n),
+               _m(f'Holidays in {today.year}', Holiday.objects.filter(org_id=o, date__year=today.year).count(), hint='Company + festival holidays'),
+               _m('Shifts set up', Shift.objects.filter(org_id=o).count(), hint='HR → Shifts, holidays & leave policy')],
+        'purchase': [_m('Vendors & contractors', vend.count()), _m('Approved', vend.filter(status='active').count(), vend.count()),
+                     _m('With GSTIN or PAN', vend.filter(~Q(gstin='') | ~Q(pan='')).count(), vend.count()),
+                     _m('With bank details', vend.exclude(bank_account_no='').count(), vend.count())],
+        'stores': [_m('Units of measure', Uom.objects.filter(org_id=o, is_active=True).count()), _m('Item categories', ItemCategory.objects.filter(org_id=o).count()),
+                   _m('Items', items.count()), _m('Items with HSN', items.exclude(hsn_code='').count(), items.count()),
+                   _m('Stores / warehouses', Warehouse.objects.filter(org_id=o, status='active').count())],
+        'labour': [_m('Labour trades', LabourTrade.objects.filter(org_id=o).count(), hint='Labour → Labour Types'),
+                   _m('Workers registered', LabourWorker.objects.filter(org_id=o).count()), _m('Workers active', LabourWorker.objects.filter(org_id=o, status='active').count())],
+    }
+
+    def score(ms):
+        parts = [(m['done'] / m['total']) if m['total'] else (1.0 if m['done'] else 0.0) for m in ms if m['total'] is None or m['total'] > 0]
+        return round(100 * sum(parts) / len(parts)) if parts else 0
+    depts = [{**{k: d[k] for k in ('key', 'label', 'owner', 'sheets')}, 'canImport': any(sheet_ok(authz, sh) for sh in d['sheets']),
+              'metrics': metrics[d['key']], 'score': score(metrics[d['key']])} for d in DEPTS]
+    jobs = ImportJob.objects.filter(org_id=o, kind__in=list(KIND_OF.values())).select_related('created_by').order_by('-created_at')[:12]
+    return {'score': round(sum(d['score'] for d in depts) / len(depts)), 'departments': depts,
+            'recent': [{'id': str(j.pk), 'sheet': j.filename.rsplit(' · ', 1)[-1], 'status': j.status, 'created': j.created, 'errors': j.errors, 'total': j.total,
+                        'at': j.committed_at or j.created_at, 'by': j.created_by.get_full_name() or j.created_by.email} for j in jobs]}

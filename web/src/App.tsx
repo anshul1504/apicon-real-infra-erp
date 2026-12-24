@@ -684,7 +684,11 @@ export default function App() {
                 <Route path="/settings/permissions" element={<PermissionMatrix />} />
                 <Route path="/settings/data-entry" element={<DataEntryMetrics />} />
                 <Route path="/settings/go-live-data" element={<GoLiveData />} />
-                <Route path="/hr/go-live-data" element={<GoLiveData />} />
+                <Route path="/hr/go-live-data" element={<GoLiveData dept="hr" />} />
+                <Route path="/projects/data-import" element={<GoLiveData dept="management" />} />
+                <Route path="/vendors/data-import" element={<GoLiveData dept="purchase" />} />
+                <Route path="/procurement/data-import" element={<GoLiveData dept="stores" />} />
+                <Route path="/labour/data-import" element={<GoLiveData dept="labour" />} />
                 <Route path="/settings/mobile-app" element={<MobileAppControl />} />
                 <Route path="/settings/accounts" element={<Navigate to="/accounts/coa" replace />} />
                 <Route path="/settings/*" element={<SettingsPage />} />

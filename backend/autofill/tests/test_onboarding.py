@@ -30,7 +30,7 @@ def test_go_live_workbook_check_then_import_fills_gaps_and_rerun_skips(client_fo
     from hr.tests.test_hr import employee
     old = employee(client_for, first='Mohan', uan='', bankAccount='', ifsc='', bankName='', mobile='', pfApplicable=False)
     sa = client_for('superadmin')
-    assert client_for('eng.sky').get('/api/v1/go-live-data').status_code == 403
+    assert client_for('eng.sky').get('/api/v1/go-live-data?dept=hr').status_code == 403  # site engineer: only the labour sheet
     r = sa.get('/api/v1/go-live-data')
     assert r.status_code == 200
     wb = openpyxl.load_workbook(io.BytesIO(r.content))
@@ -96,3 +96,28 @@ def test_go_live_workbook_check_then_import_fills_gaps_and_rerun_skips(client_fo
     again = {j['kind']: j for j in _up(sa, '/api/v1/go-live-data/check', data).data['jobs']}
     assert again['projects']['valid'] == 0 and again['projects']['duplicates'] == 1 and again['leave_opening']['valid'] == 0
     assert again['employees']['valid'] == 0 and again['employees']['errors'] == 1, [(x['data'].get('employeecode'), x['errors']) for x in again['employees']['rows'] if x['errors']]  # only the bad row remains
+
+
+def test_department_sheets_overview_and_new_masters(client_for):
+    sa, hr = client_for('superadmin'), client_for('hr.admin')
+    wb = openpyxl.load_workbook(io.BytesIO(hr.get('/api/v1/go-live-data?dept=hr').content))
+    assert wb.sheetnames == ['Read me', 'Employees', 'Leave opening', 'Holidays', 'Lists']
+    assert hr.get('/api/v1/go-live-data?dept=stores').status_code == 403  # HR cannot take the stores sheets
+    assert client_for('eng.sky').get('/api/v1/go-live-data/status').data['departments'][0]['canImport'] is False
+    st = sa.get('/api/v1/go-live-data/status').data
+    assert [d['key'] for d in st['departments']] == ['management', 'hr', 'purchase', 'stores', 'labour'] and 0 <= st['score'] <= 100
+    wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data?dept=stores').content))
+    assert wb.sheetnames == ['Read me', 'Units', 'Item categories', 'Items', 'Stores', 'Lists']
+    _put(wb['Units'], {'Unit code': 'KIT', 'Unit name': 'Kit', 'Decimals': '2'})
+    _put(wb['Item categories'], {'Category code': 'POTB', 'Category name': 'POT-PTFE bearings'})
+    _put(wb['Items'], {'Item code': 'POT-BRG-500', 'Item name': 'POT-PTFE bearing 500T', 'Unit': 'KIT', 'Category': 'POT-PTFE bearings'})  # unit + category from sheets above
+    sky = Project.objects.get(code='SKY')
+    _put(wb['Stores'], {'Company': sky.entity.code, 'Store code': 'SKY-YARD', 'Store name': 'Casting yard store', 'Project code': 'SKY'})
+    buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
+    c = _up(sa, '/api/v1/go-live-data/check', data).data
+    assert all(j['errors'] == 0 and j['valid'] == 1 for j in c['jobs']), [(j['kind'], j['valid'], j['duplicates'], [x['errors'] for x in j['rows']]) for j in c['jobs']]
+    assert _up(hr, '/api/v1/go-live-data/check', data).data['jobs'][0]['errors'] == 1  # wrong department: every row refused
+    _up(sa, '/api/v1/go-live-data/commit', data, jobIds=','.join(j['id'] for j in c['jobs']))
+    assert Item.objects.get(code='POT-BRG-500').base_uom.code == 'KIT'
+    st2 = sa.get('/api/v1/go-live-data/status').data
+    assert st2['recent'] and next(d for d in st2['departments'] if d['key'] == 'stores')['score'] >= 0

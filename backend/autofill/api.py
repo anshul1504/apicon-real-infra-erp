@@ -136,9 +136,14 @@ class OnboardingViewSet(viewsets.ViewSet):
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
     def list(self, request):
-        r = HttpResponse(onboarding.workbook(request.user), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-        r['Content-Disposition'] = 'attachment; filename="BridgeLink-go-live-data.xlsx"'
+        dept = request.query_params.get('dept') or None
+        r = HttpResponse(onboarding.workbook(request.user, dept), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        r['Content-Disposition'] = f'attachment; filename="BridgeLink-{dept or "all"}-data.xlsx"'
         return r
+
+    @action(detail=False, methods=['get'])
+    def status(self, request):
+        return Response(onboarding.status(request.user))
 
     @action(detail=False, methods=['post'])
     def check(self, request):

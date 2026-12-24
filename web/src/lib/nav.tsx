@@ -51,7 +51,7 @@ export const NAV: NavSection[] = [
       ...g("Purchasing", "/procurement", [["returns", "Purchase Returns", "PR-08"], ["billing", "Material Billing", "PR-10"]]),
       ...g("Stores", "/procurement", [["grn", "GRN / MIN / DC", "PR-06"], ["quality-check", "Raw Material QC", "PR-07"],
         ["issues", "Material Issue / Return", "PR-12"], ["transfers", "Material Transfers", "PR-09"], ["gate-pass", "Gate Pass", "PR-13"],
-        ["warehousing", "Warehousing", "PR-11"], ["stock-statement", "Stock Statement", "PR-14"], ["free-issue", "Free-issue Material", "⭐"]]),
+        ["warehousing", "Warehousing", "PR-11"], ["stock-statement", "Stock Statement", "PR-14"], ["free-issue", "Free-issue Material", "⭐"], ["data-import", "Item master import (Excel)"]]),
       ...g("Reports", "/procurement", [["pending", "Pending Transactions", "PR-16"], ["vendor-report", "Vendor-wise Report", "PR-17"],
         ["material-report", "Material-wise Report", "PR-18"], ["rate-history", "Material Rate History", "PR-19"],
         ["consumption", "Consumption & Costing", "PR-20"], ["mis", "Procurement MIS", "PR-21"], ["documents", "Documents", "PR-15"]]),
@@ -59,6 +59,7 @@ export const NAV: NavSection[] = [
     { key: "/vendors", module: "vendors", label: "Vendors", icon: <ShopOutlined />, phase: "Live", color: "#0E8C7F",
       desc: "Vendor records, performance, compliance and debarment", children: [
       {key:"/vendors/list",label:"Vendor Database",ready:true,group:"Vendor workspace",srs:"VN-01"},
+      {key:"/vendors/data-import",label:"Data import (Excel)",ready:true,group:"Vendor workspace"},
       {key:"/vendors/history",label:"Vendor History",ready:true,group:"Vendor workspace",srs:"VN-02"},
       {key:"/vendors/analysis",label:"Vendor Analysis",ready:true,group:"Vendor workspace",srs:"VN-06"},
       {key:"/vendors/assessment",ready:true,label:"Vendor Assessments",group:"Assessment & compliance",srs:"VN-03"},
@@ -68,6 +69,7 @@ export const NAV: NavSection[] = [
     { key: "/projects", module: "projects", label: "Projects & Planning", icon: <ProjectOutlined />, phase: "Live", color: "#7A4FD1",
       desc: "Govt contracts, bridge registers, WBS, estimates, schedules, DPR and MIS", children: [
       {key:"/projects/rate-schedules",label:"Schedule of Rates (SOR)",ready:true,group:"Government contracts"},
+      {key:"/projects/data-import",label:"Data import (Excel)",ready:true,group:"Government contracts"},
       {key:"/projects/boq",label:"Client BOQ & Agreement Rates",ready:true,group:"Government contracts"},
       {key:"/projects/securities",label:"EMD, BG & Security Deposits",ready:true,group:"Government contracts"},
       {key:"/projects/tenders",label:"Tender Register",ready:true,group:"Government contracts"},
@@ -157,7 +159,7 @@ export const NAV: NavSection[] = [
       {key:"/hr/recruitment",label:"Recruitment",ready:true,group:"People",srs:"HR-02"},
       {key:"/hr/transfers",label:"Transfers",ready:true,group:"People",srs:"HR-04"},
       {key:"/hr/documents",label:"Documents & licences",ready:true,group:"People",srs:"HR-14"},
-      {key:"/hr/go-live-data",label:"Go-live data import",ready:true,group:"People"},
+      {key:"/hr/go-live-data",label:"Data import (Excel)",ready:true,group:"People"},
       {key:"/hr/evaluation",label:"Evaluation",ready:true,group:"People",srs:"HR-09"},
       {key:"/hr/attendance/punch",label:"My attendance",ready:true,group:"Time",srs:"HR-10"},
       {key:"/hr/attendance",label:"Team attendance",ready:true,group:"Time",srs:"HR-10"},
@@ -182,6 +184,7 @@ export const NAV: NavSection[] = [
     { key: "/labour", module: "labour", label: "Labour", icon: <UserOutlined />, phase: "Live", color: "#5C7CFA",
       desc: "Worker master, BOCW compliance, rate cards, QR attendance, wages and payments", children: [
       {key:"/labour/master",label:"Labour Master",ready:true,group:"Masters",srs:"LB-01"},
+      {key:"/labour/data-import",label:"Data import (Excel)",ready:true,group:"Masters"},
       {key:"/labour/types",label:"Labour Types",ready:true,group:"Masters",srs:"LB-02"},
       {key:"/labour/rates",label:"Labour Rates",ready:true,group:"Masters",srs:"LB-03"},
       {key:"/labour/attendance",label:"Attendance",ready:true,group:"Operations",srs:"LB-04"},
@@ -230,7 +233,7 @@ export const NAV: NavSection[] = [
       desc: "Users, roles, approvals, masters and QR", children: [
       ...g("Access", "/settings", [["users", "Users"], ["roles", "Roles"], ["assignments", "Role Assignments"], ["permissions", "Permission Matrix"], ["delegations", "Delegations"]]),
       ...g("Organisation", "/settings", [["company", "Companies & Entities"], ["projects", "Projects & Sites"], ["approvals", "Approval Workflows"],
-        ["numbering", "Document Numbering"], ["data-entry", "Data-entry Metrics"], ["go-live-data", "Go-live Data Import"], ["mobile-app", "Mobile App"]]),
+        ["numbering", "Document Numbering"], ["data-entry", "Data-entry Metrics"], ["go-live-data", "Go-live Data"], ["mobile-app", "Mobile App"]]),
       ...g("Masters", "/settings", [["items", "Items & UOM"], ["warehouses", "Warehouses & Bins"], ["wbs", "Work Breakdown"], ["accounts", "Chart of Accounts"], ["qr", "QR Codes"]]),
     ] },
   ] },
@@ -259,5 +262,5 @@ export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => 
 
 // Delivered screens share one readiness catalogue for sidebar, launcher and command search.
 for (const section of NAV) for (const module of section.items) for (const leaf of module.children ?? []) {
-  if (["/contracts/completion", "/contracts/labour-report", "/contracts/measurements", "/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/data-entry", "/settings/go-live-data", "/settings/mobile-app", "/settings/qr", "/reports/center", "/reports/exports", "/reports/audit"].includes(leaf.key)) leaf.ready = true;
+  if (["/contracts/completion", "/contracts/labour-report", "/contracts/measurements", "/projects/structures", "/projects/piling", "/projects/bbs", "/projects/prestressing", "/projects/launching", "/projects/mis", "/projects/budget", "/projects/estimates", "/projects/rate-analysis", "/projects/drawings", "/projects/dpr", "/projects/schedule", "/projects/reschedule", "/projects/gantt", "/projects/wbs", "/projects/master", "/projects/works", "/procurement/free-issue", "/procurement/data-import", "/procurement/mis", "/procurement/consumption", "/procurement/rate-history", "/procurement/material-report", "/procurement/vendor-report", "/procurement/pending", "/procurement/documents", "/procurement/billing", "/procurement/stock-statement", "/procurement/gate-pass", "/procurement/transfers", "/procurement/returns", "/procurement/warehousing", "/procurement/issues", "/procurement/quality-check", "/procurement/grn", "/settings/users", "/settings/roles", "/settings/assignments", "/settings/permissions", "/settings/delegations", "/settings/company", "/settings/projects", "/settings/items", "/settings/warehouses", "/settings/wbs", "/settings/accounts", "/settings/approvals", "/settings/numbering", "/settings/data-entry", "/settings/go-live-data", "/settings/mobile-app", "/settings/qr", "/reports/center", "/reports/exports", "/reports/audit"].includes(leaf.key)) leaf.ready = true;
 }

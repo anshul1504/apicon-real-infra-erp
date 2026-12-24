@@ -10,6 +10,7 @@ from rest_framework.response import Response
 
 from core.services import DomainError
 
+from iam.authz import Authz
 from . import imports, onboarding, ocr, services as svc, voice
 from .models import IMPORT_KINDS, METRIC_FORMS, OCR_DOC_TYPES, OUTCOMES, RECENT_KINDS, SOURCE_LABELS, SOURCES, TEMPLATE_FORMS, ImportJob
 
@@ -159,6 +160,14 @@ class OnboardingViewSet(viewsets.ViewSet):
         ids = [_uuid(x) for x in str(request.data.get('jobIds', '')).split(',') if x.strip()]
         jobs = onboarding.commit(request.user, ids, f.name, f.read())
         return Response({'jobs': [imports.job_out(j, rows=True) for j in jobs]})
+
+    @action(detail=False, methods=['post'])
+    def attach(self, request):
+        """Bulk documents & photos: one file per call, matched to its record by file name."""
+        f = request.FILES.get('file')
+        if not f: raise DomainError('Choose a file', field_errors={'file': ['Required']})
+        if not onboarding.my_sheets(Authz(request.user)): raise DomainError('Not permitted', code='FORBIDDEN', status=403)
+        return Response(onboarding.attach(request.user, f), status=201)
 
 
 class ExtractIn(serializers.Serializer):

@@ -1452,3 +1452,102 @@ def status(user):
     return {'score': round(sum(d['score'] for d in depts) / len(depts)), 'departments': depts,
             'recent': [{'id': str(j.pk), 'sheet': j.filename.rsplit(' · ', 1)[-1], 'status': j.status, 'created': j.created, 'errors': j.errors, 'total': j.total,
                         'at': j.committed_at or j.created_at, 'by': j.created_by.get_full_name() or j.created_by.email} for j in jobs]}
+
+
+# ---- bulk documents & photos ---------------------------------------------------------------------------------------------
+ATTACH_HELP = ('Name each file <code>_<what>.pdf/jpg (/ in a code becomes -, or just the last digits): 00001_photo.jpg, EMP-001_pan.pdf, EMP-001_driving_licence.pdf (employee code + document type), '
+               'CR-01_photo.jpg (machine code), AST-0001_invoice.pdf (asset tag), AGR-77.pdf (agreement no.), BG-9.pdf (BG / FDR no.), '
+               'or any BridgeLink document no. (LBW…, VND…, LON…).')
+
+
+def _splits(name):
+    """Codes may contain '_' themselves: try the whole name, then every '_' from the right (EMP_001_driving_licence)."""
+    stem = re.sub(r'\.[A-Za-z0-9]{2,5}$', '', name.strip())
+    stem = re.sub(r'\s*\(\d+\)$', '', stem).strip()  # "EMP-001_pan (1).pdf" from a browser download
+    out = [(stem, '')]
+    for i in sorted((i for i, ch in enumerate(stem) if ch == '_'), reverse=True):
+        if stem[:i].strip(): out.append((stem[:i].strip(), _low(stem[i + 1:])))
+    return out
+
+
+def _by_code(qs, field, code):
+    """Codes like EMP/APC/2026-27/00001 cannot sit in a file name: match ignoring / - _ spaces, or a unique tail (…00001)."""
+    x = qs.filter(**{f'{field}__iexact': code}).first()
+    if x: return x
+    key = _norm(code)
+    if not key: return None
+    rows = list(qs.values_list('pk', field))
+    hit = [pk for pk, c in rows if _norm(c) == key] or ([pk for pk, c in rows if _norm(c).endswith(key)] if len(key) >= 3 else [])
+    return qs.get(pk=hit[0]) if len(hit) == 1 else None
+
+
+def _target(user, code, what):
+    """(owner_type, record, files doc type, label) for a file name; raises DomainError when nothing matches."""
+    from hr.models import DOC_TYPES, Employee, EmployeeDocument
+    from plant.models import Machine
+    from assets.models import Asset
+    from projects.models import ClientAgreement, ContractSecurity
+    from projects.tenders import normal
+    o = user.org_id
+    kind = 'photo' if what in ('photo', 'pic', 'image', 'selfie') else 'other'
+    e = _by_code(Employee.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']), 'code', code)
+    if e:
+        if what in DOC_TYPES:
+            d = EmployeeDocument.objects.filter(employee=e, doc_type=what, status__in=['draft', 'returned']).order_by('-created_at').first()
+            if not d:
+                from hr import services as hs
+                d = hs.document_create(user, Authz(user), e, {'doc_type': what, 'title': DOC_TYPES[what][0]})
+            return 'hr.employeedocument', d, 'other', f'{e.code} · {DOC_TYPES[what][0]} ({d.document_no})'
+        return 'hr.employee', e, kind, f'{e.code} · {"photo" if kind == "photo" else what or "document"}'
+    m = _by_code(Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']), 'code', code)
+    if m: return 'plant.machine', m, kind, f'Machine {m.code}'
+    a = _by_code(Asset.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']), 'tag', code)
+    if a: return 'assets.asset', a, 'invoice' if what == 'invoice' else kind, f'Asset {a.tag}'
+    key = normal(code)
+    ag = ClientAgreement.objects.filter(org_id=o, agreement_key=key).first()
+    if ag: return 'projects.clientagreement', ag, 'contract', f'Agreement {ag.agreement_no}'
+    s = ContractSecurity.objects.filter(org_id=o, instrument_key=key).first()
+    if s: return 'projects.contractsecurity', s, 'signed_copy', f'{s.get_kind_display() if hasattr(s, "get_kind_display") else s.kind} {s.instrument_no}'
+    from files.api import _owner_models
+    for ot, (model, _) in _owner_models().items():
+        if any(f.name == 'document_no' for f in model._meta.fields):
+            x = model.objects.filter(org_id=o, document_no__iexact=code).first() or model.objects.filter(org_id=o, document_no__iexact=code.replace('-', '/')).first()
+            if x: return ot, x, kind, f'{x.document_no}'
+    raise DomainError(f'No employee, machine, asset, agreement, BG or document numbered "{code}"', code='NO_MATCH', status=404)
+
+
+@transaction.atomic
+def attach(user, up):
+    """Attach one scanned document / photo to the record its file name points at (same checks as a normal attachment)."""
+    import uuid
+    from pathlib import Path
+    from django.core.files.storage import default_storage
+    from files.api import owner, owner_revision, scan, validate_file, event
+    from files.models import FileObject
+    mime, ext = validate_file(up)
+    engine = scan(up)
+    found, tries = None, _splits(up.name)
+    for code, what in tries:
+        try: found = _target(user, code, what); break
+        except DomainError as x:
+            if x.code != 'NO_MATCH': raise
+    if not found: raise DomainError(f'No employee, machine, asset, agreement, BG or document numbered "{tries[-1][0]}"', code='NO_MATCH', status=404)
+    ot, rec, doc_type, label = found
+    try: doc = owner(user, ot, rec.pk, True)
+    except Exception: raise DomainError(f'{label}: you cannot add files to this record now (closed or not permitted)', code='FORBIDDEN', status=403)
+    digest = hashlib.sha256()
+    for ch in up.chunks(): digest.update(ch)
+    up.seek(0)
+    if FileObject.objects.filter(owner_type=ot, owner_id=doc.pk, checksum_sha256=digest.hexdigest(), is_removed=False).exists():
+        return {'file': up.name, 'status': 'skipped', 'record': label, 'message': 'Already attached'}
+    stored = default_storage.save(f'evidence/{user.org_id}/{uuid.uuid4()}{ext}', up)
+    try:
+        f = FileObject.objects.create(org_id=user.org_id, entity_id=doc.entity_id, filename=Path(up.name).name[:255], content_type=mime, size=up.size,
+                                      checksum_sha256=digest.hexdigest(), storage_key=stored, uploaded_by=user, operation_id=uuid.uuid4(), owner_type=ot,
+                                      owner_id=doc.pk, doc_type=doc_type, owner_revision=owner_revision(doc), scan_status='clean', scan_engine=engine,
+                                      status='complete')
+    except Exception:
+        default_storage.delete(stored)
+        raise
+    event(f, user, 'upload')
+    return {'file': up.name, 'status': 'attached', 'record': label, 'fileId': str(f.pk)}

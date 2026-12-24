@@ -240,3 +240,29 @@ def test_contracts_insurance_documents_loans_labour_rates_sheets(client_for):
     st = sa.get('/api/v1/go-live-data/status').data
     hr = next(x for x in st['departments'] if x['key'] == 'hr')
     assert any(m['label'] == 'Covered by insurance' and m['done'] == 1 for m in hr['metrics'])
+
+
+def test_bulk_documents_and_photos_attach_by_file_name(client_for):
+    from files.models import FileObject
+    from hr.models import EmployeeDocument
+    from hr.tests.test_hr import employee
+    from PIL import Image
+    emp = employee(client_for, first='Gopal', pfApplicable=False)
+    sa = client_for('superadmin')
+    img = io.BytesIO(); Image.new('RGB', (8, 8), 'blue').save(img, 'JPEG')
+
+    def send(name, data):
+        f = io.BytesIO(data); f.name = name
+        return sa.post('/api/v1/go-live-data/attach', {'file': f}, format='multipart')
+    r = send(f'{emp["code"].replace("/", "-")}_photo.jpg', img.getvalue())
+    assert r.status_code == 201 and r.data["status"] == "attached", r.data
+    assert FileObject.objects.get(owner_type='hr.employee', owner_id=emp['id']).doc_type == 'photo'
+    pdf = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'
+    tail = emp['code'].rsplit('/', 1)[-1]
+    r = send(f'{tail}_pan.pdf', pdf)  # just the last digits
+    assert r.status_code == 201, r.data
+    d = EmployeeDocument.objects.get(employee_id=emp['id'], doc_type='pan')
+    assert FileObject.objects.filter(owner_type='hr.employeedocument', owner_id=d.pk).exists()
+    assert send(f'{tail}_pan.pdf', pdf).data['status'] == 'skipped'  # same file again
+    r = send('NOPE-9_photo.jpg', img.getvalue())
+    assert r.status_code == 404 and 'NOPE-9' in str(r.data)

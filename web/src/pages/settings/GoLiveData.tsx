@@ -1,7 +1,7 @@
 /** AUTO-06 go-live data: overview of what each department has loaded + per-department Excel sheets (download → check → import). */
 import { useState } from "react";
 import { Alert, App, Button, Card, Col, Collapse, Empty, Modal, Progress, Row, Space, Steps, Table, Tag, Typography, Upload } from "antd";
-import { CheckCircleFilled, CloudUploadOutlined, DownloadOutlined, FileExcelOutlined } from "@ant-design/icons";
+import { CameraOutlined, CheckCircleFilled, CloudUploadOutlined, DownloadOutlined, FileExcelOutlined, PaperClipOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
@@ -104,10 +104,53 @@ function DeptCard({ d, onUpload, wide }: { d: any; onUpload: () => void; wide?: 
   </Card>;
 }
 
+/** Many scans / photos at once — each file goes to the record its name points at (EMP-001_pan.pdf, CR-01_photo.jpg, AGR-77.pdf). */
+function DocsUpload({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [files, setFiles] = useState<File[]>([]), [rows, setRows] = useState<any[]>([]), [busy, setBusy] = useState(false);
+  const done = rows.length > 0 && !busy;
+  const run = async () => {
+    setBusy(true); setRows([]);
+    for (const f of files) {
+      const body = new FormData(); body.append("file", f);
+      let r: any;
+      try { r = await api<any>("/go-live-data/attach", { method: "POST", body }); } catch (e) { r = { file: f.name, status: "error", message: errorText(e) }; }
+      setRows(x => [...x, r]);
+    }
+    setBusy(false);
+  };
+  const close = () => { setFiles([]); setRows([]); onClose(); };
+  const n = (s: string) => rows.filter(r => r.status === s).length;
+  return <Modal open={open} width={900} title="Documents & photos" onCancel={close} destroyOnClose
+    footer={<Space><Button onClick={close}>Close</Button>
+      {done && <Button onClick={() => { setFiles([]); setRows([]); }}>Upload more</Button>}
+      {!rows.length && <Button type="primary" icon={<CloudUploadOutlined />} disabled={!files.length} loading={busy} onClick={run}>Upload {files.length || ""} files</Button>}</Space>}>
+    {!rows.length && !busy ? <>
+      <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Name each file with its code" description={<div style={{ lineHeight: 1.9 }}>
+        <Tag>EMP-001_photo.jpg</Tag><Tag>EMP-001_pan.pdf</Tag><Tag>EMP-001_aadhaar.pdf</Tag><Tag>EMP-001_driving_licence.pdf</Tag><Tag>EMP-001_crane_operator.pdf</Tag>
+        <Tag>CR-01_photo.jpg</Tag><Tag>AST-0001_invoice.pdf</Tag><Tag>AGR-77.pdf</Tag><Tag>BG-9.pdf</Tag>
+        <div className="muted">Employee code + document type (offer_letter, appointment, pan, aadhaar, bank_proof, education, experience, medical_fitness, welder, rigger, safety_training …), machine code, asset tag, agreement no., BG / FDR no., or any BridgeLink document no. PDF / JPG / PNG up to 25 MB.</div></div>} />
+      <Upload.Dragger multiple accept=".pdf,.jpg,.jpeg,.png,.webp" fileList={files.map((f, i) => ({ uid: String(i), name: f.name })) as any}
+        beforeUpload={(f, list) => { setFiles(x => [...x, ...list.filter(y => !x.some(z => z.name === y.name))]); return false; }}
+        onRemove={u => setFiles(x => x.filter(f => f.name !== u.name))}>
+        <PaperClipOutlined style={{ fontSize: 30, color: "#465AA3" }} /><p>Drop scanned documents and photos (select many at once)</p>
+        <Typography.Text type="secondary"><CameraOutlined /> On a phone you can pick photos straight from the gallery.</Typography.Text>
+      </Upload.Dragger></> : <>
+      <Space wrap style={{ marginBottom: 12 }}>
+        <Progress percent={Math.round(100 * rows.length / Math.max(files.length, 1))} size="small" style={{ width: 160 }} />
+        <Tag color="green">{n("attached")} attached</Tag>{n("skipped") > 0 && <Tag>{n("skipped")} already there</Tag>}{n("error") > 0 && <Tag color="red">{n("error")} not matched</Tag>}
+      </Space>
+      <Table size="small" rowKey="file" dataSource={rows} pagination={{ pageSize: 10, hideOnSinglePage: true }} columns={[
+        { title: "File", dataIndex: "file" },
+        { title: "Status", dataIndex: "status", width: 110, render: (v: string) => <Tag color={v === "attached" ? "green" : v === "error" ? "red" : undefined}>{v === "error" ? "not matched" : v}</Tag> },
+        { title: "Attached to / problem", render: (_: any, r: any) => r.status === "error" ? <span style={{ color: "#DC3545" }}>{r.message}</span> : r.record },
+      ]} /></>}
+  </Modal>;
+}
+
 export default function GoLiveData({ dept }: { dept?: string }) {
   const { message } = App.useApp();
   const q = useQuery({ queryKey: ["go-live-status"], queryFn: () => api<any>("/go-live-data/status"), retry: false });
-  const [upload, setUpload] = useState<string>(), [busy, setBusy] = useState(false);
+  const [upload, setUpload] = useState<string>(), [busy, setBusy] = useState(false), [docs, setDocs] = useState(false);
   const all: any[] = q.data?.departments ?? [];
   const depts = dept ? all.filter(d => d.key === dept) : all;
   const one = dept ? depts[0] : undefined;
@@ -116,9 +159,10 @@ export default function GoLiveData({ dept }: { dept?: string }) {
   return <Space direction="vertical" size="middle" className="full-width">
     <PageHeader title={one ? `${one.label} — data import` : "Go-live data"} sub={one ? `Excel sheets: ${one.sheets.join(", ")}. Download, fill, upload — check shows every error before anything is saved.` : "Every department loads its records from its own Excel sheet. Track what is filled and what is still missing."}
       crumbs={[{ label: one ? one.owner : "Settings" }, { label: one ? "Data import" : "Go-live data" }]}
-      actions={!dept && canAny ? <Space>
-        <Button icon={<DownloadOutlined />} loading={busy} onClick={async () => { setBusy(true); try { await download(); } catch (e) { message.error(errorText(e)); } finally { setBusy(false); } }}>Full workbook</Button>
-        <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUpload("All departments")}>Upload file</Button></Space> : undefined} />
+      actions={canAny ? <Space>
+        <Button icon={<PaperClipOutlined />} onClick={() => setDocs(true)}>Documents & photos</Button>
+        {!dept && <><Button icon={<DownloadOutlined />} loading={busy} onClick={async () => { setBusy(true); try { await download(); } catch (e) { message.error(errorText(e)); } finally { setBusy(false); } }}>Full workbook</Button>
+        <Button type="primary" icon={<CloudUploadOutlined />} onClick={() => setUpload("All departments")}>Upload file</Button></>}</Space> : undefined} />
     {q.isError && <Alert type="error" showIcon message={errorText(q.error)} />}
     {!dept && q.data && <Card className="card">
       <Row gutter={[24, 16]} align="middle" wrap={false}>
@@ -143,6 +187,7 @@ export default function GoLiveData({ dept }: { dept?: string }) {
         { title: "By", dataIndex: "by" }, { title: "When", dataIndex: "at", render: (v: string) => new Date(v).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) },
       ]} />
     </Card>
+    <DocsUpload open={docs} onClose={() => setDocs(false)} />
     <ImportFlow open={!!upload} title={`Upload — ${upload ?? ""}`} onClose={() => setUpload(undefined)} />
   </Space>;
 }

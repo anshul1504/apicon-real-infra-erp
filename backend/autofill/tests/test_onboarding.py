@@ -105,7 +105,7 @@ def test_department_sheets_overview_and_new_masters(client_for):
     assert hr.get('/api/v1/go-live-data?dept=stores').status_code == 403  # HR cannot take the stores sheets
     assert client_for('eng.sky').get('/api/v1/go-live-data/status').data['departments'][0]['canImport'] is False
     st = sa.get('/api/v1/go-live-data/status').data
-    assert [d['key'] for d in st['departments']] == ['management', 'hr', 'purchase', 'stores', 'assets', 'labour'] and 0 <= st['score'] <= 100
+    assert [d['key'] for d in st['departments']] == ['management', 'hr', 'purchase', 'stores', 'assets', 'accounts', 'labour'] and 0 <= st['score'] <= 100
     wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data?dept=stores').content))
     assert wb.sheetnames == ['Read me', 'Units', 'Item categories', 'Items', 'Stores', 'Opening stock', 'Lists']
     _put(wb['Units'], {'Unit code': 'KIT', 'Unit name': 'Kit', 'Decimals': '2'})
@@ -142,3 +142,41 @@ def test_department_sheets_overview_and_new_masters(client_for):
     assert Asset.objects.get(tag='TS-77').status == 'draft' and Machine.objects.get(code='HYD-09').ownership == 'rented'
     st2 = sa.get('/api/v1/go-live-data/status').data
     assert st2['recent'] and next(d for d in st2['departments'] if d['key'] == 'stores')['score'] >= 0
+
+
+def test_ledger_opening_and_boq_sheets(client_for):
+    from accounting.models import AccountGroup, GlAccount, Voucher
+    from accounting.services import install_chart, books_ready
+    from iam.authz import Authz
+    from iam.models import User
+    from projects.models import BillOfQuantities
+    sa = client_for('superadmin'); u = User.objects.get(username='superadmin')
+    sky = Project.objects.get(code='SKY'); e = sky.entity
+    if not books_ready(e): install_chart(u, Authz(u), e)
+    wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data?dept=accounts').content))
+    assert wb.sheetnames == ['Read me', 'Ledgers', 'Ledger opening', 'Lists']
+    bs = GlAccount.objects.filter(entity=e, status='approved', posting_allowed=True, requires_project=False, group__nature__in=['asset', 'liability', 'equity']).select_related('group')
+    asset = bs.filter(group__nature='asset').first(); liab = bs.exclude(group__nature='asset').first()
+    leaf = AccountGroup.objects.filter(entity=e, children__isnull=True, nature='asset').first()
+    _put(wb['Ledgers'], {'Company': e.code, 'Ledger code': 'HDFC-OMK', 'Ledger name': 'HDFC current a/c Omkareshwar', 'Group code': leaf.code, 'Type': 'ledger'})
+    for led, dr, cr in ((asset.code, '250000', ''), (liab.code, '', '250000')):
+        _put(wb['Ledger opening'], {'Company': e.code, 'Opening date': '01-04-2026', 'Ledger code': led, 'Debit (₹)': dr, 'Credit (₹)': cr})
+    _put(wb['Ledger opening'], {'Company': e.code, 'Opening date': '01-04-2026', 'Ledger code': 'HDFC-OMK', 'Debit (₹)': '5'})  # new ledger is still draft
+    buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
+    c = {j['kind']: j for j in _up(sa, '/api/v1/go-live-data/check', data).data['jobs']}
+    assert c['ledgers']['valid'] == 1 and c['ledger_opening']['valid'] == 2 and c['ledger_opening']['errors'] == 1
+    assert 'not approved' in c['ledger_opening']['rows'][2]['errors'][0]['message']
+    _up(sa, '/api/v1/go-live-data/commit', data, jobIds=','.join(j['id'] for j in c.values()))
+    v = Voucher.objects.get(entity=e, kind='opening', status='draft')
+    assert (v.debit_total, v.credit_total, v.lines.count()) == (250000, 250000, 2)  # finance submits → checker posts as usual
+    # BOQ: needs an approved agreement and approved work items
+    wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data?dept=management').content))
+    assert {'Work items', 'Client BOQ'} <= set(wb.sheetnames)
+    _put(wb['Work items'], {'Company': e.code, 'Work code': 'EW-99', 'Description': 'Excavation in hard rock', 'Unit': 'CUM', 'Work category': 'EARTH99'})
+    _put(wb['Client BOQ'], {'Project code': 'SKY', 'BOQ item no.': '2.01', 'Description': 'Excavation', 'Work code': 'EW-99', 'Quantity': '120', 'Agreed rate (₹)': '450'})
+    buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
+    c = {j['kind']: j for j in _up(sa, '/api/v1/go-live-data/check', data).data['jobs']}
+    assert c['work_items']['valid'] == 1 and c['client_boq']['errors'] == 1  # work item is a draft until published
+    assert not BillOfQuantities.objects.filter(lines__code='2.01').exists()
+    st = sa.get('/api/v1/go-live-data/status').data
+    assert 'accounts' in [d['key'] for d in st['departments']]

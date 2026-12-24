@@ -17,7 +17,7 @@ from decimal import Decimal, InvalidOperation
 from django.db import transaction
 from django.utils import timezone
 
-from core.services import DomainError, audit
+from core.services import DomainError, audit, next_document_no
 from iam.authz import Authz
 
 from . import imports as im
@@ -586,16 +586,177 @@ class MachineKind:
         return m.pk, m.code
 
 
+def _books(e):
+    from accounting.services import books_ready
+    if not books_ready(e): raise DomainError('Row has errors', field_errors={'company': [f'Books of {e.code} are not set up — Accounts → Books overview → Set up books, then upload again']})
+
+
+class LedgerKind:
+    label, sheet, dept = 'Ledger accounts (chart of accounts)', 'Ledgers', 'Accounts'
+    columns = [('company', 'Company', True, ''), ('code', 'Ledger code', True, 'e.g. 1210-HDFC'), ('name', 'Ledger name', True, 'e.g. HDFC Bank current a/c'),
+               ('group', 'Group code', True, 'Lowest-level group (Lists)'), ('kind', 'Type', False, 'ledger / bank / cash / tax (default ledger)'),
+               ('bankname', 'Bank name', False, 'Bank ledgers'), ('banklast4', 'Bank a/c last 4', False, ''), ('ifsc', 'IFSC', False, ''),
+               ('needsproject', 'Needs project', False, 'yes for income / expense booked by project'), ('description', 'Description', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from accounting import services as acs
+        from accounting.models import ACCOUNT_KINDS, AccountGroup, GlAccount
+        e = _entity(user, r.get('company'))
+        _books(e)
+        code = (r.get('code') or '').strip().upper()
+        if code and GlAccount.objects.filter(entity=e, code=code).exclude(status='cancelled').exists(): raise im.Exists(code)
+        g = AccountGroup.objects.filter(entity=e, code__iexact=(r.get('group') or '').strip()).first()
+        if not g: raise DomainError('Row has errors', field_errors={'group': ['Unknown group code (see Lists)' if r.get('group') else 'Required']})
+        kind = _choice(r.get('kind'), [k for k in ACCOUNT_KINDS if k in ('ledger', 'bank', 'cash', 'tax')], 'kind', up=False) or 'ledger'
+        d = {'code': code, 'name': r.get('name', '')[:160], 'group': g, 'kind': kind, 'bank_name': r.get('bankname', '')[:120],
+             'bank_account_last4': re.sub(r'\D', '', r.get('banklast4', ''))[-4:], 'ifsc': (r.get('ifsc') or '').strip().upper(),
+             'requires_project': im._yes(r.get('needsproject')), 'description': r.get('description', '')[:300]}
+        a = acs.account_create(user, authz, e, d)
+        return a.pk, a.code
+
+
+class LedgerOpeningKind:
+    label, sheet, dept = 'Ledger opening balances', 'Ledger opening', 'Accounts'
+    columns = [('company', 'Company', True, ''), ('asondate', 'Opening date', True, 'First day in BridgeLink, e.g. 01-04-2026 (same for all rows of a company)'),
+               ('ledger', 'Ledger code', True, 'Approved balance-sheet ledger (Lists)'), ('debit', 'Debit (₹)', False, 'Either debit or credit'),
+               ('credit', 'Credit (₹)', False, ''), ('project', 'Project code', False, 'Only if the ledger needs a project'), ('narration', 'Narration', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from accounting import services as acs
+        from accounting.models import GlAccount, Voucher, VoucherLine
+        from assets.services import need
+        e = _entity(user, r.get('company'))
+        _books(e)
+        try: on = im._date(r.get('asondate'))
+        except DomainError: raise DomainError('Row has errors', field_errors={'asondate': ['Invalid date']})
+        if not on: raise DomainError('Row has errors', field_errors={'asondate': ['Required']})
+        a = GlAccount.objects.filter(entity=e, code__iexact=(r.get('ledger') or '').strip()).exclude(status='cancelled').select_related('group').first()
+        if not a: raise DomainError('Row has errors', field_errors={'ledger': ['Unknown ledger code' if r.get('ledger') else 'Required']})
+        if not acs.account_open_on(a, on): raise DomainError('Row has errors', field_errors={'ledger': [f'{a.code} is not approved / open — finance approves it in Chart of Accounts first']})
+        if not a.posting_allowed: raise DomainError('Row has errors', field_errors={'ledger': [f'{a.code} is a control account — party balances come from bills, not here']})
+        if a.group.nature in ('income', 'expense'): raise DomainError('Row has errors', field_errors={'ledger': ['Opening balances are for balance-sheet ledgers only']})
+        dr, cr = _money(r.get('debit'), 'debit') or Decimal('0'), _money(r.get('credit'), 'credit') or Decimal('0')
+        if (dr > 0) == (cr > 0): raise DomainError('Row has errors', field_errors={'debit': ['Enter either a debit or a credit']})
+        p = None
+        if r.get('project'):
+            p = _project(user, r['project'])
+            if p.entity_id != e.pk: raise DomainError('Row has errors', field_errors={'project': ['Project belongs to another company']})
+        if a.requires_project and not p: raise DomainError('Row has errors', field_errors={'project': [f'{a.code} needs a project']})
+        if Voucher.objects.filter(entity=e, kind='opening', status__in=['posted', 'in_review']).exists():
+            raise DomainError('Opening balances of this company are already submitted / posted — correct them with a journal', code='OPENING_EXISTS', field_errors={'company': ['Opening already posted']})
+        v = Voucher.objects.select_for_update().filter(entity=e, kind='opening', status__in=['draft', 'returned']).first()
+        if not v:
+            v = Voucher(org_id=e.org_id, entity=e, created_by=user, updated_by=user, kind='opening', voucher_date=on,
+                        narrative='Opening balances (go-live import)')
+            need(authz, v, 'create_draft')
+            v.period = acs.open_period(e.pk, on)
+            v.document_no = next_document_no(e, Voucher.DOC_TYPE, on)
+            v.save()
+            audit('journal.create', v, actor=user, data={'source': 'go-live import'})
+        elif v.voucher_date != on:
+            raise DomainError('Row has errors', field_errors={'asondate': [f'The opening voucher of {e.code} is dated {v.voucher_date:%d-%m-%Y} — use the same date']})
+        if v.lines.filter(account=a, project=p).exists(): raise im.Exists(f'{e.code}/{a.code}')
+        VoucherLine.objects.create(voucher=v, seq=v.lines.count() + 1, account=a, debit=dr, credit=cr, project=p, narration=(r.get('narration') or '')[:300],
+                                   entity_id=e.pk, on=on)
+        v.debit_total, v.credit_total = v.debit_total + dr, v.credit_total + cr
+        v.save(update_fields=['debit_total', 'credit_total'])
+        return v.pk, f'{v.document_no} · {a.code}'
+
+
+class WorkItemKind:
+    label, sheet, dept = 'Work items (catalogue for BOQ)', 'Work items', 'Planning / Billing'
+    columns = [('company', 'Company', True, ''), ('code', 'Work code', True, 'e.g. EW-01, PCC-M15'), ('description', 'Description', True, ''),
+               ('unit', 'Unit', True, 'Lists, e.g. CUM, MT, RMT'), ('category', 'Work category', True, 'e.g. EARTHWORK, CONCRETE — new codes are added'),
+               ('categoryname', 'Category name', False, 'For a new category'), ('parent', 'Parent work code', False, 'For a sub-work')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from masters.models import Uom
+        from projects import work_catalogue as wc
+        from projects.models import WorkCategory, WorkItem
+        from projects.tenders import normal
+        e = _entity(user, r.get('company'))
+        code = (r.get('code') or '').strip()
+        if not code or not r.get('description'): raise DomainError('Row has errors', field_errors={k: ['Required'] for k in ('code', 'description') if not r.get(k)})
+        if WorkItem.objects.filter(entity=e, code_key=normal(code)).exclude(status__in=['cancelled']).exists(): raise im.Exists(code)
+        u = Uom.objects.filter(org_id=user.org_id, code__iexact=(r.get('unit') or '').strip(), is_active=True).first()
+        if not u: raise DomainError('Row has errors', field_errors={'unit': ['Unknown unit' if r.get('unit') else 'Required']})
+        cc = (r.get('category') or '').strip()
+        if not cc: raise DomainError('Row has errors', field_errors={'category': ['Required']})
+        cat = WorkCategory.objects.filter(entity=e, code_key=normal(cc)).first() or wc.category_create(user, e, code=cc.upper(), name=(r.get('categoryname') or cc).strip()[:200], authz=authz)
+        parent = None
+        if r.get('parent'):
+            parent = WorkItem.objects.filter(entity=e, code_key=normal(r['parent'])).exclude(status='cancelled').order_by('-revision').first()
+            if not parent: raise DomainError('Row has errors', field_errors={'parent': ['Unknown parent work code']})
+        w = wc.create(user, e, authz, code=code, description=r['description'], uom=u, category=cat, parent=parent)
+        return w.pk, w.code
+
+
+class BoqKind:
+    label, sheet, dept = 'Client BOQ', 'Client BOQ', 'Planning / Billing'
+    columns = [('project', 'Project code', True, 'Project with an approved client agreement'), ('itemno', 'BOQ item no.', True, 'As in the agreement, e.g. 2.01'),
+               ('description', 'Description', True, ''), ('work', 'Work code', True, 'Approved work item (Work items sheet)'), ('qty', 'Quantity', True, ''),
+               ('rate', 'Agreed rate (₹)', True, ''), ('ratebasis', 'Rate basis', False, 'Default: agreement rate')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from procurement.receipts import require
+        from projects import rate_schedules as rs
+        from projects.models import BillOfQuantities, BoqLine, ClientAgreement, WorkItem
+        from projects.tenders import changed, normal
+        from projects.work_catalogue import work_snapshot
+        p = _project(user, r.get('project'))
+        ag = ClientAgreement.objects.filter(project=p, status='approved').order_by('-agreement_date').first()
+        if not ag: raise DomainError('Row has errors', field_errors={'project': [f'{p.code} has no approved client agreement — add it in Projects → Tenders & agreements first']})
+        code = (r.get('itemno') or '').strip()
+        if not code or not r.get('description'): raise DomainError('Row has errors', field_errors={k: ['Required'] for k in ('itemno', 'description') if not r.get(k)})
+        qty, rate = _money(r.get('qty'), 'qty'), _money(r.get('rate'), 'rate')
+        if not qty: raise DomainError('Row has errors', field_errors={'qty': ['Required, more than 0']})
+        if rate is None: raise DomainError('Row has errors', field_errors={'rate': ['Required']})
+        w = WorkItem.objects.filter(entity_id=ag.entity_id, code_key=normal(r.get('work') or ''), status='approved').first()
+        if not w: raise DomainError('Row has errors', field_errors={'work': ['Unknown or not yet approved work code']})
+        rs.selectable(w, ag.entity)
+        if BillOfQuantities.objects.filter(agreement=ag, status__in=['approved', 'in_review']).exists():
+            raise DomainError('Row has errors', field_errors={'project': ['The BOQ is already submitted / approved — change it by a BOQ revision']})
+        boq = BillOfQuantities.objects.select_for_update().filter(agreement=ag, status__in=['draft', 'returned']).first()
+        if not boq:
+            boq = BillOfQuantities(org_id=ag.org_id, entity_id=ag.entity_id, project_id=ag.project_id, agreement=ag, created_by=user, updated_by=user,
+                                   effective_date=ag.agreement_date, value_basis='As per signed agreement BOQ (go-live import)',
+                                   reconciliation_note='Loaded from the go-live import — reconcile the total with the contract value before approval')
+            require(authz, boq, 'create_draft')
+            boq.document_no = next_document_no(ag.entity, 'BOQ')
+            changed(boq, user, 'create')
+        if boq.lines.filter(code_key=normal(code)).exists(): raise im.Exists(f'{p.code}/{code}')
+        amount = rs.money(qty * rate)
+        BoqLine.objects.create(boq=boq, code=code, code_key=normal(code), description=r['description'], work=w, qty=qty, rate=rate, amount=amount,
+                               rate_basis=(r.get('ratebasis') or 'Agreement rate').strip()[:1000],
+                               snapshot={'work': work_snapshot(w), 'rateSource': 'client_agreement', 'agreedRate': f'{rate.normalize():f}'})
+        boq.total = rs.money(boq.total + amount)
+        boq.save(update_fields=['total'])
+        return boq.pk, f'{boq.document_no} · {code}'
+
+
 SHEETS = [CompanyKind(), ProjectKind(), SiteKind(), EmployeeKind(), LeaveOpeningKind(), HolidayKind(), VendorKind(), UnitKind(), CategoryKind(), SheetItemKind(),
-          StoreKind(), OpeningStockKind(), AssetKind(), MachineKind(), SheetWorkerKind()]
+          StoreKind(), OpeningStockKind(), AssetKind(), MachineKind(), LedgerKind(), LedgerOpeningKind(), WorkItemKind(), BoqKind(), SheetWorkerKind()]
 KIND_OF = {'Company': 'company', 'Projects': 'projects', 'Sites': 'sites', 'Employees': 'employees', 'Leave opening': 'leave_opening', 'Holidays': 'holidays',
            'Vendors': 'vendors', 'Units': 'units', 'Item categories': 'item_categories', 'Items': 'items', 'Stores': 'stores', 'Opening stock': 'opening_stock',
-           'Assets': 'assets', 'Plant & machinery': 'machines', 'Labour workers': 'labour_workers_sheet'}
+           'Assets': 'assets', 'Plant & machinery': 'machines', 'Ledgers': 'ledgers', 'Ledger opening': 'ledger_opening', 'Work items': 'work_items',
+           'Client BOQ': 'client_boq', 'Labour workers': 'labour_workers_sheet'}
 ADMINS = ('SUPER_ADMIN', 'ORG_ADMIN')
 # department → who downloads / uploads its sheets (admins always can); the services still check every row
 DEPTS = [
-    {'key': 'management', 'label': 'Company & projects', 'owner': 'Management / Planning', 'sheets': ['Company', 'Projects', 'Sites'],
-     'roles': ('PROJECT_MANAGER', 'PMO_PLANNER')},
+    {'key': 'management', 'label': 'Company & projects', 'owner': 'Management / Planning', 'sheets': ['Company', 'Projects', 'Sites', 'Work items', 'Client BOQ'],
+     'roles': ('PROJECT_MANAGER', 'PMO_PLANNER', 'BILLING_ENGINEER')},
     {'key': 'hr', 'label': 'HR & payroll', 'owner': 'HR', 'sheets': ['Employees', 'Leave opening', 'Holidays'], 'roles': ('HR_ADMIN', 'PAYROLL_MAKER')},
     {'key': 'purchase', 'label': 'Vendors & contractors', 'owner': 'Purchase / Contracts', 'sheets': ['Vendors'],
      'roles': ('VENDOR_ADMIN', 'PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'CONTRACTS_MAKER')},
@@ -603,6 +764,8 @@ DEPTS = [
      'roles': ('STORE_KEEPER', 'STORE_CHECKER', 'PROCUREMENT_BUYER')},
     {'key': 'assets', 'label': 'Assets & machinery', 'owner': 'Accounts / Plant', 'sheets': ['Assets', 'Plant & machinery'],
      'roles': ('ASSET_CUSTODIAN', 'PLANT_DISPATCHER', 'MAINTENANCE_CHECKER', 'ACCOUNTANT')},
+    {'key': 'accounts', 'label': 'Accounts & ledgers', 'owner': 'Accounts', 'sheets': ['Ledgers', 'Ledger opening'],
+     'roles': ('ACCOUNTANT', 'FINANCE_CHECKER', 'AP_AR_MAKER')},
     {'key': 'labour', 'label': 'Site labour', 'owner': 'Site / Labour', 'sheets': ['Labour workers'], 'roles': ('LABOUR_SUPERVISOR', 'SITE_ENGINEER', 'PROJECT_MANAGER', 'HR_ADMIN')},
 ]
 DEPT_OF = {sh: d for d in DEPTS for sh in d['sheets']}
@@ -659,8 +822,10 @@ def _lists(user):
     from hr.models import DEPARTMENTS, EMPLOYMENT_TYPES, GRADES
     from hr.time_models import HOLIDAY_KINDS
     from labour.models import LabourTrade
+    from accounting.models import AccountGroup, GlAccount
     from assets.models import CATEGORY_POLICY, METHODS
     from masters.models import Item, ItemCategory, Uom, Warehouse
+    from projects.models import WorkItem
     from plant.models import CATEGORY_INFO, OWNERSHIP, RATE_BASIS
     from projects.models import CLIENT_AUTHORITIES, CONTRACT_MODES, WORK_TYPES
     o = user.org_id
@@ -677,7 +842,11 @@ def _lists(user):
             ('Store', list(Warehouse.objects.filter(org_id=o, status='active').order_by('code').values_list('code', flat=True))),
             ('Item', list(Item.objects.filter(org_id=o, is_active=True).order_by('code').values_list('code', flat=True))),
             ('Asset category', list(CATEGORY_POLICY)), ('Depreciation method', METHODS),
-            ('Machine category', list(CATEGORY_INFO)), ('Owned / rented', OWNERSHIP), ('Rate basis', RATE_BASIS)]
+            ('Machine category', list(CATEGORY_INFO)), ('Owned / rented', OWNERSHIP), ('Rate basis', RATE_BASIS),
+            ('Account group (company/code)', [f'{g.entity.code}/{g.code} {g.name}' for g in AccountGroup.objects.filter(org_id=o, is_active=True, children__isnull=True).select_related('entity').order_by('entity__code', 'sort')]),
+            ('Ledger (company/code)', [f'{a.entity.code}/{a.code} {a.name}' for a in GlAccount.objects.filter(org_id=o, status='approved', posting_allowed=True).select_related('entity').order_by('entity__code', 'code')]),
+            ('Ledger type', ['ledger', 'bank', 'cash', 'tax']),
+            ('Work item (approved)', list(WorkItem.objects.filter(org_id=o, status='approved').order_by('code').values_list('code', flat=True)))]
 
 
 DROPDOWNS = {'clientauthority': 'Client authority', 'worktype': 'Work type', 'contractmode': 'Contract mode', 'department': 'Department', 'grade': 'Grade',
@@ -686,7 +855,8 @@ DROPDOWNS = {'clientauthority': 'Client authority', 'worktype': 'Work type', 'co
              'company': 'Company', 'project': 'Project', 'lottracked': 'Yes / no', 'project_code': 'Project', 'critical': 'Yes / no', 'calibration_required': 'Yes / no'}
 SHEET_DROPDOWNS = {'Assets': {'category': 'Asset category', 'method': 'Depreciation method'},
                    'Plant & machinery': {'category': 'Machine category', 'ownership': 'Owned / rented', 'ratebasis': 'Rate basis'},
-                   'Opening stock': {'store': 'Store', 'item': 'Item'}, 'Stores': {}}
+                   'Opening stock': {'store': 'Store', 'item': 'Item'}, 'Stores': {},
+                   'Ledgers': {'kind': 'Ledger type', 'needsproject': 'Yes / no'}, 'Work items': {'unit': 'Unit (UOM)'}, 'Client BOQ': {'work': 'Work item (approved)'}}
 
 
 def workbook(user, dept=None):
@@ -860,6 +1030,8 @@ def status(user):
     from assets.models import Asset
     from plant.models import Machine
     from procurement.models import StockAdjustment
+    from accounting.models import AccountGroup, GlAccount, Voucher
+    from projects.models import BillOfQuantities, ClientAgreement, WorkItem
     authz, o = Authz(user), user.org_id
     today = timezone.localdate()
     ents = LegalEntity.objects.filter(org_id=o, is_active=True)
@@ -869,7 +1041,10 @@ def status(user):
     vend = Vendor.objects.filter(org_id=o)
     items = Item.objects.filter(org_id=o, is_active=True)
     metrics = {
-        'management': [_m('Companies with GSTIN, PAN & address', ents.exclude(gstin='').exclude(pan='').exclude(address='').count(), ents.count()),
+        'management': [_m('Client agreements approved', ClientAgreement.objects.filter(org_id=o, status='approved').count(), hint='Projects → Tenders & agreements'),
+                       _m('Work items approved', WorkItem.objects.filter(org_id=o, status='approved').count()),
+                       _m('Client BOQs', BillOfQuantities.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
+                       _m('Companies with GSTIN, PAN & address', ents.exclude(gstin='').exclude(pan='').exclude(address='').count(), ents.count()),
                        _m('Projects', Project.objects.filter(org_id=o).count(), hint='Every running project'),
                        _m('Sites', sites.count(), hint='Each work front / casting yard'),
                        _m('Sites with location for attendance', sites.exclude(latitude=None).count(), sites.count())],
@@ -893,6 +1068,9 @@ def status(user):
                       Asset.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
                    _m('Machines registered', Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
                    _m('Machines active', Machine.objects.filter(org_id=o, status='active').count(), Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count())],
+        'accounts': [_m('Books set up (companies)', AccountGroup.objects.filter(org_id=o).values('entity').distinct().count(), ents.count(), hint='Accounts → Books overview → Set up books'),
+                     _m('Ledgers approved', GlAccount.objects.filter(org_id=o, status='approved').count()),
+                     _m('Companies with opening balances', Voucher.objects.filter(org_id=o, kind='opening').exclude(status__in=['cancelled', 'rejected']).values('entity').distinct().count(), ents.count())],
         'labour': [_m('Labour trades', LabourTrade.objects.filter(org_id=o).count(), hint='Labour → Labour Types'),
                    _m('Workers registered', LabourWorker.objects.filter(org_id=o).count()), _m('Workers active', LabourWorker.objects.filter(org_id=o, status='active').count())],
     }

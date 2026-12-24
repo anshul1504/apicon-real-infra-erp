@@ -691,6 +691,7 @@ export default function App() {
                 <Route path="/labour/data-import" element={<GoLiveData dept="labour" />} />
                 <Route path="/assets/data-import" element={<GoLiveData dept="assets" />} />
                 <Route path="/plant/data-import" element={<GoLiveData dept="assets" />} />
+                <Route path="/accounts/data-import" element={<GoLiveData dept="accounts" />} />
                 <Route path="/settings/mobile-app" element={<MobileAppControl />} />
                 <Route path="/settings/accounts" element={<Navigate to="/accounts/coa" replace />} />
                 <Route path="/settings/*" element={<SettingsPage />} />

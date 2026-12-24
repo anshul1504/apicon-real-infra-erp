@@ -128,6 +128,7 @@ export const NAV: NavSection[] = [
       desc: "Payables, receivables, journals and Tally export", children: [
       {key:"/accounts/books",label:"Books overview",ready:true,group:"Masters"},
       {key:"/accounts/coa",label:"Chart of Accounts",ready:true,group:"Masters",srs:"AC-01"},
+      {key:"/accounts/data-import",label:"Data import (Excel)",ready:true,group:"Masters"},
       {key:"/accounts/ledgers",label:"Ledgers & Groups",ready:true,group:"Masters",srs:"AC-02"},
       {key:"/accounts/policy",label:"Posting Policy",ready:true,group:"Masters"},
       {key:"/accounts/periods",label:"Periods & Lock",ready:true,group:"Masters"},

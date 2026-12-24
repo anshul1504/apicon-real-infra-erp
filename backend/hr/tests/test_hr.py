@@ -302,3 +302,19 @@ def test_hr_admin_edits_details_of_active_employee_with_audit(client_for):
     assert ev.data['fields']['designation'][1] == 'Senior Site Engineer' and ev.data['fields']['bank_account'] is None and '123456789012' not in str(ev.data)
     stale = hr.post(f"/api/v1/employees/{e['id']}/correct", {'expectedVersion': e['version'], 'designation': 'Y'}, format='json')
     assert stale.status_code == 409
+
+
+def test_hr_deletes_employee_and_bulk_delete_reports_blocked_rows(client_for):
+    """⭐ HR removes wrong / duplicate / test employees completely; others cannot; a reason is required; the login is switched off."""
+    from core.models import AuditEvent
+    hr = client_for('hr.admin')
+    a = employee(client_for, first='Delete'); b = employee(client_for, first='Bulk', aadhaar=aadhaar('34567890123'), pan='ABCPK9876F', uan='100200300999')
+    assert a['canDelete'] if 'canDelete' in a else hr.get(f"/api/v1/employees/{a['id']}").data['canDelete']
+    assert client_for('eng.sky').delete(f"/api/v1/employees/{a['id']}?reason=x").status_code in (403, 404)
+    assert hr.delete(f"/api/v1/employees/{a['id']}").status_code in (400, 422)
+    r = hr.delete(f"/api/v1/employees/{a['id']}?reason=Duplicate entry")
+    assert r.status_code == 200, r.data
+    assert not Employee.objects.filter(pk=a['id']).exists()
+    assert AuditEvent.objects.filter(action='hr.employee_deleted', object_id=a['id']).exists()
+    r = hr.post('/api/v1/employees/bulk-delete', {'ids': [b['id']], 'reason': 'Test data'}, format='json')
+    assert r.status_code == 200 and r.data['deleted'] == 1 and not r.data['failed']

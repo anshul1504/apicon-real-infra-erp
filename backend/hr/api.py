@@ -281,6 +281,7 @@ class EmployeeViewSet(Base):
              'mobile': e.mobile, 'officialEmail': e.official_email, 'user': user_ref(e.user), 'exitDate': e.exit_date, 'exitType': e.exit_type,
              'isSelf': acc.is_self(self.authz, e), 'sections': [k for k, v in sec.items() if v],
              'canLinkUser': e.status in ('active', 'notice') and acc.can(self.authz, 'employee', 'link_user', e),
+             'canDelete': acc.can(self.authz, 'employee', 'delete', e) and e.user_id != self.request.user.pk,
              'canCorrect': svc.can_correct(self.authz, e)}
         if sec['personal']:
             d.update({'personalEmail': e.personal_email, 'dateOfBirth': e.date_of_birth, 'gender': e.gender, 'maritalStatus': e.marital_status,
@@ -390,6 +391,25 @@ class EmployeeViewSet(Base):
     def create_login(self, request, pk=None):
         e = svc.employee_create_login(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), request.data.get('email', ''))
         return Response({**self.out(self._get(e.pk), True), **getattr(e, '_temp_password', {})})
+
+    def destroy(self, request, pk=None):
+        # ⭐ HR deletes a wrong / duplicate / test employee record completely (blocked after salary is paid)
+        from . import delete as dl
+        return Response({'deleted': dl.delete(request.user, self.authz, self._get(pk), request.data.get('reason') or request.query_params.get('reason', ''))})
+
+    @action(detail=False, methods=['post'], url_path='bulk-delete')
+    def bulk_delete(self, request):
+        from . import delete as dl
+        ids, reason = request.data.get('ids') or [], request.data.get('reason', '')
+        if not isinstance(ids, list) or not ids or len(ids) > 1000: raise DomainError('Select the employees to delete', field_errors={'ids': ['Required']})
+        if not str(reason).strip(): raise DomainError('Give a reason for deleting', field_errors={'reason': ['Required']})
+        done, failed = [], []
+        for i in ids:
+            try:
+                done.append(dl.delete(request.user, self.authz, self._get(i), reason))
+            except Exception as x:  # noqa: BLE001 — report per row, keep going
+                failed.append({'id': str(i), 'error': str(getattr(x, 'detail', x))[:200]})
+        return Response({'deleted': len(done), 'failed': failed})
 
     @action(detail=True, methods=['post'], url_path='temporary-password')
     def temporary_password(self, request, pk=None):

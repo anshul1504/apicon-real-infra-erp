@@ -65,7 +65,7 @@ def extend_roles(roles):
         roles[code][4][resource] = (scope, sorted(set((cur[1] if cur else []) + actions)))
 
     # HR admin: whole company master, changes, exits, documents, transfers, recruitment; sees personal and pay sections.
-    grant('HR_ADMIN', 'employee', 'entity', DRAFT + ['approve', 'view_personal', 'view_pay', 'link_user'])
+    grant('HR_ADMIN', 'employee', 'entity', DRAFT + ['approve', 'view_personal', 'view_pay', 'link_user', 'delete'])
     for r in ['employee_change', 'employee_document', 'vacancy']: grant('HR_ADMIN', r, 'entity', DRAFT + ['approve'])
     grant('HR_ADMIN', 'employee_separation', 'entity', DRAFT + ['approve_hr'])
     grant('HR_ADMIN', 'employee_transfer', 'entity', DRAFT + ['approve_hr'])

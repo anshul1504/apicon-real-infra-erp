@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
 import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Switch,Table,Tabs,Tag} from 'antd';
-import {DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined} from '@ant-design/icons';
+import {DeleteOutlined,DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined} from '@ant-design/icons';
 import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
@@ -65,19 +65,35 @@ const useEmpChoices=()=>useQuery({queryKey:['employee-choices'],queryFn:()=>api(
 const empOptions=(xs:any[]=[])=>xs.map((e:any)=>({value:e.id,label:`${e.code} · ${e.name} — ${e.designation}`}));
 
 /** Register shell shared by HR lists. */
-function Register({title,sub,crumb,path,qkey,cols,filters,actions,extraQs={},metrics,tabs,x=1000}:{title:string;sub:string;crumb:string;path:string;qkey:string;cols:any[];filters?:ReactNode;actions?:ReactNode;extraQs?:Record<string,any>;metrics?:(items:any[])=>any[];tabs?:ReactNode;x?:number}){
- const {entity}=useCtx(),exp=useExport(),[search,setSearch]=useState('');
+function Register({title,sub,crumb,path,qkey,cols,filters,actions,extraQs={},metrics,tabs,x=1000,deletable}:{title:string;sub:string;crumb:string;path:string;qkey:string;cols:any[];filters?:ReactNode;actions?:ReactNode;extraQs?:Record<string,any>;metrics?:(items:any[])=>any[];tabs?:ReactNode;x?:number;deletable?:boolean}){
+ const {entity}=useCtx(),exp=useExport(),[search,setSearch]=useState(''),[sel,setSel]=useState<React.Key[]>([]),[del,setDel]=useState(false);
  const qs=qsOf({entity:entity?.id,search,...extraQs}),r=useQuery({queryKey:[qkey,qs],queryFn:()=>api(`${path}?${qs}`)}),rows=r.data?.items??[];
+ const canDel=deletable&&rows.some((x:any)=>x.canDelete);
  return <Space direction="vertical" className="full-width"><PageHeader title={title} sub={sub} crumbs={[CRUMB,{label:crumb}]} actions={actions}/>{r.error&&<Alert type="error" message={errorText(r.error)}/>}
  {metrics&&<RegisterOverview loading={r.isLoading} metrics={metrics(rows)}/>}
  <Card className="card register-card">{tabs}<RegisterToolbar title={title} count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching} actions={<Button icon={<DownloadOutlined/>} onClick={()=>exp(`${path}/export?${qs}`,`${qkey}.csv`)}>Export CSV</Button>}>{filters&&<div className="register-filters">{filters}</div>}</RegisterToolbar>
- <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x}} columns={cols}/></Card></Space>;
+ {canDel&&sel.length>0&&<Space style={{margin:'8px 0'}}><Button danger icon={<DeleteOutlined/>} onClick={()=>setDel(true)}>Delete selected ({sel.length})</Button><Button type="link" onClick={()=>setSel([])}>Clear</Button></Space>}
+ <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x}} columns={cols} rowSelection={canDel?{selectedRowKeys:sel,onChange:setSel,getCheckboxProps:(x:any)=>({disabled:!x.canDelete}),selections:[Table.SELECTION_ALL,Table.SELECTION_INVERT,Table.SELECTION_NONE]}:undefined}/></Card>
+ {del&&<DeleteModal ids={sel.map(String)} path={path} onClose={(done)=>{setDel(false);if(done){setSel([]);r.refetch();}}}/>}</Space>;
+}
+
+// ⭐ HR deletes wrong / duplicate / test employee records (salary-paid records are kept — use Offboard)
+function DeleteModal({ids,path,name,onClose}:{ids:string[];path:string;name?:string;onClose:(done:boolean)=>void}){
+ const {message}=App.useApp(),[reason,setReason]=useState(''),[typed,setTyped]=useState(''),[busy,setBusy]=useState(false),[failed,setFailed]=useState<any[]>([]);
+ const many=ids.length>1,need=many?'DELETE':'';
+ const go=async()=>{setBusy(true);try{const r:any=await api(`${path}/bulk-delete`,{method:'POST',body:{ids,reason}});message.success(`${r.deleted} deleted`);if(r.failed?.length)setFailed(r.failed);else onClose(true);}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ return <Modal open title={many?`Delete ${ids.length} employees`:`Delete ${name??'employee'}`} okText="Delete permanently" okButtonProps={{danger:true,disabled:!reason.trim()||(many&&typed!==need)}} confirmLoading={busy} onOk={go} onCancel={()=>onClose(failed.length>0)}>
+  <Alert type="warning" showIcon message="Permanent — the record with its documents, attendance and leave is removed. Employees already paid through payroll are kept (use Offboard)." style={{marginBottom:12}}/>
+  <Input.TextArea rows={2} placeholder="Reason (e.g. duplicate / test data)" value={reason} onChange={e=>setReason(e.target.value)}/>
+  {many&&<Input style={{marginTop:8}} placeholder="Type DELETE to confirm" value={typed} onChange={e=>setTyped(e.target.value)}/>}
+  {failed.length>0&&<Alert type="error" style={{marginTop:12}} message={`${failed.length} not deleted`} description={<ul style={{margin:0,paddingLeft:18}}>{failed.slice(0,10).map(f=><li key={f.id}>{f.error}</li>)}</ul>}/>}
+ </Modal>;
 }
 
 // ---- HR-01 employees ---------------------------------------------------------------------------------------------------
 export function Employees(){
  const nav=useNavigate(),ch=useEmpChoices(),[department,setDepartment]=useState<string>(),[status,setStatus]=useState<string>(),[type,setType]=useState<string>();
- return <Register title="Employees" crumb="Employees" path="/employees" qkey="employees" sub="Employee master: activated after HR verification; roster fields for site supervisors, salary only for payroll, identity for HR — and every employee sees their own record. Aadhaar is kept masked (last 4 digits only)."
+ return <Register deletable title="Employees" crumb="Employees" path="/employees" qkey="employees" sub="Employee master: activated after HR verification; roster fields for site supervisors, salary only for payroll, identity for HR — and every employee sees their own record. Aadhaar is kept masked (last 4 digits only)."
   extraQs={{department,status,type}} actions={<Space><Button onClick={()=>nav('/hr/me')}>My profile</Button>{(ch.data?.entities??[]).length>0&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/hr/employees/new')}>New employee</Button>}</Space>}
   metrics={(rows)=>[{label:'On rolls',value:rows.filter(e=>['active','notice'].includes(e.status)).length,hint:`${rows.filter(e=>e.status==='notice').length} serving notice`},{label:'Awaiting HR verification',value:rows.filter(e=>e.status==='in_review').length,tone:'amber'},
    {label:'Probation ending ≤30 days',value:rows.filter(e=>e.status==='active'&&e.probationEnd&&dayjs(e.probationEnd).diff(dayjs(),'day')<=30&&dayjs(e.probationEnd).isAfter(dayjs().subtract(1,'day'))).length,tone:'amber'},{label:'Separated',value:rows.filter(e=>e.status==='separated').length}]}
@@ -177,6 +193,7 @@ export function EmployeeDetail(){
   {d.can?.transfer&&<Button icon={<SwapOutlined/>} onClick={()=>go('/hr/transfers/new')}>Transfer</Button>}
   {d.can?.exit&&d.status==='active'&&<Button danger icon={<LogoutOutlined/>} onClick={()=>go('/hr/exits/new')}>{d.isSelf?'Resign':'Offboard'}</Button>}
   {d.canLinkUser&&!d.user&&<Button type="primary" icon={<UserAddOutlined/>} onClick={()=>setModal('create-login')}>Create login</Button>}
+  {d.canDelete&&<Button danger icon={<DeleteOutlined/>} onClick={()=>setModal('delete')}>Delete</Button>}
   {d.canLinkUser&&d.user&&!d.isSelf&&<TempPasswordButton path={`/employees/${id}/temporary-password`} name={d.name}/>}
   {d.canLinkUser&&<Button icon={<LinkOutlined/>} onClick={()=>setModal('link')}>{d.user?'Change login':'Link login'}</Button>}
   <Actions path={`/employees/${id}`} record={d} cfg={{submit:{label:'Send for HR verification'},approve:{label:'Verify & activate'}}}/></Space>}/>
@@ -206,7 +223,7 @@ export function EmployeeDetail(){
   ...(d.reportees?.length?[{key:'r',label:`Team (${d.reportees.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.reportees} columns={[{title:'Employee',render:(_:any,e:any)=><EmpCell e={e}/>},{title:'Department',dataIndex:'department',render:dept},{title:'State',dataIndex:'status',render:tag}]}/></Card>}]:[]),
   {key:'f',label:'Joining kit',children:<RecordAttachments record={d.id} entity={d.entityId} ownerType="hr.employee" editable={!!d.canEdit||(d.sections.includes('personal')&&!d.isSelf&&['active','notice'].includes(d.status))} basePath={`/hr/employees/${id}`} backLabel="Back to employee" title="Photo, joining form, signed policies"/>},
   {key:'a',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/>
- {modal==='link'&&<LinkUserModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='create-login'&&<CreateLoginModal d={d} open onClose={()=>setModal(undefined)}/>}</Space>;
+ {modal==='link'&&<LinkUserModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='create-login'&&<CreateLoginModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='delete'&&<DeleteModal ids={[d.id]} path="/employees" name={`${d.code} · ${d.name}`} onClose={(done)=>{setModal(undefined);if(done)nav('/hr/employees');}}/>}</Space>;
 }
 
 // ---- effective-dated changes -------------------------------------------------------------------------------------------

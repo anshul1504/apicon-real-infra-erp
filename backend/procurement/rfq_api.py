@@ -134,10 +134,11 @@ class RfqOut(serializers.ModelSerializer):
     permittedActions = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
     award = serializers.SerializerMethodField()
+    entityId = serializers.UUIDField(source="entity_id", read_only=True)
 
     class Meta:
         model = Rfq
-        fields = ["id", "documentNo", "status", "version", "revision", "title", "bidDeadline", "deliveryTerms",
+        fields = ["id", "entityId", "documentNo", "status", "version", "revision", "title", "bidDeadline", "deliveryTerms",
                   "paymentTerms", "notes", "openedAt", "project", "lines", "invites", "bids", "createdBy",
                   "permittedActions", "permissions", "award"]
 

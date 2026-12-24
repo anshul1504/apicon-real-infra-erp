@@ -1,3 +1,4 @@
+import RecordAttachments from '../../components/RecordAttachments';
 import {useMemo,useState} from 'react';
 import {Alert,App,Button,Card,Collapse,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tabs,Tag,Timeline,Tooltip} from 'antd';
 import {PlusOutlined} from '@ant-design/icons';
@@ -92,6 +93,7 @@ export function BudgetDetail(){
     {title:'WBS / category',fixed:'left',width:220,render:(_,r:any)=><div className="vd-name"><b>{r.wbs} · {titleStatus(r.category)}</b><small>{r.wbsName}</small></div>},
     ...grid.periods.map((p:string)=>({title:p,width:120,align:'right' as const,render:(_:any,r:any)=>{const k=`${r.wbsId}|${r.category}|${p}`;const v=edits[k]!==undefined?edits[k]:r.cells[p];return ed?<InputNumber size="small" min={0} precision={0} value={v==null?null:Number(v)} onChange={(x)=>setEdits(e=>({...e,[k]:x??0}))} style={{width:'100%'}}/>:money(v);}})),
     {title:'Total',fixed:'right',width:130,align:'right',render:(_,r:any)=><b>{money(rowTotal(r))}</b>}]}/></Card>
+  <RecordAttachments inline record={d.id} entity={d.entityId} ownerType="projects.budget" basePath={`/projects/budget/${d.id}`} editable={!['cancelled','void','voided'].includes(d.status)} title="Supporting documents"/>
   <Card className="card" title="Approval history"><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({children:`${t.stage}: ${t.status} · ${t.decidedBy||'pending'} · ${t.note||''}`})))}/></Card>
   <Modal title="Add budget row" open={addRow} onCancel={()=>setAddRow(false)} footer={null} destroyOnHidden><Form layout="vertical" onFinish={(v)=>{setEdits(e=>({...e,[`${v.wbsId}|${v.category}|${v.period}`]:v.amount}));setAddRow(false);}}>
    <Form.Item name="wbsId" label="WBS" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={d.wbs.map((w:any)=>({value:w.id,label:`${w.code} ${w.name}`}))}/></Form.Item>

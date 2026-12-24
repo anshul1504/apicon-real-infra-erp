@@ -1,3 +1,4 @@
+import RecordAttachments from '../../components/RecordAttachments';
 import {useEffect,useMemo,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
@@ -170,6 +171,7 @@ export function VendorPaymentDetail(){
    {key:'attempts',label:`Bank attempts · ${d.attempts.length}`,children:<Card className="card"><Table size="small" rowKey="at" pagination={false} dataSource={d.attempts} locale={{emptyText:'Not released yet'}} columns={[{title:'UTR / cheque',dataIndex:'reference'},{title:'Released',render:(_:any,a:any)=>`${day(a.releasedOn)} · ${a.releasedBy}`},
     {title:'Result',render:(_:any,a:any)=>a.outcome==='paid'?<Tag color="green">Paid</Tag>:a.outcome==='failed'?<Tooltip title={a.reason}><Tag color="red">Failed</Tag></Tooltip>:<Tag color="gold">Awaiting bank</Tag>},{title:'Reason',dataIndex:'reason'},{title:'Recorded by',dataIndex:'decidedBy'}]}/></Card>},
    {key:'history',label:'History',children:<Card className="card"><History items={d.history}/></Card>}]}/>
+  <RecordAttachments inline record={d.id} entity={d.entityId} ownerType="accounting.vendorpayment" basePath={`/accounts/vendor-payments/${d.id}`} editable={!['cancelled','void','voided'].includes(d.status)} title="Supporting documents"/>
   <Modal open={!!modal} title={modal==='release'?'Record bank release':modal==='paid'?'Bank confirmed — mark paid':modal==='failed'?'Transfer failed':'Void payment'} onCancel={()=>setModal(undefined)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Form form={form} layout="vertical" onFinish={run}>
     {modal==='release'&&<><Form.Item name="reference" label="UTR / cheque / instruction no." rules={[{required:true}]} extra="Never reused in this company — not even a failed one"><Input maxLength={100}/></Form.Item><Form.Item name="on" label="Released on"><DatePicker format="DD MMM YYYY"/></Form.Item></>}

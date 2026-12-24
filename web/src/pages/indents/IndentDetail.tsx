@@ -1,3 +1,4 @@
+import RecordAttachments from "../../components/RecordAttachments";
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Table, Tag, Timeline, Typography } from "antd";
@@ -92,6 +93,7 @@ export default function IndentDetail() {
           children: <><b>{e.action.replace("workflow.", "").replace("indent.", "")}</b> by {e.actor} {e.role && <Tag>{e.role}</Tag>} · {dayjs(e.at).format("DD MMM YYYY HH:mm")}{e.reason && <div><i>“{e.reason}”</i></div>}</>,
         }))} />
       </Card>
+      <RecordAttachments inline record={d.id} entity={d.entityId} ownerType="procurement.indent" basePath={`/procurement/indents/${d.id}`} editable={!['cancelled','void','voided'].includes(d.status)} title="Supporting documents"/>
       <Modal open={!!noteFor} title={`${LABEL[noteFor ?? ""]} — reason required`} onCancel={() => setNoteFor(null)}
         okText={LABEL[noteFor ?? ""]} okButtonProps={{ disabled: !note.trim() }} onOk={() => run(noteFor!, note)}>
         <Input.TextArea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Recorded in the audit trail" />

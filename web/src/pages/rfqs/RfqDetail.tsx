@@ -1,3 +1,4 @@
+import RecordAttachments from "../../components/RecordAttachments";
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
@@ -203,6 +204,7 @@ export default function RfqDetail() {
             </div>))}
         </Form>
       </Modal>
+      <RecordAttachments inline record={d.id} entity={d.entityId} ownerType="procurement.rfq" basePath={`/procurement/rfqs/${d.id}`} editable={!['cancelled','void','voided'].includes(d.status)} title="Supporting documents"/>
       <Modal open={modal === "cancel"} title="Cancel RFQ" okText="Cancel RFQ" okButtonProps={{ danger: true }} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => act("cancel", { note: v.note })}><p>The indent balance will be released for sourcing again.</p>
           <Form.Item name="note" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item></Form>

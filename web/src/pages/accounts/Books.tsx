@@ -1,3 +1,4 @@
+import RecordAttachments from '../../components/RecordAttachments';
 import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
@@ -272,6 +273,7 @@ export function JournalDetail(){
   <Card className="card" title="Lines"><Table rowKey="id" pagination={false} dataSource={d.lines} columns={[{title:'Account',render:(_:any,x:any)=><Link to={`/accounts/ledger/${x.accountId}`}><b>{x.account.code}</b> {x.account.name}</Link>},
    {title:'Project',dataIndex:'project',render:(v:string)=>v??'—'},{title:'Narration',render:(_:any,x:any)=>x.narration||(x.sourceKey?<code>{x.sourceKey}</code>:'—')},{title:'Debit',dataIndex:'debit',align:'right' as const,render:amt},{title:'Credit',dataIndex:'credit',align:'right' as const,render:amt}]}
    summary={()=><Table.Summary.Row><Table.Summary.Cell index={0} colSpan={3}><b>Total</b></Table.Summary.Cell><Table.Summary.Cell index={3} align="right"><b>{money(d.debitTotal)}</b></Table.Summary.Cell><Table.Summary.Cell index={4} align="right"><b>{money(d.creditTotal)}</b></Table.Summary.Cell></Table.Summary.Row>}/></Card>
+  <RecordAttachments inline record={d.id} entity={d.entityId} ownerType="accounting.voucher" basePath={`/accounts/journals/${d.id}`} editable={!['cancelled','void','voided'].includes(d.status)} title="Supporting documents"/>
   <Card className="card" title="History"><History items={d.history}/></Card>
   <Modal open={rev} title={`Reverse ${d.documentNo}`} onCancel={()=>setRev(false)} footer={null} destroyOnHidden>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
    <Alert type="info" showIcon style={{marginBottom:12}} message="A new posted voucher with debits and credits swapped is created in an open period. The original stays, linked to it."/>

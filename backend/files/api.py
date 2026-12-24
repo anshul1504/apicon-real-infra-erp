@@ -19,6 +19,14 @@ from iam.authz import Authz
 from .models import FileObject
 
 
+class _Open:
+    """Supporting documents may be added at any stage except a cancelled / voided record (files stay versioned and audited)."""
+    def __contains__(self, status): return status not in ('cancelled', 'void', 'voided', 'withdrawn')
+
+
+OPEN = _Open()
+
+
 def _owner_models():
     """Explicit owner registry: owner_type -> (model, statuses in which attachments may change)."""
     from procurement.models import PurchaseOrder, GoodsReceipt, MaterialBill, MaterialGatePass, MaterialTransfer, TransferReceipt, TransferDiscrepancy, MaterialRequest, GateEntry, QualityInspection, PurchaseReturn, PurchaseReturnPass, PurchaseReturnCredit
@@ -71,7 +79,17 @@ def _owner_models():
         "procurement.materialrequest": (MaterialRequest, {"draft", "returned"}),
         # VN-01 evidence (PAN, GST certificate, cancelled cheque, MSME) — editable unless under review/rejected
         "vendors.vendor": (Vendor, {"draft", "returned", "active", "blocked"}),
+        **_more_owners(),
     }
+
+
+def _more_owners():
+    """Supporting documents on the remaining registers (payments, journals, indents, RFQs, claims, estimates, budgets …)."""
+    from accounting.models import Voucher, VendorPayment
+    from procurement.models import Indent, Rfq, MaterialIssue, StockAdjustment
+    from projects.models import EotClaim, PriceVariationClaim, ContractAdvance, ProjectEstimate, Budget, InspectionVisit
+    return {m._meta.label_lower: (m, OPEN) for m in (Voucher, VendorPayment, Indent, Rfq, MaterialIssue, StockAdjustment, EotClaim, PriceVariationClaim,
+                                                      ContractAdvance, ProjectEstimate, Budget, InspectionVisit)}
 
 
 def owner(user, owner_type, owner_id, write=False):

@@ -4,8 +4,18 @@ export const DOC_TYPES: { value: string; label: string }[] = [
   { value: "challan", label: "Delivery challan / e-way bill" }, { value: "test_certificate", label: "Test certificate / MTC" },
   { value: "inspection_report", label: "Inspection / third-party report" }, { value: "photo", label: "Photo evidence" },
   { value: "correspondence", label: "Correspondence" }, { value: "approval_note", label: "Approval note" },
-  { value: "credit_note", label: "Credit / debit note" }, { value: "contract", label: "Contract / agreement" }, { value: "other", label: "Other" },
+  { value: "credit_note", label: "Credit / debit note" }, { value: "contract", label: "Contract / agreement" },
+  { value: "quotation", label: "Quotation / estimate" }, { value: "work_order", label: "Work order / LOA" }, { value: "measurement", label: "Measurement sheet / MB" },
+  { value: "drawing", label: "Drawing / design" }, { value: "payment_proof", label: "Payment proof / UTR / bank advice" }, { value: "bill", label: "RA bill / client bill" },
+  { value: "tax_document", label: "GST / TDS / tax document" }, { value: "govt_letter", label: "Govt / client letter" }, { value: "permit", label: "Permit / NOC / licence" },
+  { value: "insurance", label: "Insurance policy" }, { value: "warranty", label: "Warranty / guarantee / BG" }, { value: "lab_report", label: "Lab / material test report" },
+  { value: "mom", label: "Minutes of meeting" }, { value: "hindrance", label: "Hindrance / delay record" }, { value: "site_video", label: "Site video" },
+  { value: "calculation", label: "Calculation / BOQ working" }, { value: "kyc", label: "KYC (PAN / GST / Aadhaar)" }, { value: "manual", label: "Manual / catalogue" },
+  { value: "other", label: "Other" },
 ];
+/** Every supporting-document format the server accepts (mirrors files.api.validate_file). */
+export const ACCEPT_DOCS = ".pdf,.jpg,.jpeg,.png,.webp,.xlsx,.docx,.pptx,.dwg,.mp4,.mov,.csv,.txt";
+export const ACCEPT_HINT = "PDF, photo, Excel, Word, PowerPoint, AutoCAD .dwg, video or CSV · up to 25 MB each";
 export const docTypeLabel = (v?: string) => DOC_TYPES.find((d) => d.value === v)?.label ?? "Other";
 /** Sensible default classification for the record an upload belongs to. */
 export const DEFAULT_DOC_TYPE: Record<string, string> = {

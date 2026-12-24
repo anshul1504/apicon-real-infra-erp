@@ -2700,3 +2700,4 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .sb-item .unpin { flex: none; font-size: 11px; color: transparent; padding: 2px 4px; }
 .sb-item:hover .unpin { color: #5F6578; }
 .sb-item .unpin:hover { color: var(--bs-accent); }
+.att-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px dashed var(--bs-border, #E9EDF5); border-radius: 10px; background: #FAFBFD; }

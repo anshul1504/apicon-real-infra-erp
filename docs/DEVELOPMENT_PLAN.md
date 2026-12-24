@@ -324,3 +324,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | Labour attendance captures GPS on QR scan and roster save (checked against the site geofence, never blocks), shown with a Google Maps link. Migration labour 0002. Client request. |
 | 2026-12-24 | Site location can be set from the phone's GPS or a pasted Google Maps link (no typing coordinates). Client request. |
 | 2026-12-24 | Added statutory compliance & vendor payment calendar with reminders (India: GST, TDS, PF, ESI, PT, quarterly / annual returns; MSME 45-day payments). Migration accounting 0004. Client request (Indian-company gap audit). |
+| 2026-12-24 | Attachments accept Office (macro-free), AutoCAD, video and CSV besides PDF / images; 19 more document types; many files at once on every record. Client request. |

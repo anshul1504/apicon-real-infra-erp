@@ -1,3 +1,4 @@
+import { ACCEPT_DOCS } from "../../lib/documents";
 /** AUTO-06 go-live data: overview of what each department has loaded + per-department Excel sheets (download → check → import). */
 import { useState } from "react";
 import { Alert, App, Button, Card, Col, Collapse, Empty, Modal, Progress, Row, Space, Steps, Table, Tag, Typography, Upload } from "antd";
@@ -129,7 +130,7 @@ function DocsUpload({ open, onClose }: { open: boolean; onClose: () => void }) {
         <Tag>EMP-001_photo.jpg</Tag><Tag>EMP-001_pan.pdf</Tag><Tag>EMP-001_aadhaar.pdf</Tag><Tag>EMP-001_driving_licence.pdf</Tag><Tag>EMP-001_crane_operator.pdf</Tag>
         <Tag>CR-01_photo.jpg</Tag><Tag>AST-0001_invoice.pdf</Tag><Tag>AGR-77.pdf</Tag><Tag>BG-9.pdf</Tag>
         <div className="muted">Employee code + document type (offer_letter, appointment, pan, aadhaar, bank_proof, education, experience, medical_fitness, welder, rigger, safety_training …), machine code, asset tag, agreement no., BG / FDR no., or any BridgeLink document no. PDF / JPG / PNG up to 25 MB.</div></div>} />
-      <Upload.Dragger multiple accept=".pdf,.jpg,.jpeg,.png,.webp" fileList={files.map((f, i) => ({ uid: String(i), name: f.name })) as any}
+      <Upload.Dragger multiple accept={ACCEPT_DOCS} fileList={files.map((f, i) => ({ uid: String(i), name: f.name })) as any}
         beforeUpload={(f, list) => { setFiles(x => [...x, ...list.filter(y => !x.some(z => z.name === y.name))]); return false; }}
         onRemove={u => setFiles(x => x.filter(f => f.name !== u.name))}>
         <PaperClipOutlined style={{ fontSize: 30, color: "#465AA3" }} /><p>Drop scanned documents and photos (select many at once)</p>

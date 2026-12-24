@@ -99,7 +99,12 @@ def owner(user, owner_type, owner_id, write=False):
 # PR-15 classification catalogue (stable codes; labels are display only).
 DOC_TYPES={'signed_copy':'Signed copy','invoice':'Supplier invoice','challan':'Delivery challan / e-way bill','test_certificate':'Test certificate / MTC',
     'inspection_report':'Inspection / third-party report','photo':'Photo evidence','correspondence':'Correspondence','approval_note':'Approval note',
-    'credit_note':'Credit / debit note','contract':'Contract / agreement','other':'Other'}
+    'credit_note':'Credit / debit note','contract':'Contract / agreement',
+    'quotation':'Quotation / estimate','work_order':'Work order / LOA','measurement':'Measurement sheet / MB','drawing':'Drawing / design',
+    'payment_proof':'Payment proof / UTR / bank advice','bill':'RA bill / client bill','tax_document':'GST / TDS / tax document','govt_letter':'Govt / client letter',
+    'permit':'Permit / NOC / licence','insurance':'Insurance policy','warranty':'Warranty / guarantee / BG','lab_report':'Lab / material test report',
+    'mom':'Minutes of meeting','hindrance':'Hindrance / delay record','site_video':'Site video','calculation':'Calculation / BOQ working',
+    'kyc':'KYC (PAN / GST / Aadhaar)','manual':'Manual / catalogue','other':'Other'}
 SCAN_ENGINE='structural-v1'
 # Active content that has no place in procurement evidence (PDF actions/scripts/embedded payloads) and the EICAR test marker.
 # Long tokens only, so random compressed bytes cannot plausibly false-positive. Not a substitute for AV (see plan §11).
@@ -168,10 +173,36 @@ def event(f,actor,action,reason=''):
     emit('file.changed',f'file:{f.pk}:{f.version}',{'id':str(f.pk),'version':f.version,'status':f.status})
 
 
+OOXML={'.xlsx':('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xl/'),'.docx':('application/vnd.openxmlformats-officedocument.wordprocessingml.document','word/'),
+       '.pptx':('application/vnd.openxmlformats-officedocument.presentationml.presentation','ppt/')}
+
+
+def _office(up,ext):
+    """Macro-free Office Open XML only (no vbaProject / ActiveX / embedded OLE)."""
+    import zipfile
+    try:
+        with zipfile.ZipFile(up) as z:
+            names=z.namelist()
+            if '[Content_Types].xml' not in names or not any(n.startswith(OOXML[ext][1]) for n in names):raise ValueError
+            if any(n.lower().endswith('vbaproject.bin') or '/activex/' in n.lower() or '/embeddings/' in n.lower() for n in names):
+                raise DomainError('Office files with macros or embedded objects are not allowed — save as a normal .xlsx / .docx / .pptx.',code='FILE_TYPE')
+            if sum(i.file_size for i in z.infolist())>200*1024*1024:raise ValueError
+    except (zipfile.BadZipFile,ValueError,KeyError):raise DomainError('This Office file could not be read.',code='FILE_TYPE')
+    finally:up.seek(0)
+    return OOXML[ext][0],ext
+
+
 def validate_file(up):
     if not up or not up.size or up.size>settings.FILE_MAX_BYTES:raise DomainError('Choose a non-empty file up to 25 MB.',field_errors={'file':['File is missing or too large']})
     header=up.read(16);up.seek(0)
+    ext=Path(getattr(up,'name','') or '').suffix.lower()
     if header.startswith(b'%PDF-'):return 'application/pdf','.pdf'
+    if header.startswith(b'PK\x03\x04') and ext in OOXML:return _office(up,ext)
+    if ext=='.dwg' and header[:2]==b'AC':return 'image/vnd.dwg','.dwg'
+    if ext in ('.mp4','.mov') and header[4:8]==b'ftyp':return ('video/mp4' if ext=='.mp4' else 'video/quicktime'),ext
+    if ext in ('.csv','.txt'):
+        try:up.read(65536).decode('utf-8');up.seek(0);return ('text/csv' if ext=='.csv' else 'text/plain'),ext
+        except UnicodeDecodeError:up.seek(0);raise DomainError('CSV / text file must be UTF-8.',code='FILE_TYPE')
     try:
         with warnings.catch_warnings():
             warnings.simplefilter('error',Image.DecompressionBombWarning)
@@ -179,7 +210,7 @@ def validate_file(up):
                 if image.width*image.height>32_000_000:raise ValueError
                 mime=Image.MIME[image.format];ext={'JPEG':'.jpg','PNG':'.png','WEBP':'.webp'}[image.format];image.verify()
         up.seek(0);return mime,ext
-    except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombWarning,Image.DecompressionBombError):raise DomainError('Choose a PDF, JPG, PNG or WebP file.',code='FILE_TYPE')
+    except (UnidentifiedImageError,OSError,ValueError,Image.DecompressionBombWarning,Image.DecompressionBombError):raise DomainError('Choose a PDF, photo (JPG / PNG / WebP), Excel / Word / PowerPoint (.xlsx .docx .pptx), AutoCAD .dwg, video (.mp4 .mov) or CSV file.',code='FILE_TYPE')
 
 
 @api_view(['POST'])

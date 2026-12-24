@@ -322,3 +322,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | Easier navigation: pin screens to the sidebar, Ctrl K shows pinned and recently visited screens, creates records directly ("new po") and matches short forms. Client request: system easy to navigate. |
 | 2026-12-24 | Attendance punch GPS shown as a clickable map link (Google Maps) on punch tables. Client request. |
 | 2026-12-24 | Labour attendance captures GPS on QR scan and roster save (checked against the site geofence, never blocks), shown with a Google Maps link. Migration labour 0002. Client request. |
+| 2026-12-24 | Site location can be set from the phone's GPS or a pasted Google Maps link (no typing coordinates). Client request. |

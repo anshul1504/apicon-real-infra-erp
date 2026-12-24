@@ -21,3 +21,11 @@ export function GeoTag({ loc, dist, lat, lng }: { loc?: string; dist?: number | 
     {loc === "not_checked" && !gps ? "No GPS" : LOC[loc]?.[1] ?? loc}{dist !== null && dist !== undefined ? ` · ${dist} m` : ""}</Tag>;
   return gps ? <a href={mapUrl(lat, lng)} target="_blank" rel="noreferrer" title={`Open on map (${lat}, ${lng})`}>{t}</a> : t;
 }
+
+/** Reads lat,lng from a Google Maps link (…/@19.07,72.87,… · ?q=19.07,72.87 · !3d19.07!4d72.87) or plain "19.07, 72.87". */
+export function parseLatLng(text: string): [string, string] | null {
+  const t = decodeURIComponent((text || "").trim());
+  const pats = [/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/, /@(-?\d+\.\d+),(-?\d+\.\d+)/, /[?&](?:q|query|ll|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/, /^(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)$/];
+  for (const p of pats) { const m = t.match(p); if (m && Math.abs(+m[1]) <= 90 && Math.abs(+m[2]) <= 180) return [(+m[1]).toFixed(6), (+m[2]).toFixed(6)]; }
+  return null;
+}

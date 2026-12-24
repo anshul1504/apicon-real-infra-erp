@@ -6,6 +6,8 @@ import {Link,useNavigate,useParams} from 'react-router-dom';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx,useRecordContext} from '../../lib/context';
 import PageHeader from '../../components/PageHeader';
+import SiteLocationPicker from '../../components/SiteLocationPicker';
+import {mapUrl} from '../../lib/geo';
 import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,searchRows,titleStatus} from '../../components/RegisterOverview';
 
@@ -105,13 +107,13 @@ function SitesStores({d,refresh}:{d:any;refresh:()=>void}){
  const save=async(v:any)=>{setBusy(true);setError('');try{await api(`/project-master/${d.id}/${open==='site'?'sites':'stores'}`,{method:'POST',body:v,idempotencyKey:op});setOpen('');setOp(newKey());refresh();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const edit=d.permissions.edit;
  return <><Card className="card" title="Sites" extra={edit&&<Button icon={<PlusOutlined/>} onClick={()=>{form.resetFields();setError('');setOpen('site');}}>Add site</Button>}>
-  <Table rowKey="id" size="small" pagination={false} dataSource={d.sites} locale={{emptyText:'No sites yet'}} tableLayout="fixed" columns={[{title:'Code',dataIndex:'code',width:120},{title:'Name',dataIndex:'name',width:'28%'},{title:'Address',dataIndex:'address',ellipsis:true,render:(v:string)=>v||'—'},{title:'Geo-fence',width:220,render:(_,r:any)=>r.latitude?`${r.latitude}, ${r.longitude} · ${r.geofenceM} m`:'—'},{title:'Status',width:110,render:(_,r:any)=>r.isActive?<Tag color="green">Active</Tag>:<Tag>Inactive</Tag>}]}/></Card>
+  <Table rowKey="id" size="small" pagination={false} dataSource={d.sites} locale={{emptyText:'No sites yet'}} tableLayout="fixed" columns={[{title:'Code',dataIndex:'code',width:120},{title:'Name',dataIndex:'name',width:'28%'},{title:'Address',dataIndex:'address',ellipsis:true,render:(v:string)=>v||'—'},{title:'Location',width:220,render:(_,r:any)=>r.latitude?<a href={mapUrl(r.latitude,r.longitude)} target="_blank" rel="noreferrer">📍 On map · {r.geofenceM} m</a>:(edit?<Link to={`/settings/sites/${r.id}/edit`}>Set location</Link>:'—')},{title:'Status',width:110,render:(_,r:any)=>r.isActive?<Tag color="green">Active</Tag>:<Tag>Inactive</Tag>}]}/></Card>
  <Card className="card" title="Project stores" extra={edit&&<Button icon={<PlusOutlined/>} onClick={()=>{form.resetFields();setError('');setOpen('store');}}>Add store</Button>}>
   <Table rowKey="id" size="small" pagination={false} dataSource={d.stores} locale={{emptyText:'No stores yet'}} tableLayout="fixed" columns={[{title:'Code',dataIndex:'code',width:120},{title:'Name',dataIndex:'name',width:'28%'},{title:'Site',dataIndex:'site',render:(v:any)=>v||'Project-wide'},{title:'',width:220},{title:'Status',width:110,render:(_,r:any)=><State value={r.status}/>}]}/></Card>
  <Modal title={open==='site'?'Add site':'Add project store'} open={!!open} onCancel={()=>setOpen('')} footer={null} destroyOnHidden>{error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}<Form form={form} layout="vertical" onFinish={save}>
   <Form.Item name="code" label="Code" rules={[{required:true},{pattern:/^[A-Za-z0-9_-]+$/,message:'A–Z, 0–9, - and _ only'}]} extra={open==='store'?'Unique within the legal entity':'Unique within the project'}><Input maxLength={open==='site'?30:20}/></Form.Item>
   <Form.Item name="name" label="Name" rules={[{required:true}]}><Input maxLength={open==='site'?200:100}/></Form.Item>
-  {open==='site'?<><Form.Item name="address" label="Address"><Input.TextArea rows={2}/></Form.Item><div className="receiving-fields"><Form.Item name="latitude" label="Latitude"><InputNumber min={-90} max={90} precision={6} style={{width:'100%'}}/></Form.Item><Form.Item name="longitude" label="Longitude"><InputNumber min={-180} max={180} precision={6} style={{width:'100%'}}/></Form.Item><Form.Item name="geofenceM" label="Geo-fence (m)" initialValue={300}><InputNumber min={10} max={100000} style={{width:'100%'}}/></Form.Item></div></>
+  {open==='site'?<><Form.Item name="address" label="Address"><Input.TextArea rows={2}/></Form.Item><div className="receiving-fields"><Form.Item name="latitude" label="Latitude"><InputNumber min={-90} max={90} precision={6} style={{width:'100%'}}/></Form.Item><Form.Item name="longitude" label="Longitude"><InputNumber min={-180} max={180} precision={6} style={{width:'100%'}}/></Form.Item><Form.Item name="geofenceM" label="Geo-fence (m)" initialValue={300}><InputNumber min={10} max={100000} style={{width:'100%'}}/></Form.Item></div><Form.Item noStyle shouldUpdate>{()=><SiteLocationPicker form={form}/>}</Form.Item><div style={{height:16}}/></>
   :<Form.Item name="siteId" label="Site"><Select allowClear placeholder="Project-wide" options={d.sites.map((s:any)=>({value:s.id,label:`${s.code} — ${s.name}`}))}/></Form.Item>}
   <Button type="primary" htmlType="submit" loading={busy}>Save</Button></Form></Modal></>;
 }

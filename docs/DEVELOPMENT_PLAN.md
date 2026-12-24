@@ -321,3 +321,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | Bulk documents & photos upload on the go-live pages: files are matched to records by file name (employee code + document type, machine code, asset tag, agreement / BG no., document no.) using the normal attachment checks. | Data import |
 | 2026-12-24 | Easier navigation: pin screens to the sidebar, Ctrl K shows pinned and recently visited screens, creates records directly ("new po") and matches short forms. Client request: system easy to navigate. |
 | 2026-12-24 | Attendance punch GPS shown as a clickable map link (Google Maps) on punch tables. Client request. |
+| 2026-12-24 | Labour attendance captures GPS on QR scan and roster save (checked against the site geofence, never blocks), shown with a Google Maps link. Migration labour 0002. Client request. |

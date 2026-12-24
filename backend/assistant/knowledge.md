@@ -883,6 +883,7 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
   - short forms work: "po" = Purchase Orders, "mr" = Material Requests; words can be in any order.
 - **Pin screens to the sidebar:** open any module flyout in the sidebar, hover a screen and click the pin icon. It appears under **Pinned** at the top of the sidebar (per browser, up to 12). Click the pin again to remove.
 - **Attendance location on map:** in My attendance, Team attendance and the day view, the In / Out location tag of a punch with GPS shows a pin icon — click it to open that exact spot in Google Maps (on a phone it opens the maps app). Punches without GPS (location denied / supervisor-marked) have no link.
+- **Labour attendance GPS:** every worker QR scan and every roster save records the supervisor phone's GPS. The roster shows "Marked from" (inside site / outside boundary with distance in metres) and a Scan location column per worker; click the pin tag to open the spot in Google Maps. If location permission is denied it shows "Location denied" — the approver sees it before confirming.
 - **Approvals (`/inbox`):**
   - tabs: Waiting on me, Submitted by me (with the stage it is at and who it waits for), Decided by me (your decision and note);
   - tiles: overdue and due in 24 h;

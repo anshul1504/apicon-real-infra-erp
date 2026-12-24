@@ -131,6 +131,11 @@ class AttendanceSheet(Envelope):
     work_area = models.CharField(max_length=200, blank=True)
     remarks = models.TextField(blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
+    # GPS of the supervisor's phone at the last create / save (ok / outside / denied / not_checked vs the site geofence)
+    marked_lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    marked_lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    marked_location = models.CharField(max_length=12, blank=True)
+    marked_distance_m = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta(Envelope.Meta):
         ordering = ['-work_date']
@@ -153,6 +158,11 @@ class AttendanceLine(models.Model):
     headcount = models.PositiveIntegerField(default=1)
     capture = models.CharField(max_length=10, default='manual')  # qr / manual
     correction_reason = models.CharField(max_length=500, blank=True)
+    # GPS of the QR scan (supervisor's phone)
+    lat = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    lng = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
+    location = models.CharField(max_length=12, blank=True)
+    distance_m = models.PositiveIntegerField(null=True, blank=True)
     wage_line = models.ForeignKey('WageLine', on_delete=models.SET_NULL, null=True, blank=True, related_name='attendance')
 
     class Meta:

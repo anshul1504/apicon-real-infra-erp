@@ -173,9 +173,11 @@ def test_same_worker_cannot_be_confirmed_on_overlapping_shifts_and_qr_retry_is_o
     sh = r.data
     # QR roster: scan in, synced retry with the same time, scan out → one line.
     for at in ['09:00', '09:00', '17:30']:
-        r = c.post(f"/api/v1/labour-attendance/{sh['id']}/scan", {'worker': w['documentNo'], 'at': at}, format='json')
+        r = c.post(f"/api/v1/labour-attendance/{sh['id']}/scan", {'worker': w['documentNo'], 'at': at, 'lat': '19.076090', 'lng': '72.877426'}, format='json')
         assert r.status_code == 200, r.data
     sh = r.data
+    # GPS of the scan is kept for the map link
+    assert str(sh['lines'][0]['lat']) == '19.076090' and str(sh['lines'][0]['lng']) == '72.877426' and sh['lines'][0]['location']
     assert len(sh['lines']) == 1 and str(sh['lines'][0]['timeOut']) == '17:30:00' and sh['lines'][0]['otHours'] == '0.5'
     assert go(c, 'labour-attendance', sh, 'submit', expect=409)['code'] == 'OVERLAPPING_SHIFT'
     # Night shift the same day does not overlap the day shift.

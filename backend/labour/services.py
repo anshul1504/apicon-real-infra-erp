@@ -629,7 +629,23 @@ def _set_lines(sh, rows):
 
 
 @transaction.atomic
-def sheet_scan(user, authz, sh, worker, at):
+def _gps(lat, lng):
+    from decimal import Decimal, InvalidOperation
+    try: return (Decimal(str(lat)).quantize(Decimal('0.000001')), Decimal(str(lng)).quantize(Decimal('0.000001'))) if lat not in (None, '') and lng not in (None, '') else (None, None)
+    except (InvalidOperation, ValueError): return None, None
+
+
+def mark_location(sh, lat, lng):
+    """Record where the supervisor marked / saved the roster (no block — shown to the approver)."""
+    from hr.time_services import check_location
+    lat, lng = _gps(lat, lng)
+    loc, dist = check_location(sh.site, lat, lng)
+    AttendanceSheet.objects.filter(pk=sh.pk).update(marked_lat=lat, marked_lng=lng, marked_location=loc, marked_distance_m=dist)
+    sh.marked_lat, sh.marked_lng, sh.marked_location, sh.marked_distance_m = lat, lng, loc, dist
+    return sh
+
+
+def sheet_scan(user, authz, sh, worker, at, lat=None, lng=None):
     """QR scan (online or synced retry). The same worker on the same roster is one line: first scan = in, later = out."""
     sh = AttendanceSheet.objects.select_for_update().get(pk=sh.pk)
     need(authz, sh, 'edit_draft')
@@ -647,6 +663,9 @@ def sheet_scan(user, authz, sh, worker, at):
     if AttendanceLine.objects.filter(sheet=sh, basis='aggregate', trade=line.trade).exists():
         raise DomainError(f'{line.trade_name} is counted as a crew on this roster; remove the crew count first', code='DOUBLE_COUNT', status=409)
     line.hours, line.ot_hours = _hours(sh, line)
+    from hr.time_services import check_location
+    line.lat, line.lng = _gps(lat, lng)
+    line.location, line.distance_m = check_location(sh.site, line.lat, line.lng)
     line.save()
     sh.updated_by = user
     bump(sh, user)

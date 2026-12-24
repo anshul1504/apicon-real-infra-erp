@@ -5,6 +5,7 @@ import {DownloadOutlined,EditOutlined,MinusCircleOutlined,PlusOutlined,QrcodeOut
 import {Link,useNavigate,useParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
+import {GeoTag,position} from '../../lib/geo';
 import {useCtx,useRecordContext} from '../../lib/context';
 import PageHeader from '../../components/PageHeader';
 import {ImportButton} from '../../components/Autofill';
@@ -255,7 +256,7 @@ export function AttendanceForm(){
  const ch=useQuery({queryKey:['labour-att-choices',project?.id],queryFn:()=>api(`/labour-attendance/choices?project=${project?.id}`),enabled:!!project});
  const shift=Form.useWatch('shift',form);
  useEffect(()=>{const s=(ch.data?.shifts??[]).find((x:any)=>x.code===shift);if(s)form.setFieldsValue({shiftStart:String(s.start).slice(0,5),shiftEnd:String(s.end).slice(0,5)});},[shift,ch.data,form]);
- const save=async(v:any)=>{setBusy(true);setError('');try{const d=await api('/labour-attendance',{method:'POST',body:{...v,projectId:project?.id,contractorId:v.contractorId??null},idempotencyKey:key});nav(`/labour/attendance/${d.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ const save=async(v:any)=>{setBusy(true);setError('');try{const pos=await position();const d=await api('/labour-attendance',{method:'POST',body:{...v,...pos,projectId:project?.id,contractorId:v.contractorId??null},idempotencyKey:key});nav(`/labour/attendance/${d.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  return <Space direction="vertical" className="full-width"><PageHeader title="Open shift roster" sub="Active workers assigned to the site and contractor on that date are pre-listed as absent; mark presence or scan QR cards." crumbs={[CRUMB,{label:'Attendance',to:'/labour/attendance'}]}/>{error&&<Alert type="error" showIcon message={error}/>}
  <ProjectGate><Card className="card"><Form form={form} layout="vertical" onFinish={save} initialValues={{workDate:TODAY(),shift:'day',siteId:site?.id,contractorId:null,source:'manual',prefill:true}}><div className="wo-form-grid">
  <Form.Item name="siteId" label="Site" rules={[{required:true}]}><Select options={(ch.data?.sites??[]).map((s:any)=>({value:s.id,label:`${s.code} · ${s.name}`}))}/></Form.Item>
@@ -273,13 +274,14 @@ export function AttendanceDetail(){
  if(!d)return <Loading r={r} what="roster"/>;
  const rows=edit??d.lines;
  const toBody=(ls:any[])=>ls.map((l:any)=>({basis:l.basis,workerId:l.workerId,tradeId:l.tradeId,present:l.present,timeIn:l.timeIn||null,timeOut:l.timeOut||null,headcount:l.basis==='aggregate'?l.headcount:undefined,capture:l.capture,correctionReason:l.correctionReason||'',...(l.otOverride!==undefined&&l.otOverride!==null?{otHours:String(l.otOverride)}:{})}));
- const saveLines=async(ls:any[])=>{setBusy(true);try{await api(`/labour-attendance/${id}`,{method:'PATCH',body:{expectedVersion:d.version,lines:toBody(ls)}});setEdit(null);await qc.invalidateQueries({queryKey:['labour-att',id]});message.success('Roster saved');}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
- const doScan=async()=>{if(!scan.trim())return;try{const x=await api(`/labour-attendance/${id}/scan`,{method:'POST',body:{worker:scan.trim(),...(scanAt?{at:scanAt}:{})}});setScan('');qc.setQueryData(['labour-att',id],x);message.success(`${x.scanned.worker}: ${x.scanned.timeOut?`out ${hm(x.scanned.timeOut)}`:`in ${hm(x.scanned.timeIn)}`}`);}catch(e){message.error(errorText(e));}};
+ const saveLines=async(ls:any[])=>{setBusy(true);try{const pos=await position();await api(`/labour-attendance/${id}`,{method:'PATCH',body:{expectedVersion:d.version,lines:toBody(ls),lat:pos.lat??null,lng:pos.lng??null}});setEdit(null);await qc.invalidateQueries({queryKey:['labour-att',id]});message.success('Roster saved');}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const doScan=async()=>{if(!scan.trim())return;try{const pos=await position();const x=await api(`/labour-attendance/${id}/scan`,{method:'POST',body:{worker:scan.trim(),...pos,...(scanAt?{at:scanAt}:{})}});setScan('');qc.setQueryData(['labour-att',id],x);message.success(`${x.scanned.worker}: ${x.scanned.timeOut?`out ${hm(x.scanned.timeOut)}`:`in ${hm(x.scanned.timeIn)}`}`);}catch(e){message.error(errorText(e));}};
  const set=(i:number,patch:any)=>setEdit(rows.map((l:any,j:number)=>j===i?{...l,...patch}:l));
  const editing=!!edit,can=d.canEdit;
  return <Space direction="vertical" className="full-width"><PageHeader title={`${d.documentNo} · ${day(d.workDate)} ${label(d.shift)}`} sub={`${d.site} · ${d.contractor?.name??'Departmental'} · ${hm(d.shiftStart)}–${hm(d.shiftEnd)}${d.workArea?` · ${d.workArea}`:''}`} crumbs={[CRUMB,{label:'Attendance',to:'/labour/attendance'},{label:d.documentNo}]} actions={<Space wrap><PrintButton to={`/print/muster-roll/${id}`} label="Muster PDF"/>{can&&!editing&&<Button icon={<EditOutlined/>} onClick={()=>setEdit(d.lines.map((l:any)=>({...l})))}>Mark attendance</Button>}{!editing&&<Transition path={`/labour-attendance/${id}`} record={d} label={{approve:'Confirm attendance'}}/>}</Space>}/>
  <DocSteps steps={[{key:'draft',label:'Roster open'},{key:'in_review',label:'Exception review'},{key:'approved',label:'Confirmed'}]} status={d.status}/>
  {d.overlaps.length>0&&<Alert type="error" showIcon message="Overlapping shift" description={d.overlaps.map((x:string)=><div key={x}>{x}</div>)}/>}
+ {d.markedLocation&&<div><span className="muted">Marked from: </span><GeoTag loc={d.markedLocation} dist={d.markedDistanceM} lat={d.markedLat} lng={d.markedLng}/></div>}
  <RegisterOverview metrics={[{label:'Present (named)',value:d.totals.named,tone:'green',hint:`${d.totals.absent} absent`},{label:'Crew count',value:d.totals.crew,hint:'Manual aggregate — shown separately'},{label:'Hours / OT',value:`${num(d.totals.hours)} / ${num(d.totals.otHours)}`,hint:'Normal / overtime'},{label:'Manual corrections',value:d.totals.manual,hint:'Reason recorded'}]}/>
  {can&&!editing&&<Card className="card" size="small" title={<Space><QrcodeOutlined/>QR scan / worker number</Space>}><Space wrap><Input aria-label="Worker QR or number" placeholder="Scan QR or type worker no. (LBW/…)" value={scan} onChange={e=>setScan(e.target.value)} onPressEnter={doScan} style={{width:280}}/><Input aria-label="Time" type="time" value={scanAt} onChange={e=>setScanAt(e.target.value)} style={{width:130}}/><Button type="primary" onClick={doScan}>Record scan</Button></Space><p className="muted" style={{marginTop:8}}>First scan marks in-time, a later scan the out-time. Re-sent (synced) scans never create a second line.</p></Card>}
  <Card className="card" title="Roster" extra={editing&&<Space wrap>
@@ -295,6 +297,7 @@ export function AttendanceDetail(){
   {title:'Out',render:(_:any,l:any,i:number)=>editing?<Input type="time" value={l.timeOut?String(l.timeOut).slice(0,5):''} onChange={e=>set(i,{timeOut:e.target.value})} style={{width:110}}/>:hm(l.timeOut)},
   {title:'Hours',dataIndex:'hours',align:'right' as const,render:num},{title:'OT',align:'right' as const,render:(_:any,l:any,i:number)=>editing?<InputNumber min={0} max={8} step={0.5} placeholder={l.otHours} value={l.otOverride} onChange={v=>set(i,{otOverride:v})} style={{width:80}}/>:num(l.otHours)},
   {title:'Capture',dataIndex:'capture',render:(v:string)=><Tag color={v==='qr'?'blue':'default'}>{v==='qr'?'QR':'Manual'}</Tag>},
+  {title:'Scan location',render:(_:any,l:any)=><GeoTag loc={l.location} dist={l.distanceM} lat={l.lat} lng={l.lng}/>},
   {title:'Correction reason',render:(_:any,l:any,i:number)=>editing?<Input value={l.correctionReason} placeholder={l.basis==='aggregate'?'Why counted without names':'Required for manual / changed QR'} onChange={e=>set(i,{correctionReason:e.target.value})} style={{minWidth:200}}/>:l.correctionReason||'—'},
   {title:'Wage run',dataIndex:'wageRun',render:(v:string)=>v??'—'},
   ...(editing?[{title:'',render:(_:any,_l:any,i:number)=><Button aria-label="Remove" icon={<MinusCircleOutlined/>} onClick={()=>setEdit(rows.filter((_x:any,j:number)=>j!==i))}/>}]:[])]}/>}</Card>

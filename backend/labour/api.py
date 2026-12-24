@@ -489,13 +489,15 @@ class AttendanceViewSet(Base):
     def out(self, sh, detail=False):
         d = {**self.common(sh), 'siteId': str(sh.site_id), 'site': sh.site.code, 'siteName': sh.site.name, 'contractor': vendor_ref(sh.contractor),
              'workDate': sh.work_date, 'shift': sh.shift, 'shiftStart': sh.shift_start, 'shiftEnd': sh.shift_end, 'source': sh.source, 'workArea': sh.work_area,
-             'remarks': sh.remarks, 'approvedAt': sh.approved_at, 'totals': svc.sheet_totals(sh)}
+             'remarks': sh.remarks, 'approvedAt': sh.approved_at, 'totals': svc.sheet_totals(sh),
+             'markedLocation': sh.marked_location, 'markedDistanceM': sh.marked_distance_m, 'markedLat': sh.marked_lat, 'markedLng': sh.marked_lng}
         if detail:
             lines = list(sh.lines.select_related('worker', 'wage_line__run').order_by('basis', 'trade_code', 'worker__name'))
             d.update({'lines': [{'id': str(l.pk), 'basis': l.basis, 'workerId': str(l.worker_id) if l.worker_id else None, 'worker': l.worker.name if l.worker_id else None,
                                  'workerNo': l.worker.document_no if l.worker_id else None, 'tradeId': str(l.trade_id), 'trade': l.trade_code, 'tradeName': l.trade_name,
                                  'category': l.category, 'present': l.present, 'timeIn': l.time_in, 'timeOut': l.time_out, 'hours': s(l.hours), 'otHours': s(l.ot_hours),
                                  'headcount': l.headcount, 'capture': l.capture, 'correctionReason': l.correction_reason,
+                                 'location': l.location, 'distanceM': l.distance_m, 'lat': l.lat, 'lng': l.lng,
                                  'wageRun': l.wage_line.run.document_no if l.wage_line_id else None,
                                  'block': svc.worker_block(l.worker, sh) if l.worker_id and sh.status in svc.EDITABLE and l.present else None} for l in lines],
                       'overlaps': svc.overlap_clashes(sh, ('in_review', 'approved')) if sh.status in svc.EDITABLE + ('in_review',) else [],
@@ -550,13 +552,16 @@ class AttendanceViewSet(Base):
         rows = d.pop('lines', None)
         sh = svc.sheet_create(request.user, self.authz, p, d)
         if rows is not None: sh = svc.sheet_update(request.user, self.authz, sh, sh.version, {}, self.resolve_lines(rows))
+        svc.mark_location(sh, request.data.get('lat'), request.data.get('lng'))
         return Response(self.out(sh, True), status=201)
 
     def partial_update(self, request, pk=None):
         ser = SheetIn(data=request.data, partial=True); ser.is_valid(raise_exception=True); d = self.resolve(dict(ser.validated_data))
         rows = self.resolve_lines(d.pop('lines')) if 'lines' in d else None
         for k in ('projectId', 'prefill'): d.pop(k, None)
-        return Response(self.out(svc.sheet_update(request.user, self.authz, self._get(pk), d.pop('expectedVersion', None), d, rows), True))
+        sh = svc.sheet_update(request.user, self.authz, self._get(pk), d.pop('expectedVersion', None), d, rows)
+        if 'lat' in request.data: svc.mark_location(sh, request.data.get('lat'), request.data.get('lng'))
+        return Response(self.out(sh, True))
 
     @action(detail=True, methods=['post'])
     def transitions(self, request, pk=None): return self.act(request, svc.sheet_transition, pk)
@@ -568,7 +573,7 @@ class AttendanceViewSet(Base):
         w = LabourWorker.objects.filter(org=request.user.org).filter(Q(document_no__iexact=code) | Q(pk=code if len(code) == 36 else None)).select_related('trade').first()
         if not w: raise DomainError('Worker QR / number not found', code='UNKNOWN_WORKER', status=404)
         at = serializers.TimeField().to_internal_value(request.data['at']) if request.data.get('at') else svc.timezone.localtime().time().replace(second=0, microsecond=0)
-        sh, line = svc.sheet_scan(request.user, self.authz, sh, w, at)
+        sh, line = svc.sheet_scan(request.user, self.authz, sh, w, at, request.data.get('lat'), request.data.get('lng'))
         return Response({**self.out(sh, True), 'scanned': {'worker': w.name, 'timeIn': line.time_in, 'timeOut': line.time_out}})
 
     @action(detail=True, methods=['post'])

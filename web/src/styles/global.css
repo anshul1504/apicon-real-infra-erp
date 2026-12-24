@@ -2691,3 +2691,12 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
   .hr-letter-row { grid-template-columns: 1fr; } .hr-round-pick, .hr-bgv-pick .ant-checkbox-group { grid-template-columns: 1fr; }
   .hr-match-parts > div, .hr-screen > div { grid-template-columns: 1fr; gap: 2px; }
 }
+/* Pinned screens */
+.fly li button .pin { flex: none; font-size: 12px; color: transparent; padding: 2px 4px; border-radius: 5px; margin-left: auto; transition: color .12s; }
+.fly li button:hover .pin { color: #5F6578; }
+.fly li button .pin:hover { color: var(--bs-accent); background: rgba(255,255,255,.06); }
+.fly li button .pin.is { color: var(--bs-accent); }
+.fly li button .l { flex: 1; }
+.sb-item .unpin { flex: none; font-size: 11px; color: transparent; padding: 2px 4px; }
+.sb-item:hover .unpin { color: #5F6578; }
+.sb-item .unpin:hover { color: var(--bs-accent); }

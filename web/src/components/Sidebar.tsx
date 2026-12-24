@@ -1,10 +1,11 @@
 import UserAvatar from "./UserAvatar";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Popover, Tooltip } from "antd";
-import { DownOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
+import { DownOutlined, PushpinFilled, PushpinOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useCtx } from "../lib/context";
-import { initials, isActive, navFor, roleLabel, type NavItem } from "../lib/nav";
+import { destinations, isActive, navFor, roleLabel, screenOf, type NavItem } from "../lib/nav";
+import { togglePin, usePins, visitScreen } from "../lib/pins";
 import ProfileMenu from "./ProfileMenu";
 
 type Props = { collapsed: boolean; onNavigate?: () => void; pending: number; chat?: number; mail?: number };
@@ -18,6 +19,11 @@ export default function Sidebar({ collapsed, onNavigate, pending, chat = 0, mail
   const [fly, setFly] = useState<string | null>(null);
   const scroller = useRef<HTMLElement>(null);
   const go = (key: string) => { setFly(null); nav(key); onNavigate?.(); };
+  const { pinned } = usePins();
+  const dests = destinations(me?.modules);
+  const pinnedItems = pinned.map((k) => dests.find((d) => d.key === k)).filter(Boolean) as ReturnType<typeof destinations>;
+  // Remember screens the user opens (⌘K "Recently visited")
+  useEffect(() => { const s = screenOf(pathname, me?.modules); if (s?.ready) visitScreen(s.key); }, [pathname, me?.modules]);
 
   // Keep the sidebar where the user left it (across navigation, drawer re-open and reload)
   useLayoutEffect(() => {
@@ -61,7 +67,13 @@ export default function Sidebar({ collapsed, onNavigate, pending, chat = 0, mail
                 {list.map((c) => (
                   <li key={c.key}>
                     <button className={isActive(c.key, pathname) ? "on" : ""} onClick={() => go(c.key)}>
-                      <span className="l">{c.label}</span><RightOutlined className="go" />
+                      <span className="l">{c.label}</span>
+                      <Tooltip title={pinned.includes(c.key) ? "Unpin" : "Pin to sidebar"} mouseEnterDelay={0.4}>
+                        <span role="button" className={`pin ${pinned.includes(c.key) ? "is" : ""}`} onClick={(e) => { e.stopPropagation(); togglePin(c.key); }}>
+                          {pinned.includes(c.key) ? <PushpinFilled /> : <PushpinOutlined />}
+                        </span>
+                      </Tooltip>
+                      <RightOutlined className="go" />
                     </button>
                   </li>
                 ))}
@@ -110,6 +122,20 @@ export default function Sidebar({ collapsed, onNavigate, pending, chat = 0, mail
       </div>
 
       <nav className="sb-nav" ref={scroller} onScroll={(e) => sessionStorage.setItem(SCROLL_KEY, String(e.currentTarget.scrollTop))}>
+        {pinnedItems.length > 0 && (
+          <div className="sb-sec">
+            {!collapsed ? <div className="sb-sec-title">Pinned</div> : <div className="sb-sec-rule" />}
+            <ul>{pinnedItems.map((d) => {
+              const btn = (
+                <button className={`sb-item ${isActive(d.key, pathname) ? "on" : ""}`} onClick={() => go(d.key)}>
+                  <span className="ic">{d.icon}</span>
+                  {!collapsed && <><span className="lbl">{d.label}</span>
+                    <span role="button" className="unpin" title="Unpin" onClick={(e) => { e.stopPropagation(); togglePin(d.key); }}><PushpinFilled /></span></>}
+                </button>);
+              return <li key={"pin" + d.key}>{collapsed ? <Tooltip title={`${d.label} · ${d.parent}`} placement="right">{btn}</Tooltip> : btn}</li>;
+            })}</ul>
+          </div>
+        )}
         {navFor(me?.modules).map((s) => (
           <div key={s.title} className="sb-sec">
             {!collapsed ? <div className="sb-sec-title">{s.title}</div> : <div className="sb-sec-rule" />}

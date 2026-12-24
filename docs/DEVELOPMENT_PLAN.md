@@ -326,3 +326,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | Added statutory compliance & vendor payment calendar with reminders (India: GST, TDS, PF, ESI, PT, quarterly / annual returns; MSME 45-day payments). Migration accounting 0004. Client request (Indian-company gap audit). |
 | 2026-12-24 | Attachments accept Office (macro-free), AutoCAD, video and CSV besides PDF / images; 19 more document types; many files at once on every record. Client request. |
 | 2026-12-24 | Payroll computes TDS on salary automatically from a per-FY regime / investment declaration (new regime default). Migration hr 0009. Indian-company gap audit. |
+| 2026-12-24 | Full & final settlement working on exits (gratuity, leave encashment, notice recovery, loans, claims). Indian-company gap audit. |

@@ -13,6 +13,7 @@ import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/RegisterOverview';
 import RecordAttachments from '../../components/RecordAttachments';
 import IncomeTax from './IncomeTax';
+import Settlement from './Settlement';
 import {downloadCsv,ApprovalHistory} from '../contracts/WorkOrders';
 
 import {MatchCard,MatchPill,RoundsPanel,LettersPanel,BgvPanel,ScreeningCard,LetterTemplates} from './Hiring';
@@ -291,7 +292,7 @@ export function ExitDetail(){
  {d.openCustody?.length>0&&!['approved','completed'].includes(d.status)&&<Alert type="warning" showIcon message="Company assets still issued — return them before approval" description={d.openCustody.map((a:any)=>`${a.tag} · ${a.name} (${a.documentNo})`).join(', ')}/>}
  <Card className="card"><Descriptions bordered size="small" column={{xs:1,md:2}} items={[{label:'Employee',children:<EmpCell e={d.employee}/>},{label:'Exit type',children:EXIT[d.exitType]},{label:'Resignation date',children:day(d.resignationDate)},{label:'Last working day',children:day(d.effectiveDate)},
   {label:'Notice',children:`${d.noticeDaysRequired} days required${d.noticeShortfallDays?` · shortfall ${d.noticeShortfallDays} days (recover / waive in F&F)`:''}`},{label:'Rehire',children:d.rehireEligible?'Eligible':'Not eligible'},{label:'Reason',children:d.reason},{label:'Completed',children:dt(d.appliedAt)}]}/></Card>
- <Tabs items={[{key:'f',label:'Documents',children:<RecordAttachments record={d.id} entity={d.entityId} ownerType="hr.separation" editable={d.canEdit||d.status==='in_review'} basePath={`/hr/exits/${id}`} backLabel="Back to exit" title="Resignation letter, no-dues, relieving letter"/>},{key:'a',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/></Space>;
+ <Tabs items={[{key:'fnf',label:'Full & final',children:<Settlement exitId={d.id}/>},{key:'f',label:'Documents',children:<RecordAttachments record={d.id} entity={d.entityId} ownerType="hr.separation" editable={d.canEdit||d.status==='in_review'} basePath={`/hr/exits/${id}`} backLabel="Back to exit" title="Resignation letter, no-dues, relieving letter"/>},{key:'a',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/></Space>;
 }
 
 // ---- HR-14 documents -----------------------------------------------------------------------------------------------------

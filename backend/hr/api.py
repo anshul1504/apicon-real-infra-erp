@@ -466,6 +466,14 @@ class SeparationViewSet(Base):
     def detail_extra(self, x):
         return {**super().detail_extra(x), 'openCustody': [{'tag': i.asset.tag, 'name': i.asset.name, 'documentNo': i.document_no} for i in svc.open_custody(x.employee)]}
 
+    @action(detail=True, methods=['get'])
+    def settlement(self, request, pk=None):
+        """⭐ Full & final working: gratuity, leave encashment, notice recovery, open loans and approved claims (pay-section access)."""
+        from .settlement import statement
+        x = self._get(pk)
+        if not acc.can(self.authz, 'employee', 'view_pay', x.employee): raise Http404
+        return Response(statement(x))
+
 
 # ---- HR-14 documents -------------------------------------------------------------------------------------------------------
 class DocumentIn(serializers.Serializer):

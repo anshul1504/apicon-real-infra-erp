@@ -20,3 +20,12 @@ def test_old_regime_slabs_and_rebate():
 
 def test_fy_months_left():
     assert fy_start(date(2027, 2, 1)) == date(2026, 4, 1) and months_left(date(2026, 4, 1)) == 12 and months_left(date(2027, 3, 1)) == 1
+
+
+def test_gratuity_service_rules():
+    from hr.settlement import service
+    y, m, rem, gy, ok = service(date(2020, 1, 10), date(2024, 9, 30))   # 4 years 265 days → counts as 5 (240-day rule)
+    assert y == 4 and ok and gy == 5
+    y, m, rem, gy, ok = service(date(2020, 1, 10), date(2026, 8, 30))   # 6 years + 7 months → 7 years for gratuity
+    assert y == 6 and gy == 7 and ok
+    assert not service(date(2023, 1, 1), date(2026, 6, 30))[4]          # 3½ years → not eligible

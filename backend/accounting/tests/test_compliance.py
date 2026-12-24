@@ -58,3 +58,21 @@ def test_gstr2b_json_and_csv_parse_and_reconcile(client_for):
     r = acc.post('/api/v1/tax-working/gstr2b', {'entityId': str(ent().pk), 'month': '2026-11', 'file': SimpleUploadedFile('2b.json', _j.dumps(js).encode())}, format='multipart')
     assert r.status_code == 200, r.data
     assert r.data['summary']['portalInvoices'] == 1 and any(x['state'] == 'only_2b' and x['invoiceNo'] == 'ST/0042' for x in r.data['rows'])
+
+
+def test_rcm_self_invoice_split_and_gst_summary(client_for):
+    acc, fin = ready(client_for)
+    e = ent(); e.gstin = '08AABCA1234F1Z5'; e.save(update_fields=['gstin'])
+    m = date.today().replace(day=1)
+    r = acc.post('/api/v1/tax-working/rcm', {'entityId': str(e.pk), 'supplyDate': str(m), 'category': 'gta', 'supplier': 'Shree Roadlines', 'supplierState': '08', 'taxable': '20000'}, format='json')
+    assert r.status_code == 201, r.data
+    assert r.data['selfInvoiceNo'].startswith(f'RCM/{e.code}/') and r.data['cgst'] == '500.00' and r.data['igst'] == '0.00' and not r.data['itcEligible']
+    r2 = acc.post('/api/v1/tax-working/rcm', {'entityId': str(e.pk), 'supplyDate': str(m), 'category': 'legal', 'supplier': 'Adv. Mehta', 'supplierState': '27', 'taxable': '10000'}, format='json')
+    assert r2.data['igst'] == '1800.00' and r2.data['selfInvoiceNo'].endswith('0002')
+    d = acc.get('/api/v1/tax-working/rcm', {'entity': str(e.pk), 'month': m.strftime('%Y-%m')}).data
+    assert d['summary']['liability'] == '2800.00' and d['summary']['itc'] == '1800.00' and d['summary']['unpaid'] == 2
+    assert acc.patch(f"/api/v1/tax-working/rcm?id={r.data['id']}&entity={e.pk}", {'paidChallan': 'CPIN123'}, format='json').status_code == 200
+    assert acc.delete(f"/api/v1/tax-working/rcm?id={r.data['id']}&entity={e.pk}").status_code == 409
+    from accounting import tax
+    g = tax.gst(e, m)
+    assert g['gstr3b']['rcm']['liability'] == '2800.00' and len(g['rcm']) == 2

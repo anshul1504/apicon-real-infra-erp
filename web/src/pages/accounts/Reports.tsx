@@ -2,7 +2,7 @@ import {Fragment,useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
 import {Alert,App,Button,Card,DatePicker,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tabs,Tag,Timeline,Tooltip,Typography,Upload} from 'antd';
-import {CheckCircleOutlined,DownloadOutlined,EditOutlined,FileExcelOutlined,MinusCircleOutlined,PlusOutlined,SafetyCertificateOutlined,SyncOutlined,UploadOutlined,WarningOutlined} from '@ant-design/icons';
+import {CheckCircleOutlined,DeleteOutlined,DownloadOutlined,EditOutlined,FileExcelOutlined,MinusCircleOutlined,PlusOutlined,SafetyCertificateOutlined,SyncOutlined,UploadOutlined,WarningOutlined} from '@ant-design/icons';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
@@ -186,6 +186,7 @@ export function TaxWorking({kind}:{kind:'gst'|'tds'}){
   actions={<Space><DatePicker picker="month" value={dayjs(`${month}-01`)} format="MMM YYYY" allowClear={false} disabledDate={c=>c.isAfter(dayjs(),'month')} onChange={x=>x&&setMonth(x.format('YYYY-MM'))}/>{d?.canPrepare&&<Button type="primary" icon={<SafetyCertificateOutlined/>} loading={busy} onClick={prepare}>Prepare working paper</Button>}</Space>}>
   {!d?<Loading r={r} what="working"/>:<TaxBody kind={kind} d={d}/>}
   {kind==='gst'&&<Gstr2bRecon entityId={d?.entity?.id} month={month}/>}
+  {kind==='gst'&&<RcmRegister entityId={d?.entity?.id} month={month}/>}
   {d?.papers?.length>0&&<Card className="card" title="Working papers for this month"><Table size="small" rowKey="id" pagination={false} dataSource={d.papers} columns={[{title:'Paper',render:(_:any,x:any)=><Link to={`/accounts/tax/${x.id}`}>{x.documentNo}</Link>},{title:'Prepared',render:(_:any,x:any)=>dt(x.generatedAt)},{title:'Reconciled',render:(_:any,x:any)=>x.reconciled?<Tag color="green">Yes</Tag>:<Tag color="gold">Open items {x.unresolved}</Tag>},{title:'State',dataIndex:'status',render:tag}]}/></Card>}
  </Shell>;
 }
@@ -375,5 +376,38 @@ function Gstr2bRecon({entityId,month}:{entityId?:string;month:string}){
     {title:'Invoice',render:(_:any,r:any)=><div className="vd-name"><span>{r.invoiceNo}</span><small>{r.date?dayjs(r.date).format('DD MMM YYYY'):''}</small></div>},
     {title:'Tax in 2B',dataIndex:'tax2b',align:'right' as const,render:money},{title:'Tax in books',dataIndex:'taxBooks',align:'right' as const,render:money},
     {title:'Bill',render:(_:any,r:any)=>r.link?<Link to={r.link}>{r.documentNo}</Link>:'—'},{title:'Action',dataIndex:'note'}]}/></>}
+ </Card>;
+}
+
+
+// ---- ⭐ GST reverse charge (RCM) register ------------------------------------------------------------------------------
+function RcmRegister({entityId,month}:{entityId?:string;month:string}){
+ const {message,modal}=App.useApp(),qc=useQueryClient(),[open,setOpen]=useState(false),[busy,setBusy]=useState(false),[form]=Form.useForm();
+ const q=useQuery({queryKey:['rcm',entityId,month],queryFn:()=>api<any>(`/tax-working/rcm?month=${month}${entityId?`&entity=${entityId}`:''}`)});
+ const d=q.data,ent=entityId?`&entity=${entityId}`:'';
+ const reload=()=>{qc.invalidateQueries({queryKey:['rcm']});qc.invalidateQueries({queryKey:['tax']});};
+ const add=async(v:any)=>{setBusy(true);try{await api('/tax-working/rcm',{method:'POST',body:{...v,entityId,supplyDate:v.supplyDate||`${month}-01`}});message.success('Self-invoice created');setOpen(false);form.resetFields();reload();}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const paid=(r:any)=>{let v='';modal.confirm({title:`Challan for ${r.selfInvoiceNo}`,content:<Input placeholder="CPIN / CIN" onChange={e=>v=e.target.value}/>,onOk:async()=>{await api(`/tax-working/rcm?id=${r.id}${ent}`,{method:'PATCH',body:{paidChallan:v}});reload();}});};
+ const del=async(r:any)=>{try{await api(`/tax-working/rcm?id=${r.id}${ent}`,{method:'DELETE'});reload();}catch(e){message.error(errorText(e));}};
+ const cat=Form.useWatch('category',form),c=d?.categories?.find((x:any)=>x.value===cat);
+ return <Card className="card" title="Reverse charge (RCM)" extra={d?.canEdit&&<Button icon={<PlusOutlined/>} onClick={()=>setOpen(true)}>Add RCM supply</Button>}>
+  {d&&<RegisterOverview metrics={[{label:'RCM tax (pay in cash) · 3.1(d)',value:`₹${money(d.summary.liability)}`,tone:'amber',hint:`On ₹${money(d.summary.taxable)}`},{label:'ITC claimable · 4A(3)',value:`₹${money(d.summary.itc)}`,tone:'green',hint:'Same return'},{label:'Challan pending',value:String(d.summary.unpaid),tone:d.summary.unpaid?'amber':'green',hint:'Self-invoices'}]}/>}
+  <Table size="small" rowKey="id" loading={q.isLoading} pagination={{pageSize:20,hideOnSinglePage:true}} scroll={{x:900}} dataSource={d?.rows??[]} style={{marginTop:12}} columns={[
+   {title:'Self-invoice',render:(_:any,r:any)=><div className="vd-name"><span>{r.selfInvoiceNo}</span><small>{dayjs(r.date).format('DD MMM YYYY')}</small></div>},
+   {title:'Supplier',render:(_:any,r:any)=><div className="vd-name"><span>{r.supplier}</span><small>{r.categoryLabel}</small></div>},
+   {title:'Taxable',dataIndex:'taxable',align:'right' as const,render:money},{title:'Rate',dataIndex:'rate',render:(v:string)=>`${Number(v)}%`},
+   {title:'Tax',dataIndex:'tax',align:'right' as const,render:money},{title:'ITC',dataIndex:'itcEligible',render:(v:boolean)=>v?<Tag color="green">Yes</Tag>:<Tag>No</Tag>},
+   {title:'Challan',render:(_:any,r:any)=>r.paidChallan?<Tag color="green">{r.paidChallan}</Tag>:d?.canEdit?<Button size="small" onClick={()=>paid(r)}>Mark paid</Button>:<Tag color="orange">Pending</Tag>},
+   {title:'',width:40,render:(_:any,r:any)=>d?.canEdit&&!r.paidChallan&&<Button size="small" type="text" danger icon={<DeleteOutlined/>} onClick={()=>del(r)}/>}]}/>
+  <Modal open={open} title="Add RCM supply" onCancel={()=>setOpen(false)} onOk={()=>form.submit()} confirmLoading={busy} destroyOnHidden>
+   <Form form={form} layout="vertical" onFinish={add} initialValues={{category:'gta',supplyDate:dayjs().format('YYYY-MM') === month?dayjs().format('YYYY-MM-DD'):`${month}-01`}}>
+    <Form.Item name="category" label="Type" rules={[{required:true}]}><Select options={(d?.categories??[]).map((x:any)=>({value:x.value,label:`${x.label} · ${Number(x.rate)}%`}))}/></Form.Item>
+    <Form.Item name="supplier" label="Supplier" rules={[{required:true}]}><Input/></Form.Item>
+    <Space wrap><Form.Item name="taxable" label="Taxable value (₹)" rules={[{required:true}]}><InputNumber min={1} style={{width:180}}/></Form.Item>
+     <Form.Item name="supplyDate" label="Date"><Input type="date"/></Form.Item>
+     <Form.Item name="supplierState" label="Supplier state code" tooltip="Same as ours → CGST+SGST; other → IGST"><Input maxLength={2} style={{width:90}} placeholder="08"/></Form.Item></Space>
+    <Form.Item name="invoiceRef" label="Supplier bill / LR no."><Input/></Form.Item>
+    {c&&<p className="muted" style={{margin:0}}>GST {Number(c.rate)}% · ITC {c.itc?'claimable':'not available'}</p>}
+   </Form></Modal>
  </Card>;
 }

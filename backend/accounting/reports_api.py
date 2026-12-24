@@ -25,6 +25,21 @@ def _month(request, key='month'):
     except ValueError: raise DomainError('Use month YYYY-MM', field_errors={key: ['Invalid']})
 
 
+class RcmIn(serializers.Serializer):
+    supplyDate = serializers.DateField()
+    category = serializers.CharField(max_length=20)
+    supplier = serializers.CharField(max_length=200)
+    supplierGstin = serializers.CharField(max_length=15, required=False, allow_blank=True)
+    supplierState = serializers.CharField(max_length=2, required=False, allow_blank=True)
+    invoiceRef = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    taxable = serializers.DecimalField(max_digits=16, decimal_places=2)
+    rate = serializers.DecimalField(max_digits=5, decimal_places=2, required=False, allow_null=True)
+    itcEligible = serializers.BooleanField(required=False)
+    paidChallan = serializers.CharField(max_length=40, required=False, allow_blank=True)
+    projectId = serializers.UUIDField(required=False, allow_null=True)
+    note = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
 class FilingIn(serializers.Serializer):
     form = serializers.CharField(max_length=20)
     period = serializers.DateField()
@@ -222,6 +237,28 @@ class TaxViewSet(Base):
         if not up or up.size > 20 * 1024 * 1024: raise DomainError('Choose the GSTR-2B file (JSON, Excel or CSV, up to 20 MB)', field_errors={'file': ['Missing']})
         try: return Response({'month': _month(request), **g2.reconcile(e, _month(request), up)})
         except (ValueError, KeyError) as x: raise DomainError(f'Could not read this GSTR-2B file ({x.__class__.__name__}). Download the JSON from the GST portal and try again.', code='BAD_FILE')
+
+    @action(detail=False, methods=['get', 'post', 'patch', 'delete'], url_path='rcm')
+    def rcm(self, request):
+        """⭐ GST reverse-charge register. GET ?month=YYYY-MM; POST adds a self-invoice; PATCH ?id= records the paid challan; DELETE ?id=."""
+        from . import rcm as rc
+        from .report_models import RcmEntry
+        from .services import month_bounds
+        if request.method == 'GET':
+            e = self.default_entity(); a, b = month_bounds(_month(request))
+            return Response({**rc.month(e, a, b), 'categories': [{'value': k, 'label': v[0], 'rate': str(v[1]), 'itc': v[2]} for k, v in rc.CATEGORIES.items()],
+                             'canEdit': self.authz.check('tax_working', 'create_draft', entity_id=e.pk).allowed})
+        e = self.entity(request.data.get('entityId') or request.query_params.get('entity'), 'create_draft')
+        if request.method in ('PATCH', 'DELETE'):
+            x = RcmEntry.objects.filter(entity=e, pk=request.query_params.get('id')).first()
+            if not x: raise Http404
+            if request.method == 'DELETE':
+                if x.paid_challan: raise DomainError('Tax already paid on this self-invoice — it cannot be deleted', code='RCM_PAID', status=409)
+                audit('rcm.deleted', x, actor=request.user, org_id=e.org_id, data={'no': x.self_invoice_no}); x.delete(); return Response(status=204)
+            x.paid_challan = str(request.data.get('paidChallan') or '')[:40]; x.save(update_fields=['paid_challan'])
+            return Response(rc.out(x))
+        ser = RcmIn(data=request.data); ser.is_valid(raise_exception=True)
+        return Response(rc.out(rc.create(request.user, e, ser.validated_data)), status=201)
 
     @action(detail=False, methods=['get', 'post', 'delete'], url_path='compliance')
     def compliance(self, request):

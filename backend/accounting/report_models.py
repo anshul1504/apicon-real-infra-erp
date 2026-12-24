@@ -118,3 +118,32 @@ class ComplianceFiling(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['entity', 'form', 'period'], name='unique_compliance_filing')]
+
+
+class RcmEntry(models.Model):
+    """⭐ GST reverse charge (sec 9(3)/9(4)): GTA freight, advocate fees, security, vehicle hire, sponsorship, govt services, unregistered
+    suppliers — tax paid in cash by us (GSTR-3B 3.1(d)), self-invoice kept, ITC claimed back in 4A(3) where eligible."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    project = models.ForeignKey('core.Project', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    self_invoice_no = models.CharField(max_length=40)
+    supply_date = models.DateField()
+    category = models.CharField(max_length=20)
+    supplier = models.CharField(max_length=200)
+    supplier_gstin = models.CharField(max_length=15, blank=True)
+    supplier_state = models.CharField(max_length=2, blank=True)  # GST state code when unregistered
+    invoice_ref = models.CharField(max_length=60, blank=True)
+    taxable = models.DecimalField(max_digits=16, decimal_places=2)
+    rate = models.DecimalField(max_digits=5, decimal_places=2)
+    igst = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    cgst = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    sgst = models.DecimalField(max_digits=16, decimal_places=2, default=0)
+    itc_eligible = models.BooleanField(default=True)
+    paid_challan = models.CharField(max_length=40, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-supply_date', '-created_at']
+        constraints = [models.UniqueConstraint(fields=['entity', 'self_invoice_no'], name='unique_rcm_self_invoice')]

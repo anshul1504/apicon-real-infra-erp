@@ -113,8 +113,14 @@ def gst(entity, month):
                'itc': {'igst': s2(in_igst), 'cgst': s2(in_cg), 'sgst': s2(in_sg), 'tax': s2(itc)},
                'netPayable': s2(max(out_tax - itc, Z)), 'itcCarriedForward': s2(max(itc - out_tax, Z)), 'gstTdsCredit': s2(gst_tds),
                'cashAfterTdsCredit': s2(max(out_tax - itc - gst_tds, Z))}
+    # ---- ⭐ reverse charge (3.1(d) paid in cash; ITC back in 4A(3)) ----
+    from . import rcm
+    rc = rcm.month(entity, start, end)
+    summary['rcm'] = {'liability': rc['summary']['liability'], 'itc': rc['summary']['itc'], 'igst': rc['summary']['igst'], 'cgst': rc['summary']['cgst'], 'sgst': rc['summary']['sgst'],
+                      'taxable': rc['summary']['taxable'], 'note': 'Pay RCM in cash (ITC cannot be used); claim back as ITC in the same return'}
+    unresolved += [{'ref': r['selfInvoiceNo'], 'issue': 'RCM tax not yet paid (challan missing)'} for r in rc['rows'] if not r['paidChallan']]
     return {'period': {'from': start, 'to': end, 'label': f'{start:%b %Y}'}, 'gstin': own, 'state': STATES.get(own_state, own_state), 'gstr1': out_rows, 'gstr2': in_rows,
-            'gstTds': tds_rows, 'gstr3b': summary, 'reconciliation': recon, 'unresolved': unresolved, 'ledgerOnly': ledger_only,
+            'gstTds': tds_rows, 'gstr3b': summary, 'rcm': rc['rows'], 'reconciliation': recon, 'unresolved': unresolved, 'ledgerOnly': ledger_only,
             'reconciled': all(r['ok'] for r in recon) and not ledger_only and not unposted,
             'basis': 'Working schedules from approved client certificates (outward, SAC 9954 works contract), posted supplier / contractor bills (inward reference — match with the portal GSTR-2B before claiming) and GST-TDS deducted by government clients. One GSTIN per company; intra / inter-state by GSTIN state code.'}
 

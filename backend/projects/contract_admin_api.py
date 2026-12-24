@@ -13,7 +13,7 @@ from core.services import DomainError
 from iam.authz import Authz
 from workflow import engine
 
-from . import contract_admin as svc
+from . import contract_admin as svc, dlp
 from .budgets import _plain
 from .models import (AdvanceRecovery, ContractAdvance, ContractSecurity, ContractTerms, EotClaim, InspectionObservation, InspectionVisit, LdEntry,
                      PriceIndex, PriceVariationClaim, WbsNode)
@@ -150,7 +150,30 @@ class ProjectContractViewSet(Base):
                          'wbs': [{'id': str(w.pk), 'code': w.code, 'name': w.name} for w in WbsNode.objects.filter(project=p, is_active=True).order_by('code')],
                          'permissions': {'terms': probe(ContractTerms), 'eot': probe(EotClaim), 'ld': self.can(p, 'eot', 'edit_draft'), 'visit': probe(InspectionVisit),
                                          'advance': probe(ContractAdvance), 'pv': probe(PriceVariationClaim)},
-                         'causes': svc.EOT_CAUSES})
+                         'causes': svc.EOT_CAUSES, 'dlp': _plain(dlp.position(p)), 'canRecordCompletion': self.can(p, 'contract_terms', 'create_draft')})
+
+    @action(detail=True, methods=['post'])
+    def completion(self, request, pk=None):
+        """⭐ Record the client's completion certificate (starts DLP), retention released so far, or close the DLP."""
+        from datetime import date as _d
+        from decimal import Decimal, InvalidOperation
+        from core.services import audit
+        from .models import ProjectCompletion
+        p = self.project(pk)
+        if not self.can(p, 'contract_terms', 'create_draft'): raise Http404
+        d = request.data
+        try:
+            on = _d.fromisoformat(str(d.get('completedOn'))[:10])
+            rel = Decimal(str(d.get('retentionReleased') or 0))
+            closed = _d.fromisoformat(str(d['closedOn'])[:10]) if d.get('closedOn') else None
+        except (ValueError, InvalidOperation): raise DomainError('Enter the completion date and amounts correctly', field_errors={'completedOn': ['Invalid']})
+        if not str(d.get('certificateRef') or '').strip(): raise DomainError('Enter the completion certificate reference', field_errors={'certificateRef': ['Required']})
+        c, _ = ProjectCompletion.objects.update_or_create(project=p, defaults={'completed_on': on, 'certificate_ref': str(d['certificateRef'])[:200],
+                                                                              'issued_by': str(d.get('issuedBy') or '')[:200], 'retention_released': rel,
+                                                                              'dlp_closed_on': closed, 'recorded_by': request.user})
+        audit('project.completion_recorded', actor=request.user, org_id=p.org_id, object_type='project', object_id=str(p.pk),
+              data={'completedOn': str(on), 'certificateRef': c.certificate_ref, 'closedOn': str(closed) if closed else None})
+        return Response(_plain(dlp.position(p)))
 
     @action(detail=True, methods=['post'])
     def terms(self, request, pk=None):

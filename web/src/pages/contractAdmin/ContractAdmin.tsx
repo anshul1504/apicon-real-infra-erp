@@ -79,6 +79,7 @@ export default function ContractAdmin(){
      {title:'Visit',render:(_,v:any)=><div className="vd-name"><b>{v.documentNo}</b><small>{v.inspector} ({v.inspectorOrg})</small></div>},{title:'Date',render:(_,v:any)=>fmt(v.visitDate)},{title:'Type',render:(_,v:any)=>titleStatus(v.kind)},
      {title:'Location / WBS',render:(_,v:any)=>[v.wbs,v.location].filter(Boolean).join(' · ')||'—'},{title:'Hold point',render:(_,v:any)=>v.holdPointReleased==null?'—':v.holdPointReleased?<Tag color="green">Released</Tag>:<Tag color="red">Not released</Tag>},
      {title:'Open',align:'right',render:(_,v:any)=>v.observations.filter((o:any)=>o.status!=='closed').length},{title:'Status',render:(_,v:any)=><State value={v.status}/>}]}/></Card>},
+   {key:'dlp',label:'Completion & DLP',children:<DlpPanel projectId={project.id} dlp={d?.dlp} canEdit={!!d?.canRecordCompletion} onSaved={()=>q.refetch()}/>},
    {key:'adv',label:'Advances',children:<Card className="card register-card" title="Mobilisation & machinery advances" extra={d?.permissions.advance&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>open({type:'advance'},{kind:'mobilisation'})}>Record advance</Button>}>
     <Table rowKey="id" size="small" dataSource={d?.advances} pagination={false} locale={{emptyText:'No advances'}} scroll={{x:1000}} expandable={{expandedRowRender:(a:any)=><Space direction="vertical" style={{width:'100%'}}><RecordAttachments inline record={a.id} entity={a.entityId} ownerType="projects.contractadvance" basePath={`/projects/contract-admin/projects.contractadvance/${a.id}`} editable={!['cancelled','void','voided'].includes(a.status)} title="Supporting documents"/>
      <Table rowKey="billRef" size="small" pagination={false} dataSource={a.recoveries} locale={{emptyText:'No recoveries yet'}} columns={[{title:'Bill',dataIndex:'billRef'},{title:'Date',render:(_,r:any)=>fmt(r.billDate)},{title:'Cumulative work',align:'right',render:(_,r:any)=>money(r.workValue)},{title:'Principal',align:'right',render:(_,r:any)=>money(r.principal)},{title:'Interest',align:'right',render:(_,r:any)=>money(r.interest)},{title:'Expected cumulative',align:'right',render:(_,r:any)=>money(r.expectedCumulative)}]}/><Hist doc={a}/></Space>}} columns={[
@@ -121,4 +122,28 @@ export default function ContractAdmin(){
      <Form.Item name="note" label="Note" rules={['return','reject'].includes(modal.action)?[{required:true}]:[]}><Input.TextArea rows={2}/></Form.Item></>}
     <Button type="primary" htmlType="submit" loading={busy}>Save</Button></Form></Modal>
  </Space>;
+}
+
+const DLP_STATE:Record<string,[string,string]>={not_completed:['default','Work not completed'],no_terms:['orange','DLP months not in approved terms'],running:['blue','DLP running'],ending_soon:['orange','DLP ends within 90 days'],ended:['red','DLP over — release due'],closed:['green','DLP closed']};
+/** ⭐ Completion certificate → Defect Liability Period, retention release and guarantee validity. */
+function DlpPanel({projectId,dlp,canEdit,onSaved}:{projectId:string;dlp:any;canEdit:boolean;onSaved:()=>void}){
+ const {message}=App.useApp(),[open,setOpen]=useState(false),[form]=Form.useForm();
+ const inr=(v:any)=>`₹${Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:0})}`;
+ const save=async(v:any)=>{try{await api(`/project-contracts/${projectId}/completion`,{method:'POST',body:{...v,retentionReleased:String(v.retentionReleased??0)}});setOpen(false);onSaved();message.success('Completion / DLP saved');}catch(e){message.error(errorText(e));}};
+ if(!dlp)return null;
+ return <Card className="card" title="Completion & Defect Liability Period" extra={canEdit&&<Button onClick={()=>{form.setFieldsValue({completedOn:dlp.completedOn??undefined,certificateRef:dlp.certificateRef,issuedBy:dlp.issuedBy,retentionReleased:Number(dlp.retentionReleased),closedOn:dlp.closedOn??undefined});setOpen(true);}}>{dlp.completedOn?'Update':'Record completion certificate'}</Button>}>
+  <Space wrap style={{marginBottom:12}}><Tag color={DLP_STATE[dlp.state]?.[0]}>{DLP_STATE[dlp.state]?.[1]}</Tag>{dlp.daysLeft!=null&&dlp.state!=='closed'&&<span className="muted">{dlp.daysLeft>=0?`${dlp.daysLeft} days left`:`${-dlp.daysLeft} days past DLP end`}</span>}</Space>
+  <Descriptions bordered size="small" column={{xs:1,md:3}} items={[{label:'Completed on',children:dlp.completedOn??'—'},{label:'Certificate',children:dlp.certificateRef||'—'},{label:'DLP',children:dlp.dlpMonths!=null?`${dlp.dlpMonths} months`:'—'},
+   {label:'DLP ends',children:<b>{dlp.dlpEnd??'—'}</b>},{label:'Retention held (certified)',children:inr(dlp.retentionHeld)},{label:'Retention still due',children:<b>{inr(dlp.retentionDue)}</b>}]}/>
+  {dlp.actions.length>0&&<Alert style={{marginTop:12}} type="warning" showIcon message="Action needed" description={dlp.actions.map((a:string)=><div key={a}>{a}</div>)}/>}
+  {dlp.guarantees.length>0&&<Table style={{marginTop:12}} size="small" rowKey="id" pagination={false} dataSource={dlp.guarantees} columns={[{title:'Guarantee',render:(_:any,g:any)=><a href={g.link}>{g.instrumentNo}</a>},{title:'Kind',dataIndex:'kind',render:titleStatus},{title:'Bank',dataIndex:'bank'},{title:'Exposure',align:'right' as const,render:(_:any,g:any)=>inr(g.amount)},{title:'Valid till',render:(_:any,g:any)=><Space>{g.expiry??'—'}{g.expiresBeforeDlpEnd&&<Tag color="red">Before DLP end</Tag>}</Space>}]}/>}
+  <Modal title="Completion certificate & DLP" open={open} onCancel={()=>setOpen(false)} onOk={()=>form.submit()} okText="Save" destroyOnHidden>
+   <Form form={form} layout="vertical" onFinish={save}>
+    <Form.Item name="completedOn" label="Completion / taking-over date" rules={[{required:true}]}><Input type="date"/></Form.Item>
+    <Form.Item name="certificateRef" label="Completion certificate no." rules={[{required:true}]}><Input maxLength={200}/></Form.Item>
+    <Form.Item name="issuedBy" label="Issued by (Engineer / Authority)"><Input maxLength={200}/></Form.Item>
+    <Form.Item name="retentionReleased" label="Retention released by client so far (₹)"><InputNumber min={0} style={{width:'100%'}}/></Form.Item>
+    <Form.Item name="closedOn" label="DLP closed on (defects-liability certificate)"><Input type="date"/></Form.Item>
+   </Form></Modal>
+ </Card>;
 }

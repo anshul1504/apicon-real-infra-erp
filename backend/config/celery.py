@@ -23,4 +23,5 @@ app.conf.beat_schedule = {
     "meeting-reminders": {"task": "meetings.tasks.meeting_reminders", "schedule": 60.0},
     "notify-sweep": {"task": "notify.tasks.notify_sweep", "schedule": 300.0},
     "compliance-reminders": {"task": "accounting.tasks.compliance_reminders", "schedule": 21600.0},
+    "dlp-alerts": {"task": "projects.tasks.dlp_alerts", "schedule": 21600.0},
 }

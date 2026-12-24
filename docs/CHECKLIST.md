@@ -240,6 +240,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~LB-03a Minimum wages master (category-wise, company / project) — usse kam rate card submit / approve nahi hoga~~ ✅
 - ~~HR-08b Labour Welfare Fund: employee + employer contribution, state ke months me payroll se auto~~ ✅
 - ~~AC-06c GSTR-2B reconciliation: portal JSON / Excel upload → matched, ITC at risk, 2B me hai par book nahi, amount difference~~ ✅
+- ~~PR-26a Completion certificate + Defect Liability Period: DLP end, retention due, BG validity check, reminders~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

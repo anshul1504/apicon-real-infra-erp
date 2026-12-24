@@ -1,5 +1,6 @@
 """WBS skeleton and the government tender / client agreement foundation."""
 import uuid
+from django.conf import settings
 from decimal import Decimal
 
 from django.core.exceptions import ValidationError
@@ -992,3 +993,16 @@ class BbsLine(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['bbs', 'bar_mark'], name='unique_bbs_bar_mark')]
+
+
+class ProjectCompletion(models.Model):
+    """⭐ Physical completion / taking-over recorded from the client's completion certificate; starts the Defect Liability Period."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    project = models.OneToOneField('core.Project', on_delete=models.PROTECT, related_name='completion')
+    completed_on = models.DateField()
+    certificate_ref = models.CharField(max_length=200)
+    issued_by = models.CharField(max_length=200, blank=True)
+    retention_released = models.DecimalField(max_digits=18, decimal_places=2, default=0)
+    dlp_closed_on = models.DateField(null=True, blank=True)
+    recorded_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    recorded_at = models.DateTimeField(auto_now=True)

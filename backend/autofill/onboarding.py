@@ -1,6 +1,7 @@
 """AUTO-06 go-live data workbook: one Excel file with a sheet per department, checked and imported in one go.
 
-* Download: Read me + Company, Projects, Sites, Employees, Leave opening, Holidays, Vendors, Items, Labour workers + Lists
+* Download: Read me + a sheet per department (company, contracts, EMD/BG, HR incl. insurance / documents / loans, vendors, stores,
+  assets & plant, ledgers, BOQ, labour trades / rates / workers) + Lists
   (valid codes). Company and Employees come pre-filled with what BridgeLink already holds, so departments only fill the gaps.
 * Check: every sheet runs through the real services in dependency order inside ONE transaction that is always rolled back,
   so a site can refer to a project added two sheets earlier. One ImportJob per sheet records per-row results.
@@ -11,13 +12,13 @@
 import hashlib
 import io
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 from django.utils import timezone
 
-from core.services import DomainError, audit, next_document_no
+from core.services import DomainError, audit, business_date, next_document_no
 from iam.authz import Authz
 
 from . import imports as im
@@ -173,11 +174,14 @@ class EmployeeKind:
                ('specialmonthly', 'Special allowance per month (₹)', False, ''), ('othermonthly', 'Other allowance per month (₹)', False, ''),
                ('pfapplicable', 'PF applicable', False, 'yes / no (default yes)'), ('esiapplicable', 'ESI applicable', False, 'yes / no (default no)'),
                ('project', 'Project code', False, 'Where the employee works (first placement); later moves by Transfer'), ('site', 'Site code', False, ''),
+               ('emergencyname', 'Emergency contact name', False, 'Family member to call'), ('emergencyphone', 'Emergency contact mobile', False, '10 digits'),
+               ('bloodgroup', 'Blood group', False, 'e.g. B+'), ('maritalstatus', 'Marital status', False, 'single / married'),
                ('missing', 'Still missing (info)', False, 'Filled by BridgeLink; ignored on import')]
     sensitive = ['pan', 'aadhaar', 'bankaccount']
     TEXT = {'firstname': 'first_name', 'lastname': 'last_name', 'designation': 'designation', 'mobile': 'mobile', 'officialemail': 'official_email',
             'personalemail': 'personal_email', 'fathername': 'father_name', 'address': 'address', 'pan': 'pan', 'uan': 'uan', 'esicno': 'esic_no',
-            'bankname': 'bank_name', 'bankaccount': 'bank_account', 'ifsc': 'ifsc'}
+            'bankname': 'bank_name', 'bankaccount': 'bank_account', 'ifsc': 'ifsc',
+            'emergencyname': 'emergency_name', 'emergencyphone': 'emergency_phone', 'bloodgroup': 'blood_group', 'maritalstatus': 'marital_status'}
     MONEY = {'ctcannual': 'ctc_annual', 'basicmonthly': 'basic_monthly', 'hramonthly': 'hra_monthly', 'conveyancemonthly': 'conveyance_monthly',
              'specialmonthly': 'special_monthly', 'othermonthly': 'other_monthly'}
 
@@ -192,6 +196,11 @@ class EmployeeKind:
         if d.get('mobile'):
             d['mobile'] = re.sub(r'\D', '', d['mobile'])[-10:]
             if len(d['mobile']) != 10: errs['mobile'] = ['10-digit mobile']
+        if d.get('emergency_phone'):
+            d['emergency_phone'] = re.sub(r'\D', '', d['emergency_phone'])[-10:]
+            if len(d['emergency_phone']) != 10: errs['emergencyphone'] = ['10-digit mobile']
+        if d.get('blood_group'): d['blood_group'] = d['blood_group'].upper().replace(' ', '')[:5]
+        if d.get('marital_status'): d['marital_status'] = d['marital_status'].lower()
         if d.get('bank_account'): d['bank_account'] = re.sub(r'\s', '', d['bank_account'])
         if r.get('aadhaar'): d['aadhaar'] = re.sub(r'\D', '', r['aadhaar'])
         for col, f in self.MONEY.items():
@@ -746,27 +755,359 @@ class BoqKind:
         return boq.pk, f'{boq.document_no} · {code}'
 
 
-SHEETS = [CompanyKind(), ProjectKind(), SiteKind(), EmployeeKind(), LeaveOpeningKind(), HolidayKind(), VendorKind(), UnitKind(), CategoryKind(), SheetItemKind(),
-          StoreKind(), OpeningStockKind(), AssetKind(), MachineKind(), LedgerKind(), LedgerOpeningKind(), WorkItemKind(), BoqKind(), SheetWorkerKind()]
+def _emp(user, code, field='employeecode', live=True):
+    from hr.models import Employee
+    st = ['active', 'notice'] if live else ['active', 'notice', 'draft']
+    e = Employee.objects.filter(org_id=user.org_id, code__iexact=(code or '').strip(), status__in=st).select_related('entity').first()
+    if not e: raise DomainError('Row has errors', field_errors={field: ['Unknown / inactive employee code' if code else 'Required']})
+    return e
+
+
+def _date_of(r, col, req=False):
+    try: v = im._date(r.get(col))
+    except DomainError: raise DomainError('Row has errors', field_errors={col: ['Invalid date (DD-MM-YYYY)']})
+    if req and not v: raise DomainError('Row has errors', field_errors={col: ['Required']})
+    return v
+
+
+def _yes(v, default=False):
+    v = str(v or '').strip().lower()
+    return default if not v else v in ('y', 'yes', 'true', '1')
+
+
+class InsurancePolicyKind:
+    label, sheet, dept = 'Insurance policies (HR)', 'Insurance policies', 'HR'
+    columns = [('company', 'Company', True, ''), ('kind', 'Policy type', True, 'group_health / group_accident / group_term_life / employees_compensation'),
+               ('insurer', 'Insurer', True, 'e.g. New India Assurance'), ('policyno', 'Policy no.', True, ''), ('tpa', 'TPA', False, ''),
+               ('coveragestart', 'Cover from', True, 'DD-MM-YYYY'), ('coverageend', 'Cover to', True, 'DD-MM-YYYY (max ~1 year)'),
+               ('suminsured', 'Sum insured (₹)', True, 'Per member'), ('premium', 'Premium (₹)', False, ''),
+               ('coversdependants', 'Covers family', False, 'yes / no'), ('project', 'Project code', False, 'Required for Employees\' Compensation (per site)'),
+               ('notes', 'Notes', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from hr import benefits_services as bs
+        from hr.benefits_models import POLICY_KINDS, InsurancePolicy
+        e = _entity(user, r.get('company'))
+        no = (r.get('policyno') or '').strip()
+        if no and InsurancePolicy.objects.filter(entity=e, policy_no__iexact=no).exclude(status__in=['cancelled', 'rejected']).exists(): raise im.Exists(no)
+        d = {'kind': _choice(r.get('kind'), POLICY_KINDS, 'kind', up=False) or 'group_health', 'insurer': r.get('insurer', ''), 'policy_no': no,
+             'tpa': (r.get('tpa') or '').strip(), 'coverage_start': _date_of(r, 'coveragestart', True), 'coverage_end': _date_of(r, 'coverageend', True),
+             'sum_insured': _money(r.get('suminsured'), 'suminsured'), 'premium': _money(r.get('premium'), 'premium') or Decimal('0'),
+             'covers_dependants': _yes(r.get('coversdependants')), 'notes': (r.get('notes') or '').strip()}
+        if r.get('project'):
+            d['project'] = _project(user, r['project'])
+            if d['kind'] != 'employees_compensation': d['project_only'] = True
+        p = bs.policy_create(user, authz, e, d)
+        return p.pk, p.document_no
+
+
+class InsuranceMemberKind:
+    label, sheet, dept = 'Insurance members & family (HR)', 'Insurance members', 'HR'
+    FAMILY = [('spouse', 'Spouse', 'spouse'), ('child1', 'Child 1', 'child'), ('child2', 'Child 2', 'child'), ('child3', 'Child 3', 'child'),
+              ('father', 'Father', 'father'), ('mother', 'Mother', 'mother')]
+    columns = [('policyno', 'Policy no.', True, 'From the Insurance policies sheet'), ('employeecode', 'Employee code', True, ''),
+               ('employeename', 'Employee name (info)', False, 'Ignored on import'), ('suminsured', 'Sum insured (₹)', False, 'Default = policy sum insured'),
+               ('memberid', 'Member / card no.', False, '')]
+    for k, t, _ in FAMILY: columns += [(f'{k}name', f'{t} name', False, ''), (f'{k}dob', f'{t} date of birth', False, 'DD-MM-YYYY')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from hr import benefits_services as bs
+        from hr.benefits_models import InsuranceEnrollment, InsurancePolicy
+        no = (r.get('policyno') or '').strip()
+        p = InsurancePolicy.objects.filter(org_id=user.org_id, policy_no__iexact=no).exclude(status__in=['cancelled', 'rejected', 'expired']).order_by('-coverage_start').first()
+        if not p: raise DomainError('Row has errors', field_errors={'policyno': ['Unknown policy no.' if no else 'Required']})
+        emp = _emp(user, r.get('employeecode'))
+        deps = []
+        for k, _, rel in self.FAMILY:
+            name = (r.get(f'{k}name') or '').strip()
+            if name: deps.append({'name': name, 'relation': rel, 'dateOfBirth': _date_of(r, f'{k}dob')})
+        en = InsuranceEnrollment.objects.filter(policy=p, employee=emp, status='enrolled').first()
+        if en and en.dependants == [{**x, 'dateOfBirth': str(x['dateOfBirth']) if x['dateOfBirth'] else None} for x in deps] and not r.get('memberid'): raise im.Exists(emp.code)
+        try: en = bs.enroll(user, authz, p, emp, sum_insured=_money(r.get('suminsured'), 'suminsured'), dependants=deps, member_id=(r.get('memberid') or '').strip())
+        except DomainError as x:
+            if x.field_errors: raise DomainError('Row has errors', field_errors={'employeecode' if 'employeeId' in x.field_errors else 'spousename': sum(x.field_errors.values(), [])})
+            raise
+        return en.pk, f'{p.policy_no} · {emp.code}'
+
+
+class EmployeeDocumentKind:
+    label, sheet, dept = 'Employee documents & licences (HR)', 'Employee documents', 'HR'
+    columns = [('employeecode', 'Employee code', True, ''), ('employeename', 'Employee name (info)', False, 'Ignored on import'),
+               ('doctype', 'Document type', True, 'Lists — e.g. driving_licence, crane_operator, welder, medical_fitness, education'),
+               ('title', 'Title', False, 'e.g. B.E. Civil'), ('docnumber', 'Document no.', False, 'Aadhaar only masked: XXXX XXXX 1234'),
+               ('issuedby', 'Issued by', False, ''), ('issuedon', 'Issued on', False, 'DD-MM-YYYY'), ('validto', 'Valid to', False, 'Needed for licences / fitness'),
+               ('notes', 'Notes', False, '')]
+    sensitive = ['docnumber']
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from hr import services as hs
+        from hr.models import DOC_TYPES, EmployeeDocument
+        emp = _emp(user, r.get('employeecode'), live=False)
+        t = _choice(r.get('doctype'), list(DOC_TYPES), 'doctype', up=False)
+        if not t: raise DomainError('Row has errors', field_errors={'doctype': ['Required']})
+        num = (r.get('docnumber') or '').strip()
+        q = EmployeeDocument.objects.filter(employee=emp, doc_type=t).exclude(status__in=['cancelled', 'rejected'])
+        if q.filter(doc_number__iexact=num).exists() if num else q.exists() and t not in ('education', 'experience', 'other', 'professional'): raise im.Exists(f'{emp.code}/{t}')
+        d = {'doc_type': t, 'title': (r.get('title') or DOC_TYPES[t][0]).strip(), 'doc_number': num, 'issued_by': (r.get('issuedby') or '').strip(),
+             'issued_on': _date_of(r, 'issuedon'), 'valid_to': _date_of(r, 'validto'), 'notes': (r.get('notes') or '').strip()}
+        try: x = hs.document_create(user, authz, emp, d)
+        except DomainError as ex:
+            if ex.field_errors: raise DomainError('Row has errors', field_errors={'validto' if 'validTo' in ex.field_errors else 'docnumber' if 'docNumber' in ex.field_errors else 'doctype': sum(ex.field_errors.values(), [])})
+            raise
+        return x.pk, x.document_no
+
+
+class LoanOpeningKind:
+    label, sheet, dept = 'Loans & advances outstanding (HR)', 'Loans & advances', 'HR'
+    columns = [('employeecode', 'Employee code', True, ''), ('employeename', 'Employee name (info)', False, 'Ignored on import'),
+               ('kind', 'Type', True, 'loan / salary_advance / festival_advance / site_advance'),
+               ('outstanding', 'Outstanding today (₹)', True, 'Balance still to recover'), ('emisleft', 'Instalments left', True, '1–60 (advances max 3)'),
+               ('firstrecovery', 'Recover from month', False, 'DD-MM-YYYY (default next month)'), ('purpose', 'Purpose', False, ''),
+               ('reference', 'Old ref. / sanction no.', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        """Existing loan at go-live: outstanding becomes an active loan with an opening ledger event — no bank payment / GL posting
+        (the balance already sits in the 'Employee loans & advances' ledger opening)."""
+        from hr import access as acc
+        from hr import payroll_services as pys
+        from hr.payroll_models import LOAN_KINDS, EmployeeLoan, LoanEvent
+        emp = _emp(user, r.get('employeecode'))
+        if not acc.can(authz, 'employee', 'approve', emp): raise DomainError('Only HR admin can load opening loans', code='FORBIDDEN', field_errors={'employeecode': ['Not permitted']})
+        kind = _choice(r.get('kind'), LOAN_KINDS, 'kind', up=False) or 'loan'
+        amt = _money(r.get('outstanding'), 'outstanding')
+        if not amt or amt <= 0: raise DomainError('Row has errors', field_errors={'outstanding': ['Positive amount']})
+        try: n = int(Decimal(str(r.get('emisleft') or '0')))
+        except InvalidOperation: n = 0
+        ref = (r.get('reference') or '').strip()
+        if EmployeeLoan.objects.filter(employee=emp, kind=kind, events__note='Outstanding at go-live').exclude(status__in=['cancelled', 'rejected', 'closed']).exists(): raise im.Exists(f'{emp.code}/{kind}')
+        nxt = (business_date().replace(day=1) + timedelta(days=32)).replace(day=1)
+        first = _date_of(r, 'firstrecovery') or nxt
+        l = EmployeeLoan(org_id=emp.org_id, entity_id=emp.entity_id, project=emp.project, site=emp.site, employee=emp, created_by=user, updated_by=user,
+                         kind=kind, principal=amt, interest_pct=Decimal('0'), installments=n, first_recovery=first,
+                         purpose=((r.get('purpose') or '').strip() or 'Outstanding at go-live') + (f' (ref {ref})' if ref else ''))
+        acc.need(authz, l, 'create_draft')
+        try: pys._loan_validate(l)
+        except DomainError as x:
+            m = {'principal': 'outstanding', 'installments': 'emisleft', 'firstRecovery': 'firstrecovery', 'kind': 'kind'}
+            if x.field_errors: raise DomainError('Row has errors', code=x.code, field_errors={m.get(k, 'employeecode'): v for k, v in x.field_errors.items()})
+            raise DomainError('Row has errors', field_errors={'kind': [str(x)]})
+        l.effective_date = business_date()
+        l.document_no = next_document_no(emp.entity, l.DOC_TYPE)
+        l.status, l.approved_at, l.disbursed_at, l.disbursed_by, l.disbursement_ref = 'active', timezone.now(), timezone.now(), user, ref or 'GO-LIVE OPENING'
+        l.save()
+        LoanEvent.objects.create(loan=l, kind='disburse', amount=amt, on=business_date(), source_key=f'loan:{l.pk}:disburse', note='Outstanding at go-live', actor=user)
+        from hr.services import stamp
+        stamp(l, user, 'create')
+        audit('loan.opening_import', l, actor=user, data={'amount': str(amt), 'installments': n})
+        return l.pk, l.document_no
+
+
+class TradeKind:
+    label, sheet, dept = 'Labour trades', 'Labour trades', 'Labour'
+    columns = [('company', 'Company', True, ''), ('code', 'Trade code', True, 'e.g. MASON'), ('name', 'Trade name', True, 'e.g. Mason'),
+               ('category', 'Skill category', True, 'unskilled / semi_skilled / skilled / highly_skilled (minimum wages)'),
+               ('wageunit', 'Wage per', False, 'day / hour / month (default day)'), ('description', 'Description', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from labour import services as ls
+        from labour.models import CATEGORIES, WAGE_UNITS, LabourTrade
+        e = _entity(user, r.get('company'))
+        code = re.sub(r'[^A-Z0-9_-]', '', (r.get('code') or '').upper())
+        if code and LabourTrade.objects.filter(entity=e, code=code).exclude(status__in=['cancelled', 'rejected']).exists(): raise im.Exists(code)
+        t = ls.trade_create(user, authz, e, {'code': code, 'name': r.get('name', ''), 'category': _choice(r.get('category'), CATEGORIES, 'category', up=False),
+                                             'wage_unit': _choice(r.get('wageunit'), WAGE_UNITS, 'wageunit', up=False) or 'day',
+                                             'description': (r.get('description') or '').strip()})
+        return t.pk, t.code
+
+
+class RateKind:
+    label, sheet, dept = 'Labour wage rates', 'Labour wage rates', 'Labour'
+    columns = [('company', 'Company', True, ''), ('trade', 'Trade code', True, 'From Labour trades'), ('rate', 'Wage rate (₹)', True, 'Per day / hour / month'),
+               ('unit', 'Rate per', False, 'day / hour / month (default day)'), ('validfrom', 'Valid from', True, 'DD-MM-YYYY'), ('validto', 'Valid to', False, ''),
+               ('project', 'Project code', False, 'Blank = company-wide'), ('site', 'Site code', False, ''), ('contractor', 'Contractor', False, 'Vendor legal name — blank = all'),
+               ('normalhours', 'Normal hours / day', False, 'Default 8'), ('otmultiplier', 'OT multiplier', False, 'Default 2'), ('basis', 'Basis / notification', False, 'e.g. State MW notification 2026')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from labour import services as ls
+        from labour.models import WAGE_UNITS, LabourRate, LabourTrade
+        from vendors.models import Vendor
+        e = _entity(user, r.get('company'))
+        t = LabourTrade.objects.filter(entity=e, code__iexact=(r.get('trade') or '').strip()).exclude(status__in=['cancelled', 'rejected']).first()
+        if not t: raise DomainError('Row has errors', field_errors={'trade': ['Unknown trade code' if r.get('trade') else 'Required']})
+        if t.status != 'approved': raise DomainError('Row has errors', field_errors={'trade': [f'{t.code} is not approved yet — approve it in Labour → Labour Types, then upload the rates again']})
+        d = {'trade': t, 'rate': _money(r.get('rate'), 'rate'), 'unit': _choice(r.get('unit'), WAGE_UNITS, 'unit', up=False) or 'day',
+             'valid_from': _date_of(r, 'validfrom', True), 'valid_to': _date_of(r, 'validto'), 'basis': (r.get('basis') or '').strip()[:200]}
+        for col, f in (('normalhours', 'normal_hours'), ('otmultiplier', 'ot_multiplier')):
+            v = _money(r.get(col), col)
+            if v is not None: d[f] = v
+        d['project'] = _project(user, r['project']) if r.get('project') else None
+        d['site'] = _site(d['project'], r['site']) if r.get('site') and d['project'] else None
+        d['contractor'] = None
+        if r.get('contractor'):
+            d['contractor'] = Vendor.objects.filter(entity=e, legal_name__iexact=r['contractor'].strip()).first()
+            if not d['contractor']: raise DomainError('Row has errors', field_errors={'contractor': ['Unknown contractor']})
+        if LabourRate.objects.filter(entity=e, trade=t, contractor=d['contractor'], project=d['project'], site=d['site'], valid_from=d['valid_from']).exclude(
+                status__in=['cancelled', 'rejected']).exists(): raise im.Exists(t.code)
+        x = ls.rate_create(user, authz, e, d)
+        return x.pk, x.document_no
+
+
+class ContractKind:
+    label, sheet, dept = 'Client contracts (LOA / agreement)', 'Contracts', 'Management'
+    columns = [('project', 'Project code', True, ''), ('authority', 'Client authority', True, 'e.g. NHAI PIU Bhopal'), ('nitno', 'NIT / tender no.', True, ''),
+               ('title', 'Work name', True, ''), ('estimatedvalue', 'Estimated cost put to tender (₹)', False, 'Default = contract value'),
+               ('bidvalue', 'Our bid value (₹)', False, 'Default = contract value'), ('loano', 'LOA no.', True, ''), ('loadate', 'LOA date', True, 'DD-MM-YYYY'),
+               ('agreementno', 'Agreement no.', True, ''), ('agreementdate', 'Agreement date', True, ''), ('contractvalue', 'Contract value (₹)', True, ''),
+               ('commencementdate', 'Appointed / start date', True, ''), ('completiondate', 'Scheduled completion', True, ''),
+               ('engineer', 'Engineer / AE / IE', False, ''), ('notes', 'Notes', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        """Contract signed before BridgeLink: the tender is recorded as already won (legacy), the agreement is a DRAFT that goes through the
+        normal attach-signed-agreement → submit → independent approval."""
+        import datetime as dt
+        from zoneinfo import ZoneInfo
+        from procurement.receipts import require
+        from projects import tenders as ts
+        from projects.models import ClientAgreement, Tender
+        p = _project(user, r.get('project'))
+        no = (r.get('agreementno') or '').strip()
+        if no and ClientAgreement.objects.filter(entity_id=p.entity_id, agreement_key=ts.normal(no)).exists(): raise im.Exists(no)
+        cv = _money(r.get('contractvalue'), 'contractvalue')
+        if not cv or cv <= 0: raise DomainError('Row has errors', field_errors={'contractvalue': ['Positive amount']})
+        loa, agd = _date_of(r, 'loadate', True), _date_of(r, 'agreementdate', True)
+        start, end = _date_of(r, 'commencementdate', True), _date_of(r, 'completiondate', True)
+        bid = _money(r.get('bidvalue'), 'bidvalue') or cv
+        t = Tender.objects.filter(entity_id=p.entity_id, authority_key=ts.normal(r.get('authority') or ''), nit_key=ts.normal(r.get('nitno') or '')).first()
+        if t and t.project_id != p.pk: raise DomainError('Row has errors', field_errors={'nitno': ['This NIT is registered on another project']})
+        if not t:
+            t = Tender(org_id=p.org_id, entity_id=p.entity_id, project=p, created_by=user, updated_by=user)
+            require(authz, t, 'create_draft')
+            ts.set_tender(t, {'nit_no': (r.get('nitno') or '').strip(), 'authority': (r.get('authority') or '').strip(), 'title': (r.get('title') or '').strip()[:300],
+                              'publication_date': loa, 'submission_deadline': dt.datetime.combine(loa, dt.time(17), ZoneInfo('Asia/Kolkata')),
+                              'estimated_value': _money(r.get('estimatedvalue'), 'estimatedvalue') or cv, 'bid_value': bid,
+                              'completion_days': max((end - start).days, 1) if start and end else 1, 'location': p.name[:300]})
+            t.status, t.result_date = 'won', loa
+            t.result_note = 'Contract signed before BridgeLink — recorded by go-live import'
+            t.document_no = next_document_no(p.entity, 'TND')
+            ts.changed(t, user, 'legacy_import', t.result_note)
+        elif t.status != 'won': raise DomainError('Row has errors', field_errors={'nitno': [f'Tender {t.document_no} is {t.status} — finish it in Tenders']})
+        a = ts.agreement_create(user, t, t.version, authz, loa_no=(r.get('loano') or '').strip(), loa_date=loa, agreement_no=no, agreement_date=agd, contract_value=cv,
+                                commencement_date=start, completion_date=end, engineer=(r.get('engineer') or '').strip(), notes=(r.get('notes') or '').strip(),
+                                variation_reason='' if cv == bid else 'Contract value as signed (go-live import)')
+        return a.pk, a.document_no
+
+
+class SecurityKind:
+    label, sheet, dept = 'EMD / BG / security deposits', 'EMD & BG', 'Management'
+    columns = [('agreementno', 'Agreement no.', True, 'From the Contracts sheet'), ('kind', 'Type', True, 'emd / performance_bg / security_deposit'),
+               ('form', 'Form', True, 'bank_guarantee / cash / fdr'), ('instrumentno', 'BG / FDR / UTR no.', True, ''), ('bank', 'Bank', True, ''),
+               ('issuedate', 'Issue date', True, 'DD-MM-YYYY'), ('amount', 'Amount (₹)', True, ''), ('expirydate', 'Valid to', False, 'Required for BG'),
+               ('claimdeadline', 'Claim period ends', False, 'Required for BG'), ('returndue', 'Expected return', False, 'Cash / FDR'),
+               ('custodian', 'Held by', True, 'e.g. Accounts HO / client'), ('notes', 'Notes', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from projects import securities as ss
+        from projects.models import ClientAgreement, ContractSecurity
+        from projects.tenders import normal
+        no = (r.get('agreementno') or '').strip()
+        a = ClientAgreement.objects.filter(org_id=user.org_id, agreement_key=normal(no)).select_related('tender').first() if no else None
+        if not a: raise DomainError('Row has errors', field_errors={'agreementno': ['Unknown agreement no.' if no else 'Required']})
+        kind = _choice(r.get('kind'), list(ss.KINDS), 'kind', up=False)
+        inst, bank = (r.get('instrumentno') or '').strip(), (r.get('bank') or '').strip()
+        if ContractSecurity.objects.filter(entity_id=a.entity_id, bank_key=normal(bank), instrument_key=normal(inst)).exists(): raise im.Exists(inst)
+        try:
+            x = ss.create(user, a.tender, authz, agreement=None if kind == 'emd' else a, kind=kind, form=_choice(r.get('form'), list(ss.FORMS), 'form', up=False),
+                          instrument_no=inst, bank=bank, issue_date=_date_of(r, 'issuedate', True), amount=_money(r.get('amount'), 'amount') or Decimal('0'),
+                          expiry_date=_date_of(r, 'expirydate'), claim_deadline=_date_of(r, 'claimdeadline'), return_due_date=_date_of(r, 'returndue'),
+                          custodian=(r.get('custodian') or '').strip(), notes=(r.get('notes') or '').strip())
+        except DomainError as ex:
+            if ex.field_errors: raise
+            raise DomainError('Row has errors', code=ex.code, field_errors={'agreementno' if ex.code == 'APPROVED_AGREEMENT_REQUIRED' else 'kind': [str(ex)]})
+        return x.pk, x.document_no
+
+
+class MachineSpecKind:
+    label, sheet, dept = 'Machine technical specs', 'Machine specs', 'Plant'
+    columns = [('company', 'Company', True, ''), ('machine', 'Machine code', True, 'From Plant & machinery'), ('capacity', 'Capacity', False, 'e.g. 80'),
+               ('capacityunit', 'Capacity unit', False, 't / m³ / m³/h / kVA / cfm / m'), ('fueltype', 'Fuel', False, 'diesel / petrol / electric / none'),
+               ('tanklitres', 'Tank (litres)', False, ''), ('fuelnorm', 'Fuel norm (L per hour / km)', False, 'Required for diesel / petrol'),
+               ('tolerancepct', 'Fuel tolerance %', False, 'Default 20'), ('attachments', 'Attachments', False, 'e.g. 45 m boom, 6 m jib'),
+               ('inspectionparams', 'Daily check points', False, 'Separate with ;'), ('effectivefrom', 'Effective from', False, 'Default today')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from plant import services as ps
+        from plant.models import FUEL_TYPES, Machine
+        e = _entity(user, r.get('company'))
+        m = Machine.objects.filter(entity=e, code__iexact=(r.get('machine') or '').strip()).exclude(status__in=['cancelled', 'rejected', 'retired']).first()
+        if not m: raise DomainError('Row has errors', field_errors={'machine': ['Unknown machine code' if r.get('machine') else 'Required']})
+        if m.specs.exclude(status__in=['cancelled', 'rejected']).exists(): raise im.Exists(m.code)
+        d = {'capacity': _money(r.get('capacity'), 'capacity'), 'capacity_unit': (r.get('capacityunit') or '').strip(),
+             'fuel_type': _choice(r.get('fueltype'), FUEL_TYPES, 'fueltype', up=False) or 'diesel', 'tank_litres': _money(r.get('tanklitres'), 'tanklitres'),
+             'fuel_norm': _money(r.get('fuelnorm'), 'fuelnorm'), 'tolerance_pct': _money(r.get('tolerancepct'), 'tolerancepct') or Decimal('20'),
+             'attachments': (r.get('attachments') or '').strip()[:500], 'meter_unit': m.meter_unit,
+             'inspection_params': '\n'.join(x.strip() for x in (r.get('inspectionparams') or '').split(';') if x.strip()),
+             'effective_from': _date_of(r, 'effectivefrom') or business_date(), 'change_note': 'Go-live import'}
+        try: sp = ps.spec_create(user, authz, m, d)
+        except DomainError as ex:
+            if ex.field_errors:
+                mp = {'fuelNorm': 'fuelnorm', 'tolerancePct': 'tolerancepct', 'fuelType': 'fueltype', 'capacity': 'capacity', 'tankLitres': 'tanklitres'}
+                raise DomainError('Row has errors', field_errors={mp.get(k, 'machine'): v for k, v in ex.field_errors.items()})
+            raise
+        return sp.pk, sp.document_no
+
+
+SHEETS = [CompanyKind(), ProjectKind(), SiteKind(), ContractKind(), SecurityKind(), EmployeeKind(), LeaveOpeningKind(), HolidayKind(), InsurancePolicyKind(),
+          InsuranceMemberKind(), EmployeeDocumentKind(), LoanOpeningKind(), VendorKind(), UnitKind(), CategoryKind(), SheetItemKind(), StoreKind(),
+          OpeningStockKind(), AssetKind(), MachineKind(), MachineSpecKind(), LedgerKind(), LedgerOpeningKind(), WorkItemKind(), BoqKind(), TradeKind(),
+          RateKind(), SheetWorkerKind()]
 KIND_OF = {'Company': 'company', 'Projects': 'projects', 'Sites': 'sites', 'Employees': 'employees', 'Leave opening': 'leave_opening', 'Holidays': 'holidays',
            'Vendors': 'vendors', 'Units': 'units', 'Item categories': 'item_categories', 'Items': 'items', 'Stores': 'stores', 'Opening stock': 'opening_stock',
            'Assets': 'assets', 'Plant & machinery': 'machines', 'Ledgers': 'ledgers', 'Ledger opening': 'ledger_opening', 'Work items': 'work_items',
-           'Client BOQ': 'client_boq', 'Labour workers': 'labour_workers_sheet'}
+           'Client BOQ': 'client_boq', 'Labour workers': 'labour_workers_sheet', 'Contracts': 'contracts', 'EMD & BG': 'securities',
+           'Insurance policies': 'insurance_policies', 'Insurance members': 'insurance_members', 'Employee documents': 'employee_documents',
+           'Loans & advances': 'loan_openings', 'Machine specs': 'machine_specs', 'Labour trades': 'labour_trades', 'Labour wage rates': 'labour_rates'}
 ADMINS = ('SUPER_ADMIN', 'ORG_ADMIN')
 # department → who downloads / uploads its sheets (admins always can); the services still check every row
 DEPTS = [
-    {'key': 'management', 'label': 'Company & projects', 'owner': 'Management / Planning', 'sheets': ['Company', 'Projects', 'Sites', 'Work items', 'Client BOQ'],
-     'roles': ('PROJECT_MANAGER', 'PMO_PLANNER', 'BILLING_ENGINEER')},
-    {'key': 'hr', 'label': 'HR & payroll', 'owner': 'HR', 'sheets': ['Employees', 'Leave opening', 'Holidays'], 'roles': ('HR_ADMIN', 'PAYROLL_MAKER')},
+    {'key': 'management', 'label': 'Company & projects', 'owner': 'Management / Planning', 'sheets': ['Company', 'Projects', 'Sites', 'Contracts', 'EMD & BG', 'Work items', 'Client BOQ'],
+     'roles': ('PROJECT_MANAGER', 'PMO_PLANNER', 'BILLING_ENGINEER', 'CONTRACTS_MAKER')},
+    {'key': 'hr', 'label': 'HR & payroll', 'owner': 'HR', 'sheets': ['Employees', 'Leave opening', 'Holidays', 'Insurance policies', 'Insurance members',
+     'Employee documents', 'Loans & advances'], 'roles': ('HR_ADMIN', 'PAYROLL_MAKER')},
     {'key': 'purchase', 'label': 'Vendors & contractors', 'owner': 'Purchase / Contracts', 'sheets': ['Vendors'],
      'roles': ('VENDOR_ADMIN', 'PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'CONTRACTS_MAKER')},
     {'key': 'stores', 'label': 'Item master & stores', 'owner': 'Stores', 'sheets': ['Units', 'Item categories', 'Items', 'Stores', 'Opening stock'],
      'roles': ('STORE_KEEPER', 'STORE_CHECKER', 'PROCUREMENT_BUYER')},
-    {'key': 'assets', 'label': 'Assets & machinery', 'owner': 'Accounts / Plant', 'sheets': ['Assets', 'Plant & machinery'],
+    {'key': 'assets', 'label': 'Assets & machinery', 'owner': 'Accounts / Plant', 'sheets': ['Assets', 'Plant & machinery', 'Machine specs'],
      'roles': ('ASSET_CUSTODIAN', 'PLANT_DISPATCHER', 'MAINTENANCE_CHECKER', 'ACCOUNTANT')},
     {'key': 'accounts', 'label': 'Accounts & ledgers', 'owner': 'Accounts', 'sheets': ['Ledgers', 'Ledger opening'],
      'roles': ('ACCOUNTANT', 'FINANCE_CHECKER', 'AP_AR_MAKER')},
-    {'key': 'labour', 'label': 'Site labour', 'owner': 'Site / Labour', 'sheets': ['Labour workers'], 'roles': ('LABOUR_SUPERVISOR', 'SITE_ENGINEER', 'PROJECT_MANAGER', 'HR_ADMIN')},
+    {'key': 'labour', 'label': 'Site labour', 'owner': 'Site / Labour', 'sheets': ['Labour trades', 'Labour wage rates', 'Labour workers'], 'roles': ('LABOUR_SUPERVISOR', 'SITE_ENGINEER', 'PROJECT_MANAGER', 'HR_ADMIN')},
 ]
 DEPT_OF = {sh: d for d in DEPTS for sh in d['sheets']}
 
@@ -812,7 +1153,8 @@ def _prefill(user, names):
     d = lambda v: v.strftime('%d-%m-%Y') if v else ''
     employees = [[e.code, e.entity.code, e.first_name, e.last_name, e.designation, e.department, e.grade, e.employment_type, d(e.date_of_joining), e.mobile,
                   e.official_email, e.personal_email, d(e.date_of_birth), e.gender, e.father_name, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
-                  e.project.code if e.project_id else '', e.site.code if e.site_id else '', _missing(e)] for e in emps]
+                  e.project.code if e.project_id else '', e.site.code if e.site_id else '',
+                  e.emergency_name, e.emergency_phone, e.blood_group, e.marital_status, _missing(e)] for e in emps]
     leave = [[e.code, f'{e.first_name} {e.last_name}'.strip()] for e in emps if e.status != 'draft']
     return {'Company': company, 'Employees': employees, 'Leave opening': leave}
 
@@ -828,6 +1170,11 @@ def _lists(user):
     from projects.models import WorkItem
     from plant.models import CATEGORY_INFO, OWNERSHIP, RATE_BASIS
     from projects.models import CLIENT_AUTHORITIES, CONTRACT_MODES, WORK_TYPES
+    from hr.benefits_models import POLICY_KINDS
+    from hr.models import DOC_TYPES
+    from hr.payroll_models import LOAN_KINDS
+    from labour.models import CATEGORIES as LCATS, WAGE_UNITS
+    from plant.models import FUEL_TYPES, Machine
     o = user.org_id
     return [('Company', [x.code for x in LegalEntity.objects.filter(org_id=o, is_active=True).order_by('code')]),
             ('Project', [p.code for p in Project.objects.filter(org_id=o).order_by('code')]),
@@ -846,7 +1193,10 @@ def _lists(user):
             ('Account group (company/code)', [f'{g.entity.code}/{g.code} {g.name}' for g in AccountGroup.objects.filter(org_id=o, is_active=True, children__isnull=True).select_related('entity').order_by('entity__code', 'sort')]),
             ('Ledger (company/code)', [f'{a.entity.code}/{a.code} {a.name}' for a in GlAccount.objects.filter(org_id=o, status='approved', posting_allowed=True).select_related('entity').order_by('entity__code', 'code')]),
             ('Ledger type', ['ledger', 'bank', 'cash', 'tax']),
-            ('Work item (approved)', list(WorkItem.objects.filter(org_id=o, status='approved').order_by('code').values_list('code', flat=True)))]
+            ('Work item (approved)', list(WorkItem.objects.filter(org_id=o, status='approved').order_by('code').values_list('code', flat=True))),
+            ('Policy type', POLICY_KINDS), ('Document type', list(DOC_TYPES)), ('Loan type', LOAN_KINDS), ('Skill category', LCATS), ('Wage per', WAGE_UNITS),
+            ('Security type', ['emd', 'performance_bg', 'security_deposit']), ('Security form', ['bank_guarantee', 'cash', 'fdr']), ('Fuel', FUEL_TYPES),
+            ('Machine code', list(Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected', 'retired']).order_by('code').values_list('code', flat=True)))]
 
 
 DROPDOWNS = {'clientauthority': 'Client authority', 'worktype': 'Work type', 'contractmode': 'Contract mode', 'department': 'Department', 'grade': 'Grade',
@@ -856,7 +1206,11 @@ DROPDOWNS = {'clientauthority': 'Client authority', 'worktype': 'Work type', 'co
 SHEET_DROPDOWNS = {'Assets': {'category': 'Asset category', 'method': 'Depreciation method'},
                    'Plant & machinery': {'category': 'Machine category', 'ownership': 'Owned / rented', 'ratebasis': 'Rate basis'},
                    'Opening stock': {'store': 'Store', 'item': 'Item'}, 'Stores': {},
-                   'Ledgers': {'kind': 'Ledger type', 'needsproject': 'Yes / no'}, 'Work items': {'unit': 'Unit (UOM)'}, 'Client BOQ': {'work': 'Work item (approved)'}}
+                   'Ledgers': {'kind': 'Ledger type', 'needsproject': 'Yes / no'}, 'Work items': {'unit': 'Unit (UOM)'}, 'Client BOQ': {'work': 'Work item (approved)'},
+                   'Contracts': {'kind': None}, 'EMD & BG': {'kind': 'Security type', 'form': 'Security form'},
+                   'Insurance policies': {'kind': 'Policy type', 'coversdependants': 'Yes / no'}, 'Employee documents': {'doctype': 'Document type'},
+                   'Loans & advances': {'kind': 'Loan type'}, 'Labour trades': {'category': 'Skill category', 'wageunit': 'Wage per'},
+                   'Labour wage rates': {'unit': 'Wage per'}, 'Machine specs': {'machine': 'Machine code', 'fueltype': 'Fuel'}}
 
 
 def workbook(user, dept=None):
@@ -1031,7 +1385,11 @@ def status(user):
     from plant.models import Machine
     from procurement.models import StockAdjustment
     from accounting.models import AccountGroup, GlAccount, Voucher
-    from projects.models import BillOfQuantities, ClientAgreement, WorkItem
+    from projects.models import BillOfQuantities, ClientAgreement, ContractSecurity, WorkItem
+    from hr.benefits_models import InsuranceEnrollment, InsurancePolicy
+    from hr.models import EmployeeDocument
+    from labour.models import LabourRate
+    from plant.models import MachineSpec
     authz, o = Authz(user), user.org_id
     today = timezone.localdate()
     ents = LegalEntity.objects.filter(org_id=o, is_active=True)
@@ -1041,7 +1399,10 @@ def status(user):
     vend = Vendor.objects.filter(org_id=o)
     items = Item.objects.filter(org_id=o, is_active=True)
     metrics = {
-        'management': [_m('Client agreements approved', ClientAgreement.objects.filter(org_id=o, status='approved').count(), hint='Projects → Tenders & agreements'),
+        'management': [_m('Client contracts entered', ClientAgreement.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count(),
+                          hint='Contracts sheet — then attach the signed agreement and approve'),
+                       _m('EMD / BG / security deposits', ContractSecurity.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
+                       _m('Client agreements approved', ClientAgreement.objects.filter(org_id=o, status='approved').count(), hint='Projects → Tenders & agreements'),
                        _m('Work items approved', WorkItem.objects.filter(org_id=o, status='approved').count()),
                        _m('Client BOQs', BillOfQuantities.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
                        _m('Companies with GSTIN, PAN & address', ents.exclude(gstin='').exclude(pan='').exclude(address='').count(), ents.count()),
@@ -1054,6 +1415,10 @@ def status(user):
                _m('Login for attendance', emp.exclude(user=None).count(), n),
                _m('Leave opening entered', LeaveLedger.objects.filter(employee__in=emp, kind='opening').values('employee').distinct().count(), n),
                _m(f'Holidays in {today.year}', Holiday.objects.filter(org_id=o, date__year=today.year).count(), hint='Company + festival holidays'),
+               _m('Emergency contact', emp.exclude(emergency_phone='').count(), n),
+               _m('Health insurance policies', InsurancePolicy.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
+               _m('Covered by insurance', InsuranceEnrollment.objects.filter(employee__in=emp, status='enrolled').values('employee').distinct().count(), n),
+               _m('Employees with documents', EmployeeDocument.objects.filter(employee__in=emp).exclude(status__in=['cancelled', 'rejected']).values('employee').distinct().count(), n),
                _m('Shifts set up', Shift.objects.filter(org_id=o).count(), hint='HR → Shifts, holidays & leave policy')],
         'purchase': [_m('Vendors & contractors', vend.count()), _m('Approved', vend.filter(status='active').count(), vend.count()),
                      _m('With GSTIN or PAN', vend.filter(~Q(gstin='') | ~Q(pan='')).count(), vend.count()),
@@ -1067,11 +1432,14 @@ def status(user):
                    _m('Assets verified by finance', Asset.objects.filter(org_id=o, status__in=['approved', 'active']).count(),
                       Asset.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
                    _m('Machines registered', Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
-                   _m('Machines active', Machine.objects.filter(org_id=o, status='active').count(), Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count())],
+                   _m('Machines active', Machine.objects.filter(org_id=o, status='active').count(), Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
+                   _m('Machines with specs', MachineSpec.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).values('machine').distinct().count(),
+                      Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count())],
         'accounts': [_m('Books set up (companies)', AccountGroup.objects.filter(org_id=o).values('entity').distinct().count(), ents.count(), hint='Accounts → Books overview → Set up books'),
                      _m('Ledgers approved', GlAccount.objects.filter(org_id=o, status='approved').count()),
                      _m('Companies with opening balances', Voucher.objects.filter(org_id=o, kind='opening').exclude(status__in=['cancelled', 'rejected']).values('entity').distinct().count(), ents.count())],
         'labour': [_m('Labour trades', LabourTrade.objects.filter(org_id=o).count(), hint='Labour → Labour Types'),
+                   _m('Wage rates', LabourRate.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
                    _m('Workers registered', LabourWorker.objects.filter(org_id=o).count()), _m('Workers active', LabourWorker.objects.filter(org_id=o, status='active').count())],
     }
 

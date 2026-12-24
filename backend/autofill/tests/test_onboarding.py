@@ -101,7 +101,7 @@ def test_go_live_workbook_check_then_import_fills_gaps_and_rerun_skips(client_fo
 def test_department_sheets_overview_and_new_masters(client_for):
     sa, hr = client_for('superadmin'), client_for('hr.admin')
     wb = openpyxl.load_workbook(io.BytesIO(hr.get('/api/v1/go-live-data?dept=hr').content))
-    assert wb.sheetnames == ['Read me', 'Employees', 'Leave opening', 'Holidays', 'Lists']
+    assert wb.sheetnames == ['Read me', 'Employees', 'Leave opening', 'Holidays', 'Insurance policies', 'Insurance members', 'Employee documents', 'Loans & advances', 'Lists']
     assert hr.get('/api/v1/go-live-data?dept=stores').status_code == 403  # HR cannot take the stores sheets
     assert client_for('eng.sky').get('/api/v1/go-live-data/status').data['departments'][0]['canImport'] is False
     st = sa.get('/api/v1/go-live-data/status').data
@@ -127,7 +127,7 @@ def test_department_sheets_overview_and_new_masters(client_for):
     from assets.models import Asset
     from plant.models import Machine
     wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data?dept=assets').content))
-    assert wb.sheetnames == ['Read me', 'Assets', 'Plant & machinery', 'Lists']
+    assert wb.sheetnames == ['Read me', 'Assets', 'Plant & machinery', 'Machine specs', 'Lists']
     ent = sky.entity.code
     _put(wb['Assets'], {'Company': ent, 'Asset tag': 'TS-77', 'Asset name': 'Total station', 'Category': 'survey_instrument', 'Purchase date': '15-04-2024',
                         'Cost (₹)': '450000', 'Project code': 'SKY'})
@@ -180,3 +180,63 @@ def test_ledger_opening_and_boq_sheets(client_for):
     assert not BillOfQuantities.objects.filter(lines__code='2.01').exists()
     st = sa.get('/api/v1/go-live-data/status').data
     assert 'accounts' in [d['key'] for d in st['departments']]
+
+
+def test_contracts_insurance_documents_loans_labour_rates_sheets(client_for):
+    from hr.benefits_models import InsuranceEnrollment, InsurancePolicy
+    from hr.models import EmployeeDocument
+    from hr.payroll_models import EmployeeLoan
+    from hr.payroll_services import outstanding
+    from hr.tests.test_hr import employee
+    from labour.models import LabourRate, LabourTrade
+    from projects.models import ClientAgreement, ContractSecurity, Tender
+    emp = employee(client_for, first='Ramesh', pfApplicable=False)
+    sa = client_for('superadmin')
+    sky = Project.objects.get(code='SKY'); ent = sky.entity.code
+    today = timezone.localdate(); d = lambda n: (today + timedelta(days=n)).strftime('%d-%m-%Y')
+    wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data').content))
+    assert {'Contracts', 'EMD & BG', 'Insurance policies', 'Insurance members', 'Employee documents', 'Loans & advances', 'Machine specs',
+            'Labour trades', 'Labour wage rates'} <= set(wb.sheetnames)
+    assert 'Emergency contact mobile' in [str(c.value or '').rstrip(' *') for c in wb['Employees'][1]]
+    _put(wb['Contracts'], {'Project code': 'SKY', 'Client authority': 'NHAI PIU Indore', 'NIT / tender no.': 'NHAI/IDR/2025/77', 'Work name': 'Major bridge km 42',
+                           'LOA no.': 'LOA-77', 'LOA date': d(-200), 'Agreement no.': 'AGR-77', 'Agreement date': d(-180), 'Contract value (₹)': '48,00,00,000',
+                           'Appointed / start date': d(-170), 'Scheduled completion': d(500)})
+    _put(wb['EMD & BG'], {'Agreement no.': 'AGR-77', 'Type': 'emd', 'Form': 'fdr', 'BG / FDR / UTR no.': 'FDR-1', 'Bank': 'SBI', 'Issue date': d(-220),
+                          'Amount (₹)': '4800000', 'Expected return': d(30), 'Held by': 'Client'})
+    _put(wb['EMD & BG'], {'Agreement no.': 'AGR-77', 'Type': 'performance_bg', 'Form': 'bank_guarantee', 'BG / FDR / UTR no.': 'BG-9', 'Bank': 'HDFC',
+                          'Issue date': d(-175), 'Amount (₹)': '24000000', 'Valid to': d(600), 'Claim period ends': d(700), 'Held by': 'Client'})  # agreement still draft
+    _put(wb['Insurance policies'], {'Company': ent, 'Policy type': 'group_health', 'Insurer': 'New India Assurance', 'Policy no.': 'GMC-2026-1',
+                                    'Cover from': d(-30), 'Cover to': d(300), 'Sum insured (₹)': '300000', 'Covers family': 'yes'})
+    _put(wb['Insurance members'], {'Policy no.': 'GMC-2026-1', 'Employee code': emp['code'], 'Spouse name': 'Sunita', 'Child 1 name': 'Aarav', 'Child 1 date of birth': '05-06-2018'})
+    _put(wb['Employee documents'], {'Employee code': emp['code'], 'Document type': 'driving_licence', 'Document no.': 'MP09 2015 0012345', 'Valid to': d(900)})
+    _put(wb['Employee documents'], {'Employee code': emp['code'], 'Document type': 'crane_operator'})  # licence without validity
+    _put(wb['Loans & advances'], {'Employee code': emp['code'], 'Type': 'loan', 'Outstanding today (₹)': '20000', 'Instalments left': '10', 'Purpose': 'Medical'})
+    _put(wb['Labour trades'], {'Company': ent, 'Trade code': 'BARBENDER2', 'Trade name': 'Bar bender', 'Skill category': 'skilled'})
+    _put(wb['Labour wage rates'], {'Company': ent, 'Trade code': 'BARBENDER2', 'Wage rate (₹)': '780', 'Valid from': d(0), 'Project code': 'SKY'})
+    _put(wb['Machine specs'], {'Company': ent, 'Machine code': 'NOPE-1', 'Fuel': 'diesel', 'Fuel norm (L per hour / km)': '12'})
+    buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
+    c = {j['kind']: j for j in _up(sa, '/api/v1/go-live-data/check', data).data['jobs']}
+    assert c['contracts']['valid'] == 1 and c['securities']['valid'] == 1 and c['securities']['errors'] == 1
+    assert c['insurance_policies']['valid'] == 1 and c['insurance_members']['valid'] == 1
+    assert c['employee_documents']['valid'] == 1 and c['employee_documents']['errors'] == 1
+    assert c['loan_openings']['valid'] == 1 and c['labour_trades']['valid'] == 1 and c['labour_rates']['errors'] == 1 and c['machine_specs']['errors'] == 1
+    assert not ClientAgreement.objects.filter(agreement_no='AGR-77').exists()  # check never saves
+    _up(sa, '/api/v1/go-live-data/commit', data, jobIds=','.join(j['id'] for j in c.values()))
+    a = ClientAgreement.objects.get(agreement_no='AGR-77')
+    assert a.status == 'draft' and a.tender.status == 'won' and Tender.objects.filter(nit_no='NHAI/IDR/2025/77').count() == 1
+    assert ContractSecurity.objects.get(instrument_no='FDR-1').kind == 'emd'
+    en = InsuranceEnrollment.objects.get(policy__policy_no='GMC-2026-1', employee_id=emp['id'])
+    assert [x['relation'] for x in en.dependants] == ['spouse', 'child'] and InsurancePolicy.objects.get(policy_no='GMC-2026-1').status == 'draft'
+    assert EmployeeDocument.objects.get(employee_id=emp['id'], doc_type='driving_licence').status == 'draft'
+    l = EmployeeLoan.objects.get(employee_id=emp['id'])
+    assert l.status == 'active' and outstanding(l) == 20000 and l.emi == 2000
+    assert 'not approved' in c['labour_rates']['rows'][0]['errors'][0]['message']
+    LabourTrade.objects.filter(code='BARBENDER2').update(status='approved')  # labour head approves the trade
+    c2 = {j['kind']: j for j in _up(sa, '/api/v1/go-live-data/check', data).data['jobs']}  # re-run: nothing new
+    assert all(c2[k]['valid'] == 0 for k in ('contracts', 'insurance_policies', 'insurance_members', 'loan_openings', 'labour_trades'))
+    assert c2['labour_rates']['valid'] == 1
+    _up(sa, '/api/v1/go-live-data/commit', data, jobIds=','.join(j['id'] for j in c2.values()))
+    assert LabourRate.objects.get(trade__code='BARBENDER2').project_id == sky.pk
+    st = sa.get('/api/v1/go-live-data/status').data
+    hr = next(x for x in st['departments'] if x['key'] == 'hr')
+    assert any(m['label'] == 'Covered by insurance' and m['done'] == 1 for m in hr['metrics'])

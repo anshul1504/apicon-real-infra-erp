@@ -333,3 +333,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | Completion certificate + DLP tracking with retention / guarantee reminders. Migration projects 0018. Indian govt-contract gap audit. |
 | 2026-12-24 | GST e-invoice (IRN) on RA bills | Indian GST compliance (turnover > ₹5 Cr) beyond SRS; offline IRP JSON + manual IRN capture, no GSP credentials stored | Billing |
 | 2026-12-24 | GST RCM register | Indian GST reverse charge (GTA, legal, security, etc.) beyond SRS; register + GST working summary, no auto ledger posting yet | Accounts |
+| 2026-12-24 | Temporary passwords | Mail to non-apicon.in addresses not reliable yet; admin/HR hands a one-time password, user must change it at first sign-in (server blocks other APIs until then) | IAM |

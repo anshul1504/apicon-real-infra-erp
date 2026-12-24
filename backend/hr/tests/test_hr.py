@@ -271,7 +271,7 @@ def test_assistant_search_hr_respects_sections_and_self_scope(client_for):
 
 
 def test_hr_creates_login_for_active_employee_only_inside_erp(client_for, mailoutbox):
-    """No sign-up: a login exists only when HR (or an admin) creates it; it starts without a password and mails the employee."""
+    """No sign-up: a login exists only when HR (or an admin) creates it; it starts with a one-time temporary password shown to HR."""
     from iam.models import RoleAssignment
     e = employee(client_for, first='Suresh', officialEmail='suresh.kumar@apicon.example')
     hr = client_for('hr.admin')
@@ -279,7 +279,7 @@ def test_hr_creates_login_for_active_employee_only_inside_erp(client_for, mailou
     r = hr.post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': e['version']}, format='json')
     assert r.status_code == 200, r.data
     u = User.objects.get(email='suresh.kumar@apicon.example')
-    assert not u.has_usable_password() and r.data['user']['id'] == str(u.pk)
+    assert u.must_change_password and u.check_password(r.data['temporaryPassword']) and r.data['user']['id'] == str(u.pk)
     assert RoleAssignment.objects.filter(user=u, role_id='EMPLOYEE_SELF', is_revoked=False).exists()
     again = hr.post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': r.data['version']}, format='json')
     assert again.status_code == 409

@@ -258,3 +258,27 @@ def test_change_role_on_assignment_keeps_scope_and_history(client_for):
     assert "STRUCTURAL_DESIGN_ENGINEER" in roles and "SITE_ENGINEER" not in roles
     assert AuditEvent.objects.filter(action="settings.revoke", reason__startswith="Role changed").exists()
     assert c.patch(f"{BASE}/assignments/{a['id']}", {"expectedVersion": 2, "role": "SITE_ENGINEER"}, format="json").status_code == 409
+
+
+def test_temporary_password_login_forces_change_and_expires(client_for):
+    c = client_for("admin")
+    r = c.post(f"{BASE}/users", {"username": "temp.user", "first_name": "Temp", "email": "temp.user@example.test"}, format="json")
+    assert r.status_code == 201, r.data
+    t = c.post(f"{BASE}/users/{r.data['id']}/temporary-password", {}, format="json")
+    assert t.status_code == 200 and len(t.data["temporaryPassword"]) == 12
+    anon = APIClient()
+    lg = anon.post("/api/v1/auth/login", {"email": "temp.user@example.test", "password": t.data["temporaryPassword"]}, format="json")
+    assert lg.status_code == 200 and lg.data["mustChangePassword"]
+    anon.credentials(HTTP_AUTHORIZATION=f"Bearer {lg.data['access']}")
+    assert anon.get("/api/v1/me").data["mustChangePassword"]
+    assert anon.get("/api/v1/me/approvals").status_code == 403  # blocked until own password is set
+    ch = anon.post("/api/v1/me/password", {"currentPassword": t.data["temporaryPassword"], "newPassword": "Bridge#Span2027"}, format="json")
+    assert ch.status_code == 200, ch.data
+    u = User.objects.get(email="temp.user@example.test")
+    assert not u.must_change_password and u.temp_password_expires_at is None
+    # a re-issued password that has expired cannot sign in
+    t2 = c.post(f"{BASE}/users/{u.pk}/temporary-password", {}, format="json").data
+    User.objects.filter(pk=u.pk).update(temp_password_expires_at=timezone.now() - timedelta(minutes=1))
+    bad = APIClient().post("/api/v1/auth/login", {"email": "temp.user@example.test", "password": t2["temporaryPassword"]}, format="json")
+    assert bad.status_code == 401 and bad.data["code"] == "TEMP_PASSWORD_EXPIRED"
+    assert not AuditEvent.objects.filter(data__icontains=t2["temporaryPassword"]).exists()

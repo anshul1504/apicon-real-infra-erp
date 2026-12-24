@@ -8,6 +8,7 @@ import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx,useRecordContext} from '../../lib/context';
 import {PrintButton} from '../../components/PrintDoc';
+import TempPasswordButton,{TempPasswordModal} from '../../components/TempPassword';
 import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/RegisterOverview';
@@ -156,9 +157,10 @@ function LinkUserModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
 }
 
 function CreateLoginModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
- const qc=useQueryClient(),{message}=App.useApp(),[email,setEmail]=useState<string>(d.officialEmail??''),[error,setError]=useState(''),[busy,setBusy]=useState(false);
- const go=async()=>{setError('');setBusy(true);try{await api(`/employees/${d.id}/create-login`,{method:'POST',body:{expectedVersion:d.version,email}});await qc.invalidateQueries();message.success('Login created — welcome mail sent');onClose();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <Modal open={open} title={`Create login · ${d.code}`} onCancel={onClose} onOk={go} okText="Create login" confirmLoading={busy}>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}<p className="muted">The employee gets a mail to set their own password. Self-service access only; other roles are given in Settings → Role assignments.</p>
+ const qc=useQueryClient(),[email,setEmail]=useState<string>(d.officialEmail??''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[temp,setTemp]=useState<any>();
+ const go=async()=>{setError('');setBusy(true);try{const r:any=await api(`/employees/${d.id}/create-login`,{method:'POST',body:{expectedVersion:d.version,email}});setTemp(r);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ if(temp)return <TempPasswordModal temp={temp} name={d.name} onClose={()=>{qc.invalidateQueries();onClose();}}/>;
+ return <Modal open={open} title={`Create login · ${d.code}`} onCancel={onClose} onOk={go} okText="Create login" confirmLoading={busy}>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}<p className="muted">A temporary password is shown next — share it with the employee (no mail needed). Self-service access only; other roles from Settings → Role assignments.</p>
  <Input aria-label="Login email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@apicon.in"/></Modal>;
 }
 
@@ -175,6 +177,7 @@ export function EmployeeDetail(){
   {d.can?.transfer&&<Button icon={<SwapOutlined/>} onClick={()=>go('/hr/transfers/new')}>Transfer</Button>}
   {d.can?.exit&&d.status==='active'&&<Button danger icon={<LogoutOutlined/>} onClick={()=>go('/hr/exits/new')}>{d.isSelf?'Resign':'Offboard'}</Button>}
   {d.canLinkUser&&!d.user&&<Button type="primary" icon={<UserAddOutlined/>} onClick={()=>setModal('create-login')}>Create login</Button>}
+  {d.canLinkUser&&d.user&&!d.isSelf&&<TempPasswordButton path={`/employees/${id}/temporary-password`} name={d.name}/>}
   {d.canLinkUser&&<Button icon={<LinkOutlined/>} onClick={()=>setModal('link')}>{d.user?'Change login':'Link login'}</Button>}
   <Actions path={`/employees/${id}`} record={d} cfg={{submit:{label:'Send for HR verification'},approve:{label:'Verify & activate'}}}/></Space>}/>
  <DocSteps steps={[{key:'draft',label:'Draft'},{key:'in_review',label:'HR verification'},{key:'active',label:'Active'},{key:'notice',label:'Notice'},{key:'separated',label:'Separated'}]} status={d.status}/>

@@ -243,6 +243,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-26a Completion certificate + Defect Liability Period: DLP end, retention due, BG validity check, reminders~~ ✅
 - ~~SL-03a GST e-invoice (IRN) for client RA bills — IRP JSON export + IRN/ack/signed QR~~ ✅
 - ~~AC-07a GST reverse charge (RCM) register — self-invoice, 3.1(d) liability, 4A(3) ITC, challan~~ ✅
+- ~~AUTH-TP Temporary password for new users (admin + HR), forced change at first sign-in, 7-day expiry~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

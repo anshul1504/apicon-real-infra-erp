@@ -207,6 +207,8 @@ class SettingsViewSet(viewsets.ViewSet):
             result["assignments"] = list(obj.assignments.filter(RoleAssignment.active_q(), org=self.request.user.org, entity_id__in=self.entities).values_list("role_id", flat=True).distinct())
             result["last_login"] = obj.last_login.isoformat() if obj.last_login else None
             result["date_joined"] = obj.date_joined.isoformat()
+            result["must_change_password"] = obj.must_change_password
+            result["temp_password_expires_at"] = obj.temp_password_expires_at.isoformat() if obj.temp_password_expires_at else None
         if self.kind == "assignments":
             result.update(projects=[str(v) for v in obj.projects.values_list("pk", flat=True)],
                           sites=[str(v) for v in obj.sites.values_list("pk", flat=True)],
@@ -409,8 +411,11 @@ class SettingsViewSet(viewsets.ViewSet):
         if kind == "assignments": data["granted_by"] = request.user
         obj = MODELS[kind](**data)
         if kind == "users":
-            obj.set_password(password) if password else obj.set_unusable_password()
-        obj.save()
+            if password:
+                obj.set_password(password); obj.must_change_password = True
+            else:
+                obj.set_unusable_password()
+        obj.save()  # no password given → the screen asks for a temporary password next (kept out of the idempotency replay store)
         if projects is not None: obj.projects.set(projects)
         if sites is not None: obj.sites.set(sites)
         if kind == "assignments" and obj.role.is_privileged:
@@ -418,6 +423,18 @@ class SettingsViewSet(viewsets.ViewSet):
             TrustedDevice.objects.filter(user_id=obj.user_id).delete()
         self.record_write(obj, "create")
         return Response(self.out(obj), status=201)
+
+    @transaction.atomic
+    def temporary_password(self, request, pk=None, kind=None):
+        """⭐ POST settings/users/<id>/temporary-password — new one-time password shown once to the administrator."""
+        self.setup_access(kind)
+        if kind != "users": raise Http404
+        obj = self.get_obj(pk, lock=True)
+        self.can_manage_user(obj)
+        if obj.pk == request.user.pk: raise DomainError("Use My profile → Change password for your own account.")
+        if not obj.is_active: raise DomainError("Activate the account first.")
+        from . import temp_password as tp
+        return Response(tp.issue(obj, request.user, "reset by administrator"))
 
     @transaction.atomic
     def partial_update(self, request, pk=None, kind=None):

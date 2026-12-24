@@ -1,11 +1,12 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api, savedContext } from "./api";
+import ForcePasswordChange from "../components/ForcePasswordChange";
 
 export type SiteCtx = { id: string; code: string; name: string };
 export type ProjectCtx = { id: string; code: string; name: string; sites: SiteCtx[] };
 export type EntityCtx = { id: string; code: string; name: string; projects: ProjectCtx[] };
-export type Me = { id: string; username: string; name: string; email?: string; has_avatar?: boolean; version?: number; roles: string[]; modules?: string[] };
+export type Me = { id: string; username: string; name: string; email?: string; has_avatar?: boolean; version?: number; roles: string[]; modules?: string[]; mustChangePassword?: boolean };
 
 type Ctx = {
   me?: Me; entities: EntityCtx[]; entity?: EntityCtx; project?: ProjectCtx; site?: SiteCtx;
@@ -16,7 +17,7 @@ const KEY = "bs.context";
 
 export function ContextProvider({ children }: { children: ReactNode }) {
   const me = useQuery({ queryKey: ["me"], queryFn: () => api<Me>("/me") });
-  const ctx = useQuery({ queryKey: ["contexts"], queryFn: () => api<{ items: EntityCtx[] }>("/contexts") });
+  const ctx = useQuery({ queryKey: ["contexts"], queryFn: () => api<{ items: EntityCtx[] }>("/contexts"), enabled: !!me.data && !me.data.mustChangePassword });
   const [sel, setSel] = useState<{ e?: string; p?: string; s?: string }>(() => savedContext());
   const entities = ctx.data?.items ?? [];
 
@@ -29,6 +30,7 @@ export function ContextProvider({ children }: { children: ReactNode }) {
     return { me: me.data, entities, entity, project, site, loading: me.isLoading || ctx.isLoading,
       select: (e, p, s) => setSel({ e, p, s }) };
   }, [entities, sel, me.data, me.isLoading, ctx.isLoading]);
+  if (me.data?.mustChangePassword) return <ForcePasswordChange name={me.data.name} />;
   return <C.Provider value={value}>{children}</C.Provider>;
 }
 

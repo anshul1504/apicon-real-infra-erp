@@ -158,6 +158,7 @@ api = [
     path("settings/<str:kind>/schema", settings_api.SettingsViewSet.as_view({"get": "form_schema"})),
     path("settings/<str:kind>/<str:pk>", settings_api.SettingsViewSet.as_view({"get": "retrieve", "patch": "partial_update", "delete": "destroy"})),
     path("settings/<str:kind>/<str:pk>/revoke", settings_api.SettingsViewSet.as_view({"post": "revoke"})),
+    path("settings/<str:kind>/<str:pk>/temporary-password", settings_api.SettingsViewSet.as_view({"post": "temporary_password"})),
     path("auth/login", auth_api.login),
     path("auth/otp/request", auth_api.otp_request),
     path("auth/otp/verify", auth_api.verify_login),

@@ -99,9 +99,12 @@ def login(request):
         audit("auth.login_failed", object_type="iam.user", object_id=str(user.pk) if user else email,
               actor=user, data={"ip": ip})
         raise DomainError("Email or password is incorrect.", code="INVALID_CREDENTIALS", status=401)
+    from . import temp_password as tp
+    if tp.expired(user):
+        raise DomainError("This temporary password has expired. Ask your administrator / HR for a new one.", code="TEMP_PASSWORD_EXPIRED", status=401)
     risk.clear_failures(user)
     risk.touch(user, device_id, ip)
-    return Response(_tokens(user, request, "password", s.validated_data["remember"]))
+    return Response({**_tokens(user, request, "password", s.validated_data["remember"]), "mustChangePassword": user.must_change_password})
 
 
 @extend_schema(request=OtpRequestIn, responses=serializers.DictField())
@@ -178,8 +181,9 @@ def reset(request):
 
 
 def _apply_reset(user, ch, new_password):
+    from . import temp_password as tp
     user.set_password(new_password)
-    user.save(update_fields=["password"])
+    user.save(update_fields=["password", *tp.cleared(user)])
     OtpChallenge.objects.filter(pk=ch.pk).update(consumed_at=timezone.now())
     # Invalidate all existing sessions
     from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken

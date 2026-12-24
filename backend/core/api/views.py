@@ -17,7 +17,8 @@ def me(request):
     roles = sorted(a.roles())
     return Response({"id": str(u.pk), "username": u.username, "name": u.get_full_name() or u.username,
                      "email": u.email, "has_avatar": bool(u.avatar), "version": u.version, "roles": roles, "modules": modules.for_roles(roles), "language": u.preferred_language,
-                     "displayTimeZone": settings.DISPLAY_TIME_ZONE})
+                     "displayTimeZone": settings.DISPLAY_TIME_ZONE,
+                     "mustChangePassword": u.must_change_password})
 
 
 @extend_schema(responses=serializers.ListField())

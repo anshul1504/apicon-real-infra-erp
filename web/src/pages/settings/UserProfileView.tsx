@@ -1,6 +1,7 @@
 import { Avatar, Button, Card, Col, Descriptions, Empty, Row as GridRow, Space, Tag, Typography } from "antd";
 import { ApartmentOutlined, ArrowLeftOutlined, ArrowRightOutlined, CalendarOutlined, CheckCircleOutlined, DeleteOutlined, EditOutlined, MailOutlined, PhoneOutlined, PlusOutlined, SafetyCertificateOutlined, UserAddOutlined, UserOutlined } from "@ant-design/icons";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import TempPasswordButton from "../../components/TempPassword";
 import dayjs from "dayjs";
 import UserAvatar from "../../components/UserAvatar";
 import ProfilePhotoActions from "../../components/ProfilePhotoActions";
@@ -22,8 +23,9 @@ export default function UserProfileView({ user, assignments, projects, sites, lo
   const active = access.filter(a => state(a) === "Active");
   const name = user.name || `${user.first_name} ${user.last_name || ""}`.trim();
   const base = `/settings/users/${user.id}`;
+  const [sp, setSp] = useSearchParams(); const autoIssue = sp.get("issue") === "1" && user.permissions.edit && me?.id !== user.id;
   return <>
-    <PageHeader title="User profile" sub="Account details and workspace access." actions={<Space wrap><Button icon={<ArrowLeftOutlined />} onClick={() => nav("/settings/users")}>Back to users</Button><Button icon={<UserAddOutlined />} onClick={() => nav("/settings/users/new")}>Create user</Button></Space>} />
+    <PageHeader title="User profile" sub="Account details and workspace access." actions={<Space wrap><Button icon={<ArrowLeftOutlined />} onClick={() => nav("/settings/users")}>Back to users</Button>{user.permissions.edit && me?.id !== user.id && user.is_active && <TempPasswordButton path={`/settings/users/${user.id}/temporary-password`} name={name} auto={autoIssue} onDone={() => sp.get("issue") && setSp({}, { replace: true })} />}<Button icon={<UserAddOutlined />} onClick={() => nav("/settings/users/new")}>Create user</Button></Space>} />
     <Card className="profile-hero-card">
       <div className="profile-hero-content"><div className="profile-hero-person"><div className="profile-avatar-wrap"><UserAvatar id={user.id} name={name} hasAvatar={user.has_avatar} version={user.version} size={80}/><span className={user.is_active ? "profile-status-dot active" : "profile-status-dot"} /></div><div><Space wrap><h2>{name}</h2><Tag bordered={false} color={user.is_active ? "green" : "default"}>{user.is_active ? "Active account" : "Inactive account"}</Tag></Space><div className="profile-username">@{user.username}</div><div className="profile-contact-inline"><span><MailOutlined />{user.email}</span>{user.mobile && <span><PhoneOutlined />{user.mobile}</span>}</div></div></div><Space wrap>{me?.id===user.id && <ProfilePhotoActions user={user}/>} {user.permissions.edit && <Button type="primary" icon={<EditOutlined />} onClick={() => nav(`${base}/edit`)}>Edit profile</Button>}{user.permissions.delete && <Button danger icon={<DeleteOutlined />} onClick={() => nav(`${base}/delete`)}>Delete user</Button>}</Space></div>
     </Card>

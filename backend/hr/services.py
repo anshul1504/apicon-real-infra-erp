@@ -1038,6 +1038,8 @@ def employee_create_login(user, authz, e, version, email=''):
              mobile=(getattr(e, 'mobile', '') or '')[:15])
     u.set_unusable_password()
     u.save()
+    from iam import temp_password as tp
+    e._temp_password = tp.issue(u, user, 'employee login created')  # shown once to HR; works even when the welcome mail cannot reach the person
     e.user = u
     _save_unique(e, UNIQUE)
     _grant_self_service(e, user, business_date())
@@ -1053,7 +1055,7 @@ def _welcome_mail(u, e):
     try:
         send_branded(u.email, e.name, 'Your BridgeLink login',
                      'HR has created your BridgeLink ERP login.',
-                     [('Login email', u.email, ''), ('Set your password', 'Open the sign-in page, choose “Forgot password” and enter this email.', '')],
+                     [('Login email', u.email, ''), ('Password', 'HR will give you a temporary password (or use “Forgot password”). You will set your own at first sign-in.', '')],
                      'If you did not expect this mail, please tell HR.', eyebrow='Welcome', heading='Your ERP login is ready',
                      cta=('Set my password', f"{dj.WEB_APP_URL.rstrip('/')}/login"))
     except Exception:  # noqa: BLE001 — mail failure must not undo the login

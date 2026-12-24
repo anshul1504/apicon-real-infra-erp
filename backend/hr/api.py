@@ -389,7 +389,19 @@ class EmployeeViewSet(Base):
     @action(detail=True, methods=['post'], url_path='create-login')
     def create_login(self, request, pk=None):
         e = svc.employee_create_login(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), request.data.get('email', ''))
-        return Response(self.out(self._get(e.pk), True))
+        return Response({**self.out(self._get(e.pk), True), **getattr(e, '_temp_password', {})})
+
+    @action(detail=True, methods=['post'], url_path='temporary-password')
+    def temporary_password(self, request, pk=None):
+        # ⭐ HR re-issues a one-time password for the employee's login (forgot / never received mail)
+        from iam import temp_password as tp
+        e = self._get(pk)
+        acc.need(self.authz, e, 'link_user')
+        if not e.user_id or not e.user.is_active: raise DomainError('This employee has no active login', code='NO_LOGIN', status=409)
+        if e.user_id == request.user.pk: raise DomainError('Use My profile → Change password for your own account.')
+        if e.user.assignments.filter(role_id__in=['SUPER_ADMIN', 'ORG_ADMIN'], is_revoked=False).exists():
+            raise DomainError('Administrator accounts are reset from Settings → Users', code='FORBIDDEN', status=403)
+        return Response(tp.issue(e.user, request.user, 'reset by HR'))
 
     @action(detail=False, methods=['get'])
     def export(self, request):

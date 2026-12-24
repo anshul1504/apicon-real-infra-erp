@@ -161,9 +161,10 @@ def change_password(request):
         except Exception as e:  # noqa: BLE001
             raise DomainError("Choose a stronger password.", code="WEAK_PASSWORD",
                               field_errors={"newPassword": list(getattr(e, "messages", [str(e)]))})
+        from . import temp_password as tp
         user.set_password(new)
         user.security_version += 1
-        user.save(update_fields=["password", "security_version"])
+        user.save(update_fields=["password", "security_version", *tp.cleared(user)])
         for t in OutstandingToken.objects.filter(user=user):
             BlacklistedToken.objects.get_or_create(token=t)
         audit("auth.password_change", object_type="iam.user", object_id=str(user.pk), actor=user)

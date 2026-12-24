@@ -24,6 +24,9 @@ class User(AbstractUser):
     # Party binding for external principals (VENDOR_EXTERNAL / CONTRACTOR_EXTERNAL / CLIENT_EXTERNAL)
     party_type = models.CharField(max_length=20, blank=True)
     party_id = models.UUIDField(null=True, blank=True)
+    # ⭐ temporary password given by an administrator / HR (no mail needed): must be changed at first sign-in, expires
+    must_change_password = models.BooleanField(default=False)
+    temp_password_expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(Lower("email"), condition=~Q(email=""), name="uniq_user_email_ci")]

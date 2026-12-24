@@ -90,7 +90,7 @@ export default function SettingsRecordPage({ kind }: { kind: Kind }) {
     setSaving(true); setError(""); setStale(false);
     try {
       const saved = await api<Row>(`/settings/${kind}${creating ? "" : `/${id}`}`, { method: creating ? "POST" : "PATCH", body: payload, idempotencyKey: creating ? key : undefined });
-      invalidate(); message.success(`${SINGLE[kind]} saved`); nav(`${basePath(kind)}/${saved.id}`);
+      invalidate(); message.success(`${SINGLE[kind]} saved`); nav(`${basePath(kind)}/${saved.id}${creating && kind === "users" ? "?issue=1" : ""}`);
     } catch (e: any) {
       setError(errorText(e)); setStale(e.code === "STALE_VERSION");
       const errors = Object.entries(e.fieldErrors ?? {}).filter(([name]) => fields.some(f => f.key === name)).map(([name, errors]) => ({ name, errors: Array.isArray(errors) ? errors.map(String) : [String(errors)] }));

@@ -37,6 +37,7 @@ def day_of(q):
 def punch_out(p):
     return {'id': str(p.id), 'source': p.source, 'inAt': p.in_at, 'outAt': p.out_at if p.out_location != 'missing' else None, 'missingOut': p.out_location == 'missing',
             'inLocation': p.in_location, 'outLocation': p.out_location, 'inDistanceM': p.in_distance_m, 'outDistanceM': p.out_distance_m,
+            'inLat': p.in_lat, 'inLng': p.in_lng, 'outLat': p.out_lat, 'outLng': p.out_lng,
             'site': site_ref(p.site), 'markedBy': user_ref(p.marked_by), 'reason': p.reason}
 
 

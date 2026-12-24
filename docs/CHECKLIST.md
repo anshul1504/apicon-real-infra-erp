@@ -230,6 +230,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~AUTO-06e Go-live sheets: Contracts (LOA / agreement), EMD & BG, Insurance policies + members & family, Employee documents & licences, Loans & advances outstanding, Machine specs, Labour trades + wage rates; Employees me emergency contact / blood group~~ ✅
 - ~~AUTO-06f Documents & photos bulk upload: file name se record match (employee code + document type / photo, machine code, asset tag, agreement no., BG no., document no.)~~ ✅
 - ~~UX-01 Easy navigation: pinned screens in sidebar, Ctrl K me Pinned / Recently visited screens, "new po" jaisa type karke seedha create form, short forms (po, mr)~~ ✅
+- ~~HR-10a Attendance punch location: In / Out location pe click → Google Maps pe exact jagah~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

@@ -21,14 +21,16 @@ const DAYSTATE:Record<string,string>={present:'green',half_day:'gold',absent:'re
 const dayTag=(s:string)=><Tag color={DAYSTATE[s]}>{s==='pending'?'On shift / pending':label(s)}</Tag>;
 const excTags=(xs:any[]=[])=>xs.length?<Space size={4} wrap>{xs.map((x:any)=><Tag key={x.code} color={['missing_out','outside_geofence','location_denied'].includes(x.code)?'orange':'default'}>{x.label}</Tag>)}</Space>:<span className="muted">—</span>;
 const LOC:Record<string,[string,string]>={ok:['green','Inside site'],outside:['orange','Outside boundary'],denied:['orange','Location denied'],not_checked:['default','Not checked'],approved:['blue','Approved'],missing:['red','Missing']};
-const locTag=(v?:string,m?:number)=>v?<Tag color={LOC[v]?.[0]}>{LOC[v]?.[1]??v}{m!==null&&m!==undefined?` · ${m} m`:''}</Tag>:null;
+/** Location tag; when the punch has GPS it opens Google Maps at that spot (phone: maps app). */
+const locTag=(v?:string,m?:number,lat?:any,lng?:any)=>{if(!v)return null;const t=<Tag color={LOC[v]?.[0]} icon={lat&&lng?<EnvironmentOutlined/>:undefined} style={lat&&lng?{cursor:'pointer'}:undefined}>{LOC[v]?.[1]??v}{m!==null&&m!==undefined?` · ${m} m`:''}</Tag>;
+ return lat&&lng?<a href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer" title={`Open on map (${lat}, ${lng})`}>{t}</a>:t;};
 const REG:Record<string,string>={missing_punch:'Missing out-punch',forgot_in:'Forgot to check in',on_duty:'On duty (outside site)',location:'Location exception',correction:'Time correction'};
 const COMP:Record<string,string>={pay:'Pay overtime',comp_off:'Comp-off credit',split:'Split (part paid, part comp-off)'};
 const SESS:Record<string,string>={full:'Full day',first_half:'First half',second_half:'Second half'};
 const OUTCOME:Record<string,[any,string]>={ok:['success','Within balance'],lop:['warning','Excess will be leave without pay'],hr:['warning','Exceeds balance — needs HR approval (advance leave)'],blocked:['error','Insufficient balance — cannot be submitted']};
 const WEEK=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
 const punchCols=[{title:'In',dataIndex:'inAt',render:dt},{title:'Out',render:(_:any,p:any)=>p.missingOut?<Tag color="red">Missing</Tag>:dt(p.outAt)},{title:'Source',dataIndex:'source',render:label},
- {title:'Site',render:(_:any,p:any)=>p.site?.code??'—'},{title:'In location',render:(_:any,p:any)=>locTag(p.inLocation,p.inDistanceM)},{title:'Out location',render:(_:any,p:any)=>locTag(p.outLocation,p.outDistanceM)},
+ {title:'Site',render:(_:any,p:any)=>p.site?.code??'—'},{title:'In location',render:(_:any,p:any)=>locTag(p.inLocation,p.inDistanceM,p.inLat,p.inLng)},{title:'Out location',render:(_:any,p:any)=>locTag(p.outLocation,p.outDistanceM,p.outLat,p.outLng)},
  {title:'Marked by / reason',render:(_:any,p:any)=>p.markedBy?<div className="vd-name"><span>{p.markedBy.name}</span><small>{p.reason}</small></div>:'—'}];
 
 function position():Promise<{lat?:string;lng?:string;note?:string}>{
@@ -61,7 +63,7 @@ export function MyAttendance(){
   <div><div className="punch-clock"><ClockCircleOutlined/> {now.format('HH:mm')}</div><div className="muted">{now.format('dddd, DD MMM YYYY')}</div>
    <div style={{marginTop:8}}>{d.site?<Tag icon={<EnvironmentOutlined/>} color="blue">{d.site.project} · {d.site.code} {d.site.latitude?`· ${d.site.geofenceM} m boundary`:'· no site location set'}</Tag>:<Tag>Head office</Tag>}{qr&&<Tag color="green">Site QR scanned</Tag>}
    {!d.policy.webPunchAllowed&&!qr&&<Tag color="orange">Scan the site QR to punch</Tag>}{d.policy.geofenceMode==='block'&&<Tag color="orange">Location required</Tag>}</div></div>
-  <div className="punch-status">{open?<><Tag color="processing">On shift since {tm(open.inAt)}</Tag>{locTag(open.inLocation,open.inDistanceM)}</>:<Tag>{td?.lastOut&&td.status==='pending'?`Checked out at ${tm(td.lastOut)}`:td?label(td.status):'Not checked in today'}</Tag>}
+  <div className="punch-status">{open?<><Tag color="processing">On shift since {tm(open.inAt)}</Tag>{locTag(open.inLocation,open.inDistanceM,open.inLat,open.inLng)}</>:<Tag>{td?.lastOut&&td.status==='pending'?`Checked out at ${tm(td.lastOut)}`:td?label(td.status):'Not checked in today'}</Tag>}
    {td&&<div className="muted" style={{marginTop:6}}>Worked {hrs(td.workedMinutes)}{td.extraMinutes?` · extra ${hrs(td.extraMinutes)}`:''}</div>}</div>
   <div>{open?<Button size="large" danger type="primary" icon={<LogoutOutlined/>} loading={busy} onClick={()=>go('out')}>Check out</Button>
    :<Button size="large" type="primary" icon={<LoginOutlined/>} loading={busy} disabled={!d.policy.webPunchAllowed&&!qr} onClick={()=>go('in')}>Check in</Button>}</div>

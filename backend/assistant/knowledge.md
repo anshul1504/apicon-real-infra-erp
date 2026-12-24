@@ -882,6 +882,7 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
   - create straight from search: type "new po", "new leave", "new grn" etc. → opens the blank form (only forms your role can open);
   - short forms work: "po" = Purchase Orders, "mr" = Material Requests; words can be in any order.
 - **Pin screens to the sidebar:** open any module flyout in the sidebar, hover a screen and click the pin icon. It appears under **Pinned** at the top of the sidebar (per browser, up to 12). Click the pin again to remove.
+- **Attendance location on map:** in My attendance, Team attendance and the day view, the In / Out location tag of a punch with GPS shows a pin icon — click it to open that exact spot in Google Maps (on a phone it opens the maps app). Punches without GPS (location denied / supervisor-marked) have no link.
 - **Approvals (`/inbox`):**
   - tabs: Waiting on me, Submitted by me (with the stage it is at and who it waits for), Decided by me (your decision and note);
   - tiles: overdue and due in 24 h;

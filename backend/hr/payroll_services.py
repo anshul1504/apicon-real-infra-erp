@@ -33,7 +33,8 @@ LABELS = {'basic': 'Basic', 'hra': 'HRA', 'conveyance': 'Conveyance', 'special':
           'pf_er': 'EPF (employer)', 'eps': 'EPS (employer)', 'edli': 'EDLI', 'pf_admin': 'PF admin charges', 'esi_er': 'ESI (employer)'}
 EXC = {'NO_PAY_STRUCTURE': 'Salary structure missing', 'UAN_MISSING': 'PF applicable but UAN missing', 'ESIC_MISSING': 'ESI applicable but ESIC number missing',
        'NO_BANK': 'Bank account / IFSC missing', 'NEGATIVE_NET': 'Deductions exceed earnings', 'NO_ATTENDANCE': 'No frozen attendance in this month',
-       'LOAN_CAPPED': 'Loan recovery reduced to the deduction limit', 'ESI_REVIEW': 'Gross within ESI limit but ESI not applicable — review coverage'}
+       'LOAN_CAPPED': 'Loan recovery reduced to the deduction limit', 'ESI_REVIEW': 'Gross within ESI limit but ESI not applicable — review coverage',
+       'PAN_MISSING': 'TDS deducted but PAN missing — higher TDS (20%) applies without PAN'}
 BLOCKING = {'NO_PAY_STRUCTURE', 'UAN_MISSING', 'ESIC_MISSING', 'NO_BANK', 'NEGATIVE_NET', 'NO_ATTENDANCE'}
 
 
@@ -500,6 +501,14 @@ def calc_line(run, emp, cfg, adjustments, hold=''):
         if regular and gross - reimb:
             pt = pt_for(cfg.pt_slabs, gross - reimb, s.month)
             if pt: deductions.append({'code': 'pt', 'label': f'{LABELS["pt"]} ({cfg.pt_state})', 'amount': s2(pt)})
+    # ⭐ TDS on salary: auto-computed on regular runs unless HR entered a manual TDS adjustment
+    if regular and gross - reimb and not any(x['code'] == 'tds' for x in deductions):
+        from .income_tax import monthly_tds
+        pt_now = sum((Decimal(x['amount']) for x in deductions if x['code'] == 'pt'), Z)
+        tds, working = monthly_tds(emp, run, gross - reimb, pt_now)
+        rates['incomeTax'] = working
+        if tds > 0: deductions.append({'code': 'tds', 'label': f"Income tax (TDS, {working['regime']} regime)", 'amount': s2(tds)})
+        if tds > 0 and not emp.pan: flag('PAN_MISSING')
     # loan recovery — capped at outstanding and at the deduction limit (Payment of Wages Act s.7(3))
     loans = []
     other = sum((Decimal(x['amount']) for x in deductions), Z)

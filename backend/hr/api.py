@@ -346,6 +346,41 @@ class EmployeeViewSet(Base):
                          'exitTypes': EXIT_TYPES, 'changeKinds': CHANGE_KINDS, 'changeFields': CHANGE_FIELDS,
                          'docTypes': [{'value': k, 'label': v[0], 'confidential': v[1], 'validity': v[2], 'siteLicence': v[3]} for k, v in DOC_TYPES.items()]})
 
+    @action(detail=True, methods=['get', 'put'], url_path='income-tax')
+    def income_tax(self, request, pk=None):
+        """⭐ TDS on salary: regime + investment declaration for a FY (employee self or HR) and this month's projection."""
+        from decimal import Decimal, InvalidOperation
+        from . import income_tax as it
+        e = self._get(pk)
+        if not (e.user_id == request.user.pk or acc.can(self.authz, 'employee', 'view_pay', e) or acc.can(self.authz, 'payroll_run', 'view', e)): raise Http404
+        on = business_date().replace(day=1)
+        fy = it.fy_start(date.fromisoformat(request.query_params['fy']) if request.query_params.get('fy') else on)
+        if request.method == 'PUT':
+            if not (e.user_id == request.user.pk or acc.can(self.authz, 'employee', 'edit_draft', e)): raise Http404
+            d = it.declaration(e, fy)
+            for k in it.DECL_FIELDS:
+                key = ''.join(w.capitalize() if i else w for i, w in enumerate(k.split('_')))
+                if key not in request.data: continue
+                v = request.data[key]
+                if k == 'regime':
+                    if v not in ('new', 'old'): raise DomainError('Regime must be new or old', field_errors={'regime': ['Invalid']})
+                elif k == 'metro': v = bool(v)
+                else:
+                    try: v = Decimal(str(v or 0))
+                    except InvalidOperation: raise DomainError('Enter amounts in rupees', field_errors={key: ['Invalid']})
+                    if v < 0: raise DomainError('Amounts cannot be negative', field_errors={key: ['Negative']})
+                setattr(d, k, v)
+            d.updated_by = request.user
+            d.save()
+        d = it.declaration(e, fy)
+        month = on if it.fy_start(on) == fy else fy
+        work = it.compute(e, month, e.gross_monthly or 0)
+        decl = {''.join(w.capitalize() if i else w for i, w in enumerate(k.split('_'))): (getattr(d, k) if k in ('regime', 'metro') else str(getattr(d, k))) for k in it.DECL_FIELDS}
+        return Response({'employee': {'id': str(e.pk), 'code': e.code, 'name': f'{e.first_name} {e.last_name}'.strip()}, 'fy': work['fy'], 'fyStart': fy,
+                         'declaration': decl, 'updatedAt': d.updated_at if d.pk else None, 'projection': work,
+                         'compare': {rg: it.compute(e, month, e.gross_monthly or 0, regime=rg)['annualTax'] for rg in ('new', 'old')},
+                         'canEdit': e.user_id == request.user.pk or acc.can(self.authz, 'employee', 'edit_draft', e)})
+
     @action(detail=True, methods=['post'], url_path='link-user')
     def link_user(self, request, pk=None):
         e = svc.employee_link_user(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), request.data.get('userId'))

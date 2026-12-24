@@ -12,6 +12,7 @@ import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/RegisterOverview';
 import RecordAttachments from '../../components/RecordAttachments';
+import IncomeTax from './IncomeTax';
 import {downloadCsv,ApprovalHistory} from '../contracts/WorkOrders';
 
 import {MatchCard,MatchPill,RoundsPanel,LettersPanel,BgvPanel,ScreeningCard,LetterTemplates} from './Hiring';
@@ -192,6 +193,7 @@ export function EmployeeDetail(){
    {label:'PF',children:d.pfApplicable?`Member${d.pfWageCeiling?' · on ₹15,000 ceiling':' · on actual basic'} · UAN ${d.uan||'—'}`:'Not applicable'},{label:'ESI',children:d.esiApplicable?`Covered · IP ${d.esicNo||'—'}`:'Not applicable'},
    {label:'Bank',children:d.bankName?`${d.bankName} · ${d.bankAccount} · ${d.ifsc}`:'—'}]}/></Card>}
   {!has('personal')&&!has('pay')&&<Alert type="info" showIcon message="Personal identity and salary sections are restricted to HR, payroll and the employee."/>}</Space>},
+  ...(has('pay')?[{key:'tax',label:'Income tax',children:<IncomeTax employeeId={d.id}/>}]:[]),
   {key:'h',label:`Assignments (${d.assignments.length})`,children:<Card className="card"><p className="muted">Time and payroll stay attributed to the assignment that was active on the day — transfers add a row, never rewrite one.</p><Table rowKey={(x:any)=>`${x.validFrom}-${x.source}`} size="small" pagination={false} dataSource={d.assignments} columns={[{title:'From',dataIndex:'validFrom',render:day},{title:'To',dataIndex:'validTo',render:(v:any)=>v?day(v):<Tag color="green">Current</Tag>},{title:'Project / site',render:(_:any,x:any)=>x.project?`${x.project.code}${x.site?` · ${x.site.code}`:''}`:'Head office'},{title:'Department',dataIndex:'department',render:dept},{title:'Reports to',render:(_:any,x:any)=>x.supervisor?.name??'—'},{title:'Source',dataIndex:'source'}]}/></Card>},
   {key:'c',label:`Changes (${d.changes.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.changes} locale={{emptyText:<Empty description="No changes"/>}} columns={[{title:'Change',render:(_:any,x:any)=><Link to={`/hr/changes/${x.id}`}>{x.documentNo}</Link>},{title:'What',dataIndex:'kind',render:(v:string)=>KIND[v]??label(v)},{title:'Fields',dataIndex:'fields',render:(f:string[])=>f.map(k=>FIELD[k]??k).join(', ')},{title:'Effective',dataIndex:'effectiveDate',render:day},{title:'Applied',dataIndex:'appliedAt',render:dt},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
   {key:'d',label:`Documents (${d.documents.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.documents} locale={{emptyText:<Empty description="No HR documents"/>}} columns={[{title:'Document',render:(_:any,x:any)=><Link to={`/hr/documents/${x.id}`}>{x.documentNo}</Link>},{title:'Type',dataIndex:'title'},{title:'Rev',dataIndex:'revision'},{title:'Valid to',dataIndex:'validTo',render:day},{title:'Validity',dataIndex:'state',render:validity},{title:'State',dataIndex:'status',render:tag}]}/></Card>},

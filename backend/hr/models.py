@@ -332,3 +332,4 @@ from .time_models import *  # noqa: E402,F401,F403  HR-10 / 11 / 13
 from .payroll_models import *  # noqa: E402,F401,F403  HR-05 / 08 / 12
 from .benefits_models import *  # noqa: E402,F401,F403
 from .property_models import *  # noqa: E402,F401,F403  HR-17 / 18
+from .income_tax import TaxDeclaration  # noqa: E402,F401  ⭐ TDS on salary declarations

@@ -195,6 +195,7 @@ export const NAV: NavSection[] = [
     { key: "/assets", module: "assets", label: "Assets", icon: <AppstoreOutlined />, phase: "Live", color: "#2B8A3E",
       desc: "Fixed-asset register, custody issue / return, calibration, maintenance, depreciation and disposal", children: [
       {key:"/assets/register",label:"Asset Master",ready:true,group:"Register",srs:"AS-01"},
+      {key:"/assets/data-import",label:"Data import (Excel)",ready:true,group:"Register"},
       {key:"/assets/issue",label:"Asset Issue",ready:true,group:"Custody",srs:"AS-02"},
       {key:"/assets/return",label:"Asset Return",ready:true,group:"Custody",srs:"AS-03"},
       {key:"/assets/maintenance",label:"Maintenance",ready:true,group:"Upkeep",srs:"AS-06"},
@@ -205,6 +206,7 @@ export const NAV: NavSection[] = [
     { key: "/plant", module: "plant", label: "Plant & Machinery", icon: <CarOutlined />, phase: "Live", color: "#E67700",
       desc: "Fleet (owned / hired), scheduling, work orders, daily log & fuel, breakdowns, repairs and servicing", children: [
       {key:"/plant/machines",label:"Machine Master",ready:true,group:"Fleet",srs:"MC-01"},
+      {key:"/plant/data-import",label:"Data import (Excel)",ready:true,group:"Fleet"},
       {key:"/plant/specs",label:"Specifications",ready:true,group:"Fleet",srs:"MC-02"},
       {key:"/plant/types",label:"Rent / Owned",ready:true,group:"Fleet",srs:"MC-03"},
       {key:"/plant/heavy-lift",label:"Cranes, Launchers & Piling Rigs",ready:true,group:"Fleet",srs:"⭐"},

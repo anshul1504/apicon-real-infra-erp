@@ -105,19 +105,40 @@ def test_department_sheets_overview_and_new_masters(client_for):
     assert hr.get('/api/v1/go-live-data?dept=stores').status_code == 403  # HR cannot take the stores sheets
     assert client_for('eng.sky').get('/api/v1/go-live-data/status').data['departments'][0]['canImport'] is False
     st = sa.get('/api/v1/go-live-data/status').data
-    assert [d['key'] for d in st['departments']] == ['management', 'hr', 'purchase', 'stores', 'labour'] and 0 <= st['score'] <= 100
+    assert [d['key'] for d in st['departments']] == ['management', 'hr', 'purchase', 'stores', 'assets', 'labour'] and 0 <= st['score'] <= 100
     wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data?dept=stores').content))
-    assert wb.sheetnames == ['Read me', 'Units', 'Item categories', 'Items', 'Stores', 'Lists']
+    assert wb.sheetnames == ['Read me', 'Units', 'Item categories', 'Items', 'Stores', 'Opening stock', 'Lists']
     _put(wb['Units'], {'Unit code': 'KIT', 'Unit name': 'Kit', 'Decimals': '2'})
     _put(wb['Item categories'], {'Category code': 'POTB', 'Category name': 'POT-PTFE bearings'})
     _put(wb['Items'], {'Item code': 'POT-BRG-500', 'Item name': 'POT-PTFE bearing 500T', 'Unit': 'KIT', 'Category': 'POT-PTFE bearings'})  # unit + category from sheets above
     sky = Project.objects.get(code='SKY')
     _put(wb['Stores'], {'Company': sky.entity.code, 'Store code': 'SKY-YARD', 'Store name': 'Casting yard store', 'Project code': 'SKY'})
+    _put(wb['Opening stock'], {'Company': sky.entity.code, 'Store code': 'SKY-YARD', 'Item code': 'POT-BRG-500', 'Quantity (base unit)': '4', 'Rate per unit (₹)': '185000'})
     buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
     c = _up(sa, '/api/v1/go-live-data/check', data).data
     assert all(j['errors'] == 0 and j['valid'] == 1 for j in c['jobs']), [(j['kind'], j['valid'], j['duplicates'], [x['errors'] for x in j['rows']]) for j in c['jobs']]
     assert _up(hr, '/api/v1/go-live-data/check', data).data['jobs'][0]['errors'] == 1  # wrong department: every row refused
     _up(sa, '/api/v1/go-live-data/commit', data, jobIds=','.join(j['id'] for j in c['jobs']))
     assert Item.objects.get(code='POT-BRG-500').base_uom.code == 'KIT'
+    from procurement.models import StockAdjustment
+    adj = StockAdjustment.objects.get(item__code='POT-BRG-500', kind='opening')
+    assert (adj.status, adj.counted_qty, adj.bin.code, adj.batch) == ('draft', 4, 'MAIN', 'OPENING')  # store checker approves it as usual
+    # assets & machinery sheets
+    from assets.models import Asset
+    from plant.models import Machine
+    wb = openpyxl.load_workbook(io.BytesIO(sa.get('/api/v1/go-live-data?dept=assets').content))
+    assert wb.sheetnames == ['Read me', 'Assets', 'Plant & machinery', 'Lists']
+    ent = sky.entity.code
+    _put(wb['Assets'], {'Company': ent, 'Asset tag': 'TS-77', 'Asset name': 'Total station', 'Category': 'survey_instrument', 'Purchase date': '15-04-2024',
+                        'Cost (₹)': '450000', 'Project code': 'SKY'})
+    konkan = Vendor.objects.get(legal_name='Konkan Piling Works Pvt Ltd')
+    _put(wb['Plant & machinery'], {'Company': ent, 'Home project': 'SKY', 'Machine code': 'HYD-09', 'Machine name': 'Hydra 14T', 'Category': 'hydra',
+                                   'Owned / rented': 'rented', 'Hire vendor (rented)': konkan.legal_name, 'Hire agreement / WO ref.': 'WO-77',
+                                   'Hire from': '01-12-2026', 'Hire to': '31-03-2027', 'Hire rate (₹)': '1800', 'Rate per': 'day'})
+    buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
+    c = _up(sa, '/api/v1/go-live-data/check', data).data
+    assert all(j['errors'] == 0 and j['valid'] == 1 for j in c['jobs']), [(j['kind'], [x['errors'] for x in j['rows']]) for j in c['jobs']]
+    _up(sa, '/api/v1/go-live-data/commit', data, jobIds=','.join(j['id'] for j in c['jobs']))
+    assert Asset.objects.get(tag='TS-77').status == 'draft' and Machine.objects.get(code='HYD-09').ownership == 'rented'
     st2 = sa.get('/api/v1/go-live-data/status').data
     assert st2['recent'] and next(d for d in st2['departments'] if d['key'] == 'stores')['score'] >= 0

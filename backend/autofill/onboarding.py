@@ -451,14 +451,146 @@ class StoreKind:
         if p and p.entity_id != e.pk: raise DomainError('Row has errors', field_errors={'project': ['Project belongs to another company']})
         s = _site(p, r.get('site')) if p else None
         w = Warehouse.objects.create(org_id=user.org_id, entity=e, project=p, site=s, code=code, name=r['storename'].strip()[:100])
+        from masters.models import Bin
+        Bin.objects.create(warehouse=w, code='MAIN')  # every store gets a main bin so opening stock can be loaded at once
         audit('warehouse.create', w, actor=user, data={'source': 'go-live import'})
         return w.pk, w.code
 
 
+class OpeningStockKind:
+    label, sheet, dept = 'Opening stock', 'Opening stock', 'Stores'
+    columns = [('company', 'Company', True, ''), ('store', 'Store code', True, 'Project store (Stores sheet / Lists)'), ('bin', 'Bin', False, 'Default MAIN'),
+               ('item', 'Item code', True, ''), ('qty', 'Quantity (base unit)', True, 'In the item unit, e.g. MT, BAG'), ('rate', 'Rate per unit (₹)', True, 'Book value'),
+               ('batch', 'Batch / lot', False, 'Default OPENING'), ('heat', 'Heat no. (steel)', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True  # per row: stock adjustment create permission on that store
+
+    def create(self, user, authz, job, r):
+        from masters.models import Bin, Item, Warehouse
+        from procurement import stock
+        from procurement.models import StockAdjustment
+        e = _entity(user, r.get('company'))
+        w = Warehouse.objects.filter(entity=e, code__iexact=(r.get('store') or '').strip(), status='active').first()
+        if not w: raise DomainError('Row has errors', field_errors={'store': ['Unknown store code' if r.get('store') else 'Required']})
+        if not w.project_id: raise DomainError('Row has errors', field_errors={'store': ['Opening stock goes into a project store']})
+        b = Bin.objects.filter(warehouse=w, code__iexact=(r.get('bin') or 'MAIN').strip(), is_active=True).first()
+        if not b: raise DomainError('Row has errors', field_errors={'bin': [f'No bin "{r.get("bin") or "MAIN"}" in {w.code}']})
+        it = Item.objects.filter(org_id=user.org_id, code__iexact=(r.get('item') or '').strip(), is_active=True).first()
+        if not it: raise DomainError('Row has errors', field_errors={'item': ['Unknown item code' if r.get('item') else 'Required']})
+        qty, rate = _money(r.get('qty'), 'qty'), _money(r.get('rate'), 'rate')
+        if not qty: raise DomainError('Row has errors', field_errors={'qty': ['Required, more than 0']})
+        if rate is None: raise DomainError('Row has errors', field_errors={'rate': ['Required']})
+        if not authz.check('stock_adjustment', 'create_draft', entity_id=w.entity_id, project_id=w.project_id, site_id=w.site_id).allowed:
+            raise DomainError('You cannot enter stock in this store', code='FORBIDDEN', field_errors={'store': ['Not permitted']})
+        batch = (r.get('batch') or 'OPENING').strip()[:100]
+        if StockAdjustment.objects.filter(bin=b, item=it, kind='opening', batch__iexact=batch).exclude(status__in=['cancelled', 'rejected']).exists():
+            raise im.Exists(f'{w.code}/{it.code}/{batch}')
+        a = stock.create_adjustment(user, bin=b, item=it, kind='opening', counted_qty=qty, unit_cost=rate, reason='Opening stock (go-live import)',
+                                    batch=batch, heat=(r.get('heat') or '')[:100])
+        return a.pk, a.document_no
+
+
+ASSET_TITLES = {'tag': 'Asset tag', 'name': 'Asset name', 'category': 'Category', 'make': 'Make', 'model': 'Model', 'serial': 'Serial no.', 'project_code': 'Project code',
+                'site_code': 'Site code', 'location': 'Location', 'custodian_username': 'Custodian (login)', 'supplier': 'Supplier (vendor legal name)',
+                'invoice_no': 'Invoice no.', 'po_ref': 'PO ref.', 'acquisition_date': 'Purchase date', 'cost': 'Cost (₹)', 'method': 'Depreciation method',
+                'life_months': 'Life (months)', 'residual_value': 'Residual value (₹)', 'wdv_rate': 'WDV rate %', 'opening_accumulated': 'Depreciation till date (₹)',
+                'opening_as_of': 'Depreciation as of', 'put_to_use_on': 'Put to use on', 'critical': 'Critical', 'calibration_required': 'Calibration required',
+                'calibration_cert_no': 'Calibration cert. no.', 'calibration_valid_to': 'Calibration valid to', 'insurance_policy': 'Insurance policy',
+                'insurance_valid_to': 'Insurance valid to', 'service_interval_days': 'Service every (days)', 'notes': 'Notes'}
+
+
+class AssetKind:
+    label, sheet, dept = 'Asset register (existing assets)', 'Assets', 'Accounts / Assets'
+    REQ = {'tag', 'name', 'category', 'acquisition_date', 'cost'}
+    sensitive = []
+
+    @property
+    def columns(self):
+        from assets.services import IMPORT_COLUMNS
+        return [('company', 'Company', True, '')] + [(c, ASSET_TITLES.get(c, c), c in self.REQ, 'Lists' if c in ('category', 'method') else '') for c in IMPORT_COLUMNS]
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from core.models import Project
+        from assets import services as asv
+        from assets.models import Asset
+        from iam.models import User
+        from vendors.models import Vendor
+        e = _entity(user, r.get('company'))
+        tag = (r.get('tag') or '').strip()
+        if tag and Asset.objects.filter(entity=e, tag__iexact=tag).exclude(status__in=['cancelled', 'rejected']).exists(): raise im.Exists(tag)
+        users = {u.username.lower(): u for u in User.objects.filter(org=e.org, is_active=True)}
+        projects = {p.code.upper(): p for p in Project.objects.filter(entity=e)}
+        vendors = {v.legal_name.lower(): v for v in Vendor.objects.filter(entity=e)}
+        d, put = asv._import_row(e.org, e, r, users, projects, vendors)
+        a = asv.asset_create(user, authz, e, d)
+        if put: Asset.objects.filter(pk=a.pk).update(put_to_use_on=put)
+        return a.pk, a.tag
+
+
+class MachineKind:
+    label, sheet, dept = 'Plant & machinery', 'Plant & machinery', 'Plant'
+    columns = [('company', 'Company', True, ''), ('project', 'Home project', True, 'Project / plant yard code'), ('site', 'Site code', False, ''),
+               ('code', 'Machine code', True, 'e.g. CR-01'), ('name', 'Machine name', True, 'e.g. 80T crawler crane'), ('category', 'Category', True, 'Lists'),
+               ('ownership', 'Owned / rented', True, 'owned = asset tag needed (approved asset); rented = vendor + hire details'),
+               ('assettag', 'Asset tag (owned)', False, ''), ('vendor', 'Hire vendor (rented)', False, 'Vendor legal name or VND no.'),
+               ('agreementref', 'Hire agreement / WO ref.', False, ''), ('hirefrom', 'Hire from', False, 'DD-MM-YYYY'), ('hireto', 'Hire to', False, 'DD-MM-YYYY'),
+               ('hirerate', 'Hire rate (₹)', False, ''), ('ratebasis', 'Rate per', False, 'hour / day / month / trip'), ('costrate', 'Internal cost rate (₹)', False, 'Owned machines'),
+               ('make', 'Make', False, ''), ('model', 'Model', False, ''), ('serial', 'Serial no.', False, ''), ('registrationno', 'RTO registration no.', False, ''),
+               ('year', 'Year of make', False, ''), ('openingmeter', 'Current meter (hours / km)', False, ''), ('insurancepolicy', 'Insurance policy', False, ''),
+               ('insurancevalidto', 'Insurance valid to', False, ''), ('fitnessvalidto', 'Fitness valid to', False, 'Road vehicles'),
+               ('loadtestcert', 'Load test cert.', False, 'Cranes / lifting'), ('loadtestvalidto', 'Load test valid to', False, ''),
+               ('serviceeveryhours', 'Service every (hours / km)', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from django.db.models import Q
+        from assets.models import Asset
+        from plant import services as ps
+        from plant.models import CATEGORY_INFO, OWNERSHIP, RATE_BASIS, Machine
+        from vendors.models import Vendor
+        e = _entity(user, r.get('company'))
+        code = re.sub(r'[^A-Z0-9/_-]', '', (r.get('code') or '').upper())
+        if code and Machine.objects.filter(entity=e, code=code).exclude(status__in=['cancelled', 'rejected']).exists(): raise im.Exists(code)
+        p = _project(user, r.get('project'))
+        d = {'code': code, 'name': r.get('name', ''), 'category': _choice(r.get('category'), list(CATEGORY_INFO), 'category', up=False) or 'other',
+             'ownership': _choice(r.get('ownership'), OWNERSHIP, 'ownership', up=False) or 'owned', 'project': p, 'site': _site(p, r.get('site')),
+             'rate_basis': _choice(r.get('ratebasis'), RATE_BASIS, 'ratebasis', up=False) or 'hour', 'make': r.get('make', ''), 'model_no': r.get('model', ''),
+             'serial_no': r.get('serial', ''), 'registration_no': r.get('registrationno', '')[:20], 'agreement_ref': r.get('agreementref', ''),
+             'insurance_policy': r.get('insurancepolicy', ''), 'load_test_cert': r.get('loadtestcert', '')}
+        d['meter_unit'] = CATEGORY_INFO[d['category']][3]
+        for col, f in (('hirefrom', 'rental_from'), ('hireto', 'rental_to'), ('insurancevalidto', 'insurance_valid_to'), ('fitnessvalidto', 'fitness_valid_to'),
+                       ('loadtestvalidto', 'load_test_valid_to')):
+            try: d[f] = im._date(r.get(col))
+            except DomainError: raise DomainError('Row has errors', field_errors={col: ['Invalid date']})
+        for col, f in (('hirerate', 'rental_rate'), ('costrate', 'cost_rate'), ('openingmeter', 'current_meter')):
+            v = _money(r.get(col), col)
+            if v is not None: d[f] = v
+        d.setdefault('current_meter', Decimal('0'))
+        for col, f in (('year', 'year'), ('serviceeveryhours', 'service_interval_hours')):
+            v = _money(r.get(col), col)
+            if v is not None: d[f] = int(v)
+        if d['ownership'] == 'owned' and r.get('assettag'):
+            a = Asset.objects.filter(entity=e, tag__iexact=r['assettag'].strip()).exclude(status__in=['cancelled', 'rejected']).first()
+            if not a: raise DomainError('Row has errors', field_errors={'assettag': ['Unknown asset tag']})
+            d['asset'] = a
+        if r.get('vendor'):
+            v = Vendor.objects.filter(Q(document_no__iexact=r['vendor']) | Q(legal_name__iexact=r['vendor']), org_id=user.org_id).first()
+            if not v: raise DomainError('Row has errors', field_errors={'vendor': ['Unknown vendor']})
+            d['vendor'] = v
+        m = ps.machine_create(user, authz, p.entity, d)
+        return m.pk, m.code
+
+
 SHEETS = [CompanyKind(), ProjectKind(), SiteKind(), EmployeeKind(), LeaveOpeningKind(), HolidayKind(), VendorKind(), UnitKind(), CategoryKind(), SheetItemKind(),
-          StoreKind(), SheetWorkerKind()]
+          StoreKind(), OpeningStockKind(), AssetKind(), MachineKind(), SheetWorkerKind()]
 KIND_OF = {'Company': 'company', 'Projects': 'projects', 'Sites': 'sites', 'Employees': 'employees', 'Leave opening': 'leave_opening', 'Holidays': 'holidays',
-           'Vendors': 'vendors', 'Units': 'units', 'Item categories': 'item_categories', 'Items': 'items', 'Stores': 'stores', 'Labour workers': 'labour_workers_sheet'}
+           'Vendors': 'vendors', 'Units': 'units', 'Item categories': 'item_categories', 'Items': 'items', 'Stores': 'stores', 'Opening stock': 'opening_stock',
+           'Assets': 'assets', 'Plant & machinery': 'machines', 'Labour workers': 'labour_workers_sheet'}
 ADMINS = ('SUPER_ADMIN', 'ORG_ADMIN')
 # department → who downloads / uploads its sheets (admins always can); the services still check every row
 DEPTS = [
@@ -467,8 +599,10 @@ DEPTS = [
     {'key': 'hr', 'label': 'HR & payroll', 'owner': 'HR', 'sheets': ['Employees', 'Leave opening', 'Holidays'], 'roles': ('HR_ADMIN', 'PAYROLL_MAKER')},
     {'key': 'purchase', 'label': 'Vendors & contractors', 'owner': 'Purchase / Contracts', 'sheets': ['Vendors'],
      'roles': ('VENDOR_ADMIN', 'PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'CONTRACTS_MAKER')},
-    {'key': 'stores', 'label': 'Item master & stores', 'owner': 'Stores', 'sheets': ['Units', 'Item categories', 'Items', 'Stores'],
+    {'key': 'stores', 'label': 'Item master & stores', 'owner': 'Stores', 'sheets': ['Units', 'Item categories', 'Items', 'Stores', 'Opening stock'],
      'roles': ('STORE_KEEPER', 'STORE_CHECKER', 'PROCUREMENT_BUYER')},
+    {'key': 'assets', 'label': 'Assets & machinery', 'owner': 'Accounts / Plant', 'sheets': ['Assets', 'Plant & machinery'],
+     'roles': ('ASSET_CUSTODIAN', 'PLANT_DISPATCHER', 'MAINTENANCE_CHECKER', 'ACCOUNTANT')},
     {'key': 'labour', 'label': 'Site labour', 'owner': 'Site / Labour', 'sheets': ['Labour workers'], 'roles': ('LABOUR_SUPERVISOR', 'SITE_ENGINEER', 'PROJECT_MANAGER', 'HR_ADMIN')},
 ]
 DEPT_OF = {sh: d for d in DEPTS for sh in d['sheets']}
@@ -525,7 +659,9 @@ def _lists(user):
     from hr.models import DEPARTMENTS, EMPLOYMENT_TYPES, GRADES
     from hr.time_models import HOLIDAY_KINDS
     from labour.models import LabourTrade
-    from masters.models import ItemCategory, Uom
+    from assets.models import CATEGORY_POLICY, METHODS
+    from masters.models import Item, ItemCategory, Uom, Warehouse
+    from plant.models import CATEGORY_INFO, OWNERSHIP, RATE_BASIS
     from projects.models import CLIENT_AUTHORITIES, CONTRACT_MODES, WORK_TYPES
     o = user.org_id
     return [('Company', [x.code for x in LegalEntity.objects.filter(org_id=o, is_active=True).order_by('code')]),
@@ -537,13 +673,20 @@ def _lists(user):
             ('Unit (UOM)', list(Uom.objects.filter(org_id=o, is_active=True).order_by('code').values_list('code', flat=True))),
             ('Item category', list(ItemCategory.objects.filter(org_id=o).order_by('name').values_list('name', flat=True))),
             ('Labour trade', list(LabourTrade.objects.filter(org_id=o).order_by('code').values_list('code', flat=True))),
-            ('ID type', ['aadhaar', 'voter_id', 'driving_licence', 'other']), ('Pay mode', ['bank', 'upi', 'cash'])]
+            ('ID type', ['aadhaar', 'voter_id', 'driving_licence', 'other']), ('Pay mode', ['bank', 'upi', 'cash']),
+            ('Store', list(Warehouse.objects.filter(org_id=o, status='active').order_by('code').values_list('code', flat=True))),
+            ('Item', list(Item.objects.filter(org_id=o, is_active=True).order_by('code').values_list('code', flat=True))),
+            ('Asset category', list(CATEGORY_POLICY)), ('Depreciation method', METHODS),
+            ('Machine category', list(CATEGORY_INFO)), ('Owned / rented', OWNERSHIP), ('Rate basis', RATE_BASIS)]
 
 
 DROPDOWNS = {'clientauthority': 'Client authority', 'worktype': 'Work type', 'contractmode': 'Contract mode', 'department': 'Department', 'grade': 'Grade',
              'employmenttype': 'Employment type', 'gender': 'Gender', 'pfapplicable': 'Yes / no', 'esiapplicable': 'Yes / no', 'kind': 'Holiday kind',
              'vendortype': 'Vendor type', 'uom': 'Unit (UOM)', 'category': 'Item category', 'trade': 'Labour trade', 'idtype': 'ID type', 'paymode': 'Pay mode',
-             'company': 'Company', 'project': 'Project', 'lottracked': 'Yes / no', 'pfapplicable_': 'Yes / no', 'esiapplicable_': 'Yes / no'}
+             'company': 'Company', 'project': 'Project', 'lottracked': 'Yes / no', 'project_code': 'Project', 'critical': 'Yes / no', 'calibration_required': 'Yes / no'}
+SHEET_DROPDOWNS = {'Assets': {'category': 'Asset category', 'method': 'Depreciation method'},
+                   'Plant & machinery': {'category': 'Machine category', 'ownership': 'Owned / rented', 'ratebasis': 'Rate basis'},
+                   'Opening stock': {'store': 'Store', 'item': 'Item'}, 'Stores': {}}
 
 
 def workbook(user, dept=None):
@@ -591,7 +734,7 @@ def workbook(user, dept=None):
             c.font, c.fill, c.alignment = head, req_fill if req else fill, Alignment(wrap_text=True, vertical='center')
             if hint: c.comment = Comment(hint, 'BridgeLink')
             ws.column_dimensions[get_column_letter(ci)].width = max(14, min(34, len(title) + 4))
-            lst = DROPDOWNS.get(key)
+            lst = SHEET_DROPDOWNS.get(k.sheet, {}).get(key) or DROPDOWNS.get(key)
             if lst and ref.get(lst):
                 dv = DataValidation(type='list', formula1=ref[lst], allow_blank=True, showErrorMessage=False)
                 ws.add_data_validation(dv)
@@ -714,6 +857,9 @@ def status(user):
     from labour.models import LabourTrade, LabourWorker
     from masters.models import Item, ItemCategory, Uom, Warehouse
     from vendors.models import Vendor
+    from assets.models import Asset
+    from plant.models import Machine
+    from procurement.models import StockAdjustment
     authz, o = Authz(user), user.org_id
     today = timezone.localdate()
     ents = LegalEntity.objects.filter(org_id=o, is_active=True)
@@ -739,7 +885,14 @@ def status(user):
                      _m('With bank details', vend.exclude(bank_account_no='').count(), vend.count())],
         'stores': [_m('Units of measure', Uom.objects.filter(org_id=o, is_active=True).count()), _m('Item categories', ItemCategory.objects.filter(org_id=o).count()),
                    _m('Items', items.count()), _m('Items with HSN', items.exclude(hsn_code='').count(), items.count()),
-                   _m('Stores / warehouses', Warehouse.objects.filter(org_id=o, status='active').count())],
+                   _m('Stores / warehouses', Warehouse.objects.filter(org_id=o, status='active').count()),
+                   _m('Opening stock entries', StockAdjustment.objects.filter(org_id=o, kind='opening').exclude(status__in=['cancelled', 'rejected']).count(),
+                      hint='Store checker approves them')],
+        'assets': [_m('Assets in register', Asset.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
+                   _m('Assets verified by finance', Asset.objects.filter(org_id=o, status__in=['approved', 'active']).count(),
+                      Asset.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
+                   _m('Machines registered', Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count()),
+                   _m('Machines active', Machine.objects.filter(org_id=o, status='active').count(), Machine.objects.filter(org_id=o).exclude(status__in=['cancelled', 'rejected']).count())],
         'labour': [_m('Labour trades', LabourTrade.objects.filter(org_id=o).count(), hint='Labour → Labour Types'),
                    _m('Workers registered', LabourWorker.objects.filter(org_id=o).count()), _m('Workers active', LabourWorker.objects.filter(org_id=o, status='active').count())],
     }

@@ -9,7 +9,7 @@ import PageHeader from "../../components/PageHeader";
 const COLOR: Record<string, string> = { valid: "green", created: "green", error: "red", failed: "red", duplicate: "default" };
 const SHEET = (j: any) => String(j.filename || "").split(" · ").pop() || j.kindLabel;
 const tone = (n: number) => (n >= 90 ? "#367A3F" : n >= 50 ? "#465AA3" : "#FFB539");
-const DEPT_LINK: Record<string, string> = { management: "/settings/projects", hr: "/hr/employees", purchase: "/vendors/list", stores: "/settings/items", labour: "/labour/master" };
+const DEPT_LINK: Record<string, string> = { management: "/settings/projects", hr: "/hr/employees", purchase: "/vendors/list", stores: "/settings/items", assets: "/assets/register", labour: "/labour/master" };
 
 async function download(dept?: string) {
   const b = await api<Blob>(`/go-live-data${dept ? `?dept=${dept}` : ""}`, { responseType: "blob" });

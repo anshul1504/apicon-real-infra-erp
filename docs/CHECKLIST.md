@@ -225,6 +225,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~AUTO-01..05 data entry kam: field ka source tag (default / pichhli report / template / voice / OCR / Ask Span), recent items, templates, Excel/CSV import dry run ke saath, copy previous DPR, OCR review (challan / invoice / receipt / e-way bill / weighbridge), Hindi/English voice se form, form-time metrics~~ ✅
 - ~~AUTO-06 Go-live data import — ek Excel workbook, har department ki alag sheet (Company, Projects, Sites, Employees, Leave opening, Holidays, Vendors, Items, Labour workers + Lists dropdowns); Company aur Employees pehle se bhare (sirf khaali bharo, "Still missing" column); ek file upload → Check (kuch save nahi) → Import; dobara upload par pehle wale rows skip~~ ✅
 - ~~AUTO-06b Go-live data overview (readiness % har department) + har module ke sidebar me apna "Data import (Excel)" (Projects, HR, Vendors, Procurement → Stores, Labour); naye masters: Units, Item categories, Stores / warehouses~~ ✅
+- ~~AUTO-06c Go-live sheets: Opening stock (draft entries for store checker), Assets register, Plant & machinery (owned / hired); Assets & Plant sidebar me Data import~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

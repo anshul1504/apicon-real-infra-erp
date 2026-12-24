@@ -173,7 +173,7 @@ class EmployeeKind:
                ('hramonthly', 'HRA per month (₹)', False, ''), ('conveyancemonthly', 'Conveyance per month (₹)', False, ''),
                ('specialmonthly', 'Special allowance per month (₹)', False, ''), ('othermonthly', 'Other allowance per month (₹)', False, ''),
                ('pfapplicable', 'PF applicable', False, 'yes / no (default yes)'), ('esiapplicable', 'ESI applicable', False, 'yes / no (default no)'),
-               ('project', 'Project code', False, 'New employees only; existing ones move by transfer'), ('site', 'Site code', False, ''),
+               ('project', 'Project code', False, 'Where the employee works (first placement); later moves by Transfer'), ('site', 'Site code', False, ''),
                ('missing', 'Still missing (info)', False, 'Filled by BridgeLink; ignored on import')]
     sensitive = ['pan', 'aadhaar', 'bankaccount']
     TEXT = {'firstname': 'first_name', 'lastname': 'last_name', 'designation': 'designation', 'mobile': 'mobile', 'officialemail': 'official_email',
@@ -222,6 +222,29 @@ class EmployeeKind:
         if errs: raise DomainError('Row has errors', field_errors=errs)
         return d
 
+    def _first_placement(self, user, authz, e, r):
+        """An employee who was never placed (no project/site, no assignment history) gets the project/site from the sheet.
+        Anyone already placed moves only by a Transfer, so attendance and cost history stay right."""
+        if not r.get('project'): return None
+        p = _project(user, r['project'])
+        s = _site(p, r.get('site'))
+        if e.project_id == p.pk and (not s or e.site_id == s.pk): return None
+        if e.project_id or e.assignments.exists():
+            raise DomainError('Row has errors', field_errors={'project': [f'Already placed at {e.project.code if e.project_id else "a project"} — use HR → Transfers to move'] })
+        if p.entity_id != e.entity_id: raise DomainError('Row has errors', field_errors={'project': ['Project belongs to another company']})
+        from hr import access as acc
+        if not acc.can(authz, 'employee', 'approve', e): raise DomainError('Only HR admin can place employees', code='FORBIDDEN', field_errors={'project': ['Not permitted']})
+        return p, s
+
+    def _place(self, user, e, p, s):
+        from hr.models import EmployeeAssignment
+        e.project, e.site = p, s
+        e.save(update_fields=['project', 'site'])
+        if e.status in ('active', 'notice'):
+            EmployeeAssignment.objects.create(employee=e, project=p, site=s, department=e.department, supervisor=e.supervisor,
+                                              valid_from=e.date_of_joining, source='Go-live import')
+        audit('employee.placed', e, actor=user, data={'project': p.code, 'site': s.code if s else None, 'source': 'go-live import'})
+
     def create(self, user, authz, job, r):
         from hr import services as hs
         from hr.models import Employee
@@ -232,9 +255,12 @@ class EmployeeKind:
             d = self._data(r, new=False)
             if 'aadhaar' in d and hs.aadhaar_hash(d['aadhaar']) == e.aadhaar_hash: d.pop('aadhaar')
             d = {k: v for k, v in d.items() if k == 'aadhaar' or getattr(e, k) != v}
-            if not d: raise im.Exists(e.code)
-            if e.status == 'draft': e = hs.employee_update(user, authz, e, e.version, d)
-            else: e = hs.employee_correct(user, authz, e, e.version, d, reason='Go-live data import')
+            place = self._first_placement(user, authz, e, r)
+            if not d and not place: raise im.Exists(e.code)
+            if d:
+                if e.status == 'draft': e = hs.employee_update(user, authz, e, e.version, d)
+                else: e = hs.employee_correct(user, authz, e, e.version, d, reason='Go-live data import')
+            if place: self._place(user, e, *place)
             return e.pk, e.code
         entity = _entity(user, r.get('company'))
         d = self._data(r, new=True)

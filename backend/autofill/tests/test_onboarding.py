@@ -51,6 +51,12 @@ def test_go_live_workbook_check_then_import_fills_gaps_and_rerun_skips(client_fo
     _put(wb['Sites'], {'Project code': 'OMK2', 'Site code': 'S1', 'Site name': 'Ghat side', 'Latitude': '22.24', 'Longitude': '76.15'})  # project from 2 sheets up
     _put(wb['Employees'], {'Employee code': 'NEW-001', 'Company': ent, 'First name': 'Kavita', 'Designation': 'Store keeper', 'Department': 'Stores',
                            'Date of joining': (timezone.localdate() - timedelta(days=10)).strftime('%d-%m-%Y'), 'Basic per month (₹)': '18000'})
+    from hr.tests.test_hr import aadhaar
+    unplaced = employee(client_for, first='Suresh', aadhaar=aadhaar('34567890123'), pan='ABCPS1234F', pfApplicable=False)
+    Employee.objects.filter(pk=unplaced['id']).update(project=None, site=None)
+    Employee.objects.get(pk=unplaced['id']).assignments.all().delete()
+    _put(wb['Employees'], {'Employee code': unplaced['code'], 'Company': ent, 'First name': 'Suresh', 'Designation': 'Site Engineer (Structures)',
+                           'Department': 'execution', 'Project code': 'OMK2', 'Site code': 'S1'})  # first placement on a project added in this file
     _put(wb['Employees'], {'Employee code': 'NEW-002', 'Company': ent, 'First name': 'Bad', 'Designation': 'X', 'Department': 'canteen', 'Date of joining': '31-02-2026'})
     lv = wb['Leave opening']
     lh = [str(c.value or '').rstrip(' *') for c in lv[1]]
@@ -80,6 +86,8 @@ def test_go_live_workbook_check_then_import_fills_gaps_and_rerun_skips(client_fo
     e = Employee.objects.get(pk=old['id'])
     assert (e.bank_account, e.ifsc, e.uan, e.first_name) == ('123456789012', 'HDFC0001234', '100200300999', 'Mohan')
     assert Employee.objects.get(code='NEW-001').status == 'draft'
+    sp = Employee.objects.get(pk=unplaced['id'])
+    assert (sp.project.code, sp.site.code) == ('OMK2', 'S1') and sp.assignments.get(valid_to=None).site_id == sp.site_id
     assert Site.objects.filter(project__code='OMK2', code='S1').exists() and LegalEntity.objects.get(code=ent).city == 'Indore'
     assert sorted(LeaveLedger.objects.filter(employee=e, kind='opening').values_list('leave_type__code', 'units')) == [('CL', 3), ('EL', 12.5)]
     assert Item.objects.filter(code='TMT-12').exists() and Vendor.objects.get(legal_name='Narmada Cement Traders').contacts.count() == 1

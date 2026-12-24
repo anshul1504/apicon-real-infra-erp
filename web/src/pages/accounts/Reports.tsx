@@ -328,3 +328,32 @@ export function TallyBatchDetail(){
     <Form.Item name="reason" label="Rejection reason"><Input placeholder="Ledger not found in Tally company"/></Form.Item><Button type="primary" htmlType="submit" loading={busy}>Record</Button></Form></Modal>
  </Shell>;
 }
+
+// ---- ⭐ Compliance & payment calendar ------------------------------------------------------------------------------------
+const CAL_STATE:Record<string,[string,string]>={overdue:['red','Overdue'],due_soon:['orange','Due this week'],upcoming:['default','Upcoming'],filed:['green','Done']};
+export function ComplianceCalendar(){
+ const entity=useEntity(),qc=useQueryClient(),{message}=App.useApp(),[from,setFrom]=useState(dayjs().format('YYYY-MM')),[months,setMonths]=useState(3),[show,setShow]=useState<string>('all'),[mark,setMark]=useState<any>(null),[form]=Form.useForm();
+ const qs=qsOf({entity,from,months}),r=useQuery({queryKey:['compliance',qs],queryFn:()=>api(`/tax-working/compliance?${qs}`)}),d=r.data;
+ const items=(d?.items??[]).filter((x:any)=>show==='all'||(show==='pay'?x.form==='vendor_payment':show==='stat'?x.form!=='vendor_payment':x.state===show));
+ const count=(s:string)=>(d?.items??[]).filter((x:any)=>x.state===s).length;
+ const payDue=(d?.items??[]).filter((x:any)=>x.form==='vendor_payment'&&x.state!=='upcoming').reduce((s:number,x:any)=>s+Number(x.amount||0),0);
+ const save=async(v:any)=>{try{await api('/tax-working/compliance',{method:'POST',body:{entityId:d.entity.id,form:mark.form,period:mark.period,filedOn:v.filedOn.format('YYYY-MM-DD'),ackNo:v.ackNo??'',amount:v.amount??null,note:v.note??''}});setMark(null);qc.invalidateQueries({queryKey:['compliance']});message.success('Marked as done');}catch(e){message.error(errorText(e));}};
+ const undo=async(x:any)=>{try{await api(`/tax-working/compliance?entity=${d.entity.id}&form=${x.form}&period=${x.period}`,{method:'DELETE'});qc.invalidateQueries({queryKey:['compliance']});}catch(e){message.error(errorText(e));}};
+ return <Shell title="Compliance & payment calendar" crumb="Compliance calendar" sub="GST, TDS, PF, ESI, PT, quarterly returns, advance tax, annual filings and vendor bill payments by due date. Accounts get a reminder 3 days before, on the day and while overdue."
+  actions={<Space wrap><DatePicker picker="month" value={dayjs(`${from}-01`)} format="MMM YYYY" allowClear={false} onChange={x=>x&&setFrom(x.format('YYYY-MM'))}/><Select value={months} onChange={setMonths} style={{width:120}} options={[1,3,6,12].map(n=>({value:n,label:`${n} month${n>1?'s':''}`}))}/></Space>}>
+  {!d?<Loading r={r} what="calendar"/>:<>
+   <RegisterOverview metrics={[{label:'Overdue',value:count('overdue'),tone:'amber',hint:'Filings + payments'},{label:'Due this week',value:count('due_soon'),tone:'blue',hint:'Next 7 days'},{label:'Payments due / overdue',value:`₹${money(payDue)}`,hint:'Vendor bills, this week + overdue'},{label:'Done',value:count('filed'),tone:'green',hint:'Marked with ack / challan no.'}]}/>
+   <Card className="card register-card"><Space wrap style={{marginBottom:12}}><Select value={show} onChange={setShow} style={{width:200}} options={[{value:'all',label:'Everything'},{value:'stat',label:'Statutory filings'},{value:'pay',label:'Vendor payments'},{value:'overdue',label:'Overdue'},{value:'due_soon',label:'Due this week'},{value:'filed',label:'Done'}]}/></Space>
+    <Table size="small" rowKey={(x:any)=>x.form+x.period+(x.link??'')} pagination={{pageSize:50,hideOnSinglePage:true}} scroll={{x:900}} dataSource={items} locale={{emptyText:<Empty description="Nothing due"/>}} columns={[
+     {title:'Due',dataIndex:'due',width:120,render:(v:string)=><b>{dayjs(v).format('DD MMM YYYY')}</b>},
+     {title:'What',render:(_:any,x:any)=><div className="vd-name">{x.link?<Link to={x.link}>{x.label}</Link>:<span>{x.label}</span>}<small>{x.rule}</small></div>},
+     {title:'For',dataIndex:'periodLabel',width:140},
+     {title:'Amount',width:140,align:'right' as const,render:(_:any,x:any)=>x.amount?`₹${money(x.amount)}`:x.filing?.amount?`₹${money(x.filing.amount)}`:'—'},
+     {title:'Status',width:190,render:(_:any,x:any)=><Space size={4} wrap><Tag color={CAL_STATE[x.state]?.[0]}>{CAL_STATE[x.state]?.[1]}</Tag>{x.state==='overdue'&&<small className="muted">{x.lateDays} d late</small>}{x.state!=='overdue'&&x.state!=='filed'&&<small className="muted">{x.daysLeft===0?'today':`${x.daysLeft} d`}</small>}{x.msme&&<Tag color="purple">MSME</Tag>}</Space>},
+     {title:'',width:200,render:(_:any,x:any)=>x.form==='vendor_payment'?(x.link&&<Link to="/accounts/vendor-payments/new">Make payment</Link>):x.filing?<Space size={4} direction="vertical"><small>{dayjs(x.filing.filedOn).format('DD MMM')}{x.filing.ackNo?` · ${x.filing.ackNo}`:''}</small>{d.canMark&&<Button size="small" type="link" onClick={()=>undo(x)}>Undo</Button>}</Space>:d.canMark&&<Button size="small" icon={<CheckCircleOutlined/>} onClick={()=>{form.resetFields();form.setFieldsValue({filedOn:dayjs()});setMark(x);}}>Mark done</Button>}]}/></Card>
+  </>}
+  <Modal title={mark?`${mark.label} · ${mark.periodLabel}`:''} open={!!mark} onCancel={()=>setMark(null)} onOk={()=>form.submit()} okText="Mark done" destroyOnHidden>
+   <Form form={form} layout="vertical" onFinish={save}><Form.Item name="filedOn" label="Filed / paid on" rules={[{required:true}]}><DatePicker format="DD MMM YYYY" disabledDate={c=>c.isAfter(dayjs(),'day')} style={{width:'100%'}}/></Form.Item>
+    <Form.Item name="ackNo" label="ARN / acknowledgement / challan no."><Input maxLength={60}/></Form.Item><Form.Item name="amount" label="Amount paid (₹)"><InputNumber min={0} style={{width:'100%'}}/></Form.Item><Form.Item name="note" label="Note"><Input maxLength={300}/></Form.Item></Form></Modal>
+ </Shell>;
+}

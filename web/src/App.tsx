@@ -113,7 +113,7 @@ import ComingSoon from "./pages/ComingSoon";
 import {ReportCenter,ExportsLog,AuditTrail} from "./pages/reports/Reports";
 import {AccountsHome,ChartOfAccounts,AccountForm,AccountDetail,Groups as AccountGroups,Policies as PostingPolicies,PolicyDetail as PostingPolicyDetail,Journals,JournalForm,JournalDetail,TrialBalance,AccountLedger,Periods as FiscalPeriods,ModulePostings} from "./pages/accounts/Books";
 import {CustomerPayments,CustomerPaymentForm,VendorPayments,VendorPaymentForm,VendorPaymentDetail,BankReco,BrsDetail} from "./pages/accounts/Payments";
-import {ProfitLoss,ProjectPnl,BalanceSheet,CashFlow,Expenses,Statements as FinStatements,StatementDetail as FinStatementDetail,TaxWorking,TaxPaperDetail,Forecasts as CashForecasts,ForecastDetail as CashForecastDetail,TallyBatches,TallyMappings,TallyBatchDetail} from "./pages/accounts/Reports";
+import {ProfitLoss,ProjectPnl,BalanceSheet,CashFlow,Expenses,Statements as FinStatements,StatementDetail as FinStatementDetail,TaxWorking,TaxPaperDetail,Forecasts as CashForecasts,ForecastDetail as CashForecastDetail,TallyBatches,TallyMappings,TallyBatchDetail,ComplianceCalendar} from "./pages/accounts/Reports";
 
 function Private({ children }: { children: JSX.Element }) {
   return auth.token ? children : <Navigate to={loginUrl(location.pathname + location.search)} replace />;
@@ -435,6 +435,7 @@ export default function App() {
                 <Route path="/accounts/expenses" element={<Expenses/>}/>
                 <Route path="/accounts/statements" element={<FinStatements/>}/>
                 <Route path="/accounts/statements/:id" element={<FinStatementDetail/>}/>
+                <Route path="/accounts/compliance" element={<ComplianceCalendar/>}/>
                 <Route path="/accounts/gst" element={<TaxWorking kind="gst"/>}/>
                 <Route path="/accounts/tds" element={<TaxWorking kind="tds"/>}/>
                 <Route path="/accounts/tax/:id" element={<TaxPaperDetail/>}/>

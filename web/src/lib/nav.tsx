@@ -145,6 +145,7 @@ export const NAV: NavSection[] = [
       {key:"/accounts/cash-flow",label:"Cash Flow Statement",ready:true,group:"Statements",srs:"AC-10"},
       {key:"/accounts/statements",label:"Signed Statements",ready:true,group:"Statements"},
       {key:"/accounts/forecasts",label:"Forecasting",ready:true,group:"Statements",srs:"AC-11"},
+      {key:"/accounts/compliance",label:"Compliance & Payment Calendar",ready:true,group:"Compliance"},
       {key:"/accounts/gst",label:"GSTR-1 / 2 / 3B",ready:true,group:"Compliance",srs:"AC-06"},
       {key:"/accounts/tds",label:"TDS & GST-TDS",ready:true,group:"Compliance"},
       {key:"/accounts/tally",label:"Tally Export",ready:true,group:"Compliance",srs:"TL-01"},

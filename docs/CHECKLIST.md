@@ -233,6 +233,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~HR-10a Attendance punch location: In / Out location pe click → Google Maps pe exact jagah~~ ✅
 - ~~LB-04a Labour attendance GPS: QR scan + roster save pe location, site se doori, click → Google Maps~~ ✅
 - ~~PR-01a Site location set karna aasaan: "Use my current location" button ya Google Maps link paste; Sites list me map link~~ ✅
+- ~~AC-06b Compliance & payment calendar: GST / TDS / PF / ESI / PT / 26Q / 24Q / 16A / advance tax / annual filings + vendor bill payments (MSME 45 din), Mark done with ARN / challan, Accounts ko reminder~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

@@ -1,6 +1,6 @@
 """Accounts API — statements (AC-07 / 09 / 10, ⭐ project P&L), expense tracking (AC-12), GST / TDS working papers (AC-06, ⭐),
 forecasting (AC-11) and the Tally export (TL-01)."""
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.http import Http404, HttpResponse
@@ -11,7 +11,7 @@ from rest_framework.response import Response
 from core.api.idempotency import idempotent
 from core.services import DomainError, business_date, audit
 from sales.api import csv_response
-from . import services as svc, statements as st, tax, forecast as fc, tally as tl
+from . import services as svc, statements as st, tax, forecast as fc, tally as tl, compliance as cmp
 from .api import Base, Act, history, dparam, acct_ref
 from .models import GlAccount, Z
 from .report_models import FinancialStatement, TaxWorkingPaper, ForecastScenario, TallyBatch, TallyLedgerMap
@@ -22,6 +22,15 @@ def _month(request, key='month'):
     if not v: return business_date().replace(day=1)
     try: return date.fromisoformat(str(v)[:7] + '-01')
     except ValueError: raise DomainError('Use month YYYY-MM', field_errors={key: ['Invalid']})
+
+
+class FilingIn(serializers.Serializer):
+    form = serializers.CharField(max_length=20)
+    period = serializers.DateField()
+    filedOn = serializers.DateField()
+    ackNo = serializers.CharField(max_length=60, required=False, allow_blank=True, default='')
+    amount = serializers.DecimalField(max_digits=16, decimal_places=2, required=False, allow_null=True)
+    note = serializers.CharField(max_length=300, required=False, allow_blank=True, default='')
 
 
 class TransIn(serializers.Serializer):
@@ -202,6 +211,32 @@ class TaxViewSet(Base):
         return Response({**d, 'kind': kind, 'entity': {'id': str(e.pk), 'code': e.code, 'name': e.name, 'gstin': e.gstin}, 'entities': self.entities(),
                          'canPrepare': self.authz.check('tax_working', 'create_draft', entity_id=e.pk).allowed,
                          'papers': [self.out(o) for o in TaxWorkingPaper.objects.filter(entity=e, kind=kind, period_start=m).select_related('entity', 'created_by').order_by('-created_at')]})
+
+    @action(detail=False, methods=['get', 'post', 'delete'], url_path='compliance')
+    def compliance(self, request):
+        """⭐ Statutory compliance calendar: GET ?from=YYYY-MM&months=3; POST marks filed; DELETE ?form=&period= un-marks."""
+        if request.method == 'GET':
+            e = self.default_entity()
+            today = business_date()
+            start = _month(request, 'from') if request.query_params.get('from') else today.replace(day=1)
+            months = min(max(int(request.query_params.get('months') or 3), 1), 12)
+            end = start
+            for _ in range(months): end = cmp._next_month(end)
+            rows = cmp.calendar_for(e, start, end - timedelta(days=1), today)
+            # anything still overdue from the last 6 months stays on top
+            back = [r for r in cmp.calendar_for(e, start - timedelta(days=183), start - timedelta(days=1), today) if r['state'] == 'overdue']
+            pays = cmp.payments_due(e, start, end - timedelta(days=1), today)
+            items = sorted(back + rows + pays, key=lambda r: (r['state'] != 'overdue', r['due']))
+            return Response({'entity': {'id': str(e.pk), 'code': e.code, 'name': e.name}, 'entities': self.entities(), 'items': items,
+                             'forms': {k: v[0] for k, v in cmp.FORMS.items()},
+                             'canMark': self.authz.check('tax_working', 'create_draft', entity_id=e.pk).allowed})
+        e = self.entity(request.data.get('entityId') or request.query_params.get('entity'), 'create_draft')
+        if request.method == 'DELETE':
+            cmp.unmark(request.user, e, request.query_params.get('form'), date.fromisoformat(request.query_params.get('period', '')[:10]))
+            return Response(status=204)
+        ser = FilingIn(data=request.data); ser.is_valid(raise_exception=True); d = ser.validated_data
+        f = cmp.mark(request.user, e, d['form'], d['period'], d['filedOn'], d.get('ackNo', ''), d.get('amount'), d.get('note', ''))
+        return Response({'id': str(f.pk)}, status=201)
 
     @idempotent
     def create(self, request):

@@ -101,3 +101,20 @@ class TallyBatchItem(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['voucher'], condition=Q(live=True), name='one_live_tally_item_per_voucher')]
+
+
+class ComplianceFiling(models.Model):
+    """⭐ Statutory compliance calendar: a return / deposit marked done for a period (ack / challan no. kept for audit)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    form = models.CharField(max_length=20)  # gstr1 / gstr3b / tds_challan / pf_ecr / esi / pt / q26 / q24 / f16a / adv_tax / f16 / gstr9 / tax_audit / itr
+    period = models.DateField()  # first day of the month / quarter / FY the filing is for
+    filed_on = models.DateField()
+    ack_no = models.CharField(max_length=60, blank=True)
+    amount = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    note = models.CharField(max_length=300, blank=True)
+    filed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['entity', 'form', 'period'], name='unique_compliance_filing')]

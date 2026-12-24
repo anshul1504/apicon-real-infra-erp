@@ -71,9 +71,44 @@ jobs:
             -e CI_SHARD=${{ matrix.shard }}/4 -e REDIS_URL=redis://localhost:6379/0 -e EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend \
             bridgelink-backend:ci sh -c "python manage.py check && python manage.py makemigrations --check --dry-run && pytest -q -p no:cacheprovider -n 4 --dist loadfile"
 
+  smoke:
+    # fast gate for deploy (client: deployment must not wait for the full suite): system check, migrations, login + access
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: buildsmart
+          POSTGRES_USER: buildsmart
+          POSTGRES_PASSWORD: buildsmart
+        ports: ['5432:5432']
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          load: true
+          tags: bridgelink-backend:ci
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,scope=backend,mode=max
+      - name: Smoke checks (inside the production image)
+        run: |
+          docker run --rm --network host \
+            -e DJANGO_DEBUG=1 -e DJANGO_SECRET_KEY=ci-only-not-a-secret \
+            -e DATABASE_URL_HOST=localhost -e POSTGRES_DB=buildsmart -e POSTGRES_USER=buildsmart -e POSTGRES_PASSWORD=buildsmart \
+            -e REDIS_URL=redis://localhost:6379/0 -e EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend \
+            bridgelink-backend:ci sh -c "python manage.py check && python manage.py makemigrations --check --dry-run && pytest -q -p no:cacheprovider -n 4 iam/tests/test_auth.py iam/tests/test_role_access_audit.py core/tests/test_bootstrap_live.py core/tests/test_mail_routing.py"
+
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    needs: [web, backend]
+    needs: [web, smoke]  # the full backend suite runs alongside and reports, but does not hold the deploy
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment:

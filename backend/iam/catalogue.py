@@ -513,16 +513,34 @@ _audit_roles(ROLES)
 # Structure design engineer (client request 2026-12-22): HO bridge design team prepares and revises drawings, design quantities
 # (estimates) and material estimates for submission to the project manager; reads the project master, WBS, schedules, DPRs and
 # the bridge register so designs follow site progress. No approval, issue, purchase or pay authority.
+# ⭐ Client request (Sumit Chouhan, Omkareshwar): designers also run the site paperwork of their projects —
+# weekly / monthly progress report and material planning (Projects), site handling (Work & Contractors),
+# QAP (Quality), and purchase bills for the PWD RA bill (Sales & Billing). Drawings / estimates keep their own rules above.
+_X = ['export']
+_DESIGN_SITE = {
+    'dpr': ('project', DRAFT + _X), 'schedule': ('project', VIEW + ['progress']), 'budget': ('project', VIEW),
+    'material_request': ('project', DRAFT), 'material_report': ('project', VIEW + _X), 'consumption_report': ('project', VIEW + _X),
+    'stock_lot': ('project', VIEW), 'material_bill': ('project', VIEW + _X), 'goods_receipt': ('project', VIEW), 'purchase_order': ('project', VIEW),
+    'work_order': ('project', VIEW + _X), 'wo_variation': ('project', VIEW), 'labour_report': ('project', DRAFT + _X),
+    'measurement': ('project', DRAFT + _X), 'contract_attendance': ('project', DRAFT), 'contract_document': ('project', VIEW + _X),
+    'contract_schedule': ('project', VIEW + _X), 'contracts_mis': ('project', VIEW + _X), 'contractor_bill': ('project', VIEW + _X),
+    'completion_certificate': ('project', VIEW + _X), 'wo_snag': ('project', VIEW + ['create_draft']),
+    'bridge_quality_plan': ('project', DRAFT + _X), 'bridge_quality_record': ('project', DRAFT + _X + ['execute']),
+    'qc_inspection': ('project', DRAFT + _X), 'qc_template': ('project', VIEW + _X), 'quality_snag': ('project', DRAFT + _X),
+    'sales_order': ('project', VIEW), 'client_measurement': ('project', DRAFT + _X), 'ra_bill': ('project', ['list', 'view', 'create_draft', 'edit_draft', 'export']),
+    'client_certificate': ('project', VIEW), 'sales_mis': ('project', VIEW + _X),
+}
 ROLES['STRUCTURAL_DESIGN_ENGINEER'] = ('Structure design engineer', False, False,
     'Bridge structural design: drafts and revises drawings, design quantities and material estimates for PM approval; reads '
     'project master, WBS, schedules, DPRs and the bridge register.',
     {**MASTER_VIEW, 'drawing': ('project', DRAFT), 'estimate': ('project', DRAFT + ['export']), 'material_estimate': ('project', DRAFT),
      'bridge_register': ('project', VIEW), 'schedule': ('project', VIEW), 'dpr': ('project', VIEW), 'project_master': ('project', VIEW),
-     'resource_rate': ('entity', VIEW)})
+     'resource_rate': ('entity', VIEW), **_DESIGN_SITE})
 # Assistant structure designer: prepares drawing / quantity drafts for the design engineer; cannot submit them for approval.
 _PREP = ['list', 'view', 'create_draft', 'edit_draft']
 ROLES['ASSISTANT_STRUCTURAL_DESIGNER'] = ('Assistant structure designer', False, False,
     'Prepares drawing, design-quantity and material-estimate drafts for the structure design engineer (no submit); reads project '
     'master, WBS, schedules, DPRs and the bridge register.',
     {**MASTER_VIEW, 'drawing': ('project', _PREP), 'estimate': ('project', _PREP), 'material_estimate': ('project', _PREP),
-     'bridge_register': ('project', VIEW), 'schedule': ('project', VIEW), 'dpr': ('project', VIEW), 'project_master': ('project', VIEW)})
+     'bridge_register': ('project', VIEW), 'schedule': ('project', VIEW), 'dpr': ('project', VIEW), 'project_master': ('project', VIEW),
+     **_DESIGN_SITE})

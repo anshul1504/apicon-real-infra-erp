@@ -37,6 +37,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Project form: chainage from/to removed, Location map link added~~ ✅
 - ~~Project register: filter by work type~~ ✅
 - ~~Role access audit across all 42 role templates (menus follow grants; registers open only with a view grant)~~ ✅
+- ~~Designers' site access: weekly/monthly report & material planning, site handling, QAP, RA-bill purchase bills (client note, Omkareshwar)~~ ✅
 - ~~Masters: items, categories, UOM, conversions, warehouses, bins, WBS, accounts skeleton~~ ✅
 - ~~Document numbering (PREFIX/ENTITY/FY/#####)~~ ✅
 - ~~Approval workflow engine (templates, stages, SLA, self-approval block)~~ ✅

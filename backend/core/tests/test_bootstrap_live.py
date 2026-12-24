@@ -42,7 +42,11 @@ def test_sync_roles_installs_structure_design_engineer(db):
     r = Role.objects.get(code="STRUCTURAL_DESIGN_ENGINEER")
     acts = set(RoleGrant.objects.filter(role=r, resource="drawing").values_list("action", flat=True))
     assert r.name == "Structure design engineer" and {"create_draft", "submit"} <= acts and "approve" not in acts and "issue" not in acts
-    assert not RoleGrant.objects.filter(role=r, resource="purchase_order").exists()
+    po = set(RoleGrant.objects.filter(role=r, resource="purchase_order").values_list("action", flat=True))
+    assert po == {"list", "view"}  # site paperwork reads purchase bills; buying stays with procurement
+    ra = set(RoleGrant.objects.filter(role=r, resource="ra_bill").values_list("action", flat=True))
+    assert "create_draft" in ra and "submit" not in ra and "dispatch" not in ra
+    assert {"create_draft", "submit"} <= set(RoleGrant.objects.filter(role=r, resource="bridge_quality_plan").values_list("action", flat=True))
     a = set(RoleGrant.objects.filter(role_id="ASSISTANT_STRUCTURAL_DESIGNER", resource="drawing").values_list("action", flat=True))
     assert "create_draft" in a and "submit" not in a
     call_command("sync_roles")  # idempotent

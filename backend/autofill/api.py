@@ -10,7 +10,7 @@ from rest_framework.response import Response
 
 from core.services import DomainError
 
-from . import imports, ocr, services as svc, voice
+from . import imports, onboarding, ocr, services as svc, voice
 from .models import IMPORT_KINDS, METRIC_FORMS, OCR_DOC_TYPES, OUTCOMES, RECENT_KINDS, SOURCE_LABELS, SOURCES, TEMPLATE_FORMS, ImportJob
 
 
@@ -129,6 +129,31 @@ class ImportViewSet(viewsets.ViewSet):
         r = HttpResponse(imports.template_csv(kind), content_type='text/csv; charset=utf-8')
         r['Content-Disposition'] = f'attachment; filename="{kind}-import-template.csv"'
         return r
+
+
+class OnboardingViewSet(viewsets.ViewSet):
+    """AUTO-06 go-live workbook: download (one sheet per department) → check all sheets → import all valid rows."""
+    parser_classes = [MultiPartParser, FormParser, JSONParser]
+
+    def list(self, request):
+        r = HttpResponse(onboarding.workbook(request.user), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        r['Content-Disposition'] = 'attachment; filename="BridgeLink-go-live-data.xlsx"'
+        return r
+
+    @action(detail=False, methods=['post'])
+    def check(self, request):
+        f = request.FILES.get('file')
+        if not f: raise DomainError('Choose a file', field_errors={'file': ['Required']})
+        jobs = onboarding.check(request.user, f.name, f.read())
+        return Response({'jobs': [imports.job_out(j, rows=True) for j in jobs]}, status=201)
+
+    @action(detail=False, methods=['post'])
+    def commit(self, request):
+        f = request.FILES.get('file')
+        if not f: raise DomainError('Choose a file', field_errors={'file': ['Required']})
+        ids = [_uuid(x) for x in str(request.data.get('jobIds', '')).split(',') if x.strip()]
+        jobs = onboarding.commit(request.user, ids, f.name, f.read())
+        return Response({'jobs': [imports.job_out(j, rows=True) for j in jobs]})
 
 
 class ExtractIn(serializers.Serializer):

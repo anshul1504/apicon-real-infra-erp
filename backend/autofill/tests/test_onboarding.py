@@ -1,0 +1,90 @@
+"""AUTO-06 go-live workbook: download per-department sheets, check everything in one rolled-back pass, import, re-run skips."""
+import io
+from datetime import timedelta
+
+import openpyxl
+import pytest
+from django.utils import timezone
+
+from core.models import LegalEntity, Project, Site
+from hr.models import Employee
+from hr.time_models import LeaveLedger
+from masters.models import Item
+from vendors.models import Vendor
+
+pytestmark = pytest.mark.django_db
+
+
+def _up(c, url, wb_bytes, **data):
+    f = io.BytesIO(wb_bytes); f.name = 'go-live.xlsx'
+    return c.post(url, {'file': f, **data}, format='multipart')
+
+
+def _put(ws, row):
+    heads = [str(c.value or '').rstrip(' *') for c in ws[1]]
+    r = ws.max_row + 1
+    for k, v in row.items(): ws.cell(row=r, column=heads.index(k) + 1, value=v)
+
+
+def test_go_live_workbook_check_then_import_fills_gaps_and_rerun_skips(client_for):
+    from hr.tests.test_hr import employee
+    old = employee(client_for, first='Mohan', uan='', bankAccount='', ifsc='', bankName='', mobile='', pfApplicable=False)
+    sa = client_for('superadmin')
+    assert client_for('eng.sky').get('/api/v1/go-live-data').status_code == 403
+    r = sa.get('/api/v1/go-live-data')
+    assert r.status_code == 200
+    wb = openpyxl.load_workbook(io.BytesIO(r.content))
+    assert wb.sheetnames[:2] == ['Read me', 'Company'] and {'Employees', 'Leave opening', 'Vendors', 'Items', 'Labour workers', 'Lists'} <= set(wb.sheetnames)
+    sky = Project.objects.get(code='SKY')
+    ent = sky.entity.code
+    emp_rows = {ws_row[0].value: ws_row for ws_row in wb['Employees'].iter_rows(min_row=2)}
+    assert old['code'] in emp_rows and 'bank' in emp_rows[old['code']][-1].value  # prefilled with "still missing"
+    # fill gaps of the existing employee: bank + UAN; a blank cell keeps the old value
+    heads = [str(c.value or '').rstrip(' *') for c in wb['Employees'][1]]
+    row = emp_rows[old['code']]
+    row[heads.index('Bank account no.')].value = '123456789012'
+    row[heads.index('IFSC')].value = 'HDFC0001234'
+    row[heads.index('UAN')].value = '100200300999'
+    _put(wb['Company'], {'Company code': ent, 'City': 'Indore'})
+    _put(wb['Projects'], {'Company': ent, 'Project code': 'OMK2', 'Project name': 'Omkareshwar approach', 'Client authority': 'STATE_PWD',
+                          'Work type': 'FOB', 'Contract mode': 'ITEM_RATE', 'Contract value (₹)': '12,50,000'})
+    _put(wb['Sites'], {'Project code': 'OMK2', 'Site code': 'S1', 'Site name': 'Ghat side', 'Latitude': '22.24', 'Longitude': '76.15'})  # project from 2 sheets up
+    _put(wb['Employees'], {'Employee code': 'NEW-001', 'Company': ent, 'First name': 'Kavita', 'Designation': 'Store keeper', 'Department': 'Stores',
+                           'Date of joining': (timezone.localdate() - timedelta(days=10)).strftime('%d-%m-%Y'), 'Basic per month (₹)': '18000'})
+    _put(wb['Employees'], {'Employee code': 'NEW-002', 'Company': ent, 'First name': 'Bad', 'Designation': 'X', 'Department': 'canteen', 'Date of joining': '31-02-2026'})
+    lv = wb['Leave opening']
+    lh = [str(c.value or '').rstrip(' *') for c in lv[1]]
+    for lr in lv.iter_rows(min_row=2):
+        if lr[0].value == old['code']: lr[lh.index('CL')].value, lr[lh.index('EL')].value = 3, 12.5
+    _put(wb['Vendors'], {'Company': ent, 'Legal name': 'Narmada Cement Traders', 'Vendor type': 'supplier', 'GSTIN': '23ABCDE1234F1Z5', 'PAN': 'ABCDE1234F',
+                         'Contact person': 'Ramesh', 'Contact mobile': '9876500000'})
+    _put(wb['Items'], {'Item code': 'TMT-12', 'Item name': 'TMT bar 12mm', 'Unit': 'MT', 'HSN': '7214'})
+    buf = io.BytesIO(); wb.save(buf); data = buf.getvalue()
+
+    c = _up(sa, '/api/v1/go-live-data/check', data)
+    assert c.status_code == 201, c.data
+    jobs = {j['kind']: j for j in c.data['jobs']}
+    assert jobs['sites']['valid'] == 1 and jobs['projects']['valid'] == 1, jobs['sites']['rows']
+    emp_st = {x['data'].get('employeecode'): x for x in jobs['employees']['rows']}
+    assert emp_st[old['code']]['status'] == 'valid' and emp_st['NEW-001']['status'] == 'valid'
+    assert {e['field'] for e in emp_st['NEW-002']['errors']} >= {'department'}
+    assert emp_st[old['code']]['data']['bankaccount'] == 'XXXX9012'
+    assert jobs['company']['valid'] == 1 and jobs['leave_opening']['valid'] == 1 and jobs['vendors']['valid'] == 1 and jobs['items']['valid'] == 1
+    # check wrote nothing
+    assert not Project.objects.filter(code='OMK2').exists() and not Employee.objects.filter(code='NEW-001').exists() and not Vendor.objects.filter(legal_name='Narmada Cement Traders').exists()
+    assert Employee.objects.get(pk=old['id']).bank_account == ''
+
+    ids = ','.join(j['id'] for j in c.data['jobs'])
+    m = _up(sa, '/api/v1/go-live-data/commit', data, jobIds=ids)
+    assert m.status_code == 200, m.data
+    e = Employee.objects.get(pk=old['id'])
+    assert (e.bank_account, e.ifsc, e.uan, e.first_name) == ('123456789012', 'HDFC0001234', '100200300999', 'Mohan')
+    assert Employee.objects.get(code='NEW-001').status == 'draft'
+    assert Site.objects.filter(project__code='OMK2', code='S1').exists() and LegalEntity.objects.get(code=ent).city == 'Indore'
+    assert sorted(LeaveLedger.objects.filter(employee=e, kind='opening').values_list('leave_type__code', 'units')) == [('CL', 3), ('EL', 12.5)]
+    assert Item.objects.filter(code='TMT-12').exists() and Vendor.objects.get(legal_name='Narmada Cement Traders').contacts.count() == 1
+    assert _up(sa, '/api/v1/go-live-data/commit', data, jobIds=ids).data['code'] == 'ALREADY_COMMITTED'
+    # same file again: everything already there is skipped, nothing is created twice
+    again = {j['kind']: j for j in _up(sa, '/api/v1/go-live-data/check', data).data['jobs']}
+    assert again['projects']['valid'] == 0 and again['projects']['duplicates'] == 1 and again['leave_opening']['valid'] == 0
+    assert again['employees']['valid'] == 0 and again['employees']['errors'] == 1, [(x['data'].get('employeecode'), x['errors']) for x in again['employees']['rows'] if x['errors']]  # only the bad row remains

@@ -10,11 +10,12 @@ def extend_roles(roles):
 
 
 def register(router):
-    from .api import ExtractionViewSet, ImportViewSet, MetricViewSet, ProvenanceViewSet, RecentViewSet, TemplateViewSet, VoiceViewSet
+    from .api import ExtractionViewSet, ImportViewSet, MetricViewSet, OnboardingViewSet, ProvenanceViewSet, RecentViewSet, TemplateViewSet, VoiceViewSet
     router.register('field-provenance', ProvenanceViewSet, basename='field-provenance')
     router.register('recent-selections', RecentViewSet, basename='recent-selection')
     router.register('form-templates', TemplateViewSet, basename='form-template')
     router.register('import-jobs', ImportViewSet, basename='import-job')
+    router.register('go-live-data', OnboardingViewSet, basename='go-live-data')
     router.register('document-extractions', ExtractionViewSet, basename='document-extraction')
     router.register('voice-drafts', VoiceViewSet, basename='voice-draft')
     router.register('form-metrics', MetricViewSet, basename='form-metric')

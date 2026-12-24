@@ -1,0 +1,582 @@
+"""AUTO-06 go-live data workbook: one Excel file with a sheet per department, checked and imported in one go.
+
+* Download: Read me + Company, Projects, Sites, Employees, Leave opening, Holidays, Vendors, Items, Labour workers + Lists
+  (valid codes). Company and Employees come pre-filled with what BridgeLink already holds, so departments only fill the gaps.
+* Check: every sheet runs through the real services in dependency order inside ONE transaction that is always rolled back,
+  so a site can refer to a project added two sheets earlier. One ImportJob per sheet records per-row results.
+* Import: the same file again (checksum must match); sheets commit in the same order. Re-running a corrected file skips
+  rows already imported (row fingerprints) and rows that already exist in BridgeLink.
+* Existing records are only filled in: a blank cell never clears a value. Identity numbers are masked in stored rows.
+"""
+import hashlib
+import io
+import re
+from datetime import date
+from decimal import Decimal, InvalidOperation
+
+from django.db import transaction
+from django.utils import timezone
+
+from core.services import DomainError, audit
+from iam.authz import Authz
+
+from . import imports as im
+from .models import ImportJob
+
+UPLOAD_ROLES = ('SUPER_ADMIN', 'ORG_ADMIN', 'HR_ADMIN')
+BRAND = '465AA3'
+
+
+def _norm(v): return re.sub(r'[^a-z0-9]', '', str(v or '').lower())
+def _code(v): return re.sub(r'[\s\-]+', '_', str(v or '').strip()).upper()
+def _low(v): return re.sub(r'[\s\-]+', '_', str(v or '').strip()).lower()
+
+
+def _money(v, field):
+    v = str(v or '').replace(',', '').replace('₹', '').strip()
+    if not v: return None
+    try: d = Decimal(v)
+    except InvalidOperation: raise DomainError('Row has errors', field_errors={field: ['Not a number']})
+    if d < 0: raise DomainError('Row has errors', field_errors={field: ['Cannot be negative']})
+    return d
+
+
+def _entity(user, code, field='company'):
+    from core.models import LegalEntity
+    if not code: raise DomainError('Row has errors', field_errors={field: ['Required']})
+    e = LegalEntity.objects.filter(org_id=user.org_id, code__iexact=code.strip(), is_active=True).first()
+    if not e: raise DomainError('Row has errors', field_errors={field: [f'Unknown company code "{code}" (see Lists)']})
+    return e
+
+
+def _project(user, code, field='project'):
+    from core.models import Project
+    p = Project.objects.filter(org_id=user.org_id, code__iexact=(code or '').strip()).first()
+    if not p: raise DomainError('Row has errors', field_errors={field: [f'Unknown project code "{code}"' if code else 'Required']})
+    return p
+
+
+def _site(project, code, field='site'):
+    from core.models import Site
+    if not code: return None
+    s = Site.objects.filter(project=project, code__iexact=code.strip()).first()
+    if not s: raise DomainError('Row has errors', field_errors={field: [f'Site "{code}" is not a site of {project.code}']})
+    return s
+
+
+def _choice(v, allowed, field, up=True):
+    if not v: return ''
+    c = _code(v) if up else _low(v)
+    if c not in allowed: raise DomainError('Row has errors', field_errors={field: [f'"{v}" is not one of: {", ".join(allowed)}']})
+    return c
+
+
+# ---- sheet kinds ---------------------------------------------------------------------------------------------------------
+class CompanyKind:
+    label, sheet, dept = 'Company details', 'Company', 'Management / Accounts'
+    columns = [('companycode', 'Company code', True, 'Do not change; one row per company'), ('companyname', 'Company name', False, ''),
+               ('legaltype', 'Legal type', False, 'Pvt Ltd / LLP / Partnership / Proprietorship'), ('gstin', 'GSTIN', False, '15 characters'),
+               ('pan', 'PAN', False, 'ABCDE1234F'), ('cin', 'CIN', False, ''), ('registrationnumber', 'Registration no.', False, ''),
+               ('address', 'Registered address', False, ''), ('city', 'City', False, ''), ('state', 'State', False, ''), ('pincode', 'PIN code', False, '6 digits'),
+               ('email', 'Email', False, ''), ('phone', 'Phone', False, ''), ('website', 'Website', False, 'https://…')]
+    sensitive = []
+    FIELDS = {'companyname': 'name', 'legaltype': 'legal_type', 'gstin': 'gstin', 'pan': 'pan', 'cin': 'cin', 'registrationnumber': 'registration_number',
+              'address': 'address', 'city': 'city', 'state': 'state', 'pincode': 'pincode', 'email': 'email', 'phone': 'phone', 'website': 'website'}
+
+    def allowed(self, user, authz, job): return authz.has_any_role('SUPER_ADMIN', 'ORG_ADMIN')
+
+    def create(self, user, authz, job, r):
+        from django.core.exceptions import ValidationError
+        from django.core.validators import EmailValidator, URLValidator
+        from vendors.services import GSTIN_RE, PAN_RE
+        e = _entity(user, r.get('companycode'), 'companycode')
+        errs, changed = {}, []
+        for col, f in self.FIELDS.items():
+            v = (r.get(col) or '').strip()
+            if not v: continue
+            if f in ('gstin', 'pan'): v = v.upper()
+            if f == 'gstin' and not GSTIN_RE.match(v): errs[col] = ['GSTIN must be 15 characters, e.g. 23ABCDE1234F1Z5']
+            if f == 'pan' and not PAN_RE.match(v): errs[col] = ['PAN must look like ABCDE1234F']
+            if f == 'pincode' and not re.fullmatch(r'[1-9][0-9]{5}', v): errs[col] = ['6-digit PIN code']
+            try:
+                if f == 'email': EmailValidator()(v)
+                if f == 'website': URLValidator()(v)
+            except ValidationError: errs[col] = ['Invalid']
+            if getattr(e, f) != v: setattr(e, f, v); changed.append(f)
+        if errs: raise DomainError('Row has errors', field_errors=errs)
+        if not changed: raise im.Exists(e.code)
+        e.save()
+        audit('entity.update', e, actor=user, data={'fields': changed, 'source': 'onboarding import'})
+        return e.pk, e.code
+
+
+class ProjectKind:
+    label, sheet, dept = 'Projects', 'Projects', 'Planning / Management'
+    columns = [('company', 'Company', True, 'Company code (Lists)'), ('projectcode', 'Project code', True, 'A–Z 0–9 - _'), ('projectname', 'Project name', True, ''),
+               ('clientname', 'Client name', False, 'e.g. MPRDC Bhopal'), ('clientauthority', 'Client authority', True, 'Lists'), ('worktype', 'Work type', True, 'Lists'),
+               ('contractmode', 'Contract mode', True, 'Lists'), ('contractvalue', 'Contract value (₹)', False, ''), ('startdate', 'Start date', False, 'DD-MM-YYYY'),
+               ('enddate', 'Completion date', False, 'DD-MM-YYYY'), ('state', 'State', False, ''), ('district', 'District', False, ''), ('location', 'Location', False, ''),
+               ('maplink', 'Map link', False, 'Google Maps link')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True  # per row: project create permission in that company
+
+    def create(self, user, authz, job, r):
+        from core.models import Project
+        from projects import project_master as pm
+        from projects.models import CLIENT_AUTHORITIES, CONTRACT_MODES, WORK_TYPES
+        e = _entity(user, r.get('company'))
+        code = (r.get('projectcode') or '').strip().upper()
+        if code and Project.objects.filter(entity=e, code__iexact=code).exists(): raise im.Exists(code)
+        d = {'code': code, 'name': r.get('projectname', ''), 'client_name': r.get('clientname', ''),
+             'client_authority': _choice(r.get('clientauthority'), CLIENT_AUTHORITIES, 'clientauthority') or 'OTHER',
+             'work_type': _choice(r.get('worktype'), WORK_TYPES, 'worktype') or 'OTHER',
+             'contract_mode': _choice(r.get('contractmode'), CONTRACT_MODES, 'contractmode') or 'ITEM_RATE',
+             'contract_value': _money(r.get('contractvalue'), 'contractvalue'), 'start_date': im._date(r.get('startdate')), 'end_date': im._date(r.get('enddate')),
+             'state': r.get('state', ''), 'district': r.get('district', ''), 'location': r.get('location', ''), 'map_link': r.get('maplink', '')}
+        p = pm.create(user, authz, e.pk, d, reason='Onboarding import')
+        return p.pk, p.code
+
+
+class SiteKind:
+    label, sheet, dept = 'Project sites', 'Sites', 'Planning / Site'
+    columns = [('project', 'Project code', True, ''), ('sitecode', 'Site code', True, 'e.g. S1, PIER-12'), ('sitename', 'Site name', True, ''),
+               ('address', 'Address', False, ''), ('latitude', 'Latitude', False, 'e.g. 22.2453'), ('longitude', 'Longitude', False, 'e.g. 76.1512'),
+               ('geofencem', 'Attendance radius (m)', False, 'Default 300')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from core.models import Site
+        from projects import project_master as pm
+        p = _project(user, r.get('project'))
+        code = (r.get('sitecode') or '').strip().upper()
+        if not code or not r.get('sitename'): raise DomainError('Row has errors', field_errors={k: ['Required'] for k in ('sitecode', 'sitename') if not r.get(k)})
+        if Site.objects.filter(project=p, code__iexact=code).exists(): raise im.Exists(f'{p.code}/{code}')
+        lat, lng = _money(r.get('latitude'), 'latitude'), _money(r.get('longitude'), 'longitude')
+        g = _money(r.get('geofencem'), 'geofencem')
+        s = pm.add_site(user, authz, p, code, r['sitename'], r.get('address', ''), lat, lng, int(g) if g else 300)
+        return s.pk, f'{p.code}/{s.code}'
+
+
+class EmployeeKind:
+    label, sheet, dept = 'Employees (HR)', 'Employees', 'HR'
+    columns = [('employeecode', 'Employee code', True, 'Existing code = fill in details; new code = new employee (draft)'), ('company', 'Company', True, 'Company code'),
+               ('firstname', 'First name', True, ''), ('lastname', 'Last name', False, ''), ('designation', 'Designation', True, ''),
+               ('department', 'Department', True, 'Lists'), ('grade', 'Grade', False, 'Lists'), ('employmenttype', 'Employment type', False, 'Lists (default permanent)'),
+               ('dateofjoining', 'Date of joining', True, 'DD-MM-YYYY'), ('mobile', 'Mobile', False, '10 digits'), ('officialemail', 'Official email', False, ''),
+               ('personalemail', 'Personal email', False, ''), ('dateofbirth', 'Date of birth', False, 'DD-MM-YYYY'), ('gender', 'Gender', False, 'male / female / other'),
+               ('fathername', "Father's name", False, ''), ('address', 'Address', False, ''), ('pan', 'PAN', False, ''), ('aadhaar', 'Aadhaar', False, '12 digits (only last 4 kept)'),
+               ('uan', 'UAN', False, '12 digits'), ('esicno', 'ESIC no.', False, ''), ('bankname', 'Bank name', False, ''), ('bankaccount', 'Bank account no.', False, ''),
+               ('ifsc', 'IFSC', False, 'SBIN0001234'), ('ctcannual', 'CTC per year (₹)', False, ''), ('basicmonthly', 'Basic per month (₹)', False, 'Required for salary'),
+               ('hramonthly', 'HRA per month (₹)', False, ''), ('conveyancemonthly', 'Conveyance per month (₹)', False, ''),
+               ('specialmonthly', 'Special allowance per month (₹)', False, ''), ('othermonthly', 'Other allowance per month (₹)', False, ''),
+               ('pfapplicable', 'PF applicable', False, 'yes / no (default yes)'), ('esiapplicable', 'ESI applicable', False, 'yes / no (default no)'),
+               ('project', 'Project code', False, 'New employees only; existing ones move by transfer'), ('site', 'Site code', False, ''),
+               ('missing', 'Still missing (info)', False, 'Filled by BridgeLink; ignored on import')]
+    sensitive = ['pan', 'aadhaar', 'bankaccount']
+    TEXT = {'firstname': 'first_name', 'lastname': 'last_name', 'designation': 'designation', 'mobile': 'mobile', 'officialemail': 'official_email',
+            'personalemail': 'personal_email', 'fathername': 'father_name', 'address': 'address', 'pan': 'pan', 'uan': 'uan', 'esicno': 'esic_no',
+            'bankname': 'bank_name', 'bankaccount': 'bank_account', 'ifsc': 'ifsc'}
+    MONEY = {'ctcannual': 'ctc_annual', 'basicmonthly': 'basic_monthly', 'hramonthly': 'hra_monthly', 'conveyancemonthly': 'conveyance_monthly',
+             'specialmonthly': 'special_monthly', 'othermonthly': 'other_monthly'}
+
+    def allowed(self, user, authz, job): return True  # per row: HR create / correct permission on that employee
+
+    def _data(self, r, new):
+        from hr.models import DEPARTMENTS, EMPLOYMENT_TYPES, GENDERS, GRADES
+        d, errs = {}, {}
+        for col, f in self.TEXT.items():
+            v = (r.get(col) or '').strip()
+            if v: d[f] = v.upper() if f in ('pan', 'ifsc') else v
+        if d.get('mobile'):
+            d['mobile'] = re.sub(r'\D', '', d['mobile'])[-10:]
+            if len(d['mobile']) != 10: errs['mobile'] = ['10-digit mobile']
+        if d.get('bank_account'): d['bank_account'] = re.sub(r'\s', '', d['bank_account'])
+        if r.get('aadhaar'): d['aadhaar'] = re.sub(r'\D', '', r['aadhaar'])
+        for col, f in self.MONEY.items():
+            try:
+                v = _money(r.get(col), col)
+                if v is not None: d[f] = v
+            except DomainError as e: errs.update(e.field_errors)
+        for col, f, allowed in (('department', 'department', DEPARTMENTS), ('employmenttype', 'employment_type', EMPLOYMENT_TYPES), ('gender', 'gender', GENDERS)):
+            try:
+                v = _choice(r.get(col), allowed, col, up=False)
+                if v: d[f] = v
+            except DomainError as e: errs.update(e.field_errors)
+        if r.get('grade'):
+            g = r['grade'].strip().upper()
+            if g in GRADES: d['grade'] = g
+            else: errs['grade'] = [f'One of {", ".join(GRADES)}']
+        for col, f in (('dateofjoining', 'date_of_joining'), ('dateofbirth', 'date_of_birth')):
+            try:
+                v = im._date(r.get(col))
+                if v: d[f] = v
+            except DomainError: errs[col] = ['Invalid date (DD-MM-YYYY)']
+        for col, f in (('pfapplicable', 'pf_applicable'), ('esiapplicable', 'esi_applicable')):
+            if r.get(col): d[f] = im._yes(r[col])
+        if new:
+            for col in ('firstname', 'designation', 'department', 'dateofjoining'):
+                if not r.get(col): errs.setdefault(col, ['Required'])
+        if errs: raise DomainError('Row has errors', field_errors=errs)
+        return d
+
+    def create(self, user, authz, job, r):
+        from hr import services as hs
+        from hr.models import Employee
+        code = (r.get('employeecode') or '').strip()
+        if not code: raise DomainError('Row has errors', field_errors={'employeecode': ['Required']})
+        e = Employee.objects.filter(org_id=user.org_id, code__iexact=code).exclude(status__in=['cancelled', 'rejected']).first()
+        if e:
+            d = self._data(r, new=False)
+            if 'aadhaar' in d and hs.aadhaar_hash(d['aadhaar']) == e.aadhaar_hash: d.pop('aadhaar')
+            d = {k: v for k, v in d.items() if k == 'aadhaar' or getattr(e, k) != v}
+            if not d: raise im.Exists(e.code)
+            if e.status == 'draft': e = hs.employee_update(user, authz, e, e.version, d)
+            else: e = hs.employee_correct(user, authz, e, e.version, d, reason='Go-live data import')
+            return e.pk, e.code
+        entity = _entity(user, r.get('company'))
+        d = self._data(r, new=True)
+        d['code'] = code
+        if r.get('project'):
+            d['project'] = _project(user, r['project'])
+            if d['project'].entity_id != entity.pk: raise DomainError('Row has errors', field_errors={'project': ['Project belongs to another company']})
+            d['site'] = _site(d['project'], r.get('site'))
+        e = hs.employee_create(user, authz, entity, d)
+        return e.pk, e.code
+
+
+class LeaveOpeningKind:
+    label, sheet, dept = 'Leave opening balance (HR)', 'Leave opening', 'HR'
+    CODES = ['CL', 'SL', 'EL', 'CO']
+    columns = [('employeecode', 'Employee code', True, ''), ('employeename', 'Employee name (info)', False, 'Ignored on import'),
+               ('asondate', 'Balance as on', False, 'DD-MM-YYYY (default today)')] + [(c.lower(), c, False, 'Days left') for c in CODES]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from hr import access as acc
+        from hr.models import Employee
+        from hr.time_models import LeaveLedger, LeaveType
+        from hr.time_services import ensure_defaults
+        e = Employee.objects.filter(org_id=user.org_id, code__iexact=(r.get('employeecode') or '').strip(), status__in=['active', 'notice', 'draft']).first()
+        if not e: raise DomainError('Row has errors', field_errors={'employeecode': ['Unknown employee code' if r.get('employeecode') else 'Required']})
+        if not acc.can(authz, 'employee', 'approve', e): raise DomainError('Only HR admin can set opening leave balances', code='FORBIDDEN', field_errors={'employeecode': ['Not permitted']})
+        try: on = im._date(r.get('asondate')) or timezone.localdate()
+        except DomainError: raise DomainError('Row has errors', field_errors={'asondate': ['Invalid date']})
+        ensure_defaults(e.entity)
+        errs, made = {}, []
+        for c in self.CODES:
+            raw = (r.get(c.lower()) or '').strip()
+            if not raw: continue
+            try: units = Decimal(raw)
+            except InvalidOperation: errs[c.lower()] = ['Not a number']; continue
+            if units < 0 or units > 400: errs[c.lower()] = ['0 to 400 days']; continue
+            lt = LeaveType.objects.filter(entity=e.entity, code=c, is_active=True).first()
+            if not lt: errs[c.lower()] = ['Leave type not set up']; continue
+            if LeaveLedger.objects.filter(employee=e, leave_type=lt, kind='opening').exists(): errs[c.lower()] = ['Opening balance already entered']; continue
+            made.append(LeaveLedger(org_id=e.org_id, entity=e.entity, employee=e, leave_type=lt, kind='opening', units=units, on_date=on,
+                                    period_key=f'opening:{lt.code}', source='Go-live import', note='Opening balance', created_by=user))
+        if errs: raise DomainError('Row has errors', field_errors=errs)
+        if not made: raise im.Exists(e.code)
+        LeaveLedger.objects.bulk_create(made)
+        audit('leave.opening_import', e, actor=user, data={'types': [m.leave_type.code for m in made]})
+        return e.pk, e.code
+
+
+class HolidayKind:
+    label, sheet, dept = 'Holidays (HR)', 'Holidays', 'HR'
+    columns = [('company', 'Company', True, ''), ('date', 'Date', True, 'DD-MM-YYYY'), ('holiday', 'Holiday name', True, ''),
+               ('kind', 'Kind', False, 'national / festival / restricted / local'), ('project', 'Project code', False, 'Blank = whole company')]
+    sensitive = []
+
+    def allowed(self, user, authz, job): return authz.has_any_role('SUPER_ADMIN', 'ORG_ADMIN', 'HR_ADMIN')
+
+    def create(self, user, authz, job, r):
+        from hr.time_models import HOLIDAY_KINDS, Holiday
+        e = _entity(user, r.get('company'))
+        try: d = im._date(r.get('date'))
+        except DomainError: raise DomainError('Row has errors', field_errors={'date': ['Invalid date']})
+        if not d or not r.get('holiday'): raise DomainError('Row has errors', field_errors={k: ['Required'] for k in ('date', 'holiday') if not r.get(k)})
+        kind = _choice(r.get('kind'), HOLIDAY_KINDS, 'kind', up=False) or 'festival'
+        p = _project(user, r['project']) if r.get('project') else None
+        if Holiday.objects.filter(entity=e, project=p, date=d).exists(): raise im.Exists(str(d))
+        h = Holiday.objects.create(org_id=user.org_id, entity=e, project=p, date=d, name=r['holiday'][:120], kind=kind)
+        return h.pk, f'{d} {h.name}'
+
+
+class VendorKind:
+    label, sheet, dept = 'Vendors & contractors (Purchase)', 'Vendors', 'Purchase / Contracts'
+    TYPES = ['supplier', 'contractor', 'service', 'transporter', 'equipment']
+    columns = [('company', 'Company', True, ''), ('legalname', 'Legal name', True, 'As on GST certificate'), ('tradename', 'Trade name', False, ''),
+               ('vendortype', 'Vendor type', True, 'supplier / contractor / service / transporter / equipment'), ('pan', 'PAN', False, ''), ('gstin', 'GSTIN', False, ''),
+               ('msmeno', 'MSME / Udyam no.', False, ''), ('services', 'Supplies / work', False, 'e.g. Cement, TMT; Piling'), ('address', 'Address', False, ''),
+               ('city', 'City', False, ''), ('state', 'State', False, ''), ('pincode', 'PIN code', False, ''), ('contactname', 'Contact person', False, ''),
+               ('contactphone', 'Contact mobile', False, ''), ('contactemail', 'Contact email', False, ''), ('bankaccountname', 'Bank account name', False, ''),
+               ('bankaccountno', 'Bank account no.', False, ''), ('bankifsc', 'IFSC', False, ''), ('bankname', 'Bank name', False, '')]
+    sensitive = ['bankaccountno']
+
+    def allowed(self, user, authz, job): return True
+
+    def create(self, user, authz, job, r):
+        from vendors import services as vs
+        from vendors.models import Vendor
+        e = _entity(user, r.get('company'))
+        if not authz.check('vendor', 'create_draft', entity_id=e.pk).allowed: raise DomainError('You cannot add vendors in this company', code='FORBIDDEN', field_errors={'company': ['Not permitted']})
+        name = (r.get('legalname') or '').strip()
+        if not name: raise DomainError('Row has errors', field_errors={'legalname': ['Required']})
+        if Vendor.objects.filter(org_id=user.org_id, legal_name__iexact=name).exists(): raise im.Exists(name)
+        vtype = _choice(r.get('vendortype'), self.TYPES, 'vendortype', up=False)
+        if not vtype: raise DomainError('Row has errors', field_errors={'vendortype': ['Required']})
+        d = {'legal_name': name[:200], 'trade_name': r.get('tradename', '')[:200], 'vendor_type': vtype, 'pan': r.get('pan', ''), 'gstin': r.get('gstin', ''),
+             'msme_no': r.get('msmeno', '')[:30], 'services': r.get('services', '')[:300], 'address': r.get('address', '')[:300], 'city': r.get('city', '')[:80],
+             'state': r.get('state', '')[:80], 'pincode': r.get('pincode', ''), 'bank_account_name': r.get('bankaccountname', '')[:120],
+             'bank_account_no': r.get('bankaccountno', ''), 'bank_ifsc': r.get('bankifsc', ''), 'bank_name': r.get('bankname', '')[:120]}
+        if r.get('contactname'):
+            d['contacts'] = [{'name': r['contactname'][:120], 'phone': re.sub(r'\D', '', r.get('contactphone', ''))[-10:], 'email': r.get('contactemail', ''), 'is_primary': True}]
+        v = vs.create(user, entity=e, data=d)
+        return v.pk, v.document_no or v.legal_name
+
+
+class SheetItemKind(im.ItemKind):
+    sheet, dept = 'Items', 'Stores'
+    columns = [('code', 'Item code', True, 'e.g. CEM-OPC53'), ('name', 'Item name', True, ''), ('uom', 'Unit', True, 'Lists, e.g. BAG, MT, CUM'),
+               ('category', 'Category', False, 'Lists'), ('hsn', 'HSN', False, '4–8 digits'), ('lottracked', 'Lot tracked', False, 'yes / no')]
+
+    def create(self, user, authz, job, r):
+        from masters.models import Item
+        if r.get('code') and Item.objects.filter(org_id=user.org_id, code__iexact=r['code'].strip()).exists(): raise im.Exists(r['code'].upper())
+        return super().create(user, authz, job, r)
+
+
+WORKER_TITLES = {'name': 'Worker name', 'idtype': 'ID type', 'idnumber': 'ID number', 'trade': 'Trade', 'contractor': 'Contractor', 'site': 'Site code',
+              'fathername': "Father's name", 'gender': 'Gender', 'birthyear': 'Birth year', 'mobile': 'Mobile', 'paymode': 'Pay mode', 'banklast4': 'Bank a/c last 4',
+              'ifsc': 'IFSC', 'upiid': 'UPI ID', 'inductionon': 'Safety induction on', 'inductionvalidto': 'Induction valid to', 'bocwregno': 'BOCW reg. no.',
+              'bocwvalidto': 'BOCW valid to', 'pfapplicable': 'PF applicable', 'uan': 'UAN', 'esiapplicable': 'ESI applicable'}
+
+
+class SheetWorkerKind(im.WorkerKind):
+    sheet, dept = 'Labour workers', 'Site / Labour'
+    columns = [('project', 'Project code', True, '')] + [(c, WORKER_TITLES.get(c, c), req, hint.replace('Contractor vendor number, e.g. VND/APC/2026-27/00012', 'Contractor vendor no. or legal name'))
+                                                         for c, req, hint in im.WorkerKind.columns]
+
+    def allowed(self, user, authz, job): return True  # per row: labour create permission on that project
+
+
+SHEETS = [CompanyKind(), ProjectKind(), SiteKind(), EmployeeKind(), LeaveOpeningKind(), HolidayKind(), VendorKind(), SheetItemKind(), SheetWorkerKind()]
+KIND_OF = {'Company': 'company', 'Projects': 'projects', 'Sites': 'sites', 'Employees': 'employees', 'Leave opening': 'leave_opening', 'Holidays': 'holidays',
+           'Vendors': 'vendors', 'Items': 'items', 'Labour workers': 'labour_workers_sheet'}
+
+
+def register():
+    for k in SHEETS: im.KINDS.setdefault(KIND_OF[k.sheet], k)
+
+
+register()
+
+
+# ---- workbook ------------------------------------------------------------------------------------------------------------
+def _can_download(authz): return authz.has_any_role(*UPLOAD_ROLES)
+
+
+def _missing(e):
+    m = []
+    if e.basic_monthly <= 0: m.append('salary')
+    if not e.bank_account: m.append('bank')
+    if e.pf_applicable and not e.uan: m.append('UAN')
+    if not e.mobile: m.append('mobile')
+    if not e.date_of_birth: m.append('DOB')
+    if not e.pan: m.append('PAN')
+    return ', '.join(m)
+
+
+def _prefill(user):
+    from core.models import LegalEntity
+    from hr.models import Employee
+    ents = list(LegalEntity.objects.filter(org_id=user.org_id, is_active=True).order_by('code'))
+    company = [[x.code, x.name, x.legal_type, x.gstin, x.pan, x.cin, x.registration_number, x.address, x.city, x.state, x.pincode, x.email, x.phone, x.website] for x in ents]
+    emps = list(Employee.objects.filter(org_id=user.org_id, status__in=['active', 'notice', 'draft']).select_related('entity', 'project', 'site').order_by('entity__code', 'code'))
+    d = lambda v: v.strftime('%d-%m-%Y') if v else ''
+    employees = [[e.code, e.entity.code, e.first_name, e.last_name, e.designation, e.department, e.grade, e.employment_type, d(e.date_of_joining), e.mobile,
+                  e.official_email, e.personal_email, d(e.date_of_birth), e.gender, e.father_name, '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
+                  e.project.code if e.project_id else '', e.site.code if e.site_id else '', _missing(e)] for e in emps]
+    leave = [[e.code, f'{e.first_name} {e.last_name}'.strip()] for e in emps if e.status != 'draft']
+    return {'Company': company, 'Employees': employees, 'Leave opening': leave}
+
+
+def _lists(user):
+    from core.models import LegalEntity, Project, Site
+    from hr.models import DEPARTMENTS, EMPLOYMENT_TYPES, GRADES
+    from hr.time_models import HOLIDAY_KINDS
+    from labour.models import LabourTrade
+    from masters.models import ItemCategory, Uom
+    from projects.models import CLIENT_AUTHORITIES, CONTRACT_MODES, WORK_TYPES
+    o = user.org_id
+    return [('Company', [x.code for x in LegalEntity.objects.filter(org_id=o, is_active=True).order_by('code')]),
+            ('Project', [p.code for p in Project.objects.filter(org_id=o).order_by('code')]),
+            ('Site (project/site)', [f'{s.project.code}/{s.code}' for s in Site.objects.filter(project__org_id=o).select_related('project').order_by('project__code', 'code')]),
+            ('Client authority', CLIENT_AUTHORITIES), ('Work type', WORK_TYPES), ('Contract mode', CONTRACT_MODES),
+            ('Department', DEPARTMENTS), ('Grade', GRADES), ('Employment type', EMPLOYMENT_TYPES), ('Gender', ['male', 'female', 'other']), ('Yes / no', ['yes', 'no']),
+            ('Holiday kind', HOLIDAY_KINDS), ('Vendor type', VendorKind.TYPES),
+            ('Unit (UOM)', list(Uom.objects.filter(org_id=o, is_active=True).order_by('code').values_list('code', flat=True))),
+            ('Item category', list(ItemCategory.objects.filter(org_id=o).order_by('name').values_list('name', flat=True))),
+            ('Labour trade', list(LabourTrade.objects.filter(org_id=o).order_by('code').values_list('code', flat=True))),
+            ('ID type', ['aadhaar', 'voter_id', 'driving_licence', 'other']), ('Pay mode', ['bank', 'upi', 'cash'])]
+
+
+DROPDOWNS = {'clientauthority': 'Client authority', 'worktype': 'Work type', 'contractmode': 'Contract mode', 'department': 'Department', 'grade': 'Grade',
+             'employmenttype': 'Employment type', 'gender': 'Gender', 'pfapplicable': 'Yes / no', 'esiapplicable': 'Yes / no', 'kind': 'Holiday kind',
+             'vendortype': 'Vendor type', 'uom': 'Unit (UOM)', 'category': 'Item category', 'trade': 'Labour trade', 'idtype': 'ID type', 'paymode': 'Pay mode',
+             'company': 'Company', 'project': 'Project', 'lottracked': 'Yes / no', 'pfapplicable_': 'Yes / no', 'esiapplicable_': 'Yes / no'}
+
+
+def workbook(user):
+    from openpyxl import Workbook
+    from openpyxl.comments import Comment
+    from openpyxl.styles import Alignment, Font, PatternFill
+    from openpyxl.utils import get_column_letter
+    from openpyxl.worksheet.datavalidation import DataValidation
+    if not _can_download(Authz(user)): raise DomainError('Only super admin, company admin or HR admin can download the go-live workbook', code='FORBIDDEN', status=403)
+    wb = Workbook()
+    head = Font(name='Poppins', bold=True, color='FFFFFF')
+    fill, req_fill = PatternFill('solid', fgColor=BRAND), PatternFill('solid', fgColor='0E121D')
+    readme = wb.active
+    readme.title = 'Read me'
+    lines = [('BridgeLink go-live data workbook', True), (f'Downloaded {timezone.localtime():%d-%m-%Y %H:%M} by {user.get_full_name() or user.email}', False), ('', False),
+             ('How to use', True), ('1. Each sheet belongs to one department (below). Send the sheet to that department; they fill one row per record.', False),
+             ('2. Dark header = required column. Hover a header for help. Valid codes are on the Lists sheet (dropdowns in most columns).', False),
+             ('3. Company and Employees already show what BridgeLink has. Fill only the blank cells — a blank cell never clears a value.', False),
+             ('4. Dates as DD-MM-YYYY. Amounts as plain numbers (no ₹ or commas needed).', False),
+             ('5. Put all sheets back in this one file and upload it at Settings → Go-live data import. Check shows every error per row; nothing is saved until you import.', False),
+             ('6. Fix errors and upload the same file again — rows already imported are skipped.', False), ('', False), ('Sheet → department', True)]
+    lines += [(f'{k.sheet}  →  {k.dept}   ({k.label})', False) for k in SHEETS]
+    lines += [('', False), ('Salary needs: Employees (basic + allowances, PF/ESI, bank, UAN), Leave opening, Holidays. Attendance needs: Employees + Sites (radius).', False)]
+    for i, (t, b) in enumerate(lines, start=1):
+        c = readme.cell(row=i, column=1, value=t)
+        c.font = Font(name='Poppins', bold=b, size=14 if i == 1 else 11, color=BRAND if b else '0E121D')
+    readme.column_dimensions['A'].width = 130
+    lists = _lists(user)
+    ls = wb.create_sheet('Lists')
+    ref = {}
+    for ci, (name, vals) in enumerate(lists, start=1):
+        c = ls.cell(row=1, column=ci, value=name); c.font, c.fill = head, fill
+        for ri, v in enumerate(vals, start=2): ls.cell(row=ri, column=ci, value=v)
+        col = get_column_letter(ci)
+        ls.column_dimensions[col].width = max(14, min(40, max([len(name)] + [len(str(v)) for v in vals]) + 2))
+        if vals: ref[name] = f"Lists!${col}$2:${col}${len(vals) + 1}"
+    pre = _prefill(user)
+    for k in SHEETS:
+        ws = wb.create_sheet(k.sheet, index=len(wb.sheetnames) - 1)
+        for ci, (key, title, req, hint) in enumerate(k.columns, start=1):
+            c = ws.cell(row=1, column=ci, value=title + (' *' if req else ''))
+            c.font, c.fill, c.alignment = head, req_fill if req else fill, Alignment(wrap_text=True, vertical='center')
+            if hint: c.comment = Comment(hint, 'BridgeLink')
+            ws.column_dimensions[get_column_letter(ci)].width = max(14, min(34, len(title) + 4))
+            lst = DROPDOWNS.get(key)
+            if lst and ref.get(lst):
+                dv = DataValidation(type='list', formula1=ref[lst], allow_blank=True, showErrorMessage=False)
+                ws.add_data_validation(dv)
+                dv.add(f'{get_column_letter(ci)}2:{get_column_letter(ci)}2000')
+        for ri, row in enumerate(pre.get(k.sheet, []), start=2):
+            for ci, v in enumerate(row, start=1): ws.cell(row=ri, column=ci, value=v or None)
+        ws.freeze_panes = 'B2' if k.sheet in ('Employees', 'Leave opening') else 'A2'
+        ws.row_dimensions[1].height = 32
+    buf = io.BytesIO()
+    wb.save(buf)
+    audit('import.workbook_downloaded', None, actor=user, org_id=user.org_id, object_type='autofill.importjob', object_id='workbook', data={})
+    return buf.getvalue()
+
+
+# ---- check + import ------------------------------------------------------------------------------------------------------
+def read_sheets(filename, content):
+    if not (filename or '').lower().endswith('.xlsx'): raise DomainError('Upload the go-live workbook (.xlsx)', code='BAD_FILE', field_errors={'file': ['Not .xlsx']})
+    if len(content) > im.MAX_BYTES * 2: raise DomainError('File is larger than 10 MB', code='FILE_TOO_LARGE', field_errors={'file': ['Too large']})
+    import openpyxl
+    try: wb = openpyxl.load_workbook(io.BytesIO(content), read_only=True, data_only=True)
+    except Exception: raise DomainError('Could not read this Excel file', code='BAD_FILE', field_errors={'file': ['Unreadable']})
+    out = []
+    for k in SHEETS:
+        if k.sheet not in wb.sheetnames: continue
+        rows = []
+        for r in wb[k.sheet].iter_rows(values_only=True):
+            rows.append(['' if c is None else (c.strftime('%Y-%m-%d') if hasattr(c, 'strftime') else (str(int(c)) if isinstance(c, float) and c.is_integer() else str(c))) for c in r])
+        rows = [r for r in rows if any(str(c).strip() for c in r)]
+        if len(rows) < 2: continue
+        if len(rows) - 1 > im.MAX_ROWS: raise DomainError(f'{k.sheet}: at most {im.MAX_ROWS} rows', code='TOO_MANY_ROWS', field_errors={'file': [k.sheet]})
+        headers = [_norm(h) for h in rows[0]]
+        keys = {_norm(title): key for key, title, _, _ in k.columns} | {key: key for key, *_ in k.columns}
+        head = [keys.get(h, h) for h in headers]
+        data = [{head[i]: str(v).strip() for i, v in enumerate(r) if i < len(head) and head[i]} for r in rows[1:]]
+        missing = [title for key, title, req, _ in k.columns if req and key not in head]
+        out.append((k, data, missing))
+    if not out: raise DomainError('No filled sheet found — use the go-live workbook from BridgeLink', code='EMPTY_FILE', field_errors={'file': ['Empty']})
+    return out
+
+
+def _run(user, jobs_rows, commit):
+    """Each (job, rows) in order. Check: everything in one transaction rolled back at the end (cross-sheet references work)."""
+    results = []
+    if commit:
+        for job, rows in jobs_rows: results.append(im._process(user, job, rows, commit=True))
+        return results
+    try:
+        with transaction.atomic():
+            for job, rows in jobs_rows: results.append(im._process(user, job, rows, commit=True))
+            raise im._Rollback
+    except im._Rollback:
+        pass
+    for res in results:
+        for r in res:
+            r['status'] = {'created': 'valid', 'failed': 'error'}.get(r['status'], r['status'])
+            if r['status'] == 'valid': r['record_id'], r['record_ref'] = None, ''
+    return results
+
+
+def check(user, filename, content):
+    authz = Authz(user)
+    if not _can_download(authz): raise DomainError('Only super admin, company admin or HR admin can import the go-live workbook', code='FORBIDDEN', status=403)
+    sheets = read_sheets(filename, content)
+    sha = hashlib.sha256(content).hexdigest()
+    jobs_rows = []
+    for k, rows, missing in sheets:
+        kind = KIND_OF[k.sheet]
+        job = ImportJob(org_id=user.org_id, kind=kind, filename=f'{(filename or "")[:200]} · {k.sheet}', file_sha256=sha, created_by=user)
+        if missing: raise DomainError(f'{k.sheet}: missing column(s) {", ".join(missing)} — download the workbook again', code='MISSING_COLUMNS', field_errors={'file': missing})
+        jobs_rows.append((job, rows))
+    results = _run(user, jobs_rows, commit=False)
+    out = []
+    for (job, _), res in zip(jobs_rows, results):
+        if not im.KINDS[job.kind].allowed(user, authz, job):
+            for r in res: r.update(status='error', errors=[{'field': '', 'message': 'You cannot import this sheet'}], record_id=None, record_ref='')
+        job.save()
+        im._store(job, res)
+        job.save()
+        out.append(job)
+    audit('import.workbook_checked', None, actor=user, org_id=user.org_id, object_type='autofill.importjob', object_id=str(out[0].pk),
+          data={'sheets': [j.kind for j in out], 'rows': sum(j.total for j in out), 'errors': sum(j.errors for j in out)})
+    return out
+
+
+def commit(user, job_ids, filename, content):
+    authz = Authz(user)
+    sha = hashlib.sha256(content).hexdigest()
+    with transaction.atomic():
+        jobs = {str(j.pk): j for j in ImportJob.objects.select_for_update().filter(pk__in=job_ids, org_id=user.org_id, created_by=user)}
+        if not jobs or len(jobs) != len(set(map(str, job_ids))): raise DomainError('Check the file again', code='NOT_FOUND', status=404)
+        if any(j.status != 'validated' for j in jobs.values()): raise DomainError('This file was already imported; check the corrected file again', code='ALREADY_COMMITTED', status=409)
+        if any(j.file_sha256 != sha for j in jobs.values()): raise DomainError('This is not the file that was checked; check it again', code='FILE_CHANGED', status=409)
+        by_kind = {j.kind: j for j in jobs.values()}
+        jobs_rows = [(by_kind[KIND_OF[k.sheet]], rows) for k, rows, _ in read_sheets(filename, content) if KIND_OF[k.sheet] in by_kind
+                     and im.KINDS[KIND_OF[k.sheet]].allowed(user, authz, by_kind[KIND_OF[k.sheet]])]
+        for (job, _), res in zip(jobs_rows, _run(user, jobs_rows, commit=True)):
+            im._store(job, res)
+            job.status, job.committed_at = 'committed', timezone.now()
+            job.save()
+        for j in jobs.values():
+            if j.status == 'validated': j.status, j.committed_at = 'committed', timezone.now(); j.save()
+        audit('import.workbook_committed', None, actor=user, org_id=user.org_id, object_type='autofill.importjob', object_id=str(next(iter(jobs))),
+              data={'created': sum(j.created for j in jobs.values()), 'failed': sum(j.errors for j in jobs.values())})
+    order = [KIND_OF[k.sheet] for k in SHEETS]
+    return sorted(jobs.values(), key=lambda j: order.index(j.kind) if j.kind in order else 99)

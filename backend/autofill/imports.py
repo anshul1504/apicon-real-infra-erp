@@ -32,6 +32,13 @@ class _Rollback(Exception):
     pass
 
 
+class Exists(Exception):
+    """The record is already in BridgeLink: the row is skipped, not an error."""
+    def __init__(self, ref=''):
+        super().__init__(ref)
+        self.ref = str(ref)
+
+
 def _norm_header(h):
     return re.sub(r'[^a-z0-9]', '', str(h or '').strip().lower())
 
@@ -120,20 +127,27 @@ class WorkerKind:
         return bool(job.project_id) and authz.check('labour_worker', 'create_draft', entity_id=job.project.entity_id, project_id=job.project_id).allowed
 
     def create(self, user, authz, job, r):
-        from core.models import Site
+        from core.models import Project, Site
         from labour import services as lsvc
         from labour.models import LabourTrade
         from vendors.models import Vendor
+        from django.db.models import Q
         errs = {}
+        project = job.project
+        if project is None:  # go-live workbook: the project is a column
+            project = Project.objects.filter(org_id=user.org_id, code__iexact=r.get('project', '')).first() if r.get('project') else None
+            if not project: raise DomainError('Row has errors', field_errors={'project': ['Unknown project code' if r.get('project') else 'Required']})
+            if not authz.check('labour_worker', 'create_draft', entity_id=project.entity_id, project_id=project.pk).allowed:
+                raise DomainError('You cannot add workers to this project', code='FORBIDDEN', field_errors={'project': ['Not permitted']})
         trade = LabourTrade.objects.filter(org_id=user.org_id, code__iexact=r.get('trade', '')).first() if r.get('trade') else None
         if not trade: errs['trade'] = ['Unknown trade code' if r.get('trade') else 'Required']
         contractor = None
         if r.get('contractor'):
-            contractor = Vendor.objects.filter(org_id=user.org_id, document_no__iexact=r['contractor']).first()
+            contractor = Vendor.objects.filter(Q(document_no__iexact=r['contractor']) | Q(legal_name__iexact=r['contractor']), org_id=user.org_id).first()
             if not contractor: errs['contractor'] = ['Unknown contractor number']
         site = None
         if r.get('site'):
-            site = Site.objects.filter(project_id=job.project_id, code__iexact=r['site']).first()
+            site = Site.objects.filter(project=project, code__iexact=r['site']).first()
             if not site: errs['site'] = ['Not a site of this project']
         d = {'name': r.get('name', ''), 'id_type': r.get('idtype', '').lower(), 'id_number': r.get('idnumber', ''), 'trade': trade, 'contractor': contractor, 'site': site,
              'father_name': r.get('fathername', ''), 'gender': r.get('gender', '').lower(), 'mobile': r.get('mobile', ''), 'pay_mode': (r.get('paymode') or 'bank').lower(),
@@ -146,7 +160,7 @@ class WorkerKind:
             try: d[key] = _date(r.get(col))
             except DomainError: errs[key] = ['Invalid date']
         if errs: raise DomainError('Row has errors', field_errors=errs)
-        w = lsvc.worker_create(user, authz, job.project, d)
+        w = lsvc.worker_create(user, authz, project, d)
         return w.pk, w.document_no
 
 
@@ -215,6 +229,8 @@ def _process(user, job, rows, commit):
                 with transaction.atomic():
                     pk, ref = k.create(user, authz, job, r)
                 res.update(status='created' if commit else 'valid', record_id=pk if commit else None, record_ref=ref if commit else '')
+            except Exists as e:
+                res.update(status='duplicate', record_ref=e.ref[:120], errors=[{'field': '', 'message': 'Already in BridgeLink'}])
             except Exception as e:  # noqa: BLE001 — converted to row errors; unexpected errors re-raise in _errors
                 res.update(status='failed' if commit else 'error', errors=_errors(e))
             results.append(res)

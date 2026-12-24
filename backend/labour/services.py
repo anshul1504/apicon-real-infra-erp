@@ -425,8 +425,27 @@ def overlaps(r, statuses=('in_review', 'approved')):
     return list(qs)
 
 
+def minimum_wage(entity_id, project_id, category, on):
+    from .models import MinimumWage
+    qs = MinimumWage.objects.filter(entity_id=entity_id, category=category, valid_from__lte=on)
+    return (qs.filter(project_id=project_id).order_by('-valid_from').first() if project_id else None) or qs.filter(project__isnull=True).order_by('-valid_from').first()
+
+
+def per_day(r):
+    return r.rate if r.unit == 'day' else r.rate * r.normal_hours if r.unit == 'hour' else r.rate / 26
+
+
+def check_minimum_wage(r):
+    """⭐ A rate card may not pay below the notified minimum wage of its skill category on its start date."""
+    mw = minimum_wage(r.entity_id, r.project_id, r.trade.category, r.valid_from)
+    if mw and per_day(r) < mw.per_day:
+        raise DomainError(f'Below minimum wage: ₹{per_day(r):.2f}/day vs notified ₹{mw.per_day}/day for {r.trade.category.replace("_", " ")}'
+                          f'{f" ({mw.reference})" if mw.reference else ""}', code='BELOW_MINIMUM_WAGE', status=409)
+
+
 def _no_overlap(r):
     _rate_fields(r, {})
+    check_minimum_wage(r)
     clash = overlaps(r)
     if clash:
         c = clash[0]

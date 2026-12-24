@@ -303,3 +303,17 @@ def test_assistant_search_labour_is_scoped_and_never_returns_identity(client_for
     assert hit and 'BOCW_MISSING' in hit[0]['flags'] and hit[0]['idMasked'] == 'XXXX9876' and '987698769876' not in str(rows)
     assert run(User.objects.get(username='eng.met'), 'search_labour', {'kind': 'workers'}) == []
     assert run(User.objects.get(username='labour.sky'), 'search_labour', {'kind': 'wages'}) == []
+
+
+def test_rate_below_notified_minimum_wage_cannot_be_submitted(client_for):
+    t = trade(client_for, 'HLP', 'Helper')
+    c = client_for('payroll')
+    r = c.post('/api/v1/labour-rates/minimum-wages', {'entityId': str(sky().entity_id), 'category': t['category'], 'perDay': '650',
+                                                    'validFrom': str(TODAY - timedelta(days=365)), 'reference': 'Central MW notification'}, format='json')
+    assert r.status_code == 201, r.data
+    low = rate(client_for, t, '600', contractor=False, approve=False)
+    r = c.post(f"/api/v1/labour-rates/{low['id']}/transitions", {'expectedVersion': low['version'], 'action': 'submit'}, format='json')
+    assert r.status_code == 409 and r.data['code'] == 'BELOW_MINIMUM_WAGE', r.data
+    ok = rate(client_for, t, '650', contractor=True)          # at the minimum → allowed
+    assert ok['status'] == 'approved'
+    assert any(x['perDay'] == '650.00' for x in c.get('/api/v1/labour-rates/minimum-wages').data['items'])

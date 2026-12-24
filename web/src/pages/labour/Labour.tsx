@@ -178,7 +178,7 @@ export function LabourRates(){
  const r=useQuery({queryKey:['labour-rates',qs],queryFn:()=>api(`/labour-rates?${qs}`),enabled:!!entity}),rows=r.data?.items??[];
  const ch=useQuery({queryKey:['labour-rate-choices',entity?.id],queryFn:()=>api(`/labour-rates/choices?entity=${entity?.id}`),enabled:!!entity});
  return <Space direction="vertical" className="full-width"><PageHeader title="Labour rates" sub="Dated, versioned rate cards. Effective rate resolves by precedence: site + contractor › project + contractor › contractor › site › project › company default." crumbs={[CRUMB,{label:'Labour rates'}]} actions={ch.data?.canCreate&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/labour/rates/new')}>New rate card</Button>}/>
- {r.error&&<Alert type="error" message={errorText(r.error)}/>}<RatePreview ch={ch.data}/>
+ {r.error&&<Alert type="error" message={errorText(r.error)}/>}<RatePreview ch={ch.data}/><MinimumWages/>
  <RegisterOverview loading={r.isLoading} metrics={[{label:'Rate cards',value:rows.length,hint:'Current filters'},{label:'Approved',value:rows.filter((x:any)=>x.status==='approved').length,tone:'green',hint:'Protected once consumed'},{label:'In review',value:rows.filter((x:any)=>x.status==='in_review').length,tone:'amber',hint:'Rate checker'},{label:'Contractor-specific',value:rows.filter((x:any)=>x.contractor).length,hint:'Precedence 4–6'}]}/>
  <Card className="card register-card"><RegisterToolbar title="Rate card register" count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching} actions={<Button icon={<DownloadOutlined/>} onClick={()=>exp(`/labour-rates/export?${qs}`,'labour-rates.csv')}>Export CSV</Button>}><div className="register-filters"><Select aria-label="Status" allowClear placeholder="All statuses" value={status} onChange={setStatus} options={opt(['draft','in_review','returned','approved','rejected'])}/><Checkbox checked={current} onChange={e=>setCurrent(e.target.checked)}>Effective today</Checkbox></div></RegisterToolbar>
  <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x:1000}} columns={[{title:'Rate card',render:(_:any,x:any)=><div className="vd-name"><Link to={`/labour/rates/${x.id}`}>{x.documentNo}</Link><b>{x.trade.code} · {x.trade.name}</b><small>v{x.rateVersion}</small></div>},{title:'Scope',render:(_:any,x:any)=><div className="vd-name"><span>{x.scope}</span><small>{[x.contractor?.name,x.projectCode,x.site].filter(Boolean).join(' · ')||'All projects'}</small></div>},{title:'Rate',align:'right' as const,render:(_:any,x:any)=>`${inr(x.rate)} / ${x.unit}`},{title:'OT',dataIndex:'otMultiplier',render:(v:any)=>`${num(v)}×`},{title:'Valid',render:(_:any,x:any)=>`${day(x.validFrom)} → ${x.validTo?day(x.validTo):'open'}`},{title:'State',dataIndex:'status',render:tag}]}/></Card></Space>;
@@ -463,4 +463,28 @@ export function LabourCardPrint(){
   meta={[['Worker no.',d.documentNo],['Name',d.name],['Father / husband',d.fatherName||'—'],['Trade',`${d.trade.code} · ${d.trade.name}`],['Engaged through',d.contractor?.name??'Departmental'],['Project / site',`${d.projectCode}${d.site?` · ${d.site}`:''}`],['Identity',`${label(d.idType)} ${d.idMasked}`],['BOCW reg.',d.bocwRegNo?`${d.bocwRegNo}${d.bocwValidTo?` (to ${day(d.bocwValidTo)})`:''}`:'—'],['Safety induction',`${day(d.inductionOn)}${d.inductionValidTo?` (to ${day(d.inductionValidTo)})`:''}`],['Status',label(d.status)]]}
   intro={<>Scan or quote worker number <b>{d.documentNo}</b> on the site QR roster. This pass is valid only while the worker is active on the named project.</>}
   signs={[{role:'Labour supervisor'},{role:'Site engineer',name:approverOf(d)},{role:'Worker signature / thumb'}]}/>;
+}
+
+/** ⭐ Notified minimum wages (basic + VDA) per skill category — rate cards below them cannot be submitted or approved. */
+function MinimumWages(){
+ const qc=useQueryClient(),{message}=App.useApp(),[open,setOpen]=useState(false),[form]=Form.useForm(),{entity,project}=useCtx() as any;
+ const r=useQuery({queryKey:['min-wages'],queryFn:()=>api('/labour-rates/minimum-wages')}),d=r.data;
+ const save=async(v:any)=>{try{await api('/labour-rates/minimum-wages',{method:'POST',body:{...v,entityId:entity?.id,projectId:v.scope==='project'?project?.id:null,perDay:String(v.perDay)}});setOpen(false);qc.invalidateQueries({queryKey:['min-wages']});message.success('Minimum wage saved');}catch(e){message.error(errorText(e));}};
+ const del=async(id:string)=>{try{await api(`/labour-rates/minimum-wages?id=${id}`,{method:'DELETE'});qc.invalidateQueries({queryKey:['min-wages']});}catch(e){message.error(errorText(e));}};
+ const CATL:Record<string,string>={unskilled:'Unskilled',semi_skilled:'Semi-skilled',skilled:'Skilled',highly_skilled:'Highly skilled'};
+ return <Card className="card" title="Minimum wages (basic + VDA)" extra={d?.canEdit&&<Button icon={<PlusOutlined/>} onClick={()=>{form.resetFields();form.setFieldsValue({scope:'company'});setOpen(true);}}>Add notified rate</Button>}>
+  <Table rowKey="id" size="small" pagination={false} loading={r.isLoading} dataSource={d?.items} locale={{emptyText:'No minimum wages entered — rate cards are not checked yet'}} columns={[
+   {title:'Category',dataIndex:'category',render:(v:string)=>CATL[v]??v},{title:'₹ / day',dataIndex:'perDay',align:'right' as const},{title:'From',dataIndex:'validFrom',render:day},
+   {title:'Applies to',render:(_:any,x:any)=>x.project?`Project ${x.project}`:`Company ${x.entity}`},{title:'Notification',dataIndex:'reference',render:(v:string)=>v||'—'},
+   {title:'',width:60,render:(_:any,x:any)=>d?.canEdit&&<Button size="small" type="link" danger onClick={()=>del(x.id)}>Remove</Button>}]}/>
+  <p className="muted" style={{marginTop:8,fontSize:12}}>Enter the state / central notified daily rate (basic + VDA) for each category. A project row overrides the company row when the site is in another state. Hourly rates are checked as rate × hours per day; monthly as rate ÷ 26.</p>
+  <Modal title="Notified minimum wage" open={open} onCancel={()=>setOpen(false)} onOk={()=>form.submit()} okText="Save" destroyOnHidden>
+   <Form form={form} layout="vertical" onFinish={save}>
+    <Form.Item name="category" label="Skill category" rules={[{required:true}]}><Select options={Object.entries(CATL).map(([value,label])=>({value,label}))}/></Form.Item>
+    <Form.Item name="perDay" label="₹ per day (basic + VDA)" rules={[{required:true}]}><InputNumber min={1} style={{width:'100%'}}/></Form.Item>
+    <Form.Item name="validFrom" label="Effective from" rules={[{required:true}]}><Input type="date"/></Form.Item>
+    <Form.Item name="scope" label="Applies to"><Select options={[{value:'company',label:'Whole company'},{value:'project',label:`Selected project${project?` (${project.code})`:''}`,disabled:!project}]}/></Form.Item>
+    <Form.Item name="reference" label="State + notification no. / date"><Input maxLength={200} placeholder="e.g. Maharashtra · MW notification dated 1 Oct 2026"/></Form.Item>
+   </Form></Modal>
+ </Card>;
 }

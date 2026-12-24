@@ -267,3 +267,21 @@ class PaymentAttempt(models.Model):
     class Meta:
         ordering = ['attempt_no']
         constraints = [models.UniqueConstraint(fields=['line', 'attempt_no'], name='unique_payment_attempt_no')]
+
+
+class MinimumWage(models.Model):
+    """⭐ Notified minimum wage (basic + VDA) per skill category; project row overrides the company row (site state differs).
+    Rate cards below it cannot be submitted or approved (Minimum Wages Act / Code on Wages)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    org = models.ForeignKey('core.Organisation', on_delete=models.PROTECT, related_name='+')
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    project = models.ForeignKey('core.Project', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    category = models.CharField(max_length=20)
+    per_day = models.DecimalField(max_digits=10, decimal_places=2)
+    valid_from = models.DateField()
+    reference = models.CharField(max_length=200, blank=True)  # state + notification no. / date
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['category', '-valid_from']

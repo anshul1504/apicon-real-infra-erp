@@ -1,4 +1,5 @@
 """LB-01–07 scoped labour API. Out-of-scope records are concealed (404); every write carries expectedVersion."""
+from datetime import date
 from decimal import Decimal
 from django.db import transaction
 from django.db.models import Q
@@ -344,6 +345,36 @@ class RateViewSet(Base):
     related = ('entity', 'project', 'site', 'created_by', 'trade', 'contractor')
 
     def search_q(self, term): return Q(document_no__icontains=term) | Q(trade__code__icontains=term) | Q(trade__name__icontains=term) | Q(contractor__legal_name__icontains=term)
+
+    @action(detail=False, methods=['get', 'post', 'delete'], url_path='minimum-wages')
+    def minimum_wages(self, request):
+        """⭐ Notified minimum wages per skill category (company-wide or per project); rate cards below them are refused."""
+        from decimal import Decimal, InvalidOperation
+        from .models import MinimumWage
+        if request.method == 'GET':
+            ents = [e for e in LegalEntity.objects.filter(org=request.user.org, is_active=True) if self.authz.check(self.resource, 'view', entity_id=e.pk).allowed]
+            rows = MinimumWage.objects.filter(entity__in=ents).select_related('entity', 'project').order_by('category', '-valid_from')
+            return Response({'items': [{'id': str(m.pk), 'entityId': str(m.entity_id), 'entity': m.entity.code, 'project': m.project.code if m.project_id else None,
+                                        'projectId': str(m.project_id) if m.project_id else None, 'category': m.category, 'perDay': str(m.per_day),
+                                        'validFrom': m.valid_from, 'reference': m.reference} for m in rows],
+                             'canEdit': any(self.authz.check(self.resource, 'create_draft', entity_id=e.pk).allowed for e in ents)})
+        if request.method == 'DELETE':
+            m = MinimumWage.objects.filter(pk=request.query_params.get('id'), org=request.user.org).first()
+            if not m: raise Http404
+            self.entity(m.entity_id, 'create_draft'); m.delete()
+            return Response(status=204)
+        d = request.data
+        e = self.entity(d.get('entityId') or (LegalEntity.objects.filter(org=request.user.org, is_active=True).order_by('code').values_list('pk', flat=True).first()), 'create_draft')
+        if d.get('category') not in CATEGORIES: raise DomainError('Choose the skill category', field_errors={'category': ['Invalid']})
+        try: amt = Decimal(str(d.get('perDay')))
+        except (InvalidOperation, TypeError): raise DomainError('Enter the daily minimum wage', field_errors={'perDay': ['Invalid']})
+        if amt <= 0: raise DomainError('Enter the daily minimum wage', field_errors={'perDay': ['Must be positive']})
+        try: vf = date.fromisoformat(str(d.get('validFrom'))[:10])
+        except ValueError: raise DomainError('Enter the effective date', field_errors={'validFrom': ['Invalid']})
+        p = Project.objects.filter(pk=d['projectId'], org=request.user.org).first() if d.get('projectId') else None
+        m = MinimumWage.objects.create(org=request.user.org, entity=e, project=p, category=d['category'], per_day=amt, valid_from=vf,
+                                       reference=str(d.get('reference') or '')[:200], created_by=request.user)
+        return Response({'id': str(m.pk)}, status=201)
 
     def resolve(self, d):
         if 'tradeId' in d: d['trade'] = self.trade(d.pop('tradeId'))

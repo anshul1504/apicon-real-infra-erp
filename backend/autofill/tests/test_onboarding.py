@@ -256,7 +256,8 @@ def test_bulk_documents_and_photos_attach_by_file_name(client_for):
         return sa.post('/api/v1/go-live-data/attach', {'file': f}, format='multipart')
     r = send(f'{emp["code"].replace("/", "-")}_photo.jpg', img.getvalue())
     assert r.status_code == 201 and r.data["status"] == "attached", r.data
-    assert FileObject.objects.get(owner_type='hr.employee', owner_id=emp['id']).doc_type == 'photo'
+    ph = EmployeeDocument.objects.get(employee_id=emp['id'], doc_type='photo')  # photo is a joining-checklist document (HR-07b)
+    assert FileObject.objects.filter(owner_type='hr.employeedocument', owner_id=ph.pk).exists()
     pdf = b'%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF'
     tail = emp['code'].rsplit('/', 1)[-1]
     r = send(f'{tail}_pan.pdf', pdf)  # just the last digits

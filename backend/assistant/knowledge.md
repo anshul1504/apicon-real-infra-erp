@@ -59,6 +59,14 @@ Pick the right site before raising a request. You only see companies/projects/si
   Plant & Machinery (incl. cranes, launchers, piling rigs) — Phase D. Reports — Phase F. Settings — admin.
 If a user asks for something not live yet, say which phase it is planned for.
 
+## Item master (Procurement & Stores → Item master, `/procurement/items`)
+- One list of every material, tool and consumable: code, name, category (**Civil** or **Mechanical**), unit, HSN, batch/heat tracking.
+- Filters: Status (Active / Inactive / All), Category, Unit, HSN (Missing / Filled) and search; applied filters show as chips with **Clear all**. Tiles: active items, per category, HSN missing, inactive. **Export** to Excel (CSV), **Import** from Excel.
+- **Add item**: name, category, unit, HSN; code is optional (blank = next MEC-… / CIV-… number). Duplicate names and codes are refused; HSN must be 4–8 digits.
+- Click a row: details, stock on hand, where the item is used, and change history (who changed what, old → new). **Edit** keeps a version check; the unit is locked once the item is used.
+- **Deactivate** needs a reason and is blocked while stock is on hand (old records keep the item); **Reactivate** brings it back. **Delete** only for an item nothing uses yet.
+- Who can do what: everyone in procurement / stores / site sees items; **Store keeper** and **Procurement buyer** add and edit; **Store checker** and **Procurement approver** edit, deactivate and reactivate; **Organisation admin / Super admin** can also delete unused items.
+
 ## Material Requests (how to raise one)
 Path: Procurement & Stores → [Material Requests](/procurement/material-requests) → **New request**
 ([New material request](/procurement/material-requests/new)).

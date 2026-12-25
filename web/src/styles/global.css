@@ -2726,3 +2726,10 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
   .visitor-pass, .visitor-pass * { visibility: visible !important; }
   .visitor-pass { position: fixed; left: 0; top: 0; width: 90mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Register filter bar: labelled fields + removable chips of what is applied */
+.filter-bar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; width: 100%; }
+.filter-bar .filter-field { display: flex; flex-direction: column; gap: 4px; }
+.filter-bar .filter-field > label { font-size: 11px; font-weight: 500; color: #4D5765; text-transform: uppercase; letter-spacing: .4px; }
+.filter-bar .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; padding-top: 4px; border-top: 1px dashed #E9EDF5; }
+.filter-bar .filter-chips .ant-tag { margin: 0; background: #EEF1FA; border-color: #D5DBF0; color: #465AA3; }

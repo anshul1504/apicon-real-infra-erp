@@ -93,6 +93,11 @@ for code in ['GATE_OPERATOR','STORE_KEEPER','STORE_CHECKER']:
     grants['gate_entry'] = ('project', DRAFT if code=='GATE_OPERATOR' else VIEW)
     grants['goods_receipt'] = ('project', DRAFT if code=='STORE_KEEPER' else VIEW + (['approve'] if code=='STORE_CHECKER' else []))
 ROLES['STORE_CHECKER'][4]['purchase_order'] = ('project', VIEW + ['close'])
+# ⭐ ITM-01 item master: makers add / correct items, checkers (and admin) deactivate; delete = ORG_ADMIN 'administer' only
+ROLES['STORE_KEEPER'][4]['item'] = ('entity', VIEW + ['create', 'edit'])
+ROLES['PROCUREMENT_BUYER'][4]['item'] = ('entity', VIEW + ['create', 'edit'])
+ROLES['STORE_CHECKER'][4]['item'] = ('entity', VIEW + ['edit', 'deactivate'])
+ROLES['PROCUREMENT_APPROVER'][4]['item'] = ('entity', VIEW + ['edit', 'deactivate'])
 ROLES['PROCUREMENT_BUYER'][4]['purchase_order'] = ('project', DRAFT + ['close'])
 for code in ['QA_INSPECTOR','QA_LEAD']:
     ROLES[code][4]['stock_lot'] = ('project', VIEW)

@@ -27,6 +27,7 @@ from contracts import wo_api, execution_api, certificate_api, document_api, bill
 
 from vendors.integration import register as register_vendor_governance
 
+from masters import item_api as masters_item_api
 router = DefaultRouter(trailing_slash=False)
 register_vendor_governance(router)
 from quality.integration import register as register_activity_quality
@@ -119,6 +120,7 @@ router.register("raw-material-qc", quality_api.QualityViewSet, basename="raw-mat
 router.register("gate-entries", receipt_api.GateViewSet, basename="gate-entry")
 router.register("goods-receipts", receipt_api.ReceiptViewSet, basename="goods-receipt")
 router.register("items", masters_api.ItemViewSet, basename="item")
+router.register("item-master", masters_item_api.ItemMasterViewSet, basename="item-master")
 router.register("uoms", masters_api.UomViewSet, basename="uom")
 router.register("warehouses", masters_api.WarehouseViewSet, basename="warehouse")
 router.register("projects", masters_api.ProjectViewSet, basename="project")

@@ -1,0 +1,170 @@
+/** ⭐ ITM-01 Item master — add, edit, deactivate / reactivate, delete (unused only), import, export, usage and change history.
+ *  Buttons follow the role: store keeper / buyer add & edit; store checker / procurement approver deactivate; org admin deletes. */
+import { useState } from "react";
+import dayjs from "dayjs";
+import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Timeline } from "antd";
+import { DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined } from "@ant-design/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, errorText, newKey } from "../../lib/api";
+import PageHeader from "../../components/PageHeader";
+import RegisterOverview, { RegisterToolbar } from "../../components/RegisterOverview";
+import { ImportButton } from "../../components/Autofill";
+import { downloadCsv } from "../contracts/WorkOrders";
+
+const A = "/item-master";
+const CAT_COLOR: Record<string, string> = { Civil: "orange", Mechanical: "blue" };
+const FIELD: Record<string, string> = { name: "Name", code: "Code", base_uom: "Unit", category: "Category", hsn_code: "HSN", lot_tracked: "Lot tracked" };
+
+function fieldErrors(e: any, form: any) {
+  const fe = e?.body?.fieldErrors ?? e?.fieldErrors ?? e?.data?.fieldErrors;
+  if (fe) form.setFields(Object.entries(fe).map(([name, errors]: any) => ({ name, errors: Array.isArray(errors) ? errors : [String(errors)] })));
+}
+
+function ItemForm({ open, item, meta, onClose, onSaved }: { open: boolean; item?: any; meta: any; onClose: () => void; onSaved: (x: any) => void }) {
+  const [form] = Form.useForm(), [err, setErr] = useState(""), [busy, setBusy] = useState(false);
+  const save = async (v: any) => {
+    setBusy(true); setErr("");
+    try {
+      const body = { ...v, hsn: v.hsn ?? "", code: v.code ?? "" };
+      const r = item ? await api<any>(`${A}/${item.id}`, { method: "PATCH", body: { ...body, expectedVersion: item.version } })
+        : await api<any>(A, { method: "POST", body, idempotencyKey: newKey() });
+      onSaved(r);
+    } catch (e) { setErr(errorText(e)); fieldErrors(e, form); } finally { setBusy(false); }
+  };
+  return <Modal open={open} title={item ? `Edit ${item.code}` : "Add item"} onCancel={onClose} onOk={() => form.submit()} okText={item ? "Save changes" : "Add item"} confirmLoading={busy} destroyOnHidden width={560}>
+    {err && <Alert type="error" showIcon message={err} className="mb-12" />}
+    <Form form={form} layout="vertical" onFinish={save} initialValues={item ? { name: item.name, code: item.code, categoryId: item.categoryId, baseUomId: item.baseUomId, hsn: item.hsn, lotTracked: item.lotTracked }
+      : { categoryId: meta?.categories?.find((c: any) => c.label === "Mechanical")?.value, baseUomId: meta?.uoms?.find((u: any) => u.code === "NOS")?.value, lotTracked: false }}>
+      <Form.Item name="name" label="Item name" rules={[{ required: true, message: "Enter the item name" }]}><Input autoFocus maxLength={200} placeholder="e.g. SHS pipe 40x40x3.2" /></Form.Item>
+      <Space.Compact className="full-width">
+        <Form.Item name="categoryId" label="Category" style={{ width: "50%" }} rules={[{ required: true, message: "Choose" }]}>
+          {(meta?.categories ?? []).length <= 3 ? <Radio.Group optionType="button" buttonStyle="solid" options={(meta?.categories ?? []).map((c: any) => ({ value: c.value, label: c.label }))} />
+            : <Select showSearch optionFilterProp="label" options={(meta?.categories ?? []).map((c: any) => ({ value: c.value, label: c.label }))} />}
+        </Form.Item>
+        <Form.Item name="baseUomId" label="Unit" style={{ width: "50%" }} rules={[{ required: true, message: "Choose the unit" }]}
+          extra={item?.used ? "Locked — the item is already used" : undefined}>
+          <Select showSearch optionFilterProp="label" disabled={!!item?.used} options={meta?.uoms ?? []} />
+        </Form.Item>
+      </Space.Compact>
+      <Space wrap>
+        <Form.Item name="hsn" label="HSN" rules={[{ pattern: /^\s*(\d\s*){4,8}$/, message: "4–8 digits" }]}><Input style={{ width: 140 }} inputMode="numeric" maxLength={10} /></Form.Item>
+        <Form.Item name="code" label="Item code" extra={item ? undefined : "Blank = next number (MEC-… / CIV-…)"}><Input style={{ width: 170 }} maxLength={30} /></Form.Item>
+        <Form.Item name="lotTracked" label="Batch / heat tracked" valuePropName="checked"><Switch /></Form.Item>
+      </Space>
+    </Form>
+  </Modal>;
+}
+
+function ItemDetail({ id, perms, meta, onClose, onChanged }: { id?: string; perms: any; meta: any; onClose: () => void; onChanged: () => void }) {
+  const { message } = App.useApp();
+  const d = useQuery({ queryKey: ["item-master", id], enabled: !!id, queryFn: () => api<any>(`${A}/${id}`) });
+  const [edit, setEdit] = useState(false), [off, setOff] = useState(false), [reason, setReason] = useState("");
+  const x = d.data;
+  const act = async (path: string, body: any) => {
+    try { await api(`${A}/${id}/${path}`, { method: "POST", body: { ...body, expectedVersion: x.version } }); message.success(path === "deactivate" ? "Item deactivated" : "Item active again"); setOff(false); setReason(""); d.refetch(); onChanged(); }
+    catch (e) { message.error(errorText(e)); }
+  };
+  const del = async () => { try { await api(`${A}/${id}`, { method: "DELETE" }); message.success("Item deleted"); onChanged(); onClose(); } catch (e) { message.error(errorText(e)); } };
+  return <Drawer open={!!id} onClose={onClose} width={560} title={x ? <span>{x.code} · {x.name}</span> : "Item"}
+    extra={x && <Space wrap>
+      {perms.edit && <Button icon={<EditOutlined />} onClick={() => setEdit(true)}>Edit</Button>}
+      {perms.deactivate && x.active && <Button danger icon={<StopOutlined />} onClick={() => setOff(true)}>Deactivate</Button>}
+      {perms.deactivate && !x.active && <Button icon={<UndoOutlined />} onClick={() => act("reactivate", {})}>Reactivate</Button>}
+      {perms.delete && !x.used && <Popconfirm title="Delete this item for good?" description="Allowed only because nothing uses it yet." okText="Delete" okButtonProps={{ danger: true }} onConfirm={del}>
+        <Button danger type="text" icon={<DeleteOutlined />} aria-label="Delete item" /></Popconfirm>}
+    </Space>}>
+    {d.isError && <Alert type="error" showIcon message={errorText(d.error)} />}
+    {x && <Space direction="vertical" className="full-width" size={16}>
+      {!x.active && <Alert type="warning" showIcon message="Inactive — not offered in new requests, indents or POs" />}
+      <Descriptions column={2} size="small" bordered items={[
+        { key: "c", label: "Category", children: x.category ? <Tag color={CAT_COLOR[x.category]}>{x.category}</Tag> : "—" },
+        { key: "u", label: "Unit", children: `${x.uom} · ${x.uomName}` },
+        { key: "h", label: "HSN", children: x.hsn || <Tag color="red">Missing</Tag> },
+        { key: "l", label: "Batch / heat", children: x.lotTracked ? "Tracked" : "No" },
+        { key: "s", label: "Stock on hand", children: `${Number(x.onHand).toLocaleString("en-IN")} ${x.uom}` },
+        { key: "v", label: "Status", children: x.active ? <Tag color="green">Active</Tag> : <Tag>Inactive</Tag> }]} />
+      <Card size="small" title="Used in">
+        {x.usage.length ? <Space wrap>{x.usage.map((u: any) => <Tag key={u.what}>{u.what} · {u.count}</Tag>)}</Space> : <span className="muted">Not used yet — unit and code can still change; admin can delete it.</span>}
+      </Card>
+      <Card size="small" title="Change history">
+        {x.history.length ? <Timeline items={x.history.map((h: any, i: number) => ({ key: i, children: <div>
+          <b style={{ textTransform: "capitalize" }}>{h.action}</b> · {h.by || "—"} · <span className="muted">{dayjs(h.at).format("DD MMM YYYY, h:mm A")}</span>
+          {h.reason && <div className="muted">Reason: {h.reason}</div>}
+          {h.action === "edit" && Object.entries(h.data ?? {}).map(([f, v]: any) => <div key={f} className="muted">{FIELD[f] ?? f}: {v?.[0] || "—"} → {v?.[1] || "—"}</div>)}
+        </div> }))} /> : <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No changes yet" />}
+      </Card>
+    </Space>}
+    <ItemForm open={edit} item={x} meta={meta} onClose={() => setEdit(false)} onSaved={() => { setEdit(false); message.success("Saved"); d.refetch(); onChanged(); }} />
+    <Modal open={off} title={`Deactivate ${x?.code ?? ""}`} onCancel={() => setOff(false)} okText="Deactivate" okButtonProps={{ danger: true, disabled: !reason.trim() }} onOk={() => act("deactivate", { reason })}>
+      <p className="muted">Old records keep the item; it is no longer offered for new requests, indents or POs. Blocked while stock is on hand.</p>
+      <Input.TextArea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason, e.g. duplicate of MEC-0123 / not used any more" maxLength={300} />
+    </Modal>
+  </Drawer>;
+}
+
+export default function ItemMaster() {
+  const { message } = App.useApp(), qc = useQueryClient();
+  const [status, setStatus] = useState("active"), [cat, setCat] = useState<string>(), [uom, setUom] = useState<string>(), [hsn, setHsn] = useState<string>(), [text, setText] = useState("");
+  const [adding, setAdding] = useState(false), [open, setOpen] = useState<string>();
+  const qs = new URLSearchParams({ status, ...(cat ? { category: cat } : {}), ...(uom ? { uom } : {}), ...(hsn ? { hsn } : {}), ...(text.trim() ? { search: text.trim() } : {}) }).toString();
+  const r = useQuery({ queryKey: ["item-master-list", qs], queryFn: () => api<any>(`${A}?${qs}`), placeholderData: (p) => p });
+  const meta = r.data, perms = meta?.permissions ?? {};
+  const catName = meta?.categories?.find((c: any) => c.value === cat)?.label, uomName = meta?.uoms?.find((u: any) => u.value === uom)?.code;
+  const active = [
+    ...(status !== "active" ? [{ key: "s", label: `Status: ${status === "all" ? "All" : "Inactive"}`, clear: () => setStatus("active") }] : []),
+    ...(cat ? [{ key: "c", label: `Category: ${catName ?? "…"}`, clear: () => setCat(undefined) }] : []),
+    ...(uom ? [{ key: "u", label: `Unit: ${uomName ?? "…"}`, clear: () => setUom(undefined) }] : []),
+    ...(hsn ? [{ key: "h", label: `HSN: ${hsn === "missing" ? "Missing" : "Filled"}`, clear: () => setHsn(undefined) }] : []),
+    ...(text.trim() ? [{ key: "t", label: `Search: ${text.trim()}`, clear: () => setText("") }] : []),
+  ];
+  const clearAll = () => { setStatus("active"); setCat(undefined); setUom(undefined); setHsn(undefined); setText(""); };
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["item-master-list"] }); qc.invalidateQueries({ queryKey: ["items"] }); };
+  return <Space direction="vertical" className="full-width">
+    <PageHeader title="Item master" sub="Every material, tool and consumable the company buys or stocks — one code, one unit, one category"
+      crumbs={[{ label: "Procurement & Stores", to: "/procurement" }, { label: "Item master" }]}
+      actions={<Space wrap>
+        {perms.create && <ImportButton kind="items" label="Import" onDone={refresh} />}
+        <Button icon={<DownloadOutlined />} onClick={() => downloadCsv(`${A}?${qs}&export=csv`, "item-master.csv").catch((e) => message.error(errorText(e)))}>Export</Button>
+        {perms.create && <Button type="primary" icon={<PlusOutlined />} onClick={() => setAdding(true)}>Add item</Button>}
+      </Space>} />
+    <RegisterOverview loading={!meta} metrics={[
+      { label: "Active items", value: meta?.counts.active ?? 0, hint: "offered in requests & POs", tone: "blue", onClick: () => setStatus("active") },
+      ...(meta?.categories ?? []).slice(0, 4).map((c: any) => ({ label: c.label, value: c.count, hint: "active items", tone: c.label === "Civil" ? "amber" as const : "green" as const, onClick: () => setCat(c.value) })),
+      { label: "HSN missing", value: meta?.counts.noHsn ?? 0, hint: "needed on GST invoices", tone: meta?.counts.noHsn ? "amber" as const : "slate" as const, onClick: () => { setStatus("active"); setHsn("missing"); } },
+      { label: "Inactive", value: meta?.counts.inactive ?? 0, hint: "kept for old records", tone: "slate", onClick: () => setStatus("inactive") },
+    ]} />
+    <Card className="card register-card">
+      <RegisterToolbar title="Items" count={meta?.items.length ?? 0} text={text} onSearch={setText} onRefresh={() => r.refetch()} loading={r.isFetching}>
+        <div className="filter-bar">
+          <div className="filter-field"><label>Status</label>
+            <Radio.Group size="small" value={status} onChange={(e) => setStatus(e.target.value)} optionType="button" buttonStyle="solid"
+              options={[{ value: "active", label: "Active" }, { value: "inactive", label: "Inactive" }, { value: "all", label: "All" }]} /></div>
+          <div className="filter-field"><label>Category</label>
+            <Select size="small" allowClear placeholder="All categories" style={{ width: 170 }} value={cat} onChange={setCat}
+              options={(meta?.categories ?? []).map((c: any) => ({ value: c.value, label: `${c.label} · ${c.count}` }))} /></div>
+          <div className="filter-field"><label>Unit</label>
+            <Select size="small" allowClear showSearch optionFilterProp="label" placeholder="All units" style={{ width: 170 }} value={uom} onChange={setUom} options={meta?.uoms ?? []} /></div>
+          <div className="filter-field"><label>HSN</label>
+            <Select size="small" allowClear placeholder="Any" style={{ width: 130 }} value={hsn} onChange={setHsn}
+              options={[{ value: "missing", label: "Missing" }, { value: "present", label: "Filled" }]} /></div>
+          {active.length > 0 && <div className="filter-chips">
+            {active.map((f) => <Tag key={f.key} closable onClose={(e) => { e.preventDefault(); f.clear(); }}>{f.label}</Tag>)}
+            <Button size="small" type="link" onClick={clearAll}>Clear all</Button></div>}
+        </div>
+      </RegisterToolbar>
+      <Table rowKey="id" size="middle" loading={r.isLoading} dataSource={meta?.items ?? []} pagination={{ defaultPageSize: 50, showSizeChanger: true, hideOnSinglePage: true }}
+        onRow={(x) => ({ onClick: () => setOpen(x.id), style: { cursor: "pointer" } })} scroll={{ x: 760 }}
+        locale={{ emptyText: <Empty description={perms.create ? "No items — add one or import the Excel" : "No items match"} /> }}
+        columns={[
+          { title: "Code", dataIndex: "code", width: 120, sorter: (a: any, b: any) => a.code.localeCompare(b.code) },
+          { title: "Item", dataIndex: "name", sorter: (a: any, b: any) => a.name.localeCompare(b.name), render: (v: string, x: any) => <span>{v}{!x.active && <Tag className="ml-8">Inactive</Tag>}</span> },
+          { title: "Category", dataIndex: "category", width: 130, render: (v: string) => v ? <Tag color={CAT_COLOR[v]}>{v}</Tag> : "—" },
+          { title: "Unit", dataIndex: "uom", width: 80 },
+          { title: "HSN", dataIndex: "hsn", width: 110, render: (v: string) => v || <span className="text-danger">—</span> },
+          ...(perms.edit ? [{ title: "", width: 60, render: (_: any, x: any) => <Button type="text" size="small" icon={<EditOutlined />} aria-label={`Edit ${x.code}`} onClick={(e) => { e.stopPropagation(); setOpen(x.id); }} /> }] : []),
+        ]} />
+    </Card>
+    <ItemForm open={adding} meta={meta} onClose={() => setAdding(false)} onSaved={(x) => { setAdding(false); message.success(`${x.code} added`); refresh(); }} />
+    <ItemDetail id={open} perms={perms} meta={meta} onClose={() => setOpen(undefined)} onChanged={refresh} />
+  </Space>;
+}

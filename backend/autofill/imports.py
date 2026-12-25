@@ -90,7 +90,8 @@ class ItemKind:
     sensitive = []
 
     def allowed(self, user, authz, job):
-        return authz.has_any_role('SUPER_ADMIN')  # items are a corporate master: same rule as Settings → Items (iam.foundation_api)
+        # items are a corporate master: super admin, or a role allowed to add items in Item master (ITM-01)
+        return authz.has_any_role('SUPER_ADMIN') or any(r == 'item' and a in ('create', 'administer') for (_ro, r, a) in authz.grants)
 
     def create(self, user, authz, job, r):
         from masters.models import Item, ItemCategory, Uom

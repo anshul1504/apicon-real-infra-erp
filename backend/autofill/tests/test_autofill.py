@@ -94,7 +94,7 @@ def _up(c, url, name, content, **data):
 
 def test_auto02_item_import_dry_run_writes_nothing_then_partial_commit_and_rerun_skips_created_rows(client_for):
     admin, eng = client_for('superadmin'), client_for('eng.sky')
-    assert _up(client_for('admin'), '/api/v1/import-jobs', 'i.csv', b'code,name,uom\nA,B,BAG\n', kind='items').status_code == 403  # company admin: corporate master is super-admin only
+    assert _up(client_for('pm.sky'), '/api/v1/import-jobs', 'i.csv', b'code,name,uom\nA,B,BAG\n', kind='items').status_code == 403  # ITM-01: only item makers / admins import items
     good = 'code,name,uom,category,hsn,lotTracked\nPLT-18,Shuttering Plywood 18mm,SQM,,4412,no\nBND-WIRE,Binding Wire 18G,KG,Steel,7217,yes\n'
     bad = good + 'X,,LBS,,12,\nCEM-OPC53,Duplicate cement,BAG,,,\nPLT-18,Shuttering Plywood 18mm,SQM,,4412,no\n'
     assert _up(eng, '/api/v1/import-jobs', 'items.csv', bad.encode(), kind='items').status_code == 403  # site engineer cannot change the catalogue

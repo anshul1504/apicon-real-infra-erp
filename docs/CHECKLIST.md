@@ -262,6 +262,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~CAL-02 Meetings start without sign-in (8x8 JaaS moderator token for staff, guest link for outsiders; public-Jitsi start hint)~~ 🟡 (JaaS keys to be set on the server)
 - ~~SEC-01..08 ⭐ Security & Guards module: dashboard, visitor register, vehicle register (gate-pass + load check), duty roster with handover, QR patrol rounds, incident book, posts & checkpoints, guards; security officer / guard roles + job profile~~ ✅
 - ~~SEC-09/10 ⭐ Reception & courier: expected guests invited by staff, reception desk with walk-in / check-in / visitor pass print / no-show, host reply (coming, send up, wait, not available), courier & dak inward / outward register with hand-over and proof of delivery, My Visitors & Courier for every staff member; Receptionist role + job profile~~ ✅
+- ~~ITM-01 ⭐ Item master: dedicated page with add / edit / deactivate / reactivate / delete-unused, filters (status, category, unit, HSN) with chips, import / export, usage and change history; role-wise rights (store keeper & buyer add/edit, store checker & procurement approver deactivate, org admin delete); Civil / Mechanical categories~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

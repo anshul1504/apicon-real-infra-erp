@@ -25,6 +25,7 @@ from iam.authz import Authz
 from iam.models import User, Role, RoleAssignment, Delegation, TrustedDevice, OtpChallenge
 
 SYSTEM_USERS = {'website.careers'}
+HR_READ = {'users', 'entities', 'projects', 'sites', 'assignments', 'roles'}
 
 
 class OrgIn(serializers.Serializer):
@@ -160,6 +161,14 @@ class SettingsViewSet(viewsets.ViewSet):
                 self.entities.add(g.entity_id)
         if self.super_admin and self.entities:
             self.entities = set(LegalEntity.objects.filter(org=self.request.user.org).values_list("pk", flat=True))
+        # HR admin (not an org admin): may add users and issue temporary passwords; everything else is read-only
+        self.hr_only = False
+        if not self.entities and self.request.user.org_id:
+            hr = {g.entity_id for g in self.authz.grantables if g.role == "HR_ADMIN"}
+            if hr and kind in HR_READ:
+                self.entities, self.hr_only = hr, True
+                if self.request.method not in ("GET", "HEAD", "OPTIONS") and kind != "users":
+                    raise Forbidden("HR can add users and give temporary passwords; other settings need an organisation admin.")
         if not self.request.user.org_id or not self.entities:
             raise Forbidden("Settings administration requires an active administrator assignment.")
 
@@ -184,6 +193,10 @@ class SettingsViewSet(viewsets.ViewSet):
 
     def can_manage_user(self, user):
         if user.org_id != self.request.user.org_id: raise Http404
+        if getattr(self, 'hr_only', False):
+            if user.assignments.filter(RoleAssignment.active_q(), role_id__in=["SUPER_ADMIN", "ORG_ADMIN"]).exists():
+                raise Forbidden("Administrator accounts are reset by another administrator.")
+            return
         if not self.super_admin:
             if user.assignments.exclude(entity_id__in=self.entities).exists() or user.assignments.filter(role_id="SUPER_ADMIN").exists():
                 raise Forbidden("This account has authority outside your administration scope.")
@@ -199,7 +212,8 @@ class SettingsViewSet(viewsets.ViewSet):
             except Forbidden: editable = False
         if self.kind == "assignments": editable = not obj.is_revoked and obj.user_id != self.request.user.pk and (self.super_admin or obj.role_id not in {"SUPER_ADMIN", "ORG_ADMIN"})
         if self.kind == "delegations": editable = not obj.is_revoked
-        result = {"id": str(obj.pk), "version": obj.version, "permissions": {"edit": editable, "revoke": editable and self.kind in {"assignments", "delegations"}, "delete": editable and self.kind not in {"organisation", "roles"} and not (self.kind == "users" and obj.pk == self.request.user.pk)}}
+        if getattr(self, "hr_only", False) and self.kind != "users": editable = False
+        result = {"id": str(obj.pk), "version": obj.version, "permissions": {"edit": editable, "revoke": editable and self.kind in {"assignments", "delegations"}, "delete": editable and self.kind not in {"organisation", "roles"} and not (self.kind == "users" and obj.pk == self.request.user.pk) and not getattr(self, "hr_only", False)}}
         for field in FIELDS[self.kind]:
             value = getattr(obj, field)
             key = field.removesuffix("_id")
@@ -295,8 +309,8 @@ class SettingsViewSet(viewsets.ViewSet):
             if kind == "users": qs = qs.filter(Q(username__icontains=q) | Q(email__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q))
             elif kind in {"entities", "projects", "sites", "organisation", "roles"}: qs = qs.filter(Q(name__icontains=q) | Q(code__icontains=q))
         return Response({"items": [self.out(o) for o in qs], "nextCursor": None,
-                         "permissions": {"create": kind not in {"roles", "organisation"} and (kind != "entities" or self.super_admin),
-                                         "edit": kind != "roles" and (kind != "organisation" or self.super_admin)}})
+                         "permissions": {"create": kind not in {"roles", "organisation"} and (kind != "entities" or self.super_admin) and (not self.hr_only or kind == "users"),
+                                         "edit": kind != "roles" and (kind != "organisation" or self.super_admin) and (not self.hr_only or kind == "users")}})
 
     def validated(self, request, obj=None):
         raw = dict(request.data)
@@ -444,6 +458,7 @@ class SettingsViewSet(viewsets.ViewSet):
         self.setup_access(kind)
         if kind == "roles": raise Forbidden("Role templates are read-only. Manage scoped assignments instead.")
         obj = self.get_obj(pk, lock=True)
+        if kind == "users": self.can_manage_user(obj)
         data = self.validated(request, obj)
         if kind == "assignments" and data.get("role") and data["role"].pk != obj.role_id: return self.change_role(obj, data)
         email_changed = kind == "users" and data.get("email", obj.email) != obj.email
@@ -513,6 +528,7 @@ class SettingsViewSet(viewsets.ViewSet):
         reason = str(request.data.get("reason", "")).strip()
         if not reason: raise DomainError("A deletion reason is required.", field_errors={"reason": ["Required"]})
         if kind == "users":
+            if self.hr_only: raise Forbidden("Deleting a user needs an organisation admin.")
             self.can_manage_user(obj)
             if obj.pk == request.user.pk: raise DomainError("You cannot delete your own account.")
             obj.is_active = False

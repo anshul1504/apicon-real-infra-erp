@@ -291,3 +291,20 @@ def test_temporary_password_login_forces_change_and_expires(client_for):
     bad = APIClient().post("/api/v1/auth/login", {"email": "temp.user@example.test", "password": t2["temporaryPassword"]}, format="json")
     assert bad.status_code == 401 and bad.data["code"] == "TEMP_PASSWORD_EXPIRED"
     assert not AuditEvent.objects.filter(data__icontains=t2["temporaryPassword"]).exists()
+
+
+def test_hr_admin_adds_users_and_issues_temporary_passwords_but_nothing_else(client_for):
+    hr = client_for("hr.admin")
+    r = hr.post(f"{BASE}/users", {"username": "site.writer", "first_name": "Site", "last_name": "Writer", "email": "site.writer@apicon.example"}, format="json")
+    assert r.status_code == 201, r.data
+    t = hr.post(f"{BASE}/users/{r.data['id']}/temporary-password", {}, format="json")
+    assert t.status_code == 200 and t.data["temporaryPassword"]
+    assert "site.writer" in [u["username"] for u in hr.get(f"{BASE}/users").data["items"]]
+    # admin accounts, other settings and deleting stay with an organisation admin
+    admin = User.objects.get(username="superadmin")
+    assert hr.post(f"{BASE}/users/{admin.pk}/temporary-password", {}, format="json").status_code == 403
+    assert hr.patch(f"{BASE}/users/{admin.pk}", {"first_name": "X", "expectedVersion": admin.version}, format="json").status_code == 403
+    assert hr.delete(f"{BASE}/users/{r.data['id']}", {"expectedVersion": 1, "reason": "x"}, format="json").status_code == 403
+    assert hr.get(f"{BASE}/entities").status_code == 200
+    assert hr.post(f"{BASE}/assignments", {"user": r.data["id"], "role": "SUPER_ADMIN"}, format="json").status_code == 403
+    assert "settings" in __import__("iam.modules", fromlist=["for_roles"]).for_roles({"HR_ADMIN"})

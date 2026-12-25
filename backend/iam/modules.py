@@ -35,7 +35,7 @@ MODULES: dict[str, set[str]] = {
     "mail": set(),  # email inbox inside the ERP (client request): every internal user, own mailboxes only
     "search": set(),  # web search inside the ERP (client request): every internal user
     "helpdesk": set(),  # ⭐ IT helpdesk: every internal user (report issues, own tickets, access requests); see for_roles
-    "settings": {"ORG_ADMIN"},
+    "settings": {"ORG_ADMIN", "HR_ADMIN"},  # HR: users + temporary passwords only (settings_api hr_only)
     "portal": {"VENDOR_EXTERNAL"},  # external vendor principals see only their portal
 }
 

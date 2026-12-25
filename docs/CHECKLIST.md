@@ -255,6 +255,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~HR-07c Document form fields by document type + PDF/photo upload in the same form~~ ✅
 - ~~AUTH-UD User delete: hard delete when no history, else deactivate; deactivated hidden; system account hidden~~ ✅
 - ~~ORG-05 Job profiles (role bundles by designation), who-does-what chart, company setup roadmap with owners & live progress, login with job profile~~ ✅
+- ~~AUTH-HR HR admin adds users and issues temporary passwords (not admin accounts); other settings read-only~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

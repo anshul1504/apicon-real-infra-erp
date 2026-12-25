@@ -2712,3 +2712,4 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .settings-tile-pin{background:none;border:0;cursor:pointer;color:#FFB539;font-size:15px;padding:2px}
 .settings-tile-go{color:#9AA3B2;font-size:11px}
 .module-focus{border-color:#FFB53966}
+.sec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px;align-items:start}

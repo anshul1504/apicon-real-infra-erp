@@ -49,6 +49,9 @@ PROFILES = [
     ('marketing', 'Marketing / BD', 'Marketing, business development', ['marketing', 'business development', 'bd '],
      ['SALES_EXECUTIVE', 'EMPLOYEE_SELF'],
      'Tracks tenders, clients and sales orders'),
+    ('security', 'Security officer / guard', 'Security officer, security supervisor, guards', ['security', 'guard', 'watchman', 'chowkidar'],
+     ['SECURITY_OFFICER', 'EMPLOYEE_SELF'],
+     'Runs the gate: visitor and vehicle registers, guard roster and handover, patrol rounds and the incident book'),
     ('supervisor', 'Supervisor', 'Site / labour supervisor', ['supervisor', 'foreman'],
      ['LABOUR_SUPERVISOR', 'EMPLOYEE_SELF'],
      'Marks labour attendance and work done at site'),
@@ -65,6 +68,7 @@ MODULE = [  # resource prefix → module name (first match wins)
     (('material_request', 'purchase', 'rfq', 'quotation', 'po', 'procurement', 'indent'), 'Purchase'), (('vendor',), 'Vendors'),
     (('work_order', 'wo_', 'contractor', 'contract', 'measurement', 'bbs'), 'Work & contractors'),
     (('qc', 'quality', 'snag', 'ie_', 'bridge_quality'), 'Quality'),
+    (('security', 'guard', 'visitor', 'vehicle_entry', 'patrol'), 'Security'),
     (('project', 'site', 'wbs', 'schedule', 'dpr', 'drawing', 'estimate', 'bridge_register', 'completion'), 'Projects'),
     (('sales', 'ra_bill', 'client', 'tender', 'invoice'), 'Sales & billing'),
     (('account', 'voucher', 'journal', 'ledger', 'gst', 'tds', 'payment', 'receipt', 'bank', 'fiscal', 'tally', 'rcm', 'budget'), 'Accounts'),
@@ -81,7 +85,8 @@ def module_of(resource):
 
 def suggest(designation):
     d = f" {(designation or '').lower()} "
-    for key, _l, _w, words, _r, _s in PROFILES:
+    first = [x for x in PROFILES if x[0] == 'security']  # "Security in-charge / supervisor" is security, not project in-charge
+    for key, _l, _w, words, _r, _s in first + [x for x in PROFILES if x[0] != 'security']:
         if any(w in d for w in words): return key
     return 'staff'
 

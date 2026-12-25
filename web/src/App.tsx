@@ -109,6 +109,7 @@ import GoLiveData from "./pages/settings/GoLiveData";
 import AccessGuide from "./pages/settings/AccessGuide";
 import MobileAppControl from "./pages/settings/MobileAppControl";
 import ModuleHome from "./pages/ModuleHome";
+import {SecurityDashboard,Visitors as SecVisitors,Vehicles as SecVehicles,Roster as SecRoster,Patrol as SecPatrol,PatrolScanPage,Incidents as SecIncidents,IncidentDetail as SecIncidentDetail,Posts as SecPosts,Guards as SecGuards} from "./pages/security/Security";
 import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
 import ComingSoon from "./pages/ComingSoon";
 import {ReportCenter,ExportsLog,AuditTrail} from "./pages/reports/Reports";
@@ -698,7 +699,7 @@ export default function App() {
                 <Route path="/settings/mobile-app" element={<MobileAppControl />} />
                 <Route path="/settings/accounts" element={<Navigate to="/accounts/coa" replace />} />
                 <Route path="/settings/*" element={<SettingsPage />} />
-                {["/procurement","/projects","/contracts","/quality","/sales","/labour","/reports","/helpdesk"].map(p=><Route key={p} path={p} element={<ModuleHome/>}/>)}
+                {["/procurement","/projects","/contracts","/quality","/sales","/labour","/reports","/helpdesk","/security"].map(p=><Route key={p} path={p} element={<ModuleHome/>}/>)}
                 <Route path="/reports/center" element={<ReportCenter/>}/>
                 <Route path="/reports/exports" element={<ExportsLog/>}/>
                 <Route path="/reports/audit" element={<AuditTrail/>}/>
@@ -707,6 +708,16 @@ export default function App() {
                 <Route path="/chat" element={<Chat/>}/>
                 <Route path="/mail" element={<Mail/>}/>
                 <Route path="/calendar" element={<CalendarPage/>}/>
+                <Route path="/security/dashboard" element={<SecurityDashboard/>}/>
+                <Route path="/security/visitors" element={<SecVisitors/>}/>
+                <Route path="/security/vehicles" element={<SecVehicles/>}/>
+                <Route path="/security/roster" element={<SecRoster/>}/>
+                <Route path="/security/patrol" element={<SecPatrol/>}/>
+                <Route path="/security/scan/:qr" element={<PatrolScanPage/>}/>
+                <Route path="/security/incidents" element={<SecIncidents/>}/>
+                <Route path="/security/incidents/:id" element={<SecIncidentDetail/>}/>
+                <Route path="/security/posts" element={<SecPosts/>}/>
+                <Route path="/security/guards" element={<SecGuards/>}/>
                 <Route path="/helpdesk/tickets" element={<ItTickets/>}/>
                 <Route path="/helpdesk/tickets/:id/*" element={<ItTicketDetail/>}/>
                 <Route path="/helpdesk/access" element={<AccessRequests/>}/>

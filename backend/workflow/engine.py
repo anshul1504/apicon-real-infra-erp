@@ -203,6 +203,8 @@ from accounting.integration import PATHS as ACCOUNTING_PATHS
 RECORD_PATHS.update(ACCOUNTING_PATHS)
 from helpdesk.integration import PATHS as HELPDESK_PATHS
 RECORD_PATHS.update(HELPDESK_PATHS)
+from security.integration import PATHS as SECURITY_PATHS
+RECORD_PATHS.update(SECURITY_PATHS)
 
 def record_link(resource, pk):
     """Web route of a workflow document (inbox, assistant, notifications)."""

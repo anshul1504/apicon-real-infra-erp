@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import {
   AppstoreOutlined, AuditOutlined, CustomerServiceOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
   DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
-  UserOutlined, LayoutOutlined, GlobalOutlined, MessageOutlined, MailOutlined, CalendarOutlined,
+  UserOutlined, LayoutOutlined, GlobalOutlined, MessageOutlined, MailOutlined, CalendarOutlined, SafetyOutlined,
 } from "@ant-design/icons";
 
 export type NavLeaf = { key: string; label: string; ready?: boolean; group?: string; srs?: string };
@@ -219,6 +219,17 @@ export const NAV: NavSection[] = [
       {key:"/plant/downtime",label:"Downtime",ready:true,group:"Operations",srs:"MC-06"},
       {key:"/plant/repairs",label:"Repair & Maintenance",ready:true,group:"Maintenance",srs:"MC-08"},
       {key:"/plant/servicing",label:"Servicing",ready:true,group:"Maintenance",srs:"MC-09"},
+    ] },
+    { key: "/security", module: "security", label: "Security & Guards", icon: <SafetyOutlined />, phase: "Live", color: "#1864AB",
+      desc: "Gate registers, guard roster and handover, patrol rounds and the incident book for sites, yards and camps", children: [
+      {key:"/security/dashboard",label:"Security dashboard",ready:true,group:"Gate"},
+      {key:"/security/visitors",label:"Visitor register",ready:true,group:"Gate"},
+      {key:"/security/vehicles",label:"Vehicle register",ready:true,group:"Gate"},
+      {key:"/security/roster",label:"Duty roster",ready:true,group:"Guards"},
+      {key:"/security/patrol",label:"Patrol rounds",ready:true,group:"Guards"},
+      {key:"/security/incidents",label:"Incident book",ready:true,group:"Guards"},
+      {key:"/security/posts",label:"Posts & checkpoints",ready:true,group:"Setup"},
+      {key:"/security/guards",label:"Guards",ready:true,group:"Setup"},
     ] },
   ] },
   { title: "System", items: [

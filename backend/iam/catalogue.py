@@ -502,6 +502,11 @@ _accounting_roles(ROLES)
 from helpdesk.integration import extend_roles as _helpdesk_roles
 _helpdesk_roles(ROLES)
 
+# ⭐ SEC-01..08 Security & Guards (client request 2026-12-25): security officer runs posts, roster, gate registers, patrols and
+# incidents for their projects; guards log the gate; PM closes incidents; store keeper reads vehicles; management reads all.
+from security.integration import extend_roles as _security_roles
+_security_roles(ROLES)
+
 # AUTO-05 data-entry metrics (completion time, prefill, corrections): company admin and management read.
 from autofill.integration import extend_roles as _autofill_roles
 _autofill_roles(ROLES)

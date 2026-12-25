@@ -62,7 +62,7 @@ export default function ModuleHome() {
           </div>
         </Card>
       )}
-      <Card className="card module-home-card" title={<span>{mine.length && !t ? "Other screens" : "Screens"} <span className="muted">· {shown.length}</span></span>}
+      {(!mine.length || !!t || ready.length > mine.length) && <Card className="card module-home-card" title={<span>{mine.length && !t ? "Other screens" : "Screens"} <span className="muted">· {shown.length}</span></span>}
         extra={<span style={{ display: "flex", gap: 8 }}>
           {mine.length > 0 && !t && <Button size="small" type="text" icon={all ? <UpOutlined /> : <DownOutlined />} onClick={() => setAll(!all)}>{all ? "Hide" : "Show"}</Button>}
           <Input allowClear prefix={<SearchOutlined />} placeholder="Find a screen" value={q} onChange={(e) => setQ(e.target.value)} style={{ width: 260 }} /></span>}>
@@ -79,7 +79,7 @@ export default function ModuleHome() {
             </div>
           </section>
         ))}
-      </Card>
+      </Card>}
     </div>
   );
 }

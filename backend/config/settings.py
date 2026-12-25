@@ -62,6 +62,7 @@ INSTALLED_APPS = [
     "hr.apps.HrConfig",
     "accounting.apps.AccountingConfig",
     "helpdesk.apps.HelpdeskConfig",
+    "security.apps.SecurityConfig",
     "autofill.apps.AutofillConfig",
     "notify.apps.NotifyConfig",
     "worktasks.apps.WorktasksConfig",

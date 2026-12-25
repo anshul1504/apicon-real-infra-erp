@@ -42,9 +42,10 @@ def _owner_models():
     from plant.integration import OWNERS as PLANT_OWNERS
     from hr.integration import OWNERS as HR_OWNERS
     from helpdesk.integration import OWNERS as HELPDESK_OWNERS
+    from security.integration import OWNERS as SECURITY_OWNERS
     from contracts.models import WorkOrder, WorkOrderVariation, Measurement, LabourReport, CompletionCertificate, SnagWaiver, ContractDocument, ContractorBill, ContractorSettlement
     return {
-        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS, **ASSET_OWNERS, **PLANT_OWNERS, **HR_OWNERS, **HELPDESK_OWNERS,
+        **VENDOR_OWNERS, **QC_OWNERS, **SNAG_OWNERS, **BRIDGE_QA_OWNERS, **SALES_OWNERS, **LABOUR_OWNERS, **ASSET_OWNERS, **PLANT_OWNERS, **HR_OWNERS, **HELPDESK_OWNERS, **SECURITY_OWNERS,
         'contracts.contractorbill': (ContractorBill, {'draft','returned','rejected'}),
         'contracts.contractorsettlement': (ContractorSettlement, {'draft','returned','rejected'}),
         'contracts.contractdocument': (ContractDocument, {'draft'}),

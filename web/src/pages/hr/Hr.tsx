@@ -2,7 +2,7 @@ import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
 import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Switch,Table,Tabs,Tag,Upload} from 'antd';
-import {DeleteOutlined,DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined} from '@ant-design/icons';
+import {DeleteOutlined,DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined,EyeOutlined} from '@ant-design/icons';
 import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
@@ -13,7 +13,7 @@ import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/RegisterOverview';
 import RecordAttachments from '../../components/RecordAttachments';
-import {ACCEPT_DOCS,ACCEPT_HINT} from '../../lib/documents';
+import {ACCEPT_DOCS,ACCEPT_HINT,openFile} from '../../lib/documents';
 import IncomeTax from './IncomeTax';
 import Settlement from './Settlement';
 import {downloadCsv,ApprovalHistory} from '../contracts/WorkOrders';
@@ -233,7 +233,7 @@ export function EmployeeDetail(){
   {key:'h',label:`Assignments (${d.assignments.length})`,children:<Card className="card"><p className="muted">Time and payroll stay attributed to the assignment that was active on the day — transfers add a row, never rewrite one.</p><Table rowKey={(x:any)=>`${x.validFrom}-${x.source}`} size="small" pagination={false} dataSource={d.assignments} columns={[{title:'From',dataIndex:'validFrom',render:day},{title:'To',dataIndex:'validTo',render:(v:any)=>v?day(v):<Tag color="green">Current</Tag>},{title:'Project / site',render:(_:any,x:any)=>x.project?`${x.project.code}${x.site?` · ${x.site.code}`:''}`:'Head office'},{title:'Department',dataIndex:'department',render:dept},{title:'Reports to',render:(_:any,x:any)=>x.supervisor?.name??'—'},{title:'Source',dataIndex:'source'}]}/></Card>},
   {key:'c',label:`Changes (${d.changes.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.changes} locale={{emptyText:<Empty description="No changes"/>}} columns={[{title:'Change',render:(_:any,x:any)=><Link to={`/hr/changes/${x.id}`}>{x.documentNo}</Link>},{title:'What',dataIndex:'kind',render:(v:string)=>KIND[v]??label(v)},{title:'Fields',dataIndex:'fields',render:(f:string[])=>f.map(k=>FIELD[k]??k).join(', ')},{title:'Effective',dataIndex:'effectiveDate',render:day},{title:'Applied',dataIndex:'appliedAt',render:dt},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
   {key:'d',label:`Documents (${d.documents.length})`,children:<Card className="card" title={`${d.documents.filter((x:any)=>x.files).length} of ${d.documents.length} with scanned copy`} extra={canDocs&&<Button type="primary" icon={<UploadOutlined/>} onClick={()=>setUpDoc({})}>Upload document</Button>}><DocChecklist docs={d.documents} canDocs={canDocs} onUpload={setUpDoc}/><Table rowKey="id" size="small" pagination={false} dataSource={d.documents} locale={{emptyText:<Empty description="No HR documents"/>}} columns={[{title:'Document',render:(_:any,x:any)=><Link to={`/hr/documents/${x.id}`}>{x.documentNo}</Link>},{title:'Type',dataIndex:'title'},{title:'Number',dataIndex:'docNumber',render:(v:string)=>v||'—'},
-   {title:'File',render:(_:any,x:any)=><Space size={4}>{x.files?<Tag color="green">{x.files} file{x.files>1?'s':''}</Tag>:<Tag color="orange">No file</Tag>}{(x.links??[]).map((l:string,i:number)=><a key={i} href={l} target="_blank" rel="noreferrer" title="Google Form upload"><LinkOutlined/></a>)}{canDocs&&x.editable&&<Button size="small" icon={<UploadOutlined/>} onClick={()=>setUpDoc(x)}>{x.files?'Add':'Upload'}</Button>}</Space>},
+   {title:'File',render:(_:any,x:any)=><Space size={4}>{x.files?<FileViews files={x.fileList??[]}/>:<Tag color="orange">No file</Tag>}{(x.links??[]).map((l:string,i:number)=><a key={i} href={l} target="_blank" rel="noreferrer" title="Google Form upload"><LinkOutlined/></a>)}{canDocs&&x.editable&&<Button size="small" icon={<UploadOutlined/>} onClick={()=>setUpDoc(x)}>{x.files?'Add':'Upload'}</Button>}</Space>},
    {title:'Valid to',dataIndex:'validTo',render:day},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
   {key:'t',label:`Transfers & exit (${d.transfers.length+d.separations.length})`,children:<Space direction="vertical" className="full-width"><Card className="card" title="Transfers"><Table rowKey="id" size="small" pagination={false} dataSource={d.transfers} locale={{emptyText:<Empty description="No transfers"/>}} columns={[{title:'Transfer',render:(_:any,x:any)=><Link to={`/hr/transfers/${x.id}`}>{x.documentNo}</Link>},{title:'To',render:(_:any,x:any)=>x.toProject?.code??'Head office'},{title:'Department',dataIndex:'toDepartment',render:dept},{title:'Effective',dataIndex:'effectiveDate',render:day},{title:'State',dataIndex:'status',render:tag}]}/></Card>
    <Card className="card" title="Exit"><Table rowKey="id" size="small" pagination={false} dataSource={d.separations} locale={{emptyText:<Empty description="No exit"/>}} columns={[{title:'Exit',render:(_:any,x:any)=><Link to={`/hr/exits/${x.id}`}>{x.documentNo}</Link>},{title:'Type',dataIndex:'exitType',render:(v:string)=>EXIT[v]},{title:'Last working day',dataIndex:'effectiveDate',render:day},{title:'State',dataIndex:'status',render:tag}]}/></Card></Space>},
@@ -276,6 +276,10 @@ function DocFields({type,validityRequired}:{type?:string;validityRequired?:boole
 const docBody=(type:string,v:any)=>{const b:any={docType:type,title:v.title||'',docNumber:v.docNumber||'',issuedBy:v.issuedBy||'',issuedOn:v.issuedOn||null,validTo:v.validTo||null,notes:v.notes||''};
  if(type==='aadhaar'&&/^\d{4}$/.test(b.docNumber))b.docNumber=`XXXX XXXX ${b.docNumber}`;if(type==='bank_proof'&&/^\d{4}$/.test(b.docNumber))b.docNumber=`XXXX${b.docNumber}`;return b;};
 /** Upload chosen files against an HR document record. */
+/** Every uploaded PDF / photo of a document as a View button (opens in a new tab). */
+function FileViews({files}:{files:any[]}){const {message}=App.useApp();
+ return <Space size={2} wrap>{files.map((f:any,i:number)=><Button key={f.id} size="small" type="link" icon={<EyeOutlined/>} title={f.filename} style={{paddingInline:4}}
+  onClick={()=>openFile(api,f).catch(e=>message.error(errorText(e)))}>{files.length>1?`View ${i+1}`:'View'}</Button>)}</Space>;}
 const uploadDocFiles=async(entityId:string,doc:any,files:File[])=>{for(const f0 of files){const b=new FormData();b.append('file',f0);b.append('operationId',newKey());b.append('entityId',entityId);b.append('ownerType','hr.employeedocument');b.append('ownerId',doc.id);b.append('docType',doc.docType);
  const f=await api('/files/uploads',{method:'POST',body:b});await api(`/files/${f.id}/complete`,{method:'POST',body:{checksum:f.checksum,expectedVersion:f.version}});}};
 function DocFilePicker({files,setFiles}:{files:File[];setFiles:(f:(x:File[])=>File[])=>void}){

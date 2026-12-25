@@ -99,6 +99,15 @@ def can_do(roles):
     return [{'module': k, **v} for k, v in sorted(out.items(), key=lambda kv: order.index(kv[0])) if k != 'Other' or len(out) == 1]
 
 
+def mine(roles):
+    """ORG-06: the job profiles a login works as, from its roles (a profile counts when its lead role is held).
+    Admins get 'admin' (every screen); a login with no lead role is 'staff'."""
+    roles = set(roles)
+    if roles & {'SUPER_ADMIN', 'ORG_ADMIN'}: return ['admin']
+    out = [k for k, _l, _w, _words, r, _s in PROFILES if k != 'staff' and r[0] in roles]
+    return out or ['staff']
+
+
 def privileged(roles):
     from iam.models import Role
     return set(Role.objects.filter(code__in=roles, is_privileged=True).values_list('code', flat=True))

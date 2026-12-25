@@ -32,3 +32,15 @@ export async function downloadFile(api: <T>(p: string, o?: any) => Promise<T>, r
   const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = row.filename; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
+/** Open a stored file (PDF / photo) in a new browser tab for viewing; other formats download. */
+export async function openFile(api: <T>(p: string, o?: any) => Promise<T>, row: { id: string; filename: string; contentType?: string }) {
+  const w = window.open("", "_blank");
+  try {
+    const blob = await api<Blob>(`/files/${row.id}/download`, { responseType: "blob" });
+    const type = row.contentType || blob.type || (row.filename.toLowerCase().endsWith(".pdf") ? "application/pdf" : "");
+    const url = URL.createObjectURL(type ? new Blob([blob], { type }) : blob);
+    if (w && /^(application\/pdf|image\/)/.test(type)) w.location.href = url;
+    else { w?.close(); const a = document.createElement("a"); a.href = url; a.download = row.filename; a.click(); }
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { w?.close(); throw e; }
+}

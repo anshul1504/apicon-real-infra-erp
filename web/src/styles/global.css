@@ -2711,3 +2711,4 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .settings-tile-text small{color:#4D5765;font-size:12px;line-height:1.35}
 .settings-tile-pin{background:none;border:0;cursor:pointer;color:#FFB539;font-size:15px;padding:2px}
 .settings-tile-go{color:#9AA3B2;font-size:11px}
+.module-focus{border-color:#FFB53966}

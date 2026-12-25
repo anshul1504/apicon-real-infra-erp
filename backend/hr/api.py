@@ -41,13 +41,13 @@ def doc_rows(docs):
     import re
     from files.models import FileObject
     docs = list(docs)
-    counts = {}
-    for oid in FileObject.objects.filter(owner_type='hr.employeedocument', owner_id__in=[d.pk for d in docs], is_current=True, is_removed=False,
-                                         status='complete').values_list('owner_id', flat=True):
-        counts[oid] = counts.get(oid, 0) + 1
+    lists = {}
+    for oid, fid, name, ctype in FileObject.objects.filter(owner_type='hr.employeedocument', owner_id__in=[d.pk for d in docs], is_current=True,
+                                                         is_removed=False, status='complete').order_by('created_at').values_list('owner_id', 'pk', 'filename', 'content_type'):
+        lists.setdefault(oid, []).append({'id': str(fid), 'filename': name, 'contentType': ctype})
     return [{**doc_ref(x), 'docType': x.doc_type, 'title': x.title or DOC_TYPES.get(x.doc_type, ('',))[0], 'docNumber': x.doc_number, 'validTo': x.valid_to,
-             'revision': x.revision, 'state': svc.doc_state(x), 'version': x.version, 'files': counts.get(x.pk, 0),
-             'links': re.findall(r'https?://[^\s,]+', x.notes or '')[:4], 'editable': x.status in ('draft', 'returned', 'rejected')} for x in docs]
+             'revision': x.revision, 'state': svc.doc_state(x), 'version': x.version, 'files': len(lists.get(x.pk, [])), 'fileList': lists.get(x.pk, []),
+             'links': re.findall(r'https?://[^\s,]+', x.notes or '')[:4], 'editable': x.status in ('draft', 'returned', 'rejected', 'in_review')} for x in docs]
 
 
 def proj_ref(p): return {'id': str(p.pk), 'code': p.code, 'name': p.name} if p else None

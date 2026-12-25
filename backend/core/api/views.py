@@ -4,7 +4,7 @@ from rest_framework import serializers
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from iam import modules
+from iam import job_profiles, modules
 from iam.authz import Authz
 from workflow import engine
 
@@ -16,7 +16,7 @@ def me(request):
     a = Authz(u)
     roles = sorted(a.roles())
     return Response({"id": str(u.pk), "username": u.username, "name": u.get_full_name() or u.username,
-                     "email": u.email, "has_avatar": bool(u.avatar), "version": u.version, "roles": roles, "modules": modules.for_roles(roles), "language": u.preferred_language,
+                     "email": u.email, "has_avatar": bool(u.avatar), "version": u.version, "roles": roles, "modules": modules.for_roles(roles), "profiles": job_profiles.mine(roles), "language": u.preferred_language,
                      "displayTimeZone": settings.DISPLAY_TIME_ZONE,
                      "mustChangePassword": u.must_change_password})
 

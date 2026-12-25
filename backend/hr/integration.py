@@ -5,7 +5,7 @@ from .models import (Employee, EmployeeChange, Separation, EmployeeDocument, Tra
 EDIT = {'draft', 'returned', 'rejected'}
 # Attachments: employee photo / joining kit; change evidence; resignation letter & no-dues; scanned HR documents; resumes & offer letters.
 OWNERS = {'hr.employee': (Employee, EDIT | {'active', 'notice'}), 'hr.employeechange': (EmployeeChange, EDIT),
-          'hr.separation': (Separation, EDIT | {'in_review'}), 'hr.employeedocument': (EmployeeDocument, EDIT),
+          'hr.separation': (Separation, EDIT | {'in_review'}), 'hr.employeedocument': (EmployeeDocument, EDIT | {'in_review'}),
           'hr.transfer': (Transfer, EDIT), 'hr.vacancy': (Vacancy, EDIT), 'hr.candidate': (Candidate, EDIT),
           'hr.regularization': (Regularization, EDIT), 'hr.leaverequest': (LeaveRequest, EDIT), 'hr.overtimeclaim': (OvertimeClaim, EDIT),
           'hr.employeeloan': (EmployeeLoan, EDIT | {'in_review', 'approved'}), 'hr.payrollrun': (PayrollRun, EDIT),

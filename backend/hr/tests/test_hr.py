@@ -245,7 +245,9 @@ def test_documents_verified_versioned_and_expiry(client_for):
     row = next(x for x in hr.get(f"/api/v1/employees/{e['id']}").data['documents'] if x['id'] == r.data['id'])
     assert row['files'] == 0 and row['editable']  # employee page flags documents still missing a scanned copy
     attach(hr, r.data, 'hr.employeedocument')
-    assert next(x for x in hr.get(f"/api/v1/employees/{e['id']}").data['documents'] if x['id'] == r.data['id'])['files'] == 1
+    row = next(x for x in hr.get(f"/api/v1/employees/{e['id']}").data['documents'] if x['id'] == r.data['id'])
+    assert row['files'] == 1 and len(row['fileList']) == 1  # each file gets a View button
+    assert hr.get(f"/api/v1/files/{row['fileList'][0]['id']}/download").status_code == 200
     go(hr, 'employee-documents', r.data, 'submit')
     d = go(client_for('hr.head'), 'employee-documents', r.data, 'approve')
     assert d['status'] == 'verified' and d['state'] == 'expiring' and d['siteLicence']
@@ -367,3 +369,12 @@ def test_job_profiles_suggest_grant_and_roadmap(client_for):
     assert any(row['module'] == 'Projects' and row['create'] for row in profiles['site_engineer']['canDo'])
     rm = admin.get('/api/v1/access/roadmap').data
     assert len(rm['steps']) == 10 and next(s for s in rm['steps'] if s['key'] == 'employees')['done'] >= 2
+
+
+def test_me_reports_job_profiles_for_module_home(client_for):
+    """ORG-06: /me carries the login's job profiles so each module home shows that job's screens first."""
+    from iam import job_profiles as jp
+    assert jp.mine(['SITE_ENGINEER', 'LABOUR_SUPERVISOR', 'EMPLOYEE_SELF']) == ['site_engineer', 'supervisor']
+    assert jp.mine(['EMPLOYEE_SELF']) == ['staff'] and jp.mine(['ORG_ADMIN', 'HR_ADMIN']) == ['admin']
+    assert 'hr' in client_for('hr.admin').get('/api/v1/me').data['profiles']
+    assert client_for('superadmin').get('/api/v1/me').data['profiles'] == ['admin']

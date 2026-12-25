@@ -85,7 +85,28 @@ class Base(ScopedViewSetMixin, viewsets.ViewSet):
                 'projectCode': o.project.code if o.project_id else None, 'siteId': str(o.site_id) if o.site_id else None,
                 'site': o.site.code if o.site_id else None, 'createdBy': svc.who(o.created_by), 'createdAt': o.created_at,
                 'effectiveDate': o.effective_date, 'permittedTransitions': svc.transitions(o, self.authz, self.request.user),
-                'canEdit': svc.can_edit(o, self.authz, self.request.user)}
+                'canEdit': svc.can_edit(o, self.authz, self.request.user), 'canDelete': self.can_delete(o)}
+
+    DELETABLE = svc.EDITABLE + ('cancelled',)
+
+    def can_delete(self, o):
+        # ⭐ a draft / returned / rejected / cancelled record can be deleted by its maker or by HR admin (employee delete right)
+        return o.status in self.DELETABLE and (o.created_by_id == self.request.user.pk or self.authz.check('employee', 'delete', entity_id=o.entity_id).allowed)
+
+    @transaction.atomic
+    def destroy(self, request, pk=None):
+        from django.db.models import ProtectedError
+        from core.services import audit
+        o = self._get(pk)
+        if not self.can_delete(o):
+            raise DomainError('Only a draft, returned, rejected or cancelled record can be deleted — by its maker or HR' if o.status not in self.DELETABLE else 'Not permitted', code='NOT_DELETABLE', status=409)
+        try: engine.cancel(o)
+        except Exception: pass  # no open workflow
+        label = o.document_no
+        try: o.delete()
+        except ProtectedError: raise DomainError('Other records depend on this one — cancel it instead', code='LINKED', status=409)
+        audit(f'{self.resource}.deleted', actor=request.user, org_id=o.org_id, object_type=o._meta.label_lower, object_id=str(pk), reason=str(request.data.get('reason') or ''), data={'documentNo': label})
+        return Response(status=204)
 
     def row(self, o): return {**self.common(o), 'employee': emp_ref(o.employee)}
 

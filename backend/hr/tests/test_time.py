@@ -242,3 +242,18 @@ def test_assistant_search_hr_time_is_scoped(client_for):
     assert run(User.objects.get(username='line.sky'), 'search_hr_time', {'kind': 'attendance', 'date': str(d)})
     assert run(User.objects.get(username='line.met'), 'search_hr_time', {'kind': 'attendance', 'date': str(d)}) == []
     assert run(User.objects.get(username='line.met'), 'search_hr_time', {'kind': 'balances', 'employeeCode': e['code']}).get('error')
+
+
+def test_draft_hr_record_can_be_deleted_by_maker_only_until_submitted(client_for):
+    """⭐ HR CRUD: a draft leave request is deleted by its maker; others cannot; a submitted one cannot be deleted."""
+    e, _ = emp_with_login(client_for)
+    c = client_for('emp.sky'); ent = e['entityId']
+    days = workdays(TODAY + timedelta(days=7), 6)
+    a = leave(c, {'leaveTypeId': lt_id(ent, 'CL'), 'fromDate': str(days[0]), 'toDate': str(days[0]), 'reason': 'Draft to delete'})
+    assert a['canDelete']
+    assert client_for('line.sky').delete(f"/api/v1/leave-requests/{a['id']}").status_code in (403, 404, 409)
+    assert c.delete(f"/api/v1/leave-requests/{a['id']}").status_code == 204
+    assert c.get(f"/api/v1/leave-requests/{a['id']}").status_code == 404
+    b = leave(c, {'leaveTypeId': lt_id(ent, 'CL'), 'fromDate': str(days[1]), 'toDate': str(days[1]), 'reason': 'Submitted'})
+    go(c, 'leave-requests', b, 'submit')
+    assert c.delete(f"/api/v1/leave-requests/{b['id']}").status_code == 409

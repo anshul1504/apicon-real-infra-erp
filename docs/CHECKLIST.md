@@ -246,6 +246,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~AUTH-TP Temporary password for new users (admin + HR), forced change at first sign-in, 7-day expiry~~ ✅
 - ~~HR-01d HR admin deletes employee records (single + bulk, reason, payroll-paid blocked)~~ ✅
 - ~~ORG-00 Settings home page with counts, quick actions and grouped tiles~~ ✅
+- ~~HR-CRUD Delete for draft / returned / rejected / cancelled HR records (maker or HR admin)~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

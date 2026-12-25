@@ -23,7 +23,7 @@ def ooxml(part, extra=()):
     ('gad.dwg', b'AC1032' + b'\0' * 64, 'image/vnd.dwg'),
     ('pour.mp4', b'\0\0\0\x18ftypmp42' + b'\0' * 64, 'video/mp4'),
     ('levels.csv', 'Chainage,RL\n0+100,101.25\n'.encode(), 'text/csv'),
-])
+], ids=['xlsx', 'docx', 'dwg', 'mp4', 'csv'])  # stable ids: zip bytes carry a timestamp, so byte-based ids differ between xdist workers
 def test_office_cad_video_csv_accepted(name, data, mime):
     assert validate_file(SimpleUploadedFile(name, data))[0] == mime
 

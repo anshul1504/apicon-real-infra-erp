@@ -14,6 +14,7 @@ import { UsersDirectory, AssignmentDirectory } from "./AccessDirectories";
 import CompanyDocuments from "./CompanyDocuments";
 import OrganisationSetup from "./OrganisationSetup";
 import SettingsRecordPage from "./SettingsRecordPage";
+import SettingsHome from "./SettingsHome";
 import { CONFIG, GROUPS, REFS, LABELS, basePath, type Kind, type Row } from "./settingsConfig";
 
 export default function SettingsPage(){return <div className="settings-workspace"><SettingsRouter/></div>;}
@@ -24,6 +25,7 @@ function SettingsRouter() {
   const parts = pathname.split("/").filter(Boolean);
   if (FOUNDATION_GROUPS[parts[1]]) return <FoundationSettings key={pathname + routeSearch} />;
   const group = GROUPS[parts[1]];
+  if (!parts[1]) return <SettingsHome />;
   if (!group) return <Result title="Settings" subTitle="Choose a settings page from the sidebar." />;
   if (parts[1] === "company" && parts[2] === "documents") return <CompanyDocuments key={pathname} />;
   if (parts[1] === "company" && parts.length === 2) return <OrganisationSetup />;

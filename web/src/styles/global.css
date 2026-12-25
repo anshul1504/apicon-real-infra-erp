@@ -2701,3 +2701,13 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .sb-item:hover .unpin { color: #5F6578; }
 .sb-item .unpin:hover { color: var(--bs-accent); }
 .att-quick { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px dashed var(--bs-border, #E9EDF5); border-radius: 10px; background: #FAFBFD; }
+
+/* ⭐ Settings home tiles */
+.settings-tile{display:flex;align-items:center;gap:12px;padding:12px 14px;border:1px solid #E9EDF5;border-radius:10px;background:#fff;cursor:pointer;height:100%;transition:border-color .15s,box-shadow .15s}
+.settings-tile:hover,.settings-tile:focus-visible{border-color:#465AA3;box-shadow:0 2px 8px rgba(70,90,163,.12);outline:none}
+.settings-tile-icon{flex:none;width:36px;height:36px;border-radius:8px;display:grid;place-items:center;background:rgba(70,90,163,.1);color:#465AA3;font-size:17px}
+.settings-tile-text{flex:1;min-width:0;display:flex;flex-direction:column}
+.settings-tile-text b{color:#0E121D;font-weight:600;font-size:14px}
+.settings-tile-text small{color:#4D5765;font-size:12px;line-height:1.35}
+.settings-tile-pin{background:none;border:0;cursor:pointer;color:#FFB539;font-size:15px;padding:2px}
+.settings-tile-go{color:#9AA3B2;font-size:11px}

@@ -2,7 +2,8 @@
  *  Buttons follow the role: store keeper / buyer add & edit; store checker / procurement approver deactivate; org admin deletes. */
 import { useState } from "react";
 import dayjs from "dayjs";
-import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Select, Space, Switch, Table, Tag, Timeline } from "antd";
+import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Select, Space, Switch, Tag, Timeline } from "antd";
+import { Table } from "../../components/DataTable";
 import { DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, newKey } from "../../lib/api";

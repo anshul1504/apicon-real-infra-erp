@@ -1,7 +1,8 @@
 import {useRecordContext} from '../lib/context';
 import RecordAttachments from "../components/RecordAttachments";
 import { useState } from "react";
-import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Table, Tag, Timeline, Typography } from "antd";
+import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Tag, Timeline, Typography } from "antd";
+import { Table } from "../components/DataTable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";

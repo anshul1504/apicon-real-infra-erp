@@ -1,7 +1,8 @@
 import RecordAttachments from "../../components/RecordAttachments";
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
-import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, EyeOutlined, LockOutlined, MailOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";

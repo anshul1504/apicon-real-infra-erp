@@ -43,6 +43,19 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     if (res.status === 401 && !opts.anon) { auth.clear(); location.href = loginUrl(location.pathname + location.search, 'expired=1'); }
     throw err;
   }
+  // Paged lists ({items, nextCursor}, 50 per page on the server): a plain GET without its own cursor gets every page,
+  // so registers never silently stop at the first 50 rows. Callers that page themselves pass `cursor=`.
+  if ((opts.method ?? "GET") === "GET" && data && Array.isArray((data as any).items) && (data as any).nextCursor && !/[?&]cursor=/.test(path)) {
+    const all = [...(data as any).items];
+    let cur = (data as any).nextCursor;
+    for (let i = 0; cur && i < 100; i++) {
+      const sep = path.includes("?") ? "&" : "?";
+      const next: any = await api(`${path}${sep}cursor=${encodeURIComponent(cur)}${/[?&]limit=/.test(path) ? "" : "&limit=200"}`, opts);
+      all.push(...(next?.items ?? []));
+      cur = next?.nextCursor;
+    }
+    return { ...(data as any), items: all, nextCursor: cur ?? null } as T;
+  }
   return data as T;
 }
 

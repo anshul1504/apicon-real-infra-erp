@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react';
-import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tag,Timeline} from 'antd';
+import { Alert, App, Button, Card, Checkbox, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline } from 'antd';
+import { Table } from '../../components/DataTable';
 import {CopyOutlined,MinusCircleOutlined,PlusOutlined} from '@ant-design/icons';
 import {saveProvenance,useFormMetrics,useProvenance} from '../../lib/autofill';
 import {MissingAsk,SourceTag,TemplateMenu,VoiceCapture} from '../../components/Autofill';

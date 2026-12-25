@@ -1,5 +1,6 @@
 import {useRef,useState} from 'react';
-import {Alert,App,Button,Card,Descriptions,Empty,Form,Input,Modal,Space,Table,Tag,Typography} from 'antd';
+import { Alert, App, Button, Card, Descriptions, Empty, Form, Input, Modal, Space, Tag, Typography } from 'antd';
+import { Table } from '../../components/DataTable';
 import {FileSearchOutlined} from '@ant-design/icons';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams} from 'react-router-dom';

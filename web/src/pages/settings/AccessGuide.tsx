@@ -1,6 +1,7 @@
 /** ORG-05: company progression (who gives which data, how far each step is) + "who does what" by job profile, with one-click access. */
 import { useState } from "react";
-import { Alert, App, Button, Card, Col, Empty, Modal, Progress, Row, Select, Space, Table, Tabs, Tag, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Empty, Modal, Progress, Row, Select, Space, Tabs, Tag, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { ArrowRightOutlined, CheckCircleFilled, KeyOutlined, TeamOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";

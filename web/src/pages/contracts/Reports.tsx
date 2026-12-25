@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tag,Tabs} from 'antd';
+import { Alert, App, Button, Card, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Tabs } from 'antd';
+import { Table } from '../../components/DataTable';
 import {DownloadOutlined,PrinterOutlined,PlusOutlined,ReloadOutlined} from '@ant-design/icons';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useParams,useSearchParams} from 'react-router-dom';

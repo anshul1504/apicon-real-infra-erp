@@ -1,6 +1,7 @@
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Input, Modal, Row, Space, Table, Tag, Timeline, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Input, Modal, Row, Space, Tag, Timeline, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { BankOutlined, CheckCircleFilled, StopOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";

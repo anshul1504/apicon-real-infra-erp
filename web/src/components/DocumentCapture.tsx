@@ -1,6 +1,7 @@
 /** AUTO-03 document capture: read a challan / invoice / receipt / e-way bill / weighbridge slip, then a person confirms every required value. */
 import { useEffect, useState } from "react";
-import { Alert, App, Button, Drawer, Empty, Input, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Drawer, Empty, Input, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { Table } from "./DataTable";
 import { ScanOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText } from "../lib/api";

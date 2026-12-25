@@ -1,7 +1,8 @@
 // Hiring flow screens used inside Recruitment: resume match, interview rounds, offer / joining letters, background verification,
 // letter templates. Backend: hr/hiring.py, hr/hiring_api.py.
 import { useEffect, useMemo, useState } from 'react';
-import { Alert, App, Button, Card, Checkbox, Empty, Form, Input, InputNumber, Modal, Progress, Segmented, Select, Space, Switch, Table, Tag, Tooltip } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Empty, Form, Input, InputNumber, Modal, Progress, Segmented, Select, Space, Switch, Tag, Tooltip } from 'antd';
+import { Table } from '../../components/DataTable';
 import { CheckOutlined, CloseOutlined, CopyOutlined, DownloadOutlined, EditOutlined, MailOutlined, PlusOutlined, ReloadOutlined, VideoCameraOutlined } from '@ant-design/icons';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import dayjs from 'dayjs';

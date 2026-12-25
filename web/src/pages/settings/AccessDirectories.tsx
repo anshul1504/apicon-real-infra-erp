@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Avatar, Button, Descriptions, Drawer, Empty, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Avatar, Button, Descriptions, Drawer, Empty, Segmented, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { ApartmentOutlined, CalendarOutlined, CheckCircleOutlined, EditOutlined, EyeOutlined, DeleteOutlined, SafetyCertificateOutlined, StopOutlined, TeamOutlined, UserAddOutlined, UserOutlined } from "@ant-design/icons";
 import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";

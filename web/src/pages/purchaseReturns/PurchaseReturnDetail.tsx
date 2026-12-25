@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Alert,App,Button,Card,DatePicker,Descriptions,Form,Input,Modal,Space,Table} from 'antd';
+import { Alert, App, Button, Card, DatePicker, Descriptions, Form, Input, Modal, Space } from 'antd';
+import { Table } from '../../components/DataTable';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams} from 'react-router-dom';
 import dayjs from 'dayjs';

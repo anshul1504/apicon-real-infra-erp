@@ -63,6 +63,10 @@ If a user asks for something not live yet, say which phase it is planned for.
 - Material requests, indents, RFQs, comparison & award, purchase orders, supplier invoices, purchase returns, store movements, gate register, DPR, drawings, tenders, EMD/BG securities, bridge registers, work catalogue, SOR / client BOQ and Settings lists have an **Export** button next to search: it downloads exactly the rows on screen (after filters and search) as an Excel-ready CSV.
 - Also on: Vendor database (with a **Civil / Mechanical category filter**), GRN / receiving, store issues, stock statement, warehousing, consumption, quality check, material / vendor / pending / rate-history reports, documents, Chart of Accounts, journals, module postings, financial statements, GST working, cash forecasts, Tally batches, budget, estimates, rate analysis, schedule, WBS (every level), security guards / posts / patrol, helpdesk SLA, My visitors, HR team attendance / payslips / evaluation / claim policy, asset depreciation & verification, plant servicing & specs, free-issue material, labour attendance (contracts) and quality versions. Any big list table shows a small **Export** above it; detail-page mini tables don't.
 
+## Tables everywhere
+- Every list shows **S.No.** as the first column (continues across pages) and the total ("1–100 of 460"). Rows per page: 20 / 50 / 100 / 200 / 500 / 1000.
+- Lists always load the complete data — the screen fetches every page from the server, so nothing stops at the first 50 rows.
+
 ## Item master (Procurement & Stores → Item master, `/procurement/items`)
 - One list of every material, tool and consumable: code, name, category (**Civil** or **Mechanical**), unit, HSN, batch/heat tracking.
 - Filters: Status (Active / Inactive / All), Category, Unit, HSN (Missing / Filled) and search; applied filters show as chips with **Clear all**. Tiles: active items, per category, HSN missing, inactive. **Export** to Excel (CSV), **Import** from Excel.

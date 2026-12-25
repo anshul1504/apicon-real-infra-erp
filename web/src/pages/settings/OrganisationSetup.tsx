@@ -1,4 +1,5 @@
-import { Alert, App, Button, Card, Col, Descriptions, Empty, Progress, Row as GridRow, Space, Table, Tabs, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Descriptions, Empty, Progress, Row as GridRow, Space, Tabs, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { ApartmentOutlined, ArrowRightOutlined, BankOutlined, CheckCircleFilled, DeleteOutlined, DownloadOutlined, EditOutlined, EyeOutlined, FilePdfOutlined, GlobalOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined, SettingOutlined, TeamOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";

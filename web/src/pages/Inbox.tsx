@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Alert, Button, Card, Input, Segmented, Select, Space, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Input, Segmented, Select, Space, Tag, Tooltip, Typography } from "antd";
+import { Table } from "../components/DataTable";
 import { ArrowRightOutlined, AuditOutlined, CheckCircleOutlined, ClockCircleOutlined, FieldTimeOutlined, ReloadOutlined, SearchOutlined, SendOutlined, SettingOutlined, WarningOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";

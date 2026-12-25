@@ -2736,3 +2736,5 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 
 /* Export on register tables (components/DataTable) */
 .data-table-tools{display:flex;justify-content:flex-end;margin:0 0 8px}
+
+.ant-table .sno-col{color:#4D5765;font-variant-numeric:tabular-nums}

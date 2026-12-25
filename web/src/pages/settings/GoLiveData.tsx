@@ -1,7 +1,8 @@
 import { ACCEPT_DOCS } from "../../lib/documents";
 /** AUTO-06 go-live data: overview of what each department has loaded + per-department Excel sheets (download → check → import). */
 import { useState } from "react";
-import { Alert, App, Button, Card, Col, Collapse, Empty, Modal, Progress, Row, Space, Steps, Table, Tag, Typography, Upload } from "antd";
+import { Alert, App, Button, Card, Col, Collapse, Empty, Modal, Progress, Row, Space, Steps, Tag, Typography, Upload } from "antd";
+import { Table } from "../../components/DataTable";
 import { CameraOutlined, CheckCircleFilled, CloudUploadOutlined, DownloadOutlined, FileExcelOutlined, PaperClipOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText } from "../../lib/api";

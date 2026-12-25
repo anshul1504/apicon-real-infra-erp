@@ -1,7 +1,8 @@
 import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Switch,Table,Tabs,Tag,Upload} from 'antd';
+import { Alert, App, Button, Card, Checkbox, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Switch, Tabs, Tag, Upload } from 'antd';
+import { Table } from '../../components/DataTable';
 import {DeleteOutlined,DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined,EyeOutlined} from '@ant-design/icons';
 import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';

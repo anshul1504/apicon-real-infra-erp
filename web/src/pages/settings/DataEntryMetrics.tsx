@@ -1,6 +1,7 @@
 /** AUTO-05 data-entry metrics: completion time, prefill share, corrections, failures and blocked duplicates on the top field workflows. */
 import { useState } from "react";
-import { Alert, Card, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Card, Select, Space, Tag, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { useQuery } from "@tanstack/react-query";
 import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";

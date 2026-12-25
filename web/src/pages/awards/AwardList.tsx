@@ -1,7 +1,8 @@
 import {useState} from 'react';
 import RegisterOverview, {RegisterToolbar,searchRows,titleStatus} from '../../components/RegisterOverview';
 import { useEffect } from "react";
-import { Alert, Card, Segmented, Table, Tag } from "antd";
+import { Alert, Card, Segmented, Tag } from "antd";
+import { Table } from "../../components/DataTable";
 import { TrophyOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";

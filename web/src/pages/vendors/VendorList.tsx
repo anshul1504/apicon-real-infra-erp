@@ -1,4 +1,5 @@
-import { Button, Card, Input, Select, Table, Tag, Tooltip } from "antd";
+import { Button, Card, Input, Select, Tag, Tooltip } from "antd";
+import { Table } from "../../components/DataTable";
 import { BankOutlined, CheckCircleFilled, DownloadOutlined, PlusOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";

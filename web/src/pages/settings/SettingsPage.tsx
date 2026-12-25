@@ -1,6 +1,7 @@
 import FoundationSettings, {FOUNDATION_GROUPS} from "./FoundationSettings";
 import { useState } from "react";
-import { Alert, Button, Card, Checkbox, Empty, Input, Result, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Empty, Input, Result, Space, Tabs, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";

@@ -1,6 +1,7 @@
 /** AUTO-01..03 shared UI: source tags, templates, voice / typed capture, spreadsheet import with dry run. */
 import { useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Checkbox, Dropdown, Empty, Input, Modal, Select, Space, Table, Tag, Tooltip, Typography, Upload } from "antd";
+import { Alert, App, Button, Checkbox, Dropdown, Empty, Input, Modal, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
+import { Table } from "./DataTable";
 import { AudioOutlined, CloudUploadOutlined, DownloadOutlined, FileExcelOutlined, SaveOutlined, SnippetsOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText } from "../lib/api";

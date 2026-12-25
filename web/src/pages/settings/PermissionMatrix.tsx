@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Button, Card, Empty, Input, Result, Select, Space, Switch, Table, Tag, Tooltip, Typography } from "antd";
+import { Alert, Button, Card, Empty, Input, Result, Select, Space, Switch, Tag, Tooltip, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { CheckOutlined, MinusOutlined, SafetyCertificateOutlined, InfoCircleOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";

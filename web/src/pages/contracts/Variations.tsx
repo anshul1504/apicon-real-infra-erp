@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Alert,App,Button,Card,Form,Input,InputNumber,Select,Space,Table,Tag} from 'antd';
+import { Alert, App, Button, Card, Form, Input, InputNumber, Select, Space, Tag } from 'antd';
+import { Table } from '../../components/DataTable';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {api,errorText,newKey} from '../../lib/api';

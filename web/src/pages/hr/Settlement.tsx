@@ -1,4 +1,5 @@
-import {Alert,Card,Descriptions,Space,Table,Tag} from 'antd';
+import { Alert, Card, Descriptions, Space, Tag } from 'antd';
+import { Table } from '../../components/DataTable';
 import {useQuery} from '@tanstack/react-query';
 import {api,errorText} from '../../lib/api';
 

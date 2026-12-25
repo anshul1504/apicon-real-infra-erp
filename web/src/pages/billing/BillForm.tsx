@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {Alert,Button,Card,Checkbox,Col,DatePicker,Form,Input,InputNumber,Row,Select,Space,Table,Typography,Upload} from 'antd';
+import { Alert, Button, Card, Checkbox, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Typography, Upload } from 'antd';
+import { Table } from '../../components/DataTable';
 import {FileSearchOutlined,PlusOutlined,UploadOutlined} from '@ant-design/icons';
 import {useQuery} from '@tanstack/react-query';
 import {useNavigate,useParams} from 'react-router-dom';

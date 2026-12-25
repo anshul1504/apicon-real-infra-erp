@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-import { Alert, App, Button, Card, Empty, Form, Input, InputNumber, Modal, Progress, Space, Table, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Card, Empty, Form, Input, InputNumber, Modal, Progress, Space, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { CheckOutlined, ThunderboltOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";

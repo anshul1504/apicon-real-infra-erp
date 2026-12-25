@@ -1,4 +1,5 @@
-import {Alert,Button,Card,Empty,Segmented,Select,Skeleton,Space,Table,Tag} from 'antd';
+import { Alert, Button, Card, Empty, Segmented, Select, Skeleton, Space, Tag } from 'antd';
+import { Table } from '../components/DataTable';
 import {ArrowRightOutlined,CheckCircleOutlined,ClockCircleOutlined,InboxOutlined,ReloadOutlined,RiseOutlined,WarningOutlined,FundOutlined} from '@ant-design/icons';
 import {useQuery} from '@tanstack/react-query';
 import {useState} from 'react';

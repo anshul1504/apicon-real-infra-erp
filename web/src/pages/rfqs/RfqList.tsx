@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import RegisterOverview, { RegisterToolbar, searchRows, titleStatus } from '../../components/RegisterOverview';
-import { Alert, Badge, Button, Card, Segmented, Table, Tag } from "antd";
+import { Alert, Badge, Button, Card, Segmented, Tag } from "antd";
+import { Table } from "../../components/DataTable";
 import { PlusOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";

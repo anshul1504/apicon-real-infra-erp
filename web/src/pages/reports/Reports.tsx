@@ -1,6 +1,7 @@
 /** Reports module: Report Center (every MIS / register / statement the user can open), Exports log, Audit trail (NFR-03). */
 import { useMemo, useState } from "react";
-import { Alert, Button, Card, Col, DatePicker, Drawer, Empty, Input, Row, Segmented, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Col, DatePicker, Drawer, Empty, Input, Row, Segmented, Select, Space, Tag, Typography } from "antd";
+import { Table } from "../../components/DataTable";
 import { DownloadOutlined, FileSearchOutlined, ReloadOutlined, RightOutlined, SearchOutlined } from "@ant-design/icons";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";

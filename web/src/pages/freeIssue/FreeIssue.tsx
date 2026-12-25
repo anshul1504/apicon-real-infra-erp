@@ -1,5 +1,6 @@
 import {useEffect,useMemo,useState} from 'react';
-import {Alert,App,Button,Card,DatePicker,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tabs,Tag,Timeline,Tooltip,Typography} from 'antd';
+import {Alert,App,Button,Card,DatePicker,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Tabs,Tag,Timeline,Tooltip,Typography} from 'antd';
+import { Table } from '../../components/DataTable';
 import {DeleteOutlined,DownloadOutlined,PlusOutlined,ReloadOutlined,RollbackOutlined,InboxOutlined,FileDoneOutlined} from '@ant-design/icons';
 import {useMutation,useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';

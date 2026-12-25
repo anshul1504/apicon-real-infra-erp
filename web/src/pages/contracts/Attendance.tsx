@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,Form,Input,InputNumber,Select,Space,Table} from 'antd';
+import { Alert, App, Button, Card, Form, Input, InputNumber, Select, Space } from 'antd';
+import { Table } from '../../components/DataTable';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {LoadMore,usePagedList} from '../../lib/paged';

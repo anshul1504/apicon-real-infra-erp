@@ -240,6 +240,46 @@ export function EmployeeDetail(){
  {upDoc&&<DocUploadModal emp={d} doc={upDoc.id?upDoc:undefined} preset={upDoc.preset} onClose={()=>setUpDoc(undefined)}/>}{modal==='link'&&<LinkUserModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='create-login'&&<CreateLoginModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='delete'&&<DeleteModal ids={[d.id]} path="/employees" name={`${d.code} · ${d.name}`} onClose={(done)=>{setModal(undefined);if(done)nav('/hr/employees');}}/>}</Space>;
 }
 
+/** HR-07c: fields asked for each document type (label overrides; absent key = field hidden). */
+type DF={num?:string;numRule?:RegExp;numHint?:string;title?:string;by?:string;on?:string;valid?:boolean};
+const DOC_FIELDS:Record<string,DF>={
+ aadhaar:{num:'Aadhaar last 4 digits',numRule:/^\d{4}$/,numHint:'Only the last 4 digits are kept'},
+ pan:{num:'PAN number',numRule:/^[A-Z]{5}[0-9]{4}[A-Z]$/,numHint:'ABCDE1234F'},
+ bank_proof:{num:'Account number (last 4)',numRule:/^\d{4}$/,title:'Bank & branch'},
+ photo:{}, resume:{},
+ education:{title:'Qualification / course',by:'Board / university',on:'Date of passing',num:'Roll / certificate no.'},
+ experience:{by:'Previous employer',on:'Relieving date',title:'Designation held'},
+ address_proof:{title:'Proof type (electricity bill, rent agreement…)',num:'Document no.'},
+ offer_letter:{on:'Letter date'}, appointment:{on:'Letter date'}, contract:{on:'Signed on',valid:true},
+ police_verification:{by:'Police station',on:'Verified on',num:'Reference no.',valid:true},
+ medical_fitness:{by:'Doctor / hospital',on:'Examined on',valid:true},
+ crane_operator:{num:'Licence no.',by:'Issuing authority',on:'Issued on',valid:true}, rigger:{num:'Certificate no.',by:'Training institute',on:'Issued on',valid:true},
+ welder:{num:'WPQ no.',by:'Qualified by',on:'Tested on',valid:true}, driving_licence:{num:'DL number',by:'Issuing RTO',on:'Issued on',valid:true},
+ safety_training:{title:'Training',by:'Trainer / institute',on:'Trained on',valid:true}, professional:{num:'Registration no.',by:'Council / institution',on:'Registered on',valid:true},
+ other:{title:'Document name',num:'Document no.',by:'Issued by',on:'Issued on',valid:true},
+};
+const HR_ACCEPT='.pdf,.jpg,.jpeg,.png,.webp,.heic';
+/** Fields for the chosen document type; Aadhaar / bank numbers are stored masked. */
+function DocFields({type,validityRequired}:{type?:string;validityRequired?:boolean}){
+ const f=DOC_FIELDS[type??'other']??DOC_FIELDS.other;
+ return <div className="wo-form-grid">
+  {f.title&&<Form.Item name="title" label={f.title}><Input maxLength={160}/></Form.Item>}
+  {f.num&&<Form.Item name="docNumber" label={f.num} extra={f.numHint} normalize={(v:string)=>type==='pan'?(v||'').toUpperCase().replace(/\s/g,''):v} rules={f.numRule?[{pattern:f.numRule,message:`Enter a valid ${f.num.toLowerCase()}`}]:[]}><Input maxLength={60} inputMode={/digits|last 4/.test(f.num)?'numeric':undefined}/></Form.Item>}
+  {f.by&&<Form.Item name="issuedBy" label={f.by}><Input maxLength={160}/></Form.Item>}
+  {f.on&&<Form.Item name="issuedOn" label={f.on}><Input type="date"/></Form.Item>}
+  {(f.valid||validityRequired)&&<Form.Item name="validTo" label="Valid to" rules={validityRequired?[{required:true,message:'Validity is required for this document'}]:[]}><Input type="date"/></Form.Item>}
+ </div>;
+}
+const docBody=(type:string,v:any)=>{const b:any={docType:type,title:v.title||'',docNumber:v.docNumber||'',issuedBy:v.issuedBy||'',issuedOn:v.issuedOn||null,validTo:v.validTo||null,notes:v.notes||''};
+ if(type==='aadhaar'&&/^\d{4}$/.test(b.docNumber))b.docNumber=`XXXX XXXX ${b.docNumber}`;if(type==='bank_proof'&&/^\d{4}$/.test(b.docNumber))b.docNumber=`XXXX${b.docNumber}`;return b;};
+/** Upload chosen files against an HR document record. */
+const uploadDocFiles=async(entityId:string,doc:any,files:File[])=>{for(const f0 of files){const b=new FormData();b.append('file',f0);b.append('operationId',newKey());b.append('entityId',entityId);b.append('ownerType','hr.employeedocument');b.append('ownerId',doc.id);b.append('docType',doc.docType);
+ const f=await api('/files/uploads',{method:'POST',body:b});await api(`/files/${f.id}/complete`,{method:'POST',body:{checksum:f.checksum,expectedVersion:f.version}});}};
+function DocFilePicker({files,setFiles}:{files:File[];setFiles:(f:(x:File[])=>File[])=>void}){
+ const {message}=App.useApp();
+ return <Upload.Dragger accept={HR_ACCEPT} multiple fileList={files.map((f,i)=>({uid:String(i),name:f.name,status:'done'}))} beforeUpload={f=>{if(f.size>25*1024*1024){message.error(`${f.name}: up to 25 MB`);return Upload.LIST_IGNORE;}setFiles(x=>[...x,f]);return false;}} onRemove={f=>setFiles(x=>x.filter((_,i)=>String(i)!==f.uid))}><UploadOutlined/><p>PDF or photo — choose, drop, or take a picture (front & back allowed)</p></Upload.Dragger>;
+}
+
 const DOC_KIT:[string,string][]=[['aadhaar','Aadhaar'],['pan','PAN'],['bank_proof','Bank proof'],['photo','Photo'],['education','Education'],['address_proof','Address proof'],['resume','Resume'],['offer_letter','Offer letter'],['appointment','Appointment letter'],['experience','Experience letter'],['police_verification','Police verification']];
 /** Joining-document checklist: each standard document with its state and a one-tap upload. */
 function DocChecklist({docs,canDocs,onUpload}:{docs:any[];canDocs:boolean;onUpload:(x:any)=>void}){
@@ -253,21 +293,19 @@ function DocChecklist({docs,canDocs,onUpload}:{docs:any[];canDocs:boolean;onUplo
 /** One-step HR document upload from the employee page: type + file(s) → draft document with scanned copy → (optionally) sent for verification. */
 function DocUploadModal({emp,doc,preset,onClose}:{emp:any;doc?:any;preset?:string;onClose:()=>void}){
  const ch=useEmpChoices(),qc=useQueryClient(),{message}=App.useApp(),[form]=Form.useForm(),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key]=useState(newKey);
- const docType=Form.useWatch('docType',form),t=(ch.data?.docTypes??[]).find((x:any)=>x.value===(doc?.docType??docType));
- const run=async(v:any)=>{if(!files.length){setError('Choose the scanned file');return;}setBusy(true);setError('');try{
-  const rec=doc??await api('/employee-documents',{method:'POST',idempotencyKey:key,body:{employeeId:emp.id,docType:v.docType,docNumber:v.docNumber||'',validTo:v.validTo||null}});
-  for(const f0 of files){const b=new FormData();b.append('file',f0);b.append('operationId',newKey());b.append('entityId',emp.entityId);b.append('ownerType','hr.employeedocument');b.append('ownerId',rec.id);b.append('docType',rec.docType??v.docType);
-   const f=await api('/files/uploads',{method:'POST',body:b});await api(`/files/${f.id}/complete`,{method:'POST',body:{checksum:f.checksum,expectedVersion:f.version}});}
+ const docType=Form.useWatch('docType',form)??doc?.docType??preset,t=(ch.data?.docTypes??[]).find((x:any)=>x.value===docType);
+ const run=async(v:any)=>{if(!files.length){setError('Choose the PDF or photo');return;}setBusy(true);setError('');try{
+  const rec=doc??await api('/employee-documents',{method:'POST',idempotencyKey:key,body:{employeeId:emp.id,...docBody(v.docType,v)}});
+  await uploadDocFiles(emp.entityId,{id:rec.id,docType:rec.docType??v.docType},files);
   if(v.send){const cur=await api(`/employee-documents/${rec.id}`);await api(`/employee-documents/${rec.id}/transitions`,{method:'POST',body:{expectedVersion:cur.version,action:'submit',note:''}});}
   qc.invalidateQueries({queryKey:['employee',emp.id]});qc.invalidateQueries({queryKey:['employee-documents']});message.success(v.send?'Uploaded and sent for HR verification':'Uploaded');onClose();
  }catch(e){setError(errorText(e));}finally{setBusy(false);}};
- return <Modal open title={doc?`Upload ${doc.title} · ${doc.documentNo}`:`Upload document · ${emp.code} ${emp.name}`} onCancel={onClose} okText="Upload" okButtonProps={{loading:busy,icon:<UploadOutlined/>}} onOk={()=>form.submit()} destroyOnHidden>
+ return <Modal open title={doc?`Upload ${doc.title} · ${doc.documentNo}`:`Upload document · ${emp.code} ${emp.name}`} onCancel={onClose} okText="Upload" okButtonProps={{loading:busy,icon:<UploadOutlined/>}} onOk={()=>form.submit()} destroyOnHidden width={640}>
   {error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
   <Form form={form} layout="vertical" onFinish={run} initialValues={{docType:preset??'aadhaar',send:true}}>
    {!doc&&<Form.Item name="docType" label="Document type" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={(ch.data?.docTypes??[]).map((x:any)=>({value:x.value,label:`${x.siteLicence?'⭐ ':''}${x.label}`}))}/></Form.Item>}
-   <Form.Item required label="File(s)"><Upload.Dragger accept={ACCEPT_DOCS} multiple fileList={files.map((f,i)=>({uid:String(i),name:f.name,status:'done'}))} beforeUpload={f=>{if(f.size>25*1024*1024){message.error(`${f.name}: up to 25 MB`);return Upload.LIST_IGNORE;}setFiles(x=>[...x,f]);return false;}} onRemove={f=>setFiles(x=>x.filter((_,i)=>String(i)!==f.uid))}><UploadOutlined/><p>Choose, drop or take a photo · {ACCEPT_HINT}</p></Upload.Dragger></Form.Item>
-   {!doc&&<div className="wo-form-grid"><Form.Item name="docNumber" label="Document no." extra={docType==='aadhaar'?'Masked: XXXX XXXX 1234':undefined}><Input maxLength={60}/></Form.Item>
-    {t?.validity&&<Form.Item name="validTo" label="Valid to" rules={[{required:true,message:'Validity is required for this document'}]}><Input type="date"/></Form.Item>}</div>}
+   <Form.Item required label="PDF / photo"><DocFilePicker files={files} setFiles={setFiles}/></Form.Item>
+   {!doc&&<DocFields type={docType} validityRequired={t?.validity}/>}
    <Form.Item name="send" valuePropName="checked" style={{marginBottom:0}}><Checkbox>Send for HR verification</Checkbox></Form.Item>
   </Form></Modal>;
 }
@@ -372,28 +410,35 @@ export function Documents(){
 }
 
 export function DocumentForm(){
- const {id}=useParams(),[sp]=useSearchParams(),[form]=Form.useForm(),nav=useNavigate(),ch=useEmpChoices();
+ const {id}=useParams(),[sp]=useSearchParams(),[form]=Form.useForm(),nav=useNavigate(),ch=useEmpChoices(),qc=useQueryClient(),{message}=App.useApp();
  const r=useQuery({queryKey:['employee-document',id],queryFn:()=>api(`/employee-documents/${id}`),enabled:!!id});
  const sup=sp.get('supersedes'),prior=useQuery({queryKey:['employee-document',sup],queryFn:()=>api(`/employee-documents/${sup}`),enabled:!!sup});
  const empId=id?r.data?.employee?.id:sp.get('employee')??prior.data?.employee?.id,emp=useQuery({queryKey:['employee',empId],queryFn:()=>api(`/employees/${empId}`),enabled:!!empId});
- const {save,busy,error}=useSave('/employee-documents','/hr/documents',id,r.data?.version),docType=Form.useWatch('docType',form);
- const t=(ch.data?.docTypes??[]).find((x:any)=>x.value===(docType??prior.data?.docType));
- useEffect(()=>{if(r.data)form.setFieldsValue(r.data);if(prior.data)form.setFieldsValue({docType:prior.data.docType,title:prior.data.title,issuedBy:prior.data.issuedBy});},[r.data,prior.data,form]);
- if(!empId&&!sup)return <Alert type="info" message="Open an employee and choose Add document."/>;
- const submit=(v:any)=>{const b=nullify({...v},['issuedOn','validTo']);if(sup){delete b.docType;save({...b,supersedesId:sup});}else save(id?b:{...b,employeeId:empId});};
- return <Space direction="vertical" className="full-width"><PageHeader title={id?`Edit ${r.data?.documentNo??''}`:sup?`Revise ${prior.data?.documentNo??''}`:'Add HR document'} sub={emp.data?`${emp.data.code} · ${emp.data.name}`:''} crumbs={[CRUMB,{label:'Documents',to:'/hr/documents'}]}/>{error&&<Alert type="error" showIcon message={error}/>}
+ const [files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key]=useState(newKey);
+ const docType=Form.useWatch('docType',form)??prior.data?.docType??r.data?.docType;
+ const t=(ch.data?.docTypes??[]).find((x:any)=>x.value===docType);
+ useEffect(()=>{if(r.data)form.setFieldsValue({...r.data,docNumber:r.data.docType==='aadhaar'?(r.data.docNumber||'').slice(-4):r.data.docNumber});if(prior.data)form.setFieldsValue({docType:prior.data.docType,title:prior.data.title,issuedBy:prior.data.issuedBy});},[r.data,prior.data,form]);
+ if(!empId&&!sup)return <Alert type="info" message="Open an employee and choose Upload document."/>;
+ const submit=async(v:any)=>{const type=v.docType??docType;if(!id&&!files.length){setError('Choose the PDF or photo of the document');return;}setBusy(true);setError('');try{
+  const body={...docBody(type,v),confidential:!!v.confidential};
+  let rec:any;
+  if(id)rec=await api(`/employee-documents/${id}`,{method:'PATCH',body:{...body,docType:undefined,expectedVersion:r.data.version}});
+  else if(sup){const {docType:_d,...rest}=body;rec=await api('/employee-documents',{method:'POST',idempotencyKey:key,body:{...rest,supersedesId:sup}});}
+  else rec=await api('/employee-documents',{method:'POST',idempotencyKey:key,body:{...body,employeeId:empId}});
+  if(files.length)await uploadDocFiles(rec.entityId??emp.data?.entityId,{id:rec.id,docType:rec.docType??type},files);
+  if(v.send){const cur=await api(`/employee-documents/${rec.id}`);await api(`/employee-documents/${rec.id}/transitions`,{method:'POST',body:{expectedVersion:cur.version,action:'submit',note:''}});}
+  qc.invalidateQueries();message.success(v.send?'Saved and sent for HR verification':'Saved');nav(`/hr/documents/${rec.id}`);
+ }catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <Space direction="vertical" className="full-width"><PageHeader title={id?`Edit ${r.data?.documentNo??''}`:sup?`Revise ${prior.data?.documentNo??''}`:'Upload HR document'} sub={emp.data?`${emp.data.code} · ${emp.data.name}`:''} crumbs={[CRUMB,{label:'Documents',to:'/hr/documents'}]}/>{error&&<Alert type="error" showIcon message={error}/>}
  {sup&&<Alert type="info" showIcon message={`Revision ${(prior.data?.revision??0)+1} — once verified it supersedes the current copy (kept in history).`}/>}
- <Card className="card"><Form form={form} layout="vertical" onFinish={submit} initialValues={{docType:'education'}}><div className="wo-form-grid">
- <Form.Item name="docType" label="Document type" rules={[{required:true}]}><Select disabled={!!sup||(!!id&&!!r.data?.supersedes)} showSearch optionFilterProp="label" options={(ch.data?.docTypes??[]).map((x:any)=>({value:x.value,label:`${x.siteLicence?'⭐ ':''}${x.label}`}))}/></Form.Item>
- <Form.Item name="title" label="Title"><Input maxLength={160}/></Form.Item>
- <Form.Item name="docNumber" label="Document / licence no." extra={docType==='aadhaar'?'Masked only: XXXX XXXX 1234':undefined}><Input maxLength={60}/></Form.Item>
- <Form.Item name="issuedBy" label="Issued by"><Input maxLength={160} placeholder={t?.siteLicence?'Competent authority / training institute':''}/></Form.Item>
- <Form.Item name="issuedOn" label="Issued on"><Input type="date"/></Form.Item>
- <Form.Item name="validTo" label="Valid to" rules={t?.validity?[{required:true,message:'Validity is required for this document'}]:[]}><Input type="date"/></Form.Item>
- <Form.Item name="confidential" label="Confidential" valuePropName="checked" extra={t?.confidential?'Always confidential':undefined}><Switch disabled={t?.confidential}/></Form.Item></div>
+ <Card className="card"><Form form={form} layout="vertical" onFinish={submit} initialValues={{docType:sp.get('type')??'aadhaar',send:true}}>
+ <div className="wo-form-grid"><Form.Item name="docType" label="Document type" rules={[{required:true}]}><Select disabled={!!sup||(!!id&&!!r.data?.supersedes)} showSearch optionFilterProp="label" options={(ch.data?.docTypes??[]).map((x:any)=>({value:x.value,label:`${x.siteLicence?'⭐ ':''}${x.label}`}))}/></Form.Item>
+  <Form.Item label=" ">{t?.confidential?<Tag>Confidential — HR and the employee only</Tag>:<Form.Item name="confidential" valuePropName="checked" noStyle><Checkbox>Confidential</Checkbox></Form.Item>}</Form.Item></div>
+ <Form.Item label={id?'Add more pages / files':'PDF / photo'} required={!id}><DocFilePicker files={files} setFiles={setFiles}/></Form.Item>
+ <DocFields type={docType} validityRequired={t?.validity}/>
  <Form.Item name="notes" label="Notes"><Input maxLength={500}/></Form.Item>
- <Alert type="info" showIcon message="After saving, upload the scanned copy and send it for HR verification." style={{marginBottom:12}}/>
- <Space><Button type="primary" htmlType="submit" loading={busy}>Save draft</Button><Button onClick={()=>nav(-1)}>Cancel</Button></Space></Form></Card></Space>;
+ <Form.Item name="send" valuePropName="checked"><Checkbox>Send for HR verification after saving</Checkbox></Form.Item>
+ <Space><Button type="primary" htmlType="submit" loading={busy} icon={<UploadOutlined/>}>{id?'Save':'Upload & save'}</Button><Button onClick={()=>nav(-1)}>Cancel</Button></Space></Form></Card></Space>;
 }
 
 export function DocumentDetail(){

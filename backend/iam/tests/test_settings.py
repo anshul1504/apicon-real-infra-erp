@@ -172,11 +172,20 @@ def test_record_read_and_delete_preserve_user_history(client_for):
     assert read.status_code == 200 and read.data["email"] == user["email"]
     assert c.delete(url, {"expectedVersion": 1}, format="json").status_code == 422
     removed = c.delete(url, {"expectedVersion": 1, "reason": "Duplicate account"}, format="json")
-    assert removed.status_code == 200 and not removed.data["is_active"]
-    assert User.objects.filter(pk=user["id"]).exists()
+    assert removed.status_code == 200 and removed.data["deleted"]  # never acted in the system → really deleted
+    assert not User.objects.filter(pk=user["id"]).exists()
     assert AuditEvent.objects.filter(object_id=user["id"], action="settings.delete", reason="Duplicate account").exists()
-    stale = c.delete(url, {"expectedVersion": 1, "reason": "Again"}, format="json")
+    assert c.get(url).status_code == 404
+    # a person who already acted stays (deactivated) so the audit trail keeps their name
+    acted = _user(c, "acted")
+    AuditEvent.objects.create(org_id=User.objects.get(pk=acted["id"]).org_id, actor_id=acted["id"], action="test.action", object_type="x", object_id="1")
+    kept = c.delete(f"{BASE}/users/{acted['id']}", {"expectedVersion": 1, "reason": "Left company"}, format="json")
+    assert kept.status_code == 200 and kept.data["deactivated"] and not User.objects.get(pk=acted["id"]).is_active
+    stale = c.delete(f"{BASE}/users/{acted['id']}", {"expectedVersion": 1, "reason": "Again"}, format="json")
     assert stale.status_code == 409
+    # service accounts (company careers page) are not listed or deletable
+    User.objects.create(username="website.careers", org_id=User.objects.get(pk=acted["id"]).org_id, is_active=False)
+    assert "website.careers" not in [u["username"] for u in c.get(f"{BASE}/users").data["items"]]
 
 
 def test_delete_assignment_revokes_live_access(client_for):

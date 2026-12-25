@@ -1,6 +1,6 @@
 import FoundationSettings, {FOUNDATION_GROUPS} from "./FoundationSettings";
 import { useState } from "react";
-import { Alert, Button, Card, Empty, Input, Result, Space, Table, Tabs, Typography } from "antd";
+import { Alert, Button, Card, Checkbox, Empty, Input, Result, Space, Table, Tabs, Typography } from "antd";
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined, ReloadOutlined, SafetyCertificateOutlined } from "@ant-design/icons";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
@@ -46,7 +46,8 @@ function Workspace({ group }: { group: Kind[] }) {
   const edit = (row: Row) => nav(`${basePath(kind)}/${row.id}/edit`);
   const remove = (row: Row) => nav(`${basePath(kind)}/${row.id}/delete`);
   const refresh = () => { qc.invalidateQueries({ queryKey: ["settings"] }); qc.invalidateQueries({ queryKey: ["settings-ref"] }); };
-  const filtered = (q.data?.items ?? []).filter(r => kind !== "assignments" || !sp.get("user") || r.user === sp.get("user")).filter(r => !search || JSON.stringify(r).toLowerCase().includes(search.toLowerCase()));
+  const [showOff, setShowOff] = useState(false);
+  const filtered = (q.data?.items ?? []).filter(r => kind !== "users" || showOff || r.is_active !== false).filter(r => kind !== "assignments" || !sp.get("user") || r.user === sp.get("user")).filter(r => !search || JSON.stringify(r).toLowerCase().includes(search.toLowerCase()));
   const label = { users: "user", entities: "entity", projects: "project", sites: "site", assignments: "assignment", delegations: "delegation", roles: "role", organisation: "organisation" }[kind];
   const render = (key: string, value: any) => {
     if (typeof value === "boolean") return value ? "Yes" : "No";
@@ -59,6 +60,7 @@ function Workspace({ group }: { group: Kind[] }) {
     {q.isError && <Alert type="error" showIcon message="Could not load settings" description={errorText(q.error)} action={<Button onClick={() => q.refetch()}>Retry</Button>} style={{ marginBottom: 16 }} />}
     {kind === "organisation" ? <OrganisationOverview organisation={q.data?.items[0]} entities={data("entities")} projects={data("projects")} sites={data("sites")} assignments={data("assignments")} edit={() => q.data?.items[0] && edit(q.data.items[0])} entitiesTab={() => { setKind("entities"); setSp({ tab: "entities" }); }} /> : <Card className="card register-card" loading={q.isLoading}>
       <RegisterToolbar title={config.title} count={filtered.length} text={search} onSearch={setSearch} onRefresh={refresh} loading={q.isFetching}/>
+      {kind === "users" && (q.data?.items ?? []).some(r => r.is_active === false) && <Checkbox checked={showOff} onChange={e => setShowOff(e.target.checked)} style={{ margin: "4px 0 8px" }}>Show deactivated users ({(q.data?.items ?? []).filter(r => r.is_active === false).length})</Checkbox>}
       {kind === "roles" ? <RoleCards roles={filtered} assignments={data("assignments")} manage={code => { setKind("assignments"); setSp({ tab: "assignments" }); setSearch(code); }} /> : kind === "entities" ? <EntityCards entities={filtered} edit={edit} /> : kind === "users" ? <UsersDirectory users={filtered} assignments={data("assignments")} entities={data("entities")} edit={edit} /> : kind === "assignments" ? <AssignmentDirectory assignments={filtered} projects={data("projects")} sites={data("sites")} userId={sp.get("user")} edit={edit} revoke={remove} /> : <Table<Row> rowKey="id" loading={q.isLoading} dataSource={filtered} scroll={{ x: 850 }} pagination={{ defaultPageSize: 20, showSizeChanger: true, position: ["bottomCenter"] }} locale={{ emptyText: <Empty description={`No ${config.title.toLowerCase()} found`} /> }} columns={[
         ...config.columns.map(key => ({ title: LABELS[key] ?? key, dataIndex: key, key, render: (value: any) => render(key, value) })),
         { title: "Actions", key: "actions", fixed: "right", width: compact ? 72 : 145, render: (_, row) => <TableActions record={row.name || row.delegateName || "record"} actions={[

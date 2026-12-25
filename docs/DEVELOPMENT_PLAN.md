@@ -341,3 +341,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-25 | 5-digit employee ID | Client's own IDs are 5-digit (10002…); server numbering now issues the next org-wide 5-digit ID instead of EMP/<co>/<FY>/n (document no. unchanged) | HR |
 | 2026-12-25 | One-step HR document upload | Client could not find upload; employee page uploads type + file(s) and sends for verification in one modal | HR / Web |
 | 2026-12-25 | CTC auto-split | Client asked pay to auto-calculate: Basic 50 % of gross (Code on Wages), HRA 40 % (non-metro), ₹1,600 conveyance, PF on ceiling, ESI ≤ ₹21,000; rates from approved payroll rules | HR |
+| 2026-12-25 | Real user delete | Client could not delete users (delete only deactivated, row stayed). Users with no history are now hard-deleted; others deactivated and hidden; service account hidden | IAM |

@@ -102,8 +102,8 @@ export default function SettingsRecordPage({ kind }: { kind: Kind }) {
   const remove = async () => {
     setSaving(true); setError("");
     try {
-      await api(`/settings/${kind}/${id}`, { method: "DELETE", body: { expectedVersion: row!.version, reason } });
-      invalidate(); message.success(kind === "assignments" || kind === "delegations" ? "Authority revoked" : "Record removed from active use"); nav(basePath(kind));
+      const res: any = await api(`/settings/${kind}/${id}`, { method: "DELETE", body: { expectedVersion: row!.version, reason } });
+      invalidate(); message.success(kind === "assignments" || kind === "delegations" ? "Authority revoked" : kind === "users" ? (res?.deleted ? "User deleted" : "User deactivated — kept only for the audit trail of their past actions") : "Record removed from active use"); nav(basePath(kind));
     } catch (e: any) { setError(errorText(e)); setStale(e.code === "STALE_VERSION"); }
     finally { setSaving(false); }
   };

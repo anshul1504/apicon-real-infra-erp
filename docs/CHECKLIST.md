@@ -252,6 +252,8 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~HR-01f Pay & statutory auto-split from CTC or monthly gross (Basic/HRA/conveyance/special, PF ceiling, ESI limit)~~ ✅
 - ~~HR-01g Qualification + year of passing, emergency contact relation~~ ✅
 - ~~HR-07b Joining-document checklist with per-type upload~~ ✅
+- ~~HR-07c Document form fields by document type + PDF/photo upload in the same form~~ ✅
+- ~~AUTH-UD User delete: hard delete when no history, else deactivate; deactivated hidden; system account hidden~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

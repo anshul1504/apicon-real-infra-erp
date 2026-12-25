@@ -24,6 +24,8 @@ from core.services import DomainError, Forbidden, audit, check_version, emit
 from iam.authz import Authz
 from iam.models import User, Role, RoleAssignment, Delegation, TrustedDevice, OtpChallenge
 
+SYSTEM_USERS = {'website.careers'}
+
 
 class OrgIn(serializers.Serializer):
     name = serializers.CharField(max_length=200)
@@ -170,6 +172,7 @@ class SettingsViewSet(viewsets.ViewSet):
         if k == "delegations": return Delegation.objects.filter(assignment__org=self.request.user.org, assignment__entity_id__in=self.entities)
         qs = MODELS[k].objects.filter(org=self.request.user.org)
         if k in {"projects", "assignments"}: qs = qs.filter(entity_id__in=self.entities)
+        if k == "users": qs = qs.exclude(username__in=SYSTEM_USERS)  # service accounts (careers page) are not people to manage
         return qs
 
     def get_obj(self, pk, lock=False):
@@ -524,8 +527,34 @@ class SettingsViewSet(viewsets.ViewSet):
             obj.is_active = False
         obj.version += 1
         obj.save()
+        if kind == "users":
+            removed = purge_user(obj)
+            audit("settings.delete", obj, actor=request.user, reason=reason, role="SUPER_ADMIN" if self.super_admin else "ORG_ADMIN",
+                  data={"username": obj.username, "deleted": removed}, object_type="iam.user", object_id=str(pk))
+            emit("settings.changed", f"settings:iam.user:{pk}:{obj.version}", {"id": str(pk), "version": obj.version, "removed": True})
+            # deleted = gone for good; otherwise deactivated and kept only because the audit trail / records name this person
+            return Response({"id": str(pk), "deleted": removed, "deactivated": not removed})
         if not hasattr(obj, "org_id"): obj.org_id = request.user.org_id
         if kind == "sites": obj.entity_id = obj.project.entity_id
         audit("settings.delete", obj, actor=request.user, reason=reason, role="SUPER_ADMIN" if self.super_admin else "ORG_ADMIN")
         emit("settings.changed", f"settings:{obj._meta.label_lower}:{obj.pk}:{obj.version}", {"id": str(obj.pk), "version": obj.version, "removed": True})
         return Response(self.out(obj))
+
+
+def purge_user(u):
+    """Hard-delete a login that never acted in the system; returns False (keep it deactivated) when audit events or records point to it."""
+    from django.db import IntegrityError
+    from django.db.models.deletion import ProtectedError
+    sid = transaction.savepoint()
+    try:
+        from hr.models import Employee
+        Employee.objects.filter(user=u).update(user=None)
+        Delegation.objects.filter(Q(original=u) | Q(delegate=u)).delete()
+        RoleAssignment.objects.filter(user=u).delete()
+        OutstandingToken.objects.filter(user=u).delete()
+        u.delete()
+        transaction.savepoint_commit(sid)
+        return True
+    except (ProtectedError, IntegrityError):
+        transaction.savepoint_rollback(sid)
+        return False

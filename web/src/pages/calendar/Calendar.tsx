@@ -12,10 +12,10 @@ import { api, errorText } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/title";
 import UserAvatar from "../../components/UserAvatar";
 
-type Item = { id: string; kind: "event" | "task" | "todo"; key: string; title: string; start: string; end: string; allDay: boolean; online?: boolean; location?: string;
+type Item = { id: string; kind: "event" | "task" | "todo" | "occasion"; occasion?: string; designation?: string; key: string; title: string; start: string; end: string; allDay: boolean; online?: boolean; location?: string;
   repeat?: string; color?: string; organizer?: string; mine?: string | null; people?: number; occurrence?: string; link?: string; overdue?: boolean; important?: boolean };
 type Person = { id: string; name: string; jobTitle?: string; hasAvatar?: boolean; version?: number };
-type Detail = { id: string; title: string; description: string; location: string; start: string; end: string; allDay: boolean; online: boolean; joinUrl: string;
+type Detail = { id: string; title: string; description: string; location: string; start: string; end: string; allDay: boolean; online: boolean; joinUrl: string; shareUrl?: string;
   repeat: string; repeatUntil: string | null; reminder: number; color: string; project: string; cancelled: boolean; organizer: Person; isOrganizer: boolean;
   myResponse: string | null; attendees: (Person & { response: string; note: string })[]; counts: Record<string, number>; version: number };
 type View = "month" | "week" | "day" | "list";
@@ -35,7 +35,8 @@ function range(view: View, d: Dayjs): [Dayjs, Dayjs] {
   const first = d.startOf("month"); const s = first.subtract((first.day() + 6) % 7, "day");
   return [s, s.add(42, "day")];
 }
-const color = (i: Item) => i.kind === "task" ? (i.overdue ? "#DC3545" : "#8E5BD0") : i.kind === "todo" ? "#D4A017" : i.color || (i.online ? "#465AA3" : "#1E8E4E");
+const dateOnly = (i: Item) => i.kind === "todo" || i.kind === "occasion";
+const color = (i: Item) => i.kind === "occasion" ? (i.occasion === "birthday" ? "#E64980" : "#FFB539") : i.kind === "task" ? (i.overdue ? "#DC3545" : "#8E5BD0") : i.kind === "todo" ? "#D4A017" : i.color || (i.online ? "#465AA3" : "#1E8E4E");
 
 /** Calendar and meetings: personal calendar, invitations with answers, repeats, reminders, Jitsi online meetings; work tasks and to-dos shown too. */
 export default function CalendarPage() {
@@ -110,7 +111,7 @@ function Chip({ i, onOpen, compact }: { i: Item; onOpen: (i: Item) => void; comp
     <button className={`cal-chip ${pending ? "pend" : ""} ${i.allDay || i.kind !== "event" ? "solid" : ""}`} style={{ ["--c" as any]: c }} onClick={e => { e.stopPropagation(); onOpen(i); }}
       title={i.title}>
       {i.kind === "task" ? <CheckSquareOutlined /> : i.kind === "todo" ? (i.important ? <StarFilled /> : <CheckCircleFilled />) : !i.allDay && <i className="dot" />}
-      {!compact && !i.allDay && i.kind !== "todo" && <span className="t">{tfmt(s)}</span>}
+      {!compact && !i.allDay && !dateOnly(i) && <span className="t">{tfmt(s)}</span>}
       <span className="n">{i.title}</span>
     </button>
   );
@@ -167,8 +168,8 @@ function Grid({ days, from, items, onOpen, onNew, onDay }: { days: number; from:
   const [now, setNow] = useState(dayjs());
   useEffect(() => { const t = setInterval(() => setNow(dayjs()), 60000); return () => clearInterval(t); }, []);
   useEffect(() => { if (scroller.current) scroller.current.scrollTop = HOUR * Math.max(0, Math.min(dayjs().hour(), 17) - 1.5); }, [days, from.valueOf()]);
-  const allDay = (d: Dayjs) => items.filter(i => (i.allDay || i.kind === "todo") && !dayjs(i.start).isAfter(d.endOf("day")) && (i.kind === "todo" ? dayjs(i.start).isSame(d, "day") : dayjs(i.end).isAfter(d.startOf("day"))));
-  const timed = (d: Dayjs) => items.filter(i => !i.allDay && i.kind !== "todo" && dayjs(i.start).isBefore(d.endOf("day")) && (dayjs(i.end).isAfter(d.startOf("day")) || dayjs(i.start).isSame(d, "day")));
+  const allDay = (d: Dayjs) => items.filter(i => (i.allDay || dateOnly(i)) && !dayjs(i.start).isAfter(d.endOf("day")) && (dateOnly(i) ? dayjs(i.start).isSame(d, "day") : dayjs(i.end).isAfter(d.startOf("day"))));
+  const timed = (d: Dayjs) => items.filter(i => !i.allDay && !dateOnly(i) && dayjs(i.start).isBefore(d.endOf("day")) && (dayjs(i.end).isAfter(d.startOf("day")) || dayjs(i.start).isSame(d, "day")));
   const hasAllDay = cols.some(d => allDay(d).length > 0);
   return (
     <div className="cal-grid" style={{ ["--cols" as any]: days }}>
@@ -230,9 +231,9 @@ function Agenda({ from, items, onOpen, loading }: { from: Dayjs; items: Item[]; 
               {list.map(i => (
                 <button key={i.key} className={`cal-ag-row ${i.mine === "pending" ? "pend" : ""}`} onClick={() => onOpen(i)} style={{ ["--c" as any]: color(i) }}>
                   <i className="bar" />
-                  <span className="tm">{i.allDay || i.kind === "todo" ? "All day" : i.kind === "task" ? `Due ${tfmt(dayjs(i.start))}` : span(dayjs(i.start), dayjs(i.end))}</span>
+                  <span className="tm">{i.allDay || dateOnly(i) ? "All day" : i.kind === "task" ? `Due ${tfmt(dayjs(i.start))}` : span(dayjs(i.start), dayjs(i.end))}</span>
                   <span className="ti">{i.kind === "task" ? <CheckSquareOutlined /> : i.kind === "todo" ? <CheckCircleFilled /> : i.online ? <VideoCameraOutlined /> : null} {i.title}</span>
-                  <span className="mt">{i.kind === "event" ? [i.mine === "pending" ? "Not answered" : i.mine === "maybe" ? "Maybe" : "", i.location, (i.people || 0) > 1 ? `${i.people} people` : ""].filter(Boolean).join(" · ") : i.kind === "task" ? "Work task" : "To-do"}</span>
+                  <span className="mt">{i.kind === "event" ? [i.mine === "pending" ? "Not answered" : i.mine === "maybe" ? "Maybe" : "", i.location, (i.people || 0) > 1 ? `${i.people} people` : ""].filter(Boolean).join(" · ") : i.kind === "task" ? "Work task" : i.kind === "occasion" ? (i.designation || (i.occasion === "birthday" ? "Birthday" : "Work anniversary")) : "To-do"}</span>
                 </button>
               ))}
             </div>
@@ -287,8 +288,9 @@ function EventView({ id, onClose, onEdit, onChanged }: { id: string; onClose: ()
         </div>
         {d.online && d.joinUrl && <div className="cal-v-join">
           <Button type="primary" size="large" icon={<VideoCameraOutlined />} href={d.joinUrl} target="_blank" rel="noopener noreferrer" className={live ? "live" : ""}>Join meeting</Button>
-          <Tooltip title="Copy link"><Button size="large" icon={<CopyOutlined />} onClick={() => { navigator.clipboard?.writeText(d.joinUrl.split("#")[0]); toast.success("Link copied"); }} /></Tooltip>
-          <span className="cal-v-jit">Jitsi · {d.joinUrl.split("#")[0].replace(/^https?:\/\//, "")}</span>
+          <Tooltip title="Copy link"><Button size="large" icon={<CopyOutlined />} onClick={() => { navigator.clipboard?.writeText((d.shareUrl || d.joinUrl).split("#")[0]); toast.success("Link copied"); }} /></Tooltip>
+          <span className="cal-v-jit">Jitsi · {d.joinUrl.split(/[?#]/)[0].replace(/^https?:\/\//, "")}</span>
+          {d.joinUrl.includes("meet.jit.si") && <span className="cal-v-jit">Public Jitsi: the first person to join taps “Log-in” (Google) to start the room</span>}
         </div>}
         <div className="cal-v-rows">
           {d.location && <div><EnvironmentOutlined /><span>{d.location}</span></div>}

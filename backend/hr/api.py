@@ -852,7 +852,7 @@ class CandidateViewSet(Base):
                          'canDecideBgv': c.stage == 'offer_accepted' and c.bgv_status in ('pending', 'submitted')})
         return {**super().detail_extra(c), **hire,
                 'rounds': [{'id': r.pk, 'sequence': r.sequence, 'name': r.name, 'mode': r.mode, 'scheduledAt': r.scheduled_at, 'interviewer': user_ref(r.interviewer),
-                            'location': r.location, 'joinUrl': _join(r, self.request.user), 'eventId': str(r.event_id) if r.event_id else None,
+                            'location': r.location, 'joinUrl': _join(r, self.request.user), 'shareUrl': _join(r, None), 'eventId': str(r.event_id) if r.event_id else None,
                             'result': r.result if manage or r.interviewer_id == me else ('done' if r.result != 'pending' else 'pending'),
                             'score': r.score if manage or r.interviewer_id == me else None,
                             'feedback': r.feedback if manage or r.interviewer_id == me else '', 'decidedAt': r.decided_at,

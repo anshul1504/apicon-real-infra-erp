@@ -133,7 +133,7 @@ def _mail(user, subject, intro, rows, footer='', *, eyebrow='Notification', head
                  eyebrow=eyebrow, heading=heading, stats=stats, cta=cta, settings_link=True)
 
 
-def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox'), settings_link=False):
+def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox'), settings_link=False, from_name=''):
     """Low-level branded mail to any address (staff or external party such as a vendor). Links may be paths or absolute URLs."""
     from email.mime.image import MIMEImage
     from django.template.loader import render_to_string
@@ -152,7 +152,11 @@ def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notificatio
            'cta_label': cta[0], 'cta_url': url(cta[1]), 'settings_url': _url('/me/notifications') if settings_link else '',
            'footer': footer, 'preheader': intro[:140]}
     text = f'Namaste {name},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}' + (f'\n  {url(r[2])}' if r[2] else '') for r in rows) + f'\n\n{cta[0]}: {url(cta[1])}\n\n— BridgeLink · Apicon Real Infra'
-    msg = EmailMultiAlternatives(subject, text, settings.DEFAULT_FROM_EMAIL, [to])
+    sender = settings.DEFAULT_FROM_EMAIL
+    if from_name:  # e.g. "HR · Apicon Real Infra" <same mailbox>
+        from email.utils import formataddr, parseaddr
+        sender = formataddr((from_name, parseaddr(sender)[1]))
+    msg = EmailMultiAlternatives(subject, text, sender, [to])
     msg.mixed_subtype = 'related'
     msg.attach_alternative(render_to_string('notify/email.html', ctx), 'text/html')
     with open(LOGO_PATH, 'rb') as fh:

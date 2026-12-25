@@ -74,7 +74,7 @@ def detail_out(e, user):
     invites = sorted(e.attendees.all(), key=lambda a: ["yes", "maybe", "pending", "no"].index(a.response))
     me = _mine(e, user)
     return {"id": str(e.pk), "title": e.title, "description": e.description, "location": e.location, "start": e.start, "end": e.end, "allDay": e.all_day,
-            "online": e.online, "joinUrl": svc.join_url(e, user) if not e.cancelled_at else "", "repeat": e.repeat, "repeatUntil": e.repeat_until,
+            "online": e.online, "joinUrl": svc.join_url(e, user) if not e.cancelled_at else "", "shareUrl": svc.share_url(e) if not e.cancelled_at else "", "repeat": e.repeat, "repeatUntil": e.repeat_until,
             "reminder": e.reminder, "color": e.color, "projectId": str(e.project_id) if e.project_id else None,
             "project": f"{e.project.code} · {e.project.name}" if e.project_id else "", "cancelled": bool(e.cancelled_at), "skipDates": e.skip_dates,
             "organizer": _person(e.organizer), "isOrganizer": me == "organizer", "myResponse": me,
@@ -109,6 +109,9 @@ def events(request):
         for t in TodoItem.objects.filter(user=u, done=False, due_date__gte=d0, due_date__lt=d1)[:200]:
             items.append({"id": str(t.pk), "kind": "todo", "key": f"todo:{t.pk}", "title": t.text, "start": t.due_date.isoformat(), "end": t.due_date.isoformat(),
                           "allDay": True, "important": t.important, "link": "/tasks?view=todo"})
+    if request.query_params.get("occasions", "1") == "1":  # HR-19 birthdays & work anniversaries of active colleagues
+        from hr.occasions import calendar_items
+        items += calendar_items(u.org_id, svc.ist(start).date(), svc.ist(end).date() + dt.timedelta(days=1))
     items.sort(key=lambda x: (str(x["start"]) if isinstance(x["start"], str) else x["start"].isoformat()))
     return Response({"items": items})
 

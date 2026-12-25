@@ -113,7 +113,7 @@ export function RoundsPanel({ d }: { d: any }) {
         { title: '', render: (_: any, r: any) => <Space size={4}>
           {r.canSchedule && <Button size="small" onClick={() => setSched(r)}>{r.scheduledAt ? 'Reschedule' : 'Schedule'}</Button>}
           {r.canRecord && <Button size="small" type={r.result === 'pending' ? 'primary' : 'default'} onClick={() => setRes(r)}>{r.result === 'pending' ? 'Result' : 'Revise'}</Button>}
-          {r.joinUrl && <Tooltip title="Copy video link"><Button size="small" icon={<CopyOutlined />} onClick={() => { navigator.clipboard.writeText(r.joinUrl.split('#')[0]); message.success('Link copied'); }} /></Tooltip>}</Space> }]} />
+          {r.joinUrl && <Tooltip title="Copy video link"><Button size="small" icon={<CopyOutlined />} onClick={() => { navigator.clipboard.writeText((r.shareUrl || r.joinUrl).split('#')[0]); message.success('Link copied'); }} /></Tooltip>}</Space> }]} />
     <PlanRounds d={d} open={plan} onClose={() => setPlan(false)} />
     {sched && <ScheduleRound d={d} round={sched} onClose={() => setSched(undefined)} />}
     {res && <ResultModal d={d} round={res} onClose={() => setRes(undefined)} />}

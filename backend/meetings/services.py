@@ -37,10 +37,38 @@ def ist(t):
     return _ist(t)
 
 
+def jaas_ready():
+    return all(getattr(settings, k, "") for k in ("JAAS_APP_ID", "JAAS_KEY_ID", "JAAS_PRIVATE_KEY"))
+
+
+def jaas_token(e, user, room, guest=False):
+    """8x8 JaaS (hosted Jitsi) moderator token: staff join straight in — no sign-in, no 'waiting for moderator', no 5-minute embed cut."""
+    import jwt
+    now = timezone.now()
+    exp = max(e.end, now) + dt.timedelta(hours=3)
+    claims = {"aud": "jitsi", "iss": "chat", "sub": settings.JAAS_APP_ID, "room": room, "nbf": int((now - dt.timedelta(minutes=10)).timestamp()),
+              "exp": int(exp.timestamp()),
+              "context": {"user": ({"id": f"guest-{e.pk}", "name": "Guest", "moderator": "false"} if guest else
+                                   {"id": str(user.pk), "name": name(user), "email": user.email or "", "moderator": "true"}),
+                          "features": {"livestreaming": "false", "recording": "false", "transcription": "false", "outbound-call": "false"}}}
+    key = settings.JAAS_PRIVATE_KEY.replace("\\n", "\n")
+    return jwt.encode(claims, key, algorithm="RS256", headers={"kid": settings.JAAS_KEY_ID, "typ": "JWT"})
+
+
+def share_url(e):
+    """Link to send to others (never carries the viewer's own moderator token)."""
+    return join_url(e).split("#")[0]
+
+
 def join_url(e, user=None):
     if not e.online or not e.room: return ""
+    room = f"BridgeLink-{e.room}"
+    if jaas_ready():  # staff: own moderator token; anyone else (candidate, client, shared link): guest token until 3 h after the end
+        staff = bool(user and is_internal(user))
+        url = f"https://8x8.vc/{settings.JAAS_APP_ID}/{room}?jwt={jaas_token(e, user, room, guest=not staff)}"
+        return url + f"#config.subject=%22{quote(e.title[:80])}%22" + ("&config.prejoinConfig.enabled=false" if staff else "")
     base = getattr(settings, "JITSI_URL", "https://meet.jit.si").rstrip("/")
-    url = f"{base}/BridgeLink-{e.room}"
+    url = f"{base}/{room}"
     if user: url += f"#userInfo.displayName=%22{quote(name(user))}%22&config.subject=%22{quote(e.title[:80])}%22"
     return url
 

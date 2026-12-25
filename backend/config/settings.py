@@ -148,6 +148,10 @@ ANTHROPIC_API_KEY = os.environ.get("ANTHROPIC_API_KEY", "")
 MAIL_SECRET_KEY = os.environ.get("MAIL_SECRET_KEY", "")  # encrypts saved mailbox passwords (mail.crypto); empty = derived from SECRET_KEY
 MAIL_ALLOW_PRIVATE_HOSTS = os.environ.get("MAIL_ALLOW_PRIVATE_HOSTS", "0") == "1"  # local test mail servers only; never on live
 JITSI_URL = os.environ.get("JITSI_URL", "https://meet.jit.si")  # online meeting rooms (meetings app); a self-hosted Jitsi can replace it
+# 8x8 JaaS (hosted Jitsi, free tier): with these set, staff get a moderator token and meetings start without any sign-in.
+JAAS_APP_ID = os.environ.get("JAAS_APP_ID", "")          # vpaas-magic-cookie-…
+JAAS_KEY_ID = os.environ.get("JAAS_KEY_ID", "")          # vpaas-magic-cookie-…/abc123 (API key id)
+JAAS_PRIVATE_KEY = os.environ.get("JAAS_PRIVATE_KEY", "")  # PEM; newlines may be written as \n
 SEARXNG_URL = os.environ.get("SEARXNG_URL", "")  # self-hosted web search (core.websearch); empty = off
 ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "claude-opus-5-5")
 ASSISTANT_EFFORT = os.environ.get("ASSISTANT_EFFORT", "low")  # chat: low effort keeps replies fast

@@ -34,3 +34,10 @@ def lapse_unanswered_offers():
     """Hourly: an offer letter not accepted within 7 days lapses and HR is told."""
     from .hiring import expire_offers
     return expire_offers()
+
+
+@shared_task
+def send_greetings():
+    """Hourly from 9 am IST: birthday / work-anniversary mail from HR to active employees (once per day each)."""
+    from .occasions import send_due
+    return send_due()

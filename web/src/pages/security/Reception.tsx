@@ -2,7 +2,8 @@
  *  plus "My visitors & courier" for every staff member (invite a guest, answer reception, see couriers waiting). Office = company in the header. */
 import { useState } from "react";
 import dayjs from "dayjs";
-import { Alert, App, Button, Card, DatePicker, Empty, Form, Input, InputNumber, Modal, QRCode, Radio, Select, Space, Table, Tabs, Tag } from "antd";
+import { Alert, App, Button, Card, DatePicker, Empty, Form, Input, InputNumber, Modal, QRCode, Radio, Select, Space, Tabs, Tag } from "antd";
+import { Table } from "../../components/DataTable";
 import { CheckOutlined, DownloadOutlined, InboxOutlined, LogoutOutlined, PrinterOutlined, SendOutlined, UserAddOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, newKey } from "../../lib/api";

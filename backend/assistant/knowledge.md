@@ -61,6 +61,7 @@ If a user asks for something not live yet, say which phase it is planned for.
 
 ## Export on every register
 - Material requests, indents, RFQs, comparison & award, purchase orders, supplier invoices, purchase returns, store movements, gate register, DPR, drawings, tenders, EMD/BG securities, bridge registers, work catalogue, SOR / client BOQ and Settings lists have an **Export** button next to search: it downloads exactly the rows on screen (after filters and search) as an Excel-ready CSV.
+- Also on: Vendor database (with a **Civil / Mechanical category filter**), GRN / receiving, store issues, stock statement, warehousing, consumption, quality check, material / vendor / pending / rate-history reports, documents, Chart of Accounts, journals, module postings, financial statements, GST working, cash forecasts, Tally batches, budget, estimates, rate analysis, schedule, WBS (every level), security guards / posts / patrol, helpdesk SLA and My visitors. Any big list table shows a small **Export** above it; detail-page mini tables don't.
 
 ## Item master (Procurement & Stores → Item master, `/procurement/items`)
 - One list of every material, tool and consumable: code, name, category (**Civil** or **Mechanical**), unit, HSN, batch/heat tracking.

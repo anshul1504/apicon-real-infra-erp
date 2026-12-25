@@ -1,6 +1,7 @@
 import RegisterOverview from '../../components/RegisterOverview';
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Form, Input, InputNumber, Space, Table, Tag, Timeline } from 'antd';
+import { Alert, App, Button, Card, Form, Input, InputNumber, Space, Tag, Timeline } from 'antd';
+import { Table } from '../../components/DataTable';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, errorText, newKey } from '../../lib/api';

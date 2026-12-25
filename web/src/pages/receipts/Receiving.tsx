@@ -1,6 +1,7 @@
 import RegisterOverview from '../../components/RegisterOverview';
 import { useRef, useState } from 'react';
-import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Select, Space, Table, Tag, Timeline } from 'antd';
+import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Select, Space, Tag, Timeline } from 'antd';
+import { Table } from '../../components/DataTable';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import dayjs from 'dayjs';

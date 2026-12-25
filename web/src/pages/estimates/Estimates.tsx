@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Alert,App,AutoComplete,Button,Card,Empty,Form,Input,InputNumber,Modal,Segmented,Select,Space,Table,Tabs,Tag,Timeline,Upload} from 'antd';
+import { Alert, App, AutoComplete, Button, Card, Empty, Form, Input, InputNumber, Modal, Segmented, Select, Space, Tabs, Tag, Timeline, Upload } from 'antd';
+import { Table } from '../../components/DataTable';
 import {DeleteOutlined,DownloadOutlined,EditOutlined,PlusOutlined,ReloadOutlined,UploadOutlined} from '@ant-design/icons';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams} from 'react-router-dom';

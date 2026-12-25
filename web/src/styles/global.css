@@ -2733,3 +2733,6 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .filter-bar .filter-field > label { font-size: 11px; font-weight: 500; color: #4D5765; text-transform: uppercase; letter-spacing: .4px; }
 .filter-bar .filter-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex-basis: 100%; padding-top: 4px; border-top: 1px dashed #E9EDF5; }
 .filter-bar .filter-chips .ant-tag { margin: 0; background: #EEF1FA; border-color: #D5DBF0; color: #465AA3; }
+
+/* Export on register tables (components/DataTable) */
+.data-table-tools{display:flex;justify-content:flex-end;margin:0 0 8px}

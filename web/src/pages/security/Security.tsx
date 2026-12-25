@@ -2,7 +2,8 @@
  *  posts & checkpoints (printable QR) and guards. Forms use the project chosen in the header, so a guard fills only what the gate needs. */
 import { useState } from "react";
 import dayjs from "dayjs";
-import { Alert, App, Button, Card, Checkbox, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, QRCode, Radio, Select, Space, Switch, Table, Tag } from "antd";
+import { Alert, App, Button, Card, Checkbox, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, QRCode, Radio, Select, Space, Switch, Tag } from "antd";
+import { Table } from "../../components/DataTable";
 import { CameraOutlined, CarOutlined, CheckOutlined, CopyOutlined, DownloadOutlined, LogoutOutlined, PlusOutlined, PrinterOutlined, ScanOutlined, UserAddOutlined, WarningOutlined } from "@ant-design/icons";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";

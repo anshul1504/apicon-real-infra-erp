@@ -1,7 +1,8 @@
 import {Fragment,useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,DatePicker,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tabs,Tag,Timeline,Tooltip,Typography,Upload} from 'antd';
+import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tabs, Tag, Timeline, Tooltip, Typography, Upload } from 'antd';
+import { Table } from '../../components/DataTable';
 import {CheckCircleOutlined,DeleteOutlined,DownloadOutlined,EditOutlined,FileExcelOutlined,MinusCircleOutlined,PlusOutlined,SafetyCertificateOutlined,SyncOutlined,UploadOutlined,WarningOutlined} from '@ant-design/icons';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';

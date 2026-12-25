@@ -1,11 +1,12 @@
 import { Button, Card, Input, Select, Table, Tag, Tooltip } from "antd";
-import { BankOutlined, CheckCircleFilled, PlusOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
+import { BankOutlined, CheckCircleFilled, DownloadOutlined, PlusOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useCtx } from "../../lib/context";
 import { statusColor } from "../../lib/theme";
 import PageHeader from "../../components/PageHeader";
+import { exportRegister } from "../../components/RegisterOverview";
 
 export const VENDOR_TYPES = [
   { value: "supplier", label: "Material supplier" }, { value: "contractor", label: "Sub-contractor" },
@@ -23,18 +24,22 @@ export default function VendorList() {
   const nav = useNavigate();
   const { me } = useCtx();
   const [sp, setSp] = useSearchParams();
-  const f = { status: sp.get("status") || "", type: sp.get("type") || "", q: sp.get("q") || "", bankPending: sp.get("bankPending") || "" };
+  const f = { status: sp.get("status") || "", type: sp.get("type") || "", q: sp.get("q") || "", bankPending: sp.get("bankPending") || "", category: sp.get("category") || "" };
   const set = (k: string, v: string) => { const n = new URLSearchParams(sp); v ? n.set(k, v) : n.delete(k); if (k === "status") n.delete("bankPending"); setSp(n, { replace: true }); };
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
   const list = useQuery({ queryKey: ["vendors", qs], queryFn: () => api<any>(`/vendors${qs ? `?${qs}` : ""}`) });
   const sum = useQuery({ queryKey: ["vendors-summary"], queryFn: () => api<Record<string, number>>("/vendors/summary") });
+  const cats = useQuery({ queryKey: ["vendor-cats"], queryFn: () => api<any[]>("/vendors/categories") });
+  const rows = list.data?.items ?? [];
   const canCreate = !!me?.roles.some((r) => r === "VENDOR_ADMIN" || r === "SUPER_ADMIN");
 
   return (
     <>
       <PageHeader title="Vendor Database" sub="Suppliers, sub-contractors, service providers, transporters and crane hire — onboarded, verified and award-eligible"
         crumbs={[{ label: "Vendors" }, { label: "Vendor Database" }]}
-        actions={canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav("new")}>New vendor</Button>} />
+        actions={<>
+          <Button icon={<DownloadOutlined />} disabled={!rows.length} onClick={() => exportRegister("Vendors", rows.map((r: any) => ({ vendorNo: r.documentNo, legalName: r.legalName, company: r.entityCode, type: r.vendorTypeLabel, gstin: r.gstin, pan: r.pan, categories: (r.categories ?? []).join(", "), city: r.city, contact: r.primaryContact?.name, phone: r.primaryContact?.phone, status: r.status, awardEligible: r.awardEligible ? "Yes" : "No" })))}>Export</Button>
+          {canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav("new")}>New vendor</Button>}</>} />
 
       <div className="vd-tiles">
         {TILES.map(([k, t, s]) => {
@@ -53,12 +58,14 @@ export default function VendorList() {
           <Input allowClear prefix={<SearchOutlined />} placeholder="Search name, GSTIN, PAN, city, scope…" defaultValue={f.q}
             onChange={(e) => { if (!e.target.value) set("q", ""); }} onPressEnter={(e) => set("q", (e.target as HTMLInputElement).value.trim())} style={{ maxWidth: 360 }} />
           <Select allowClear placeholder="All types" value={f.type || undefined} onChange={(v) => set("type", v ?? "")} options={VENDOR_TYPES} style={{ width: 210 }} />
+          <Select allowClear placeholder="All categories" value={f.category || undefined} onChange={(v) => set("category", v ?? "")} style={{ width: 190 }}
+            options={(cats.data ?? []).map((c: any) => ({ value: String(c.id), label: c.name }))} />
           <Select allowClear placeholder="All statuses" value={f.status || undefined} onChange={(v) => set("status", v ?? "")} style={{ width: 170 }}
             options={["draft", "in_review", "returned", "active", "blocked", "rejected"].map((s) => ({ value: s, label: label(s) }))} />
         </div>
-        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={list.isLoading} dataSource={list.data?.items ?? []} scroll={{ x: 1180 }}
+        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={list.isLoading} dataSource={rows} scroll={{ x: 1180 }}
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
-          locale={{ emptyText: f.q || f.status || f.type ? "No vendors match these filters" : "No vendors yet" }}
+          locale={{ emptyText: f.q || f.status || f.type || f.category ? "No vendors match these filters" : "No vendors yet" }}
           columns={[
             { title: "Vendor", width: 280, render: (_, r: any) => <div className="vd-name"><b>{r.legalName}</b><small>{r.documentNo || "Draft"} · {r.entityCode}</small></div> },
             { title: "Type", dataIndex: "vendorTypeLabel", width: 170 },

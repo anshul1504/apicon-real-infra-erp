@@ -1,6 +1,7 @@
 import RecordAttachments from '../../components/RecordAttachments';
 import {useMemo,useState} from 'react';
-import {Alert,App,Button,Card,Collapse,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Table,Tabs,Tag,Timeline,Tooltip} from 'antd';
+import { Alert, App, Button, Card, Collapse, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tabs, Tag, Timeline, Tooltip } from 'antd';
+import { Table } from '../../components/DataTable';
 import {PlusOutlined} from '@ant-design/icons';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams} from 'react-router-dom';

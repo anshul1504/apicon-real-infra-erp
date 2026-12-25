@@ -1,5 +1,6 @@
 import {useMemo,useState,type ReactNode} from 'react';
-import {Alert,App,Button,Card,DatePicker,Descriptions,Empty,Input,Select,Space,Table,Tabs,Tag,Tooltip,Typography} from 'antd';
+import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Input, Select, Space, Tabs, Tag, Tooltip, Typography } from 'antd';
+import { Table } from '../../components/DataTable';
 import {ArrowLeftOutlined,DownloadOutlined,ReloadOutlined} from '@ant-design/icons';
 import {useQuery} from '@tanstack/react-query';
 import {Link,useSearchParams} from 'react-router-dom';

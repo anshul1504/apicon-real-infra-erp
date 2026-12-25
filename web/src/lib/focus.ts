@@ -5,7 +5,7 @@ const SELF = ["/hr/attendance/punch", "/hr/leaves", "/hr/payslips", "/hr/me", "/
 export const PROFILE_LABEL: Record<string, string> = {
   admin: "Admin", management: "Management", hr: "HR", finance: "Finance head", accounts: "Accountant", purchase: "Purchase",
   stores: "Store keeper", project_incharge: "Project in-charge", design: "Design engineer", billing: "Billing engineer",
-  quality: "Quality engineer", site_engineer: "Site engineer", marketing: "Marketing / BD", security: "Security", supervisor: "Supervisor", staff: "Self-service",
+  quality: "Quality engineer", site_engineer: "Site engineer", marketing: "Marketing / BD", security: "Security", reception: "Reception", supervisor: "Supervisor", staff: "Self-service",
 };
 
 const FOCUS: Record<string, string[]> = {
@@ -37,7 +37,8 @@ const FOCUS: Record<string, string[]> = {
     "/contracts/measurements", "/quality/pour-cards", "/quality/snags", "/plant/fuel", "/plant/downtime"],
   marketing: ["/projects/tenders", "/projects/securities", "/projects/agreements", "/projects/boq", "/sales/orders", "/sales/mis"],
   security: ["/security/dashboard", "/security/visitors", "/security/vehicles", "/security/roster", "/security/patrol", "/security/incidents",
-    "/security/guards", "/security/posts"],
+    "/security/guards", "/security/posts", "/security/reception", "/security/courier"],
+  reception: ["/security/reception", "/security/courier", "/security/visitors", "/my-visitors"],
   supervisor: ["/labour/attendance", "/contracts/labour-report", "/labour/contractor-count", "/projects/dpr"],
   staff: SELF,
 };

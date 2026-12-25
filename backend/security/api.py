@@ -21,8 +21,8 @@ from core.api.scoped import ScopedViewSetMixin
 from core.models import Project, Site
 from core.services import DomainError, audit, bump, business_date, check_version, next_document_no
 from sales.api import csv_response
-from .models import (Guard, GuardDuty, GuardPost, Incident, PatrolScan, VehicleEntry, VisitorEntry, DUTY_STATES, ID_TYPES, INCIDENT_TYPES,
-                     POST_KINDS, SEVERITIES, SHIFTS, SHIFT_HOURS, VEHICLE_PURPOSES, VEHICLE_TYPES, VISIT_PURPOSES)
+from .models import (CourierEntry, Guard, GuardDuty, GuardPost, Incident, PatrolScan, VehicleEntry, VisitorEntry, DUTY_STATES, ID_TYPES, INCIDENT_TYPES,
+                     POST_KINDS, SEVERITIES, COURIER_COMPANIES, COURIER_ITEMS, HOST_RESPONSES, SHIFTS, SHIFT_HOURS, VEHICLE_PURPOSES, VEHICLE_TYPES, VISIT_PURPOSES)
 
 PATROL_GAP_HOURS = 4  # a checkpoint not scanned for this long is "missed"
 
@@ -76,6 +76,7 @@ class Base(ScopedViewSetMixin, viewsets.ViewSet):
         qs = self.scope_filter(self.qs(), 'list')
         q = self.request.query_params
         if q.get('site'): qs = qs.filter(site_id=q['site'])
+        if q.get('entity'): qs = qs.filter(entity_id=q['entity'])
         return qs
 
     def can(self, o, act): return self.authz.can(o.RESOURCE, act, o).allowed
@@ -335,6 +336,7 @@ class GateBase(Base):
         q = request.query_params
         qs = self.listed()
         if q.get('status'): qs = qs.filter(status=q['status'])
+        else: qs = qs.exclude(status__in=['expected', 'cancelled', 'no_show'])
         if q.get('date'):
             day = dt.date.fromisoformat(q['date'])
             qs = qs.filter(Q(in_at__date=day) | Q(status='in', in_at__date__lt=day))
@@ -358,13 +360,32 @@ class GateBase(Base):
         return Response(self.out(o))
 
     def common(self, o):
-        mins = int(((o.out_at or timezone.now()) - o.in_at).total_seconds() // 60)
+        mins = int(((o.out_at or timezone.now()) - o.in_at).total_seconds() // 60) if o.in_at else 0
         return {**self.base_out(o), 'documentNo': o.document_no, 'status': o.status, 'inAt': o.in_at, 'outAt': o.out_at, 'post': ref(o.post),
+                'entity': o.entity.code, 'place': o.project.code if o.project_id else 'Office',
                 'minutesInside': mins, 'canCheckout': o.status == 'in' and self.can(o, 'checkout')}
+
+    def place(self, v, act='create'):
+        """Site gate (projectId) or head-office reception (entityId only)."""
+        if v.get('projectId'): p = self.project(v['projectId'], act); return p.entity, p
+        from core.models import LegalEntity
+        e = LegalEntity.objects.filter(pk=v.get('entityId'), org=self.request.user.org).first() if v.get('entityId') else None
+        if not e or not self.authz.check(self.resource, act, entity_id=e.pk).allowed:
+            raise DomainError('Choose the office or project', field_errors={'entityId': ['Not allowed']})
+        return e, None
+
+    def stamp_at(self, o, entity, project, site=None):
+        u = self.request.user
+        o.org_id, o.entity, o.project, o.site, o.created_by, o.updated_by = u.org_id, entity, project, site, u, u
+        return o
+
+
+HOST_LABEL = {'coming': 'Coming to reception', 'send_up': 'Send them up', 'wait': 'Please wait 10 minutes', 'not_available': 'Not available now'}
 
 
 class VisitorIn(serializers.Serializer):
-    projectId = serializers.UUIDField()
+    projectId = serializers.UUIDField(required=False, allow_null=True)
+    entityId = serializers.UUIDField(required=False, allow_null=True)
     siteId = serializers.UUIDField(required=False, allow_null=True)
     postId = serializers.UUIDField(required=False, allow_null=True)
     name = serializers.CharField(max_length=120)
@@ -380,43 +401,170 @@ class VisitorIn(serializers.Serializer):
     badgeNo = serializers.CharField(required=False, allow_blank=True, default='', max_length=20)
     safetyBriefed = serializers.BooleanField(default=False)
     remarks = serializers.CharField(required=False, allow_blank=True, default='', max_length=300)
+    expectedAt = serializers.DateTimeField(required=False, allow_null=True)
+
+
+class CheckinIn(Versioned):
+    idType = serializers.ChoiceField(choices=[''] + ID_TYPES, required=False, default='')
+    idNumber = serializers.CharField(required=False, allow_blank=True, default='', max_length=30)
+    badgeNo = serializers.CharField(required=False, allow_blank=True, default='', max_length=20)
+    people = serializers.IntegerField(min_value=1, max_value=200, required=False)
+    vehicleNo = serializers.CharField(required=False, allow_blank=True, default='', max_length=20)
+    safetyBriefed = serializers.BooleanField(default=False)
+
+
+class RespondIn(Versioned):
+    response = serializers.ChoiceField(choices=HOST_RESPONSES)
+    note = serializers.CharField(required=False, allow_blank=True, default='', max_length=200)
 
 
 class VisitorViewSet(GateBase):
     model, resource, doc_type = VisitorEntry, 'visitor_entry', 'VIS'
-    related = ('entity', 'project', 'site', 'created_by', 'host', 'post')
+    related = ('entity', 'project', 'site', 'created_by', 'host', 'post', 'invited_by')
 
     def out(self, o):
+        u = self.request.user
         return {**self.common(o), 'name': o.name, 'mobile': o.mobile, 'company': o.company, 'purpose': o.purpose, 'purposeLabel': label(o.purpose),
-                'host': who(o.host) if o.host_id else o.host_name, 'people': o.people, 'idType': o.id_type, 'idLast4': o.id_last4, 'vehicleNo': o.vehicle_no,
-                'badgeNo': o.badge_no, 'safetyBriefed': o.safety_briefed, 'remarks': o.remarks}
+                'host': who(o.host) if o.host_id else o.host_name, 'hostId': str(o.host_id) if o.host_id else None, 'people': o.people, 'idType': o.id_type,
+                'idLast4': o.id_last4, 'vehicleNo': o.vehicle_no, 'badgeNo': o.badge_no, 'safetyBriefed': o.safety_briefed, 'remarks': o.remarks,
+                'expectedAt': o.expected_at, 'invitedBy': who(o.invited_by), 'hostResponse': o.host_response,
+                'hostResponseLabel': HOST_LABEL.get(o.host_response, ''), 'hostNote': o.host_note, 'isHost': o.host_id == u.pk,
+                'canCheckin': o.status == 'expected' and self.can(o, 'create'),
+                'canCancel': o.status == 'expected' and (o.host_id == u.pk or o.invited_by_id == u.pk or self.can(o, 'edit'))}
+
+    def listed(self):
+        qs = super().listed()
+        q = self.request.query_params
+        if q.get('place') == 'office': qs = qs.filter(project__isnull=True)
+        if q.get('status') == 'expected' and q.get('date'):
+            qs = qs.filter(expected_at__date__lte=dt.date.fromisoformat(q['date']))  # today's and overdue expected guests
+        return qs
 
     def list(self, request):
+        q = request.query_params
+        if q.get('status') == 'expected':
+            rows = [self.out(o) for o in self.listed().filter(status='expected').order_by('expected_at')[:500]]
+            return Response({'items': rows, 'purposes': opts(VISIT_PURPOSES), 'idTypes': opts(ID_TYPES), 'canCreate': self.may('create')})
         r = self.gate_list(request, ['name', 'mobile', 'company', 'vehicle_no', 'host_name'],
-                           ['No', 'In', 'Out', 'Project', 'Visitor', 'Mobile', 'Company', 'Purpose', 'To meet', 'People', 'Vehicle', 'Badge', 'Safety briefing'],
-                           lambda x: [x['documentNo'], x['inAt'], x['outAt'], x['project'], x['name'], x['mobile'], x['company'], x['purposeLabel'], x['host'],
+                           ['No', 'Place', 'In', 'Out', 'Visitor', 'Mobile', 'Company', 'Purpose', 'To meet', 'People', 'Vehicle', 'Badge', 'Safety briefing'],
+                           lambda x: [x['documentNo'], x['place'], x['inAt'], x['outAt'], x['name'], x['mobile'], x['company'], x['purposeLabel'], x['host'],
                                       x['people'], x['vehicleNo'], x['badgeNo'], 'Yes' if x['safetyBriefed'] else 'No'])
         if not isinstance(r, tuple): return r
         return Response({'items': r[1], 'purposes': opts(VISIT_PURPOSES), 'idTypes': opts(ID_TYPES), 'canCreate': self.may('create')})
 
-    def retrieve(self, request, pk=None): return Response(self.out(self._get(pk)))
+    def _own(self, pk):
+        """Records the caller hosts or invited (no role grant needed)."""
+        o = VisitorEntry.objects.filter(org=self.request.user.org, pk=pk).filter(Q(host=self.request.user) | Q(invited_by=self.request.user)).first()
+        if o: return o
+        return self._get(pk)
+
+    def retrieve(self, request, pk=None): return Response(self.out(self._own(pk)))
+
+    def _host(self, v):
+        from iam.models import User
+        return User.objects.filter(pk=v['hostId'], org=self.request.user.org, is_active=True).first() if v.get('hostId') else None
+
+    def _tell_host(self, o):
+        if not o.host_id or o.host_id == self.request.user.pk: return
+        from notify.services import _add
+        where = o.project.code if o.project_id else 'reception'
+        _add(o.host, f'visitor:{o.pk}', 'alert', f'Your visitor has arrived: {o.name}', f"{o.company or label(o.purpose)} · at {where} — open to answer", '/my-visitors')
 
     @idempotent
     @transaction.atomic
     def create(self, request):
+        """Reception / gate: a walk-in visitor (in now), or an expected guest when expectedAt is given."""
         d = VisitorIn(data=request.data); d.is_valid(raise_exception=True); v = d.validated_data
-        p = self.project(v['projectId'])
-        from iam.models import User
-        host = User.objects.filter(pk=v['hostId'], org=request.user.org, is_active=True).first() if v.get('hostId') else None
-        o = VisitorEntry(name=v['name'].strip(), mobile=v['mobile'], company=v['company'], purpose=v['purpose'], host=host, host_name=v['hostName'],
+        entity, p = self.place(v)
+        expected = bool(v.get('expectedAt'))
+        o = VisitorEntry(name=v['name'].strip(), mobile=v['mobile'], company=v['company'], purpose=v['purpose'], host=self._host(v), host_name=v['hostName'],
                          people=v['people'], id_type=v['idType'], id_last4=last4(v['idNumber']), vehicle_no=v['vehicleNo'].upper().replace(' ', ''),
-                         badge_no=v['badgeNo'], safety_briefed=v['safetyBriefed'], remarks=v['remarks'], post=self.post_of(p, v.get('postId')))
-        o = self.numbered(self.stamp(o, p, self.site(p, v.get('siteId'))), p); o.save()
-        if host:  # tell the person being visited
-            from notify.services import _add
-            _add(host, f'visitor:{o.pk}', 'alert', f'Visitor at the gate: {o.name}', f"{o.company or label(o.purpose)} · {p.code}", '/security/visitors')
-        audit('security.visitor_in', o, actor=request.user, data={'no': o.document_no})
+                         badge_no=v['badgeNo'], safety_briefed=v['safetyBriefed'], remarks=v['remarks'],
+                         post=self.post_of(p, v.get('postId')) if p else None, expected_at=v.get('expectedAt'))
+        o = self.stamp_at(o, entity, p, self.site(p, v.get('siteId')) if p else None)
+        o.document_no = next_document_no(entity, 'VIS')
+        if expected: o.status = 'expected'
+        else: o.status, o.in_at = 'in', timezone.now()
+        o.save()
+        if not expected: self._tell_host(o)
+        audit('security.visitor_expected' if expected else 'security.visitor_in', o, actor=request.user, data={'no': o.document_no})
         return Response(self.out(o), status=201)
+
+    @action(detail=False, methods=['post'], url_path='invite')
+    @transaction.atomic
+    def invite(self, request):
+        """SEC-09 any staff member pre-registers their own guest (office or a project they work on); reception sees it under Expected."""
+        from iam.models import RoleAssignment
+        d = VisitorIn(data=request.data); d.is_valid(raise_exception=True); v = d.validated_data
+        if not v.get('expectedAt'): raise DomainError('When is the visitor coming?', field_errors={'expectedAt': ['Required']})
+        u = request.user
+        if u.party_id: raise DomainError('Only staff can invite visitors', code='FORBIDDEN', status=403)
+        from core.models import LegalEntity
+        if v.get('projectId'):
+            p = Project.objects.filter(pk=v['projectId'], org=u.org).first(); entity = p.entity if p else None
+        else:
+            p, entity = None, LegalEntity.objects.filter(pk=v.get('entityId'), org=u.org).first()
+        mine = RoleAssignment.objects.filter(RoleAssignment.active_q(), user=u, entity=entity)
+        if p: mine = mine.filter(Q(all_projects=True) | Q(projects=p))
+        if not entity or not mine.exists(): raise DomainError('Choose an office or project you work in', field_errors={'entityId': ['Not allowed']})
+        o = VisitorEntry(name=v['name'].strip(), mobile=v['mobile'], company=v['company'], purpose=v['purpose'], host=u, invited_by=u, people=v['people'],
+                         vehicle_no=v['vehicleNo'].upper().replace(' ', ''), remarks=v['remarks'], expected_at=v['expectedAt'], status='expected')
+        o = self.stamp_at(o, entity, p)
+        o.document_no = next_document_no(entity, 'VIS'); o.save()
+        audit('security.visitor_invited', o, actor=u, data={'no': o.document_no})
+        return Response(self.out(o), status=201)
+
+    @action(detail=False, methods=['get'], url_path='mine')
+    def mine(self, request):
+        """My visitors: expected, inside and the last 30 days (host or inviter)."""
+        u = request.user
+        since = timezone.now() - dt.timedelta(days=30)
+        qs = VisitorEntry.objects.filter(org=u.org).filter(Q(host=u) | Q(invited_by=u)).filter(
+            Q(status__in=['expected', 'in']) | Q(created_at__gte=since)).select_related(*self.related).order_by('-created_at')[:200]
+        return Response({'items': [self.out(o) for o in qs], 'purposes': opts(VISIT_PURPOSES), 'idTypes': opts(ID_TYPES), 'responses': [{'value': k, 'label': l} for k, l in HOST_LABEL.items()]})
+
+    @action(detail=True, methods=['post'], url_path='checkin')
+    @transaction.atomic
+    def checkin(self, request, pk=None):
+        o = self._get(pk, 'create')
+        d = CheckinIn(data=request.data); d.is_valid(raise_exception=True); v = d.validated_data
+        check_version(o, v['expectedVersion'])
+        if o.status != 'expected': raise DomainError('Already checked in', code='INVALID_STATE', status=409)
+        o.status, o.in_at, o.safety_briefed = 'in', timezone.now(), v['safetyBriefed']
+        if v['idNumber']: o.id_type, o.id_last4 = v['idType'], last4(v['idNumber'])
+        if v['badgeNo']: o.badge_no = v['badgeNo']
+        if v['vehicleNo']: o.vehicle_no = v['vehicleNo'].upper().replace(' ', '')
+        if v.get('people'): o.people = v['people']
+        bump(o, request.user, ['status', 'in_at', 'safety_briefed', 'id_type', 'id_last4', 'badge_no', 'vehicle_no', 'people'])
+        self._tell_host(o)
+        audit('security.visitor_in', o, actor=request.user, data={'no': o.document_no})
+        return Response(self.out(o))
+
+    @action(detail=True, methods=['post'], url_path='respond')
+    def respond(self, request, pk=None):
+        """The host answers reception from the bell / My visitors."""
+        o = VisitorEntry.objects.filter(org=request.user.org, pk=pk, host=request.user).first()
+        if not o: raise Http404
+        d = RespondIn(data=request.data); d.is_valid(raise_exception=True); v = d.validated_data
+        check_version(o, v['expectedVersion'])
+        if o.status not in ('expected', 'in'): raise DomainError('The visitor has left', code='INVALID_STATE', status=409)
+        desk = o.updated_by if o.updated_by_id != request.user.pk else o.created_by
+        o.host_response, o.host_note = v['response'], v['note']
+        bump(o, request.user, ['host_response', 'host_note'])
+        if desk and desk.pk != request.user.pk:
+            from notify.services import _add
+            _add(desk, f'visitor-reply:{o.pk}:{o.version}', 'alert', f'{who(request.user)}: {HOST_LABEL[v["response"]]}',
+                 f'{o.name}{" — " + v["note"] if v["note"] else ""}', '/security/reception')
+        return Response(self.out(o))
+
+    @action(detail=True, methods=['post'], url_path='cancel')
+    def cancel(self, request, pk=None):
+        o = self._own(pk)
+        check_version(o, request.data.get('expectedVersion'))
+        if not self.out(o)['canCancel']: raise DomainError('Only an expected visit can be cancelled', code='INVALID_STATE', status=409)
+        o.status = 'cancelled' if request.data.get('noShow') is not True else 'no_show'
+        bump(o, request.user, ['status'])
+        return Response(self.out(o))
 
     @action(detail=True, methods=['post'], url_path='out')
     def out_(self, request, pk=None): return self.checkout(request, pk)
@@ -488,6 +636,96 @@ class VehicleViewSet(GateBase):
                 raise DomainError('Check the load against the gate pass before letting it out', field_errors={'loadChecked': ['Required']})
             return ['out_checked', 'out_remarks']
         return self.checkout(request, pk, extra)
+
+
+# ---------------------------------------------------------------- courier / dak (SEC-10)
+
+class CourierIn(serializers.Serializer):
+    projectId = serializers.UUIDField(required=False, allow_null=True)
+    entityId = serializers.UUIDField(required=False, allow_null=True)
+    direction = serializers.ChoiceField(choices=['in', 'out'])
+    item = serializers.ChoiceField(choices=COURIER_ITEMS, default='document')
+    party = serializers.CharField(max_length=200)
+    partyAddress = serializers.CharField(required=False, allow_blank=True, default='', max_length=500)
+    courier = serializers.CharField(required=False, allow_blank=True, default='', max_length=80)
+    docketNo = serializers.CharField(required=False, allow_blank=True, default='', max_length=60)
+    pieces = serializers.IntegerField(min_value=1, max_value=500, default=1)
+    subject = serializers.CharField(required=False, allow_blank=True, default='', max_length=300)
+    employeeId = serializers.UUIDField(required=False, allow_null=True)
+    department = serializers.CharField(required=False, allow_blank=True, default='', max_length=80)
+    cost = serializers.DecimalField(max_digits=10, decimal_places=2, required=False, allow_null=True, min_value=Decimal('0'))
+    remarks = serializers.CharField(required=False, allow_blank=True, default='', max_length=300)
+
+
+class HandIn(Versioned):
+    handedTo = serializers.CharField(required=False, allow_blank=True, default='', max_length=120)
+
+
+class CourierViewSet(GateBase):
+    model, resource = CourierEntry, 'courier_entry'
+    related = ('entity', 'project', 'site', 'created_by', 'employee')
+
+    def out(self, o):
+        inward = o.direction == 'in'
+        return {**self.base_out(o), 'documentNo': o.document_no, 'status': o.status, 'statusLabel': label(o.status), 'direction': o.direction,
+                'item': o.item, 'itemLabel': label(o.item), 'party': o.party, 'partyAddress': o.party_address, 'courier': o.courier, 'docketNo': o.docket_no,
+                'pieces': o.pieces, 'subject': o.subject, 'employee': who(o.employee), 'employeeId': str(o.employee_id) if o.employee_id else None,
+                'department': o.department, 'at': o.at, 'handedAt': o.handed_at, 'handedTo': o.handed_to, 'cost': str(o.cost) if o.cost is not None else None,
+                'remarks': o.remarks, 'place': o.project.code if o.project_id else 'Office',
+                'canHand': o.status in ('received', 'dispatched') and self.can(o, 'handover'), 'handLabel': 'Hand over' if inward else 'Mark delivered'}
+
+    def list(self, request):
+        q = request.query_params
+        qs = self.listed()
+        if q.get('direction'): qs = qs.filter(direction=q['direction'])
+        if q.get('pending') == '1': qs = qs.filter(status__in=['received', 'dispatched'])
+        if q.get('search'):
+            t = q['search'].strip()
+            qs = qs.filter(Q(document_no__icontains=t) | Q(party__icontains=t) | Q(docket_no__icontains=t) | Q(subject__icontains=t))
+        rows = [self.out(o) for o in qs.order_by('-at')[:1000]]
+        if q.get('export') == 'csv':
+            return csv_response('courier-register', ['No', 'In / out', 'Date', 'Item', 'From / to', 'Courier', 'Docket', 'Pieces', 'Subject', 'Employee',
+                                                     'Department', 'Handed over / delivered', 'To', 'Cost', 'State'],
+                                [[r['documentNo'], 'Inward' if r['direction'] == 'in' else 'Outward', r['at'], r['itemLabel'], r['party'], r['courier'], r['docketNo'],
+                                  r['pieces'], r['subject'], r['employee'], r['department'], r['handedAt'], r['handedTo'], r['cost'], r['statusLabel']] for r in rows])
+        return Response({'items': rows, 'itemTypes': opts(COURIER_ITEMS), 'couriers': COURIER_COMPANIES, 'canCreate': self.may('create')})
+
+    @idempotent
+    @transaction.atomic
+    def create(self, request):
+        d = CourierIn(data=request.data); d.is_valid(raise_exception=True); v = d.validated_data
+        entity, p = self.place(v)
+        from iam.models import User
+        emp = User.objects.filter(pk=v['employeeId'], org=request.user.org, is_active=True).first() if v.get('employeeId') else None
+        if v['direction'] == 'in' and not emp and not v['department']:
+            raise DomainError('Whom is it for? Choose the person or write the department', field_errors={'employeeId': ['Required']})
+        o = CourierEntry(direction=v['direction'], item=v['item'], party=v['party'].strip(), party_address=v['partyAddress'], courier=v['courier'],
+                         docket_no=v['docketNo'].strip(), pieces=v['pieces'], subject=v['subject'], employee=emp, department=v['department'],
+                         cost=v.get('cost'), remarks=v['remarks'], at=timezone.now(), status='received' if v['direction'] == 'in' else 'dispatched')
+        o = self.stamp_at(o, entity, p)
+        o.document_no = next_document_no(entity, 'DAK'); o.save()
+        if o.direction == 'in' and emp and emp.pk != request.user.pk:
+            from notify.services import _add
+            _add(emp, f'courier:{o.pk}', 'alert', f'Courier for you at reception: {label(o.item)}', f'From {o.party}{" · " + o.courier if o.courier else ""}', '/my-visitors')
+        audit('security.courier_' + o.direction, o, actor=request.user, data={'no': o.document_no})
+        return Response(self.out(o), status=201)
+
+    @action(detail=True, methods=['post'], url_path='handover')
+    def handover(self, request, pk=None):
+        o = self._get(pk, 'handover')
+        d = HandIn(data=request.data); d.is_valid(raise_exception=True); v = d.validated_data
+        check_version(o, v['expectedVersion'])
+        if o.status not in ('received', 'dispatched'): raise DomainError('Already done', code='INVALID_STATE', status=409)
+        o.status = 'handed_over' if o.direction == 'in' else 'delivered'
+        o.handed_at, o.handed_to = timezone.now(), v['handedTo'] or (who(o.employee) if o.direction == 'in' else '')
+        bump(o, request.user, ['status', 'handed_at', 'handed_to'])
+        return Response(self.out(o))
+
+    @action(detail=False, methods=['get'], url_path='mine')
+    def mine(self, request):
+        u = request.user
+        qs = CourierEntry.objects.filter(org=u.org, employee=u).select_related(*self.related).order_by('-at')[:100]
+        return Response({'items': [self.out(o) for o in qs]})
 
 
 # ---------------------------------------------------------------- patrol
@@ -671,6 +909,8 @@ class DashboardViewSet(ScopedViewSetMixin, viewsets.ViewSet):
                for p in posts.filter(kind='checkpoint').select_related('project')]
         open_inc = incidents.exclude(status='closed')
         return Response({
+            'expectedToday': visitors.filter(status='expected', expected_at__date__lte=today).count(),
+            'couriersPending': f(scoped(CourierEntry, 'courier_entry')).filter(status='received').count(),
             'shift': shift, 'visitorsInside': visitors.filter(status='in').count(), 'visitorsToday': visitors.filter(in_at__date=today).count(),
             'vehiclesInside': vehicles.filter(status='in').count(), 'vehiclesToday': vehicles.filter(in_at__date=today).count(),
             'guardsRequired': need, 'guardsOnDuty': on, 'absentToday': duties.filter(status='absent').count(),

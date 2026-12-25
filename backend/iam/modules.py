@@ -28,13 +28,14 @@ MODULES: dict[str, set[str]] = {
                "AP_AR_MAKER", *MGMT},
     "plant": {"PLANT_DISPATCHER", "MACHINE_OPERATOR", "MAINTENANCE_CHECKER", "PROJECT_MANAGER", "SITE_ENGINEER", "STORE_KEEPER", "STORE_CHECKER",
               "FINANCE_CHECKER", "ACCOUNTANT", "AP_AR_MAKER", *MGMT},
-    "security": {"SECURITY_OFFICER", "SECURITY_GUARD", "PROJECT_MANAGER", "STORE_KEEPER", "ORG_ADMIN", *MGMT},  # ⭐ SEC-01..08 guards & gate
+    "security": {"SECURITY_OFFICER", "SECURITY_GUARD", "RECEPTIONIST", "PROJECT_MANAGER", "STORE_KEEPER", "ORG_ADMIN", *MGMT},  # ⭐ SEC-01..08 guards & gate
     "reports": set(),  # every internal user: Report Center lists only their modules; exports are personal; audit trail needs a grant
     "tasks": set(),  # work tasks: every internal user receives work; managers / admins also assign (worktasks.services)
     "chat": set(),  # team chat (client request): every internal user
     "calendar": set(),  # calendar and online meetings (client request): every internal user, own events only
     "mail": set(),  # email inbox inside the ERP (client request): every internal user, own mailboxes only
     "search": set(),  # web search inside the ERP (client request): every internal user
+    "visitors": set(),  # SEC-09 my visitors & courier: every internal user invites guests and sees own courier
     "helpdesk": set(),  # ⭐ IT helpdesk: every internal user (report issues, own tickets, access requests); see for_roles
     "settings": {"ORG_ADMIN", "HR_ADMIN"},  # HR: users + temporary passwords only (settings_api hr_only)
     "portal": {"VENDOR_EXTERNAL"},  # external vendor principals see only their portal
@@ -46,5 +47,5 @@ def for_roles(roles) -> list[str]:
     if "SUPER_ADMIN" in roles:
         return [m for m in MODULES if m != "portal"]  # includes helpdesk
     out = [m for m, allowed in MODULES.items() if roles & allowed]
-    if roles - EXTERNAL: out += ["tasks", "reports", "chat", "calendar", "mail", "search", "helpdesk"]  # internal staff only; external parties use their own portal / contacts
+    if roles - EXTERNAL: out += ["tasks", "reports", "chat", "calendar", "mail", "search", "helpdesk", "visitors"]  # internal staff only; external parties use their own portal / contacts
     return out

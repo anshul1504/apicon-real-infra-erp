@@ -2713,3 +2713,16 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .settings-tile-go{color:#9AA3B2;font-size:11px}
 .module-focus{border-color:#FFB53966}
 .sec-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(360px,1fr));gap:16px;align-items:start}
+
+/* SEC-09 visitor pass (prints only the pass) */
+.visitor-pass { border: 2px solid #465AA3; border-radius: 10px; overflow: hidden; font-family: Poppins, sans-serif; }
+.visitor-pass .vp-head { background: #465AA3; color: #fff; display: flex; justify-content: space-between; padding: 8px 14px; letter-spacing: 2px; }
+.visitor-pass .vp-body { display: flex; justify-content: space-between; gap: 12px; padding: 12px 14px; }
+.visitor-pass .vp-body h3 { margin: 0 0 4px; color: #0E121D; }
+.visitor-pass .vp-body p { margin: 0 0 2px; color: #4D5765; font-size: 13px; }
+.visitor-pass .vp-foot { background: #FFB539; color: #0E121D; font-size: 11px; padding: 4px 14px; }
+@media print {
+  body * { visibility: hidden !important; }
+  .visitor-pass, .visitor-pass * { visibility: visible !important; }
+  .visitor-pass { position: fixed; left: 0; top: 0; width: 90mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

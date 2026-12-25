@@ -19,6 +19,9 @@ VEHICLE_TYPES = ['truck', 'trailer', 'transit_mixer', 'tipper', 'crane', 'machin
 VEHICLE_PURPOSES = ['material_in', 'material_out', 'machinery', 'staff', 'visitor', 'fuel', 'scrap_out', 'other']
 INCIDENT_TYPES = ['theft', 'trespass', 'fire', 'accident', 'property_damage', 'fight', 'suspicious', 'unauthorised_material_out', 'other']
 SEVERITIES = ['low', 'medium', 'high', 'critical']
+HOST_RESPONSES = ['coming', 'send_up', 'wait', 'not_available']
+COURIER_ITEMS = ['letter', 'document', 'parcel', 'cheque', 'tender_document', 'govt_letter', 'invoice', 'other']
+COURIER_COMPANIES = ['India Post', 'Speed Post', 'Blue Dart', 'DTDC', 'Delhivery', 'Professional Couriers', 'Trackon', 'By hand']
 ID_TYPES = ['aadhaar', 'driving_licence', 'pan', 'voter_id', 'company_id', 'other']
 
 
@@ -106,8 +109,13 @@ class VisitorEntry(Envelope):
     vehicle_no = models.CharField(max_length=20, blank=True)
     badge_no = models.CharField(max_length=20, blank=True)
     post = models.ForeignKey(GuardPost, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
-    in_at = models.DateTimeField()
+    in_at = models.DateTimeField(null=True, blank=True)  # blank while only expected (pre-registered)
     out_at = models.DateTimeField(null=True, blank=True)
+    # SEC-09 reception: staff pre-register guests; reception checks them in, prints the pass; the host answers from the bell
+    expected_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    invited_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    host_response = models.CharField(max_length=20, blank=True)  # coming · send_up · wait · not_available
+    host_note = models.CharField(max_length=200, blank=True)
     safety_briefed = models.BooleanField(default=False)  # PPE / site safety induction given at the gate
     remarks = models.CharField(max_length=300, blank=True)
 
@@ -162,3 +170,25 @@ class Incident(Envelope):
     action_taken = models.TextField(blank=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     closed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+
+
+class CourierEntry(Envelope):
+    """SEC-10 courier / dak register at reception. Inward: received → handed over (recipient is told on the bell).
+    Outward: dispatched → delivered (proof of delivery)."""
+    DOC_TYPE = 'DAK'
+    RESOURCE = 'courier_entry'
+    direction = models.CharField(max_length=3, default='in')  # in · out
+    item = models.CharField(max_length=20, default='document')
+    party = models.CharField(max_length=200)  # from (inward) / to (outward)
+    party_address = models.CharField(max_length=500, blank=True)
+    courier = models.CharField(max_length=80, blank=True)
+    docket_no = models.CharField(max_length=60, blank=True, db_index=True)
+    pieces = models.PositiveSmallIntegerField(default=1)
+    subject = models.CharField(max_length=300, blank=True)
+    employee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')  # recipient / sender
+    department = models.CharField(max_length=80, blank=True)
+    at = models.DateTimeField()  # received / dispatched
+    handed_at = models.DateTimeField(null=True, blank=True)  # inward handed over · outward delivered
+    handed_to = models.CharField(max_length=120, blank=True)  # who collected / POD signed by
+    cost = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    remarks = models.CharField(max_length=300, blank=True)

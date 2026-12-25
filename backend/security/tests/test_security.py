@@ -62,7 +62,7 @@ def test_security_officer_runs_gate_roster_patrol_and_incidents(client_for):
     v = post(guard_c, 'visitors', {'projectId': pid, 'postId': gate['id'], 'name': 'NHAI IE team', 'company': 'NHAI', 'purpose': 'inspection',
                                    'hostId': str(pm.pk), 'people': 3, 'idType': 'company_id', 'idNumber': 'IE-77881', 'safetyBriefed': True})
     assert v['documentNo'].startswith('VIS/') and v['status'] == 'in' and v['idLast4'] == '7881'
-    assert Notification.objects.filter(user=pm, title__contains='Visitor at the gate').exists()
+    assert Notification.objects.filter(user=pm, title__contains='Your visitor has arrived').exists()
     out = guard_c.post(f"/api/v1/security/visitors/{v['id']}/out", {'expectedVersion': v['version']}, format='json')
     assert out.status_code == 200 and out.data['status'] == 'out'
     assert guard_c.post(f"/api/v1/security/visitors/{v['id']}/out", {'expectedVersion': out.data['version']}, format='json').status_code == 409
@@ -110,3 +110,55 @@ def test_security_job_profile_suggested_from_designation():
     from iam import job_profiles as jp
     assert jp.suggest('Security In-charge') == 'security' and jp.suggest('Security Guard') == 'security' and jp.suggest('Site In-charge') == 'project_incharge'
     assert jp.mine(['SECURITY_OFFICER', 'EMPLOYEE_SELF']) == ['security']
+
+
+def test_reception_expected_guest_checkin_host_reply_and_courier(client_for):
+    """SEC-09 / 10: staff invite a guest → reception checks in → host answers; courier inward told to the person, handed over; outward delivered."""
+    import datetime as dt
+    from django.utils import timezone
+    p = sky(); eid = str(p.entity_id)
+    desk = person('pooja.reception', 'RECEPTIONIST')
+    eng = client_for('eng.sky')  # any staff member
+    when = (timezone.now() + dt.timedelta(hours=1)).isoformat()
+    g = eng.post('/api/v1/security/visitors/invite', {'entityId': eid, 'name': 'Rakesh Jain', 'company': 'L&T', 'purpose': 'meeting', 'expectedAt': when},
+                 format='json')
+    assert g.status_code == 201 and g.data['status'] == 'expected' and g.data['isHost'] and g.data['place'] == 'Office'
+    assert eng.post('/api/v1/security/visitors/invite', {'entityId': eid, 'name': 'No time'}, format='json').status_code == 422
+    today = str(timezone.localdate())
+    exp = desk.get('/api/v1/security/visitors', {'status': 'expected', 'date': str(dt.date.today() + dt.timedelta(days=1)), 'place': 'office'}).data['items']
+    row = next(x for x in exp if x['id'] == g.data['id'])
+    assert row['canCheckin']
+    assert desk.get('/api/v1/security/visitors', {'place': 'office'}).data['items'] == []  # expected guests are not "inside"
+    c = desk.post(f"/api/v1/security/visitors/{row['id']}/checkin", {'expectedVersion': row['version'], 'badgeNo': 'V-07', 'idType': 'driving_licence',
+                                                                     'idNumber': 'MP0920110012345'}, format='json')
+    assert c.status_code == 200 and c.data['status'] == 'in' and c.data['idLast4'] == '2345' and c.data['badgeNo'] == 'V-07'
+    assert Notification.objects.filter(user__username='eng.sky', title__contains='Your visitor has arrived').exists()
+    mine = eng.get('/api/v1/security/visitors/mine').data['items']
+    me = next(x for x in mine if x['id'] == g.data['id'])
+    r = eng.post(f"/api/v1/security/visitors/{me['id']}/respond", {'expectedVersion': me['version'], 'response': 'send_up', 'note': '2nd floor cabin'}, format='json')
+    assert r.status_code == 200 and r.data['hostResponseLabel'] == 'Send them up'
+    assert Notification.objects.filter(user__username='pooja.reception', title__contains='Send them up').exists()
+    assert client_for('pm.sky').post(f"/api/v1/security/visitors/{me['id']}/respond", {'expectedVersion': r.data['version'], 'response': 'wait'},
+                                     format='json').status_code == 404  # only the host answers
+    # walk-in at reception (office, no project)
+    w = desk.post('/api/v1/security/visitors', {'entityId': eid, 'name': 'Courier boy', 'purpose': 'delivery'}, format='json', **key())
+    assert w.status_code == 201 and w.data['status'] == 'in' and w.data['documentNo'].startswith('VIS/')
+    # courier inward for a person → bell → handed over; outward → delivered
+    eng_user = User.objects.get(username='eng.sky')
+    ci = desk.post('/api/v1/security/couriers', {'entityId': eid, 'direction': 'in', 'item': 'tender_document', 'party': 'NHAI PIU Indore', 'courier': 'Speed Post',
+                                                  'docketNo': 'EM123456789IN', 'employeeId': str(eng_user.pk)}, format='json', **key())
+    assert ci.status_code == 201 and ci.data['status'] == 'received' and ci.data['documentNo'].startswith('DAK/')
+    assert Notification.objects.filter(user=eng_user, title__contains='Courier for you').exists()
+    assert [x['id'] for x in eng.get('/api/v1/security/couriers/mine').data['items']] == [ci.data['id']]
+    h = desk.post(f"/api/v1/security/couriers/{ci.data['id']}/handover", {'expectedVersion': ci.data['version']}, format='json')
+    assert h.status_code == 200 and h.data['status'] == 'handed_over' and h.data['handedTo']
+    assert desk.post('/api/v1/security/couriers', {'entityId': eid, 'direction': 'in', 'party': 'Unknown'}, format='json', **key()).status_code == 422
+    co = desk.post('/api/v1/security/couriers', {'entityId': eid, 'direction': 'out', 'party': 'PWD Bridge Division, Bhopal', 'courier': 'Blue Dart',
+                                                  'docketNo': '7788990011', 'subject': 'RA bill 7', 'cost': '120'}, format='json', **key())
+    d = desk.post(f"/api/v1/security/couriers/{co.data['id']}/handover", {'expectedVersion': co.data['version'], 'handedTo': 'POD: R. Sharma'}, format='json')
+    assert d.status_code == 200 and d.data['status'] == 'delivered'
+    csv = desk.get('/api/v1/security/couriers', {'export': 'csv'})
+    assert csv.status_code == 200 and b'EM123456789IN' in csv.content
+    from iam import job_profiles as jp
+    assert jp.suggest('Receptionist') == 'reception' and 'security' in __import__('iam.modules', fromlist=['for_roles']).for_roles(['RECEPTIONIST'])
+    assert 'visitors' in __import__('iam.modules', fromlist=['for_roles']).for_roles(['EMPLOYEE_SELF'])

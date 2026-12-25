@@ -3,6 +3,7 @@ import {
   AppstoreOutlined, AuditOutlined, CustomerServiceOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
   DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
   UserOutlined, LayoutOutlined, GlobalOutlined, MessageOutlined, MailOutlined, CalendarOutlined, SafetyOutlined,
+  IdcardOutlined,
 } from "@ant-design/icons";
 
 export type NavLeaf = { key: string; label: string; ready?: boolean; group?: string; srs?: string };
@@ -37,6 +38,8 @@ export const NAV: NavSection[] = [
       desc: "Meetings, online video calls, reminders and your task due dates" },
     { key: "/mail", module: "mail", label: "Mail", icon: <MailOutlined />, ready: true, phase: "Live", color: "#C5532F", badge: "mail",
       desc: "Read and send your Apicon or Gmail email inside BridgeLink" },
+    { key: "/my-visitors", module: "visitors", label: "My Visitors & Courier", icon: <IdcardOutlined />, ready: true, phase: "Live", color: "#7048E8",
+      desc: "Tell reception who is coming, answer when they arrive, collect your courier" },
     { key: "/search", module: "search", label: "Web Search", icon: <GlobalOutlined />, ready: true, phase: "Live", color: "#0E8C7F",
       desc: "Search the internet and BridgeLink records in one place" },
   ] },
@@ -223,6 +226,8 @@ export const NAV: NavSection[] = [
     { key: "/security", module: "security", label: "Security & Guards", icon: <SafetyOutlined />, phase: "Live", color: "#1864AB",
       desc: "Gate registers, guard roster and handover, patrol rounds and the incident book for sites, yards and camps", children: [
       {key:"/security/dashboard",label:"Security dashboard",ready:true,group:"Gate"},
+      {key:"/security/reception",label:"Reception desk",ready:true,group:"Reception"},
+      {key:"/security/courier",label:"Courier & dak",ready:true,group:"Reception"},
       {key:"/security/visitors",label:"Visitor register",ready:true,group:"Gate"},
       {key:"/security/vehicles",label:"Vehicle register",ready:true,group:"Gate"},
       {key:"/security/roster",label:"Duty roster",ready:true,group:"Guards"},

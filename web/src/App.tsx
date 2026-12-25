@@ -110,6 +110,7 @@ import AccessGuide from "./pages/settings/AccessGuide";
 import MobileAppControl from "./pages/settings/MobileAppControl";
 import ModuleHome from "./pages/ModuleHome";
 import {SecurityDashboard,Visitors as SecVisitors,Vehicles as SecVehicles,Roster as SecRoster,Patrol as SecPatrol,PatrolScanPage,Incidents as SecIncidents,IncidentDetail as SecIncidentDetail,Posts as SecPosts,Guards as SecGuards} from "./pages/security/Security";
+import {Reception as SecReception,Courier as SecCourier,MyVisitors} from "./pages/security/Reception";
 import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
 import ComingSoon from "./pages/ComingSoon";
 import {ReportCenter,ExportsLog,AuditTrail} from "./pages/reports/Reports";
@@ -710,6 +711,9 @@ export default function App() {
                 <Route path="/calendar" element={<CalendarPage/>}/>
                 <Route path="/security/dashboard" element={<SecurityDashboard/>}/>
                 <Route path="/security/visitors" element={<SecVisitors/>}/>
+                <Route path="/security/reception" element={<SecReception/>}/>
+                <Route path="/security/courier" element={<SecCourier/>}/>
+                <Route path="/my-visitors" element={<MyVisitors/>}/>
                 <Route path="/security/vehicles" element={<SecVehicles/>}/>
                 <Route path="/security/roster" element={<SecRoster/>}/>
                 <Route path="/security/patrol" element={<SecPatrol/>}/>

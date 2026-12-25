@@ -88,6 +88,7 @@ def test_employee_activation_and_field_sections_by_role(client_for):
     assert me['id'] == e['id'] and me['isSelf'] and set(me['sections']) == {'roster', 'personal', 'pay'}
     other = employee(client_for, first='Meena', pan='ABCPM1234F', aadhaar=aadhaar('34567890123'), mobile='9876500001')
     assert client_for('emp.sky').get(f"/api/v1/employees/{other['id']}").status_code == 404
+    assert e['code'].isdigit() and len(e['code']) == 5 and int(other['code']) == int(e['code']) + 1  # org-wide 5-digit employee ID
     assert [x['id'] for x in client_for('emp.sky').get('/api/v1/employees').data['items']] == [e['id']]
     # duplicate Aadhaar / invalid Aadhaar rejected
     dup = employee(client_for, first='Copy', pan='ABCPX1234F', expect=409, activate=False)
@@ -240,7 +241,10 @@ def test_documents_verified_versioned_and_expiry(client_for):
                                                'validTo': str(TODAY + timedelta(days=20))}, format='json', **key())
     assert r.status_code == 201, r.data
     assert go(hr, 'employee-documents', r.data, 'submit', expect=422)['code'] == 'EVIDENCE_REQUIRED'
+    row = next(x for x in hr.get(f"/api/v1/employees/{e['id']}").data['documents'] if x['id'] == r.data['id'])
+    assert row['files'] == 0 and row['editable']  # employee page flags documents still missing a scanned copy
     attach(hr, r.data, 'hr.employeedocument')
+    assert next(x for x in hr.get(f"/api/v1/employees/{e['id']}").data['documents'] if x['id'] == r.data['id'])['files'] == 1
     go(hr, 'employee-documents', r.data, 'submit')
     d = go(client_for('hr.head'), 'employee-documents', r.data, 'approve')
     assert d['status'] == 'verified' and d['state'] == 'expiring' and d['siteLicence']

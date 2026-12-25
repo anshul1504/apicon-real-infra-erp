@@ -35,6 +35,20 @@ def user_ref(u): return {'id': str(u.pk), 'name': svc.who(u)} if u else None
 def emp_ref(e):
     return {'id': str(e.pk), 'code': e.code, 'name': e.name, 'designation': e.designation, 'department': e.department, 'status': e.status} if e else None
 def doc_ref(o): return {'id': str(o.pk), 'documentNo': o.document_no, 'status': o.status} if o else None
+def doc_rows(docs):
+    """Employee page document list: scanned-copy count and any Google Form / Drive link from the notes, so HR sees what still needs a file."""
+    import re
+    from files.models import FileObject
+    docs = list(docs)
+    counts = {}
+    for oid in FileObject.objects.filter(owner_type='hr.employeedocument', owner_id__in=[d.pk for d in docs], is_current=True, is_removed=False,
+                                         status='complete').values_list('owner_id', flat=True):
+        counts[oid] = counts.get(oid, 0) + 1
+    return [{**doc_ref(x), 'docType': x.doc_type, 'title': x.title or DOC_TYPES.get(x.doc_type, ('',))[0], 'docNumber': x.doc_number, 'validTo': x.valid_to,
+             'revision': x.revision, 'state': svc.doc_state(x), 'version': x.version, 'files': counts.get(x.pk, 0),
+             'links': re.findall(r'https?://[^\s,]+', x.notes or '')[:4], 'editable': x.status in ('draft', 'returned', 'rejected')} for x in docs]
+
+
 def proj_ref(p): return {'id': str(p.pk), 'code': p.code, 'name': p.name} if p else None
 def site_ref(x): return {'id': str(x.pk), 'code': x.code, 'name': x.name} if x else None
 
@@ -325,8 +339,7 @@ class EmployeeViewSet(Base):
                 'reportees': [emp_ref(r) for r in vis('employee', e.reportees.filter(status__in=['active', 'notice']))],
                 'changes': [{**doc_ref(c), 'kind': c.kind, 'effectiveDate': c.effective_date, 'appliedAt': c.applied_at,
                              'fields': list(c.changes)} for c in vis('employee_change', e.changes.exclude(status='cancelled'))],
-                'documents': [{**doc_ref(x), 'docType': x.doc_type, 'title': x.title or DOC_TYPES.get(x.doc_type, ('',))[0], 'validTo': x.valid_to,
-                               'revision': x.revision, 'state': svc.doc_state(x)} for x in vis('employee_document', e.documents.exclude(status__in=['cancelled']))],
+                'documents': doc_rows(vis('employee_document', e.documents.exclude(status__in=['cancelled']))),
                 'transfers': [{**doc_ref(t), 'effectiveDate': t.effective_date, 'toProject': proj_ref(t.to_project), 'toDepartment': t.to_department}
                               for t in vis('employee_transfer', e.transfers.exclude(status='cancelled').select_related('to_project'))],
                 'separations': [{**doc_ref(x), 'exitType': x.exit_type, 'effectiveDate': x.effective_date}

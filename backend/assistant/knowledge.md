@@ -900,6 +900,8 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
 - **Settings home (/settings):** counts (active users, users without a role, users yet to set their password, companies · projects), quick "New user" / "Assign role", and tiles for every settings page in 4 groups (People & access, Company & projects, Masters, Data & apps) with ☆ pin.
 - **HR full CRUD:** every HR record (leave, overtime, regularization, claim, loan, document, transfer, exit, change, vacancy, candidate, payroll run draft, tenant/parking etc.) — create (New), read (register + detail), update (Edit while draft/returned), delete ("Delete" button on the record while draft / returned / rejected / cancelled — by the person who made it or HR admin). Submitted / approved records cannot be deleted (cancel / reverse them instead). Employees: HR admin Delete (single or bulk).
 - **Lists show 20 rows per page:** every register / table opens with 20 records per page; the page-size picker offers 20 / 50 / 100.
+- **Employee ID is a 5-digit number (10001, 10002 …):** when HR leaves the ID blank, the next number across all companies is assigned automatically; numbers are never reused.
+- **Upload an HR document in one step:** Employee → Documents tab → *Upload document*. Pick the type, choose or photograph the file(s), and tick *Send for HR verification*. Rows without a scan show *No file* with an *Upload* button; the link icon opens the copy sent through the Google Form.
 - **Approvals (`/inbox`):**
   - tabs: Waiting on me, Submitted by me (with the stage it is at and who it waits for), Decided by me (your decision and note);
   - tiles: overdue and due in 24 h;

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
-import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Switch,Table,Tabs,Tag} from 'antd';
+import {Alert,App,Button,Card,Checkbox,Descriptions,Empty,Form,Input,InputNumber,Modal,Select,Space,Switch,Table,Tabs,Tag,Upload} from 'antd';
 import {DeleteOutlined,DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined} from '@ant-design/icons';
 import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import PageHeader from '../../components/PageHeader';
 import DocSteps from '../../components/DocSteps';
 import RegisterOverview,{RegisterToolbar,titleStatus} from '../../components/RegisterOverview';
 import RecordAttachments from '../../components/RecordAttachments';
+import {ACCEPT_DOCS,ACCEPT_HINT} from '../../lib/documents';
 import IncomeTax from './IncomeTax';
 import Settlement from './Settlement';
 import {downloadCsv,ApprovalHistory} from '../contracts/WorkOrders';
@@ -182,10 +183,10 @@ function CreateLoginModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}
 }
 
 export function EmployeeDetail(){
- const {id}=useParams(),nav=useNavigate(),[modal,setModal]=useState<string>();
+ const {id}=useParams(),nav=useNavigate(),[modal,setModal]=useState<string>(),[upDoc,setUpDoc]=useState<any>();
  const r=useQuery({queryKey:['employee',id],queryFn:()=>api(`/employees/${id}`)}),d=r.data;useRecordContext(id,d?.projectId,undefined,d?.entityId);
  if(!d)return <Loading r={r} what="employee"/>;
- const has=(s:string)=>d.sections.includes(s),go=(p:string)=>nav(`${p}?employee=${id}`);
+ const has=(s:string)=>d.sections.includes(s),go=(p:string)=>nav(`${p}?employee=${id}`),canDocs=has('personal')||!!d.canEdit;
  return <Space direction="vertical" className="full-width"><PageHeader title={`${d.code} · ${d.name}`} sub={`${d.designation} · ${dept(d.department)}${d.grade?` · ${d.grade}`:''} · ${label(d.employmentType)}${d.isSelf?' · your record':''}`} crumbs={[CRUMB,{label:'Employees',to:'/hr/employees'},{label:d.code}]}
   actions={<Space wrap>{d.canEdit&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/employees/${id}/edit`)}>Edit draft</Button>}
   {!d.canEdit&&d.canCorrect&&<Button icon={<EditOutlined/>} onClick={()=>nav(`/hr/employees/${id}/edit`)}>Edit details</Button>}
@@ -218,13 +219,37 @@ export function EmployeeDetail(){
   ...(has('pay')?[{key:'tax',label:'Income tax',children:<IncomeTax employeeId={d.id}/>}]:[]),
   {key:'h',label:`Assignments (${d.assignments.length})`,children:<Card className="card"><p className="muted">Time and payroll stay attributed to the assignment that was active on the day — transfers add a row, never rewrite one.</p><Table rowKey={(x:any)=>`${x.validFrom}-${x.source}`} size="small" pagination={false} dataSource={d.assignments} columns={[{title:'From',dataIndex:'validFrom',render:day},{title:'To',dataIndex:'validTo',render:(v:any)=>v?day(v):<Tag color="green">Current</Tag>},{title:'Project / site',render:(_:any,x:any)=>x.project?`${x.project.code}${x.site?` · ${x.site.code}`:''}`:'Head office'},{title:'Department',dataIndex:'department',render:dept},{title:'Reports to',render:(_:any,x:any)=>x.supervisor?.name??'—'},{title:'Source',dataIndex:'source'}]}/></Card>},
   {key:'c',label:`Changes (${d.changes.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.changes} locale={{emptyText:<Empty description="No changes"/>}} columns={[{title:'Change',render:(_:any,x:any)=><Link to={`/hr/changes/${x.id}`}>{x.documentNo}</Link>},{title:'What',dataIndex:'kind',render:(v:string)=>KIND[v]??label(v)},{title:'Fields',dataIndex:'fields',render:(f:string[])=>f.map(k=>FIELD[k]??k).join(', ')},{title:'Effective',dataIndex:'effectiveDate',render:day},{title:'Applied',dataIndex:'appliedAt',render:dt},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
-  {key:'d',label:`Documents (${d.documents.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.documents} locale={{emptyText:<Empty description="No HR documents"/>}} columns={[{title:'Document',render:(_:any,x:any)=><Link to={`/hr/documents/${x.id}`}>{x.documentNo}</Link>},{title:'Type',dataIndex:'title'},{title:'Rev',dataIndex:'revision'},{title:'Valid to',dataIndex:'validTo',render:day},{title:'Validity',dataIndex:'state',render:validity},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
+  {key:'d',label:`Documents (${d.documents.length})`,children:<Card className="card" title={`${d.documents.filter((x:any)=>x.files).length} of ${d.documents.length} with scanned copy`} extra={canDocs&&<Button type="primary" icon={<UploadOutlined/>} onClick={()=>setUpDoc({})}>Upload document</Button>}><Table rowKey="id" size="small" pagination={false} dataSource={d.documents} locale={{emptyText:<Empty description="No HR documents"/>}} columns={[{title:'Document',render:(_:any,x:any)=><Link to={`/hr/documents/${x.id}`}>{x.documentNo}</Link>},{title:'Type',dataIndex:'title'},{title:'Number',dataIndex:'docNumber',render:(v:string)=>v||'—'},
+   {title:'File',render:(_:any,x:any)=><Space size={4}>{x.files?<Tag color="green">{x.files} file{x.files>1?'s':''}</Tag>:<Tag color="orange">No file</Tag>}{(x.links??[]).map((l:string,i:number)=><a key={i} href={l} target="_blank" rel="noreferrer" title="Google Form upload"><LinkOutlined/></a>)}{canDocs&&x.editable&&<Button size="small" icon={<UploadOutlined/>} onClick={()=>setUpDoc(x)}>{x.files?'Add':'Upload'}</Button>}</Space>},
+   {title:'Valid to',dataIndex:'validTo',render:day},{title:'State',dataIndex:'status',render:tag}]}/></Card>},
   {key:'t',label:`Transfers & exit (${d.transfers.length+d.separations.length})`,children:<Space direction="vertical" className="full-width"><Card className="card" title="Transfers"><Table rowKey="id" size="small" pagination={false} dataSource={d.transfers} locale={{emptyText:<Empty description="No transfers"/>}} columns={[{title:'Transfer',render:(_:any,x:any)=><Link to={`/hr/transfers/${x.id}`}>{x.documentNo}</Link>},{title:'To',render:(_:any,x:any)=>x.toProject?.code??'Head office'},{title:'Department',dataIndex:'toDepartment',render:dept},{title:'Effective',dataIndex:'effectiveDate',render:day},{title:'State',dataIndex:'status',render:tag}]}/></Card>
    <Card className="card" title="Exit"><Table rowKey="id" size="small" pagination={false} dataSource={d.separations} locale={{emptyText:<Empty description="No exit"/>}} columns={[{title:'Exit',render:(_:any,x:any)=><Link to={`/hr/exits/${x.id}`}>{x.documentNo}</Link>},{title:'Type',dataIndex:'exitType',render:(v:string)=>EXIT[v]},{title:'Last working day',dataIndex:'effectiveDate',render:day},{title:'State',dataIndex:'status',render:tag}]}/></Card></Space>},
   ...(d.reportees?.length?[{key:'r',label:`Team (${d.reportees.length})`,children:<Card className="card"><Table rowKey="id" size="small" pagination={false} dataSource={d.reportees} columns={[{title:'Employee',render:(_:any,e:any)=><EmpCell e={e}/>},{title:'Department',dataIndex:'department',render:dept},{title:'State',dataIndex:'status',render:tag}]}/></Card>}]:[]),
   {key:'f',label:'Joining kit',children:<RecordAttachments record={d.id} entity={d.entityId} ownerType="hr.employee" editable={!!d.canEdit||(d.sections.includes('personal')&&!d.isSelf&&['active','notice'].includes(d.status))} basePath={`/hr/employees/${id}`} backLabel="Back to employee" title="Photo, joining form, signed policies"/>},
   {key:'a',label:'Approval trail',children:<Card className="card"><ApprovalHistory items={d.approvals}/></Card>}]}/>
- {modal==='link'&&<LinkUserModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='create-login'&&<CreateLoginModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='delete'&&<DeleteModal ids={[d.id]} path="/employees" name={`${d.code} · ${d.name}`} onClose={(done)=>{setModal(undefined);if(done)nav('/hr/employees');}}/>}</Space>;
+ {upDoc&&<DocUploadModal emp={d} doc={upDoc.id?upDoc:undefined} onClose={()=>setUpDoc(undefined)}/>}{modal==='link'&&<LinkUserModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='create-login'&&<CreateLoginModal d={d} open onClose={()=>setModal(undefined)}/>}{modal==='delete'&&<DeleteModal ids={[d.id]} path="/employees" name={`${d.code} · ${d.name}`} onClose={(done)=>{setModal(undefined);if(done)nav('/hr/employees');}}/>}</Space>;
+}
+
+/** One-step HR document upload from the employee page: type + file(s) → draft document with scanned copy → (optionally) sent for verification. */
+function DocUploadModal({emp,doc,onClose}:{emp:any;doc?:any;onClose:()=>void}){
+ const ch=useEmpChoices(),qc=useQueryClient(),{message}=App.useApp(),[form]=Form.useForm(),[files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key]=useState(newKey);
+ const docType=Form.useWatch('docType',form),t=(ch.data?.docTypes??[]).find((x:any)=>x.value===(doc?.docType??docType));
+ const run=async(v:any)=>{if(!files.length){setError('Choose the scanned file');return;}setBusy(true);setError('');try{
+  const rec=doc??await api('/employee-documents',{method:'POST',idempotencyKey:key,body:{employeeId:emp.id,docType:v.docType,docNumber:v.docNumber||'',validTo:v.validTo||null}});
+  for(const f0 of files){const b=new FormData();b.append('file',f0);b.append('operationId',newKey());b.append('entityId',emp.entityId);b.append('ownerType','hr.employeedocument');b.append('ownerId',rec.id);b.append('docType',rec.docType??v.docType);
+   const f=await api('/files/uploads',{method:'POST',body:b});await api(`/files/${f.id}/complete`,{method:'POST',body:{checksum:f.checksum,expectedVersion:f.version}});}
+  if(v.send){const cur=await api(`/employee-documents/${rec.id}`);await api(`/employee-documents/${rec.id}/transitions`,{method:'POST',body:{expectedVersion:cur.version,action:'submit',note:''}});}
+  qc.invalidateQueries({queryKey:['employee',emp.id]});qc.invalidateQueries({queryKey:['employee-documents']});message.success(v.send?'Uploaded and sent for HR verification':'Uploaded');onClose();
+ }catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <Modal open title={doc?`Upload ${doc.title} · ${doc.documentNo}`:`Upload document · ${emp.code} ${emp.name}`} onCancel={onClose} okText="Upload" okButtonProps={{loading:busy,icon:<UploadOutlined/>}} onOk={()=>form.submit()} destroyOnHidden>
+  {error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Form form={form} layout="vertical" onFinish={run} initialValues={{docType:'aadhaar',send:true}}>
+   {!doc&&<Form.Item name="docType" label="Document type" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={(ch.data?.docTypes??[]).map((x:any)=>({value:x.value,label:`${x.siteLicence?'⭐ ':''}${x.label}`}))}/></Form.Item>}
+   <Form.Item required label="File(s)"><Upload.Dragger accept={ACCEPT_DOCS} multiple fileList={files.map((f,i)=>({uid:String(i),name:f.name,status:'done'}))} beforeUpload={f=>{if(f.size>25*1024*1024){message.error(`${f.name}: up to 25 MB`);return Upload.LIST_IGNORE;}setFiles(x=>[...x,f]);return false;}} onRemove={f=>setFiles(x=>x.filter((_,i)=>String(i)!==f.uid))}><UploadOutlined/><p>Choose, drop or take a photo · {ACCEPT_HINT}</p></Upload.Dragger></Form.Item>
+   {!doc&&<div className="wo-form-grid"><Form.Item name="docNumber" label="Document no." extra={docType==='aadhaar'?'Masked: XXXX XXXX 1234':undefined}><Input maxLength={60}/></Form.Item>
+    {t?.validity&&<Form.Item name="validTo" label="Valid to" rules={[{required:true,message:'Validity is required for this document'}]}><Input type="date"/></Form.Item>}</div>}
+   <Form.Item name="send" valuePropName="checked" style={{marginBottom:0}}><Checkbox>Send for HR verification</Checkbox></Form.Item>
+  </Form></Modal>;
 }
 
 // ---- effective-dated changes -------------------------------------------------------------------------------------------

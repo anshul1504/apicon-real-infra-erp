@@ -233,9 +233,16 @@ def employee_create(user, authz, entity, d, candidate=None):
     acc.need(authz, e, 'create_draft')
     _employee_fields(e, d)
     e.document_no = next_document_no(entity, e.DOC_TYPE)
-    if not e.code: e.code = e.document_no
+    if not e.code: e.code = next_employee_code(entity.org)
     _save_unique(e, UNIQUE)
     return stamp(e, user, 'create')
+
+
+def next_employee_code(org):
+    """Org-wide 5-digit employee ID (10001, 10002 …): next after the highest numeric ID across every company, never reused."""
+    type(org).objects.select_for_update().filter(pk=org.pk).first()  # serialise concurrent creates
+    top = max((int(c) for c in Employee.objects.filter(org=org, code__regex=r'^[0-9]{5,}$').values_list('code', flat=True)), default=10000)
+    return str(top + 1)
 
 
 @transaction.atomic

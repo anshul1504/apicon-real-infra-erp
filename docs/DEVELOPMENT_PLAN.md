@@ -338,3 +338,5 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-25 | Settings home | /settings showed only "choose from sidebar"; now a landing page with counts and grouped tiles | Settings |
 | 2026-12-25 | HR delete drafts | Client asked for full CRUD in HR; drafts deletable by maker / HR admin, submitted records keep audit (cancel instead) | HR |
 | 2026-12-25 | 20 rows per page | Client asked for 20 records at once in lists; all tables default to 20 with 20/50/100 picker | Web |
+| 2026-12-25 | 5-digit employee ID | Client's own IDs are 5-digit (10002…); server numbering now issues the next org-wide 5-digit ID instead of EMP/<co>/<FY>/n (document no. unchanged) | HR |
+| 2026-12-25 | One-step HR document upload | Client could not find upload; employee page uploads type + file(s) and sends for verification in one modal | HR / Web |

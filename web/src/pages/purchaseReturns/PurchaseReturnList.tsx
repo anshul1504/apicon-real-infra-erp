@@ -33,7 +33,7 @@ export default function PurchaseReturnList(){
  {label:'Awaiting vendor credit',value:rows.filter((r:any)=>r.status==='dispatched'&&r.creditStatus!=='reconciled').length,hint:'Stock exited; finance follow-up open',tone:'green'},
  ]}/>
  <Card className="card register-card">{current.isError&&<Alert type="error" showIcon message={errorText(current.error)} action={<Button onClick={()=>current.refetch()}>Retry</Button>}/>}
- <RegisterToolbar title={tab==='passes'?'Outward pass register':tab==='credits'?'Vendor credit queue':'Supplier return register'} count={visible.length} text={text} onSearch={setText} onRefresh={()=>current.refetch()} loading={current.isFetching}>
+ <RegisterToolbar exportRows={visible} title={tab==='passes'?'Outward pass register':tab==='credits'?'Vendor credit queue':'Supplier return register'} count={visible.length} text={text} onSearch={setText} onRefresh={()=>current.refetch()} loading={current.isFetching}>
  <Tabs activeKey={tab} onChange={change} items={[{key:'returns',label:'Supplier returns'},...passesAllowed?[{key:'passes',label:'Outward gate passes'}]:[],...creditsAllowed?[{key:'credits',label:'Vendor credit reconciliation'}]:[]]}/>
  <Select aria-label="Return register status" value={status} onChange={setStatus} options={[{value:'all',label:'All statuses'},...states.map(s=>({value:s,label:label(s)}))]} style={{minWidth:200}}/>
  </RegisterToolbar>

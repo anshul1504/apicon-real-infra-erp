@@ -29,7 +29,7 @@ export default function BillList(){
  {label:'Open invoice value',value:sum(rows.filter(r=>!['posted','cancelled','rejected','reversed'].includes(r.status))),hint:'Not yet posted (net of deductions)',tone:'slate'},
  ]}/>
  <Card className="card register-card">{q.isError&&<Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={()=>q.refetch()}>Retry</Button>}/>}
- <RegisterToolbar title="Supplier invoice register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
+ <RegisterToolbar exportRows={visible} title="Supplier invoice register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
  <Tabs activeKey={tab} onChange={k=>{setStatus('all');setSp(k==='all'?{}:{tab:k});}} items={[{key:'all',label:'All invoices'},{key:'open',label:'Open / on hold'},{key:'review',label:'Finance review'},{key:'posted',label:'Posted'},{key:'closed',label:'Closed'}]}/>
  <Select aria-label="Invoice status" value={status} onChange={setStatus} style={{minWidth:180}} options={[{value:'all',label:'All statuses'},...(tab==='all'?Object.values(TABS).flat():TABS[tab]).map(s=>({value:s,label:label(s)}))]}/>
  </RegisterToolbar>

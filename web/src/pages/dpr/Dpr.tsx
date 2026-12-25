@@ -34,7 +34,7 @@ export function DprList(){
    {label:'Man-days (30 days)',value:sum.data?.manDays??0,hint:'Approved manpower counts',tone:'blue'},
    {label:'Hours lost to delays',value:(sum.data?.delayHours??[]).reduce((n:number,d:any)=>n+Number(d.hours),0),hint:(sum.data?.delayHours??[])[0]?`Top: ${titleStatus(sum.data.delayHours[0].category)}`:'No delays recorded',tone:'slate'},
   ]}/>
-  <Card className="card register-card"><RegisterToolbar title="DPR register" count={q.total} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="DPR status" value={status} onChange={setStatus} style={{minWidth:160}} options={[{value:'all',label:'All statuses'},...[...new Set(rows.map(r=>r.status))].map(s=>({value:s,label:titleStatus(s)}))]}/></RegisterToolbar>
+  <Card className="card register-card"><RegisterToolbar exportRows={visible} title="DPR register" count={q.total} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="DPR status" value={status} onChange={setStatus} style={{minWidth:160}} options={[{value:'all',label:'All statuses'},...[...new Set(rows.map(r=>r.status))].map(s=>({value:s,label:titleStatus(s)}))]}/></RegisterToolbar>
    <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:900}} pagination={{pageSize:20,hideOnSinglePage:true}} columns={[
     {title:'DPR',render:(_,r:any)=><div className="vd-name"><Link to={`${BASE}/${r.id}`}><b>{r.documentNo}</b></Link><small>{r.createdBy}</small></div>},
     {title:'Date / shift',render:(_,r:any)=>`${fmt(r.reportDate)} · ${titleStatus(r.shift)}`},{title:'Site',dataIndex:'site'},

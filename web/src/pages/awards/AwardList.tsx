@@ -38,7 +38,7 @@ export default function AwardList() {
         {label:'Awards',value:awards.length,hint:'In the selected project',tone:'slate',onClick:()=>setSp({view:'all'})},
       ]}/>
       <Card className="card register-card">
-        <RegisterToolbar title="Comparison & award register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>{aw.refetch();pend.refetch();}} loading={aw.isFetching||pend.isFetching}>
+        <RegisterToolbar exportRows={visible} title="Comparison & award register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>{aw.refetch();pend.refetch();}} loading={aw.isFetching||pend.isFetching}>
           <Segmented value={view} onChange={v=>setSp({view:String(v)})} options={VIEWS.map(s=>({value:s,label:titleStatus(s)}))}/>
         </RegisterToolbar>
         {view === "to award" ? (

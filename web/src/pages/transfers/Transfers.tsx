@@ -31,7 +31,7 @@ export function TransferList(){
  {label:tab==='transfers'?'Open movements':'Awaiting submission',value:rows.filter((r:any)=>(tab==='transfers'?['dispatched','part_received']:['draft','returned']).includes(r.status)).length,hint:tab==='transfers'?'Dispatched stock awaiting reconciliation':'Draft or returned findings to complete',tone:'slate'},
  {label:'Completed',value:rows.filter((r:any)=>['closed','posted'].includes(r.status)).length,hint:'Reconciled or posted documents',tone:'green'}]}/>
  <Card className="card register-card">{query.isError&&<Alert type="error" message={errorText(query.error)}/>}
- <RegisterToolbar title="Store movement register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>query.refetch()} loading={query.isFetching}>
+ <RegisterToolbar exportRows={visible} title="Store movement register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>query.refetch()} loading={query.isFetching}>
  <Tabs activeKey={tab} onChange={t=>{setTab(t);setStatus('all');setText('');}} items={[{key:'transfers',label:'Transfers'},{key:'receipts',label:'Destination receipts'},{key:'discrepancies',label:'Transit investigations'}]}/>
  <Select aria-label="Transfer status" value={status} onChange={setStatus} style={{minWidth:180}} options={[{value:'all',label:'All statuses'},...[...states,'posted'].map(s=>({value:s,label:label(s)}))]}/></RegisterToolbar>
  <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={query.isLoading} dataSource={visible} scroll={{x:840}} columns={[

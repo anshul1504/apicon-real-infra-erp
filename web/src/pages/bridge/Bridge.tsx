@@ -58,7 +58,7 @@ export function BridgeRegister({mode}:{mode:Mode}){
    {label:'Completed',value:all.filter(e=>e.progress.percent===100).length,hint:'All planned stages',tone:'green'},
    {label:'Records to verify',value:all.reduce((n,e)=>n+e.unverified,0),hint:'QA verification pending',tone:'amber'},
    {label:'Flagged elements',value:flagged,hint:'Deviations recorded',tone:'slate'}]}/>
-  <Card className="card register-card"><RegisterToolbar title={title} count={visible.length} text={text} onSearch={setText} onRefresh={()=>{q.refetch();details.refetch();}} loading={q.isFetching||details.isFetching}/>
+  <Card className="card register-card"><RegisterToolbar exportRows={visible} title={title} count={visible.length} text={text} onSearch={setText} onRefresh={()=>{q.refetch();details.refetch();}} loading={q.isFetching||details.isFetching}/>
    {mode==='structures'&&<Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:1000}} pagination={{pageSize:25,hideOnSinglePage:true}} columns={[
     {title:'Element',render:(_,e:any)=><div className="vd-name"><Link to={`/projects/structures/${e.id}`}><b>{e.code}</b></Link><small>{label(e.type)}{e.name?` · ${e.name}`:''}</small></div>},
     {title:'Parent',dataIndex:'parent',render:(v:string)=>v||'—'},{title:'Chainage / span',render:(_,e:any)=>[e.chainage,e.spanLengthM&&`${e.spanLengthM} m`].filter(Boolean).join(' · ')||'—'},

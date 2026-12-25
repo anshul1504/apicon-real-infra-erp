@@ -33,7 +33,7 @@ export default function PoList() {
       {q.isError&&<Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={()=>q.refetch()}>Retry</Button>}/>}
       <RegisterOverview loading={q.isLoading} metrics={[{label:'Purchase orders',value:rows.length,hint:'In the selected project',tone:'blue'},{label:'Released value',value:inr(rows.filter((r:any)=>['released','closed'].includes(r.status)).reduce((s:number,r:any)=>s+Number(r.total),0),0),hint:'Signed and completed orders',tone:'green'},{label:'Awaiting release',value:rows.filter((r:any)=>r.status==='in_review').length,hint:'Pending signatory approval',tone:'amber',onClick:()=>setSp({status:'in_review'})},{label:'Awaiting acknowledgement',value:rows.filter((r:any)=>r.status==='released'&&!r.acknowledgedAt).length,hint:'Vendor confirmation pending',tone:'slate'}]}/>
       <Card className="card register-card">
-      <RegisterToolbar title="Purchase order register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
+      <RegisterToolbar exportRows={visible} title="Purchase order register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
         <Segmented options={STATUSES.map(s=>({label:`${titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
       </RegisterToolbar>
         <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 1000 }}

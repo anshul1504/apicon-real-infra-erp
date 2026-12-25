@@ -31,7 +31,7 @@ export default function RfqList() {
       {q.isError&&<Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={()=>q.refetch()}>Retry</Button>}/>}
       <RegisterOverview loading={q.isLoading} metrics={[{label:'RFQs',value:rows.length,hint:'In the selected project',tone:'blue'},{label:'Awarded',value:rows.filter((r:any)=>r.status==='awarded').length,hint:'Commercial selection complete',tone:'green',onClick:()=>setSp({status:'awarded'})},{label:'Live bidding',value:rows.filter((r:any)=>r.status==='published').length,hint:'Vendor quotations remain sealed',tone:'amber',onClick:()=>setSp({status:'published'})},{label:'Ready to award',value:rows.filter((r:any)=>r.status==='opened').length,hint:'Opened bids for comparison',tone:'slate',onClick:()=>setSp({status:'opened'})}]}/>
       <Card className="card register-card">
-      <RegisterToolbar title="RFQ register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
+      <RegisterToolbar exportRows={visible} title="RFQ register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
         <Segmented options={STATUSES.map(s=>({label:`${titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
       </RegisterToolbar>
         <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 1000 }} locale={{ emptyText: `No RFQs for ${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others` }}

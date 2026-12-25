@@ -33,7 +33,7 @@ export function DrawingRegister(){
    {label:'Under review / to issue',value:rows.filter(r=>r.open).length,hint:'Open revisions',tone:'amber'},
    {label:'Pending acknowledgements',value:rows.reduce((n,r)=>n+r.pendingAcks,0),hint:'Current issues',tone:'slate'},
   ]}/>
-  <Card className="card register-card">{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterToolbar title="Drawing register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="Discipline" value={disc} onChange={setDisc} style={{minWidth:180}} options={[{value:'all',label:'All disciplines'},...(d?.choices.disciplines??[]).map((x:string)=>({value:x,label:lbl(x)}))]}/></RegisterToolbar>
+  <Card className="card register-card">{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterToolbar exportRows={visible} title="Drawing register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="Discipline" value={disc} onChange={setDisc} style={{minWidth:180}} options={[{value:'all',label:'All disciplines'},...(d?.choices.disciplines??[]).map((x:string)=>({value:x,label:lbl(x)}))]}/></RegisterToolbar>
    <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:1000}} pagination={{pageSize:25,hideOnSinglePage:true}} columns={[
     {title:'Drawing',render:(_,r:any)=><div className="vd-name"><b>{r.number}</b><small>{r.title}</small></div>},
     {title:'Discipline / type',render:(_,r:any)=>`${lbl(r.discipline)} · ${lbl(r.drawingType)}`},{title:'WBS',render:(_,r:any)=>r.wbs.map((w:any)=>w.code).join(', ')||'—'},

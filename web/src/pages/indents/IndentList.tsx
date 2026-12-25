@@ -31,7 +31,7 @@ export default function IndentList() {
       {q.isError&&<Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={()=>q.refetch()}>Retry</Button>}/>}
       <RegisterOverview loading={q.isLoading} metrics={[{label:'Indents',value:rows.length,hint:'Consolidated site demand',tone:'blue'},{label:'Approved',value:rows.filter((r:any)=>r.status==='approved').length,hint:'Ready for vendor sourcing',tone:'green',onClick:()=>setSp({status:'approved'})},{label:'Awaiting approval',value:rows.filter((r:any)=>r.status==='in_review').length,hint:'Procurement checker queue',tone:'amber',onClick:()=>setSp({status:'in_review'})},{label:'Needs attention',value:rows.filter((r:any)=>['draft','returned'].includes(r.status)).length,hint:'Drafts and returned documents',tone:'slate'}]}/>
       <Card className="card register-card">
-      <RegisterToolbar title="Indent register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
+      <RegisterToolbar exportRows={visible} title="Indent register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
         <Segmented options={STATUSES.map(s=>({label:`${titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
       </RegisterToolbar>
         <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 900 }}

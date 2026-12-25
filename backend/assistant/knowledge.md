@@ -59,6 +59,9 @@ Pick the right site before raising a request. You only see companies/projects/si
   Plant & Machinery (incl. cranes, launchers, piling rigs) — Phase D. Reports — Phase F. Settings — admin.
 If a user asks for something not live yet, say which phase it is planned for.
 
+## Export on every register
+- Material requests, indents, RFQs, comparison & award, purchase orders, supplier invoices, purchase returns, store movements, gate register, DPR, drawings, tenders, EMD/BG securities, bridge registers, work catalogue, SOR / client BOQ and Settings lists have an **Export** button next to search: it downloads exactly the rows on screen (after filters and search) as an Excel-ready CSV.
+
 ## Item master (Procurement & Stores → Item master, `/procurement/items`)
 - One list of every material, tool and consumable: code, name, category (**Civil** or **Mechanical**), unit, HSN, batch/heat tracking.
 - Filters: Status (Active / Inactive / All), Category, Unit, HSN (Missing / Filled) and search; applied filters show as chips with **Clear all**. Tiles: active items, per category, HSN missing, inactive. **Export** to Excel (CSV), **Import** from Excel.

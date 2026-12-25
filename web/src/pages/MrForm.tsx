@@ -15,7 +15,7 @@ export default function MrForm() {
   const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
-  const { project, site } = useCtx();
+  const { entities, project, site } = useCtx();
   const [form] = Form.useForm();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -28,8 +28,25 @@ export default function MrForm() {
   const draftId = !id ? params.get("draft") : null; // AI-03 review link from Ask Span
   const draft = useQuery({ queryKey: ["assistant-draft", draftId], enabled: !!draftId, retry: false,
     queryFn: () => api<any>(`/assistant/drafts/${draftId}?t=${encodeURIComponent(params.get("t") || "")}`) });
-  const recordProject = id ? existing.data?.project : (draft.data?.project ?? project);
-  const recordSite = id ? existing.data?.site : (draft.data ? draft.data.site : site);
+  // Project + site are chosen on the form itself (prefilled from the header) — the request must say where the material goes.
+  const projects = useMemo(() => entities.flatMap((e) => e.projects.map((p) => ({ ...p, entityCode: e.code }))), [entities]);
+  const pid = Form.useWatch("projectId", form), sid = Form.useWatch("siteId", form);
+  const picked = projects.find((p) => p.id === (id ? existing.data?.project?.id : pid));
+  const recordProject = id ? existing.data?.project : picked;
+  const sites = picked?.sites ?? [];
+  const recordSite = sid ? (sites.find((s) => s.id === sid) ?? (id && existing.data?.site?.id === sid ? existing.data.site : undefined)) : undefined;
+  useEffect(() => {
+    if (id || form.getFieldValue("projectId") || !projects.length || (draftId && !draft.data && !draft.isError)) return;
+    const p = projects.find((x) => x.id === (draft.data?.project?.id ?? project?.id)) ?? (projects.length === 1 ? projects[0] : undefined);
+    if (!p) return;
+    const s = draft.data ? draft.data.site : (site && p.sites.some((x) => x.id === site.id) ? site : p.sites.length === 1 ? p.sites[0] : undefined);
+    form.setFieldsValue({ projectId: p.id, siteId: s?.id });
+  }, [projects, draft.data, draft.isError]); // eslint-disable-line react-hooks/exhaustive-deps
+  const changeProject = (v: string) => {
+    const p = projects.find((x) => x.id === v);
+    form.setFieldsValue({ siteId: p?.sites.length === 1 ? p.sites[0].id : undefined,
+      lines: (form.getFieldValue("lines") ?? [{}]).map((l: any) => ({ ...l, wbsId: undefined })) }); // WBS belongs to the project
+  };
   const wbs = useQuery({ queryKey: ["wbs", recordProject?.id], enabled: !!recordProject, queryFn: () => api<any[]>(`/wbs?project=${recordProject!.id}`) });
   const itemMap = useMemo(() => Object.fromEntries((items.data ?? []).filter(i => i.is_active).map((i) => [i.id, i])), [items.data]);
   const lines = Form.useWatch("lines", form) ?? [];
@@ -55,7 +72,7 @@ export default function MrForm() {
 
   useEffect(() => {
     const d = existing.data;
-    if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes,
+    if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
       lines: d.lines.map((l: any) => ({ itemId: l.item.id, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
   }, [existing.data]);
   useEffect(() => {
@@ -107,6 +124,23 @@ export default function MrForm() {
       <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} requiredMark onValuesChange={() => metrics.touched()}
         initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>
         <Card className="card" title="Request details" style={{ marginBottom: 16 }}>
+          {!id && !projects.length && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="No project is open for you"
+            description="Ask the administrator to create the project or give you access to it (Settings → Users → Projects)." />}
+          <Row gutter={16}>
+            <Col xs={24} md={12}>
+              <Form.Item name={id ? undefined : "projectId"} label="Project" rules={id ? [] : [{ required: true, message: "Choose the project" }]}>
+                {id ? <Select disabled options={recordProject ? [{ value: "x", label: `${recordProject.code} · ${recordProject.name}` }] : []} value={recordProject ? "x" : undefined} />
+                  : <Select showSearch optionFilterProp="label" placeholder="Choose project" onChange={changeProject}
+                    options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} />}
+              </Form.Item>
+            </Col>
+            <Col xs={24} md={12}>
+              <Form.Item name="siteId" label="Site (where it is needed)" rules={[{ required: sites.length > 0, message: "Choose the site" }]}>
+                <Select showSearch allowClear optionFilterProp="label" disabled={!picked} placeholder={!picked ? "Choose project first" : sites.length ? "Choose site" : "No sites on this project"}
+                  options={sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} />
+              </Form.Item>
+            </Col>
+          </Row>
           <Row gutter={16}>
             <Col xs={24} md={8}>
               <Form.Item name="needBy" label={<>Required by<SourceTag p={prov} field="needBy" value={needBy} /></>} rules={[{ required: true, message: "Select a date" }]}>

@@ -62,7 +62,7 @@ If a user asks for something not live yet, say which phase it is planned for.
 ## Material Requests (how to raise one)
 Path: Procurement & Stores → [Material Requests](/procurement/material-requests) → **New request**
 ([New material request](/procurement/material-requests/new)).
-1. Choose the right project and site in the header switcher.
+1. Choose the **Project** and **Site (where it is needed)** at the top of the form (prefilled from the header; changing the project clears the WBS on the lines). If the form says "No project is open for you", ask the administrator to create the project or give you access (Settings → Users → Projects).
 2. Fill "Required by" (today or later) and an optional purpose (e.g. "Pier P3 pile cap pour").
 3. Add material lines: item, WBS (e.g. "Foundations — piles & pile caps"), quantity (> 0, unit comes
    from the item), remarks.

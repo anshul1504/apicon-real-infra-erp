@@ -23,9 +23,9 @@ export function ReceivingList(){
  <RegisterOverview loading={g.isLoading||r.isLoading} metrics={[{label:'Gate entries',value:g.data?.items.length??0,hint:'Vehicle and challan arrivals',tone:'blue'},{label:'Goods receipts',value:r.data?.items.length??0,hint:'Counted delivery documents',tone:'slate'},{label:'Awaiting checker',value:r.data?.items.filter((x:any)=>x.status==='in_review').length??0,hint:'Store verification pending',tone:'amber'},{label:'Posted to quarantine',value:r.data?.items.filter((x:any)=>x.status==='posted').length??0,hint:'Batches created for QA',tone:'green'}]}/>
 
  {role('PROCUREMENT_APPROVER')&&entity&&<ReceiptPolicy entity={entity.id}/>}
- <Card title="Goods receipt notes" className="card"><Table rowKey="id" loading={r.isLoading} dataSource={r.data?.items} scroll={{x:750}} columns={[
+ <Card title="Goods receipt notes" className="card"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={r.isLoading} dataSource={r.data?.items} scroll={{x:750}} columns={[
  {title:'GRN',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo}</Link>},{title:'Vendor',render:(_,x:any)=>x.gate.vendor},{title:'PO / challan',render:(_,x:any)=>`${x.gate.poNo} · ${x.gate.challanNo}`},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{label(x.status)}</Tag>},{title:'Flags',render:(_,x:any)=>x.flags.map((f:string)=><Tag key={f} color="orange">{label(f)}</Tag>)}]}/></Card>
- <Card title="Gate register · MIN / delivery challans" className="card"><Table rowKey="id" dataSource={g.data?.items} loading={g.isLoading} scroll={{x:650}} columns={[
+ <Card title="Gate register · MIN / delivery challans" className="card"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" dataSource={g.data?.items} loading={g.isLoading} scroll={{x:650}} columns={[
  {title:'Arrival',render:(_,x:any)=><Link to={`${BASE}/gate/${x.id}`}>{x.documentNo}</Link>},{title:'Vehicle',dataIndex:'vehicle'},{title:'Vendor',dataIndex:'vendor'},{title:'Challan',dataIndex:'challanNo'},{title:'Date',dataIndex:'challanDate'},{title:'Status',dataIndex:'status'}]}/></Card></Space>;
 }
 

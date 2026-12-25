@@ -33,7 +33,7 @@ export default function BillList(){
  <Tabs activeKey={tab} onChange={k=>{setStatus('all');setSp(k==='all'?{}:{tab:k});}} items={[{key:'all',label:'All invoices'},{key:'open',label:'Open / on hold'},{key:'review',label:'Finance review'},{key:'posted',label:'Posted'},{key:'closed',label:'Closed'}]}/>
  <Select aria-label="Invoice status" value={status} onChange={setStatus} style={{minWidth:180}} options={[{value:'all',label:'All statuses'},...(tab==='all'?Object.values(TABS).flat():TABS[tab]).map(s=>({value:s,label:label(s)}))]}/>
  </RegisterToolbar>
- <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:1100}} columns={[
+ <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:1100}} columns={[
  {title:'Bill',render:(_,r:any)=><div className="vd-name"><Link to={`${BASE}/${r.id}`}><b>{r.documentNo}</b></Link><small>{r.project}</small></div>},
  {title:'Supplier invoice',render:(_,r:any)=><div className="vd-name"><b>{r.invoiceNo}</b><small>{dayjs(r.invoiceDate).format('DD MMM YYYY')}{r.dueDate&&` · due ${dayjs(r.dueDate).format('DD MMM')}`}</small></div>},
  {title:'Supplier',dataIndex:'vendor'},

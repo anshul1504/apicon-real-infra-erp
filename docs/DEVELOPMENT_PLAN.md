@@ -337,3 +337,4 @@ pytest (domain + API), Vitest + Playwright (web journeys at 360/768/1440 px), JU
 | 2026-12-24 | Employee hard delete | Client asked HR to remove wrong / test employee data; allowed only before salary is paid (approved/posted payroll keeps statutory records), audited with reason | HR |
 | 2026-12-25 | Settings home | /settings showed only "choose from sidebar"; now a landing page with counts and grouped tiles | Settings |
 | 2026-12-25 | HR delete drafts | Client asked for full CRUD in HR; drafts deletable by maker / HR admin, submitted records keep audit (cancel instead) | HR |
+| 2026-12-25 | 20 rows per page | Client asked for 20 records at once in lists; all tables default to 20 with 20/50/100 picker | Web |

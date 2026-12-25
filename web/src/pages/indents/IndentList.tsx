@@ -34,7 +34,7 @@ export default function IndentList() {
       <RegisterToolbar title="Indent register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
         <Segmented options={STATUSES.map(s=>({label:`${titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
       </RegisterToolbar>
-        <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 900 }}
+        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 900 }}
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
           locale={{ emptyText: `No indents for ${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others` }}
           columns={[

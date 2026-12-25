@@ -28,7 +28,7 @@ export function TenderList({agreements=false}:{agreements?:boolean}){
  {label:agreements?'Approved value':'Won tenders',value:agreements?money(rows.filter(r=>r.status==='approved').reduce((n,r)=>n+Number(r.contractValue),0)):rows.filter(r=>r.status==='won').length,hint:agreements?'Loaded approved contracts · INR':'Client results recorded',tone:'green'},
  ]}/>
  <Card className="card register-card">{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterToolbar title={name} count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}><Select aria-label="Register status" value={status} onChange={setStatus} style={{minWidth:180}} options={[{value:'all',label:'All statuses'},...[...new Set(rows.map(r=>r.status))].map(s=>({value:s,label:titleStatus(s)}))]}/></RegisterToolbar>
- <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:900}} columns={[
+ <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{x:900}} columns={[
  {title:agreements?'Agreement':'Tender / NIT',render:(_,r:any)=><div className="vd-name"><Link to={`${path}/${r.id}`}><b>{r.documentNo}</b></Link><small>{agreements?r.agreementNo:r.nitNo}</small></div>},
  {title:'Client authority',dataIndex:'authority'},{title:agreements?'LOA':'Work',dataIndex:agreements?'loaNo':'title'},
  {title:agreements?'Contract value':'Bid value',align:'right',render:(_,r:any)=>money(agreements?r.contractValue:r.bidValue)},

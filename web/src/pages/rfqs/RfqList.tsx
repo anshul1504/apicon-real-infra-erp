@@ -34,7 +34,7 @@ export default function RfqList() {
       <RegisterToolbar title="RFQ register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
         <Segmented options={STATUSES.map(s=>({label:`${titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
       </RegisterToolbar>
-        <Table rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 1000 }} locale={{ emptyText: `No RFQs for ${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others` }}
+        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 1000 }} locale={{ emptyText: `No RFQs for ${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others` }}
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
           columns={[
             { title: "RFQ", width: 260, render: (_, r: any) => <div className="vd-name"><b>{r.title}</b><small>{r.documentNo || "Draft"}{r.revision ? ` · Rev ${r.revision}` : ""}</small></div> },

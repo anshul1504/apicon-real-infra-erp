@@ -74,7 +74,7 @@ function Register({title,sub,crumb,path,qkey,cols,filters,actions,extraQs={},met
  {metrics&&<RegisterOverview loading={r.isLoading} metrics={metrics(rows)}/>}
  <Card className="card register-card">{tabs}<RegisterToolbar title={title} count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching} actions={<Button icon={<DownloadOutlined/>} onClick={()=>exp(`${path}/export?${qs}`,`${qkey}.csv`)}>Export CSV</Button>}>{filters&&<div className="register-filters">{filters}</div>}</RegisterToolbar>
  {canDel&&sel.length>0&&<Space style={{margin:'8px 0'}}><Button danger icon={<DeleteOutlined/>} onClick={()=>setDel(true)}>Delete selected ({sel.length})</Button><Button type="link" onClick={()=>setSel([])}>Clear</Button></Space>}
- <Table rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x}} columns={cols} rowSelection={canDel?{selectedRowKeys:sel,onChange:setSel,getCheckboxProps:(x:any)=>({disabled:!x.canDelete}),selections:[Table.SELECTION_ALL,Table.SELECTION_INVERT,Table.SELECTION_NONE]}:undefined}/></Card>
+ <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x}} columns={cols} rowSelection={canDel?{selectedRowKeys:sel,onChange:setSel,getCheckboxProps:(x:any)=>({disabled:!x.canDelete}),selections:[Table.SELECTION_ALL,Table.SELECTION_INVERT,Table.SELECTION_NONE]}:undefined}/></Card>
  {del&&<DeleteModal ids={sel.map(String)} path={path} onClose={(done)=>{setDel(false);if(done){setSel([]);r.refetch();}}}/>}</Space>;
 }
 

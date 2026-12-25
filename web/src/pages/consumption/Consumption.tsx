@@ -75,7 +75,7 @@ function ConsumptionTab({projectId}:{projectId:string}){
    <Typography.Text type="secondary" style={{display:'block',marginTop:12}}>Consumption = posted issues to the WBS less posted returns, at the valuation posted with them. Inter-store transfers and stock in transit are never consumption.</Typography.Text>
   </Card>
   {d?.events&&<Card className="card" title="Issue & return trail" extra={<Typography.Text type="secondary">Latest {d.events.length} postings for this filter</Typography.Text>}>
-   <Table rowKey={(r:any,i)=>`${r.at}:${i}`} size="small" dataSource={d.events} pagination={{defaultPageSize:10,hideOnSinglePage:true}} scroll={{x:800}} columns={[
+   <Table rowKey={(r:any,i)=>`${r.at}:${i}`} size="small" dataSource={d.events} pagination={{defaultPageSize: 20,hideOnSinglePage:true}} scroll={{x:800}} columns={[
     {title:'Posted',render:(_,r:any)=>dayjs(r.at).format('DD MMM YYYY HH:mm')},
     {title:'Type',render:(_,r:any)=><Tag color={r.kind==='return'?'green':'blue'}>{r.kind==='return'?'Return':'Issue'}</Tag>},
     {title:'Document',render:(_,r:any)=><Link to={r.link}>{r.issueNo}</Link>},
@@ -84,7 +84,7 @@ function ConsumptionTab({projectId}:{projectId:string}){
    ]}/>
   </Card>}
   <Card className="card" title="Stock position by material" extra={<Typography.Text type="secondary">Base UOM · committed from released PO revisions</Typography.Text>}>
-   <Table rowKey="itemId" size="small" loading={q.isLoading} dataSource={d?.items??[]} pagination={{defaultPageSize:10,hideOnSinglePage:true}} scroll={{x:1100}}
+   <Table rowKey="itemId" size="small" loading={q.isLoading} dataSource={d?.items??[]} pagination={{defaultPageSize: 20,hideOnSinglePage:true}} scroll={{x:1100}}
     locale={{emptyText:<Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="No purchase, stock or issue for this project yet"/>}} columns={[
     {title:'Material',render:(_,r:any)=><div className="vd-name"><b>{r.item}</b><small>{r.itemCode} · {r.uom}</small></div>},
     {title:'Committed',align:'right',render:(_,r:any)=><div className="vd-name"><span>{qty(r.committed)}</span>{Number(r.committedValue)>0&&<small>{compactMoney(r.committedValue)}</small>}</div>},

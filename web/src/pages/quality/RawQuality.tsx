@@ -16,7 +16,7 @@ export function QualityList(){
  {label:'Ready for inspection',value:q.data?.items.filter((x:any)=>['draft','returned'].includes(x.status)).length??0,hint:'Assigned to the inspector',tone:'slate'},
  {label:'Awaiting QA lead',value:q.data?.items.filter((x:any)=>x.status==='in_review').length??0,hint:'Disposition approval pending',tone:'amber'},
  {label:'Approved dispositions',value:q.data?.items.filter((x:any)=>x.status==='posted').length??0,hint:'Accepted stock released to stores',tone:'green'},
- ]}/><Card className="card" title="Inspection register"><Table rowKey="id" loading={q.isLoading} dataSource={q.data?.items} scroll={{x:800}} columns={[
+ ]}/><Card className="card" title="Inspection register"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={q.data?.items} scroll={{x:800}} columns={[
  {title:'Inspection / lot',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo||x.lotNo}</Link>},{title:'Material',dataIndex:'item'},{title:'Batch / heat',render:(_,x:any)=>`${x.batch} / ${x.heat||'—'}`},{title:'Sampled',dataIndex:'sampledQty'},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{x.status.replace(/_/g,' ')}</Tag>},{title:'Available to issue',render:(_,x:any)=><b>{x.balances.accepted} {x.uom}</b>}]} /></Card></>;
 }
 export function QualityDetail(){

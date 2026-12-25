@@ -26,7 +26,7 @@ export function PortalHome() {
         <div className="vd-tile t-draft"><b>{items.length}</b><span>All invitations</span><small>Including closed RFQs</small></div>
       </div>
       <Card className="card">
-        <Table rowKey="id" loading={q.isLoading} dataSource={items} scroll={{ x: 800 }} locale={{ emptyText: <Empty image={<FileSearchOutlined style={{ fontSize: 40, color: "#C3C8D4" }} />} description="No invitations yet" /> }}
+        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={items} scroll={{ x: 800 }} locale={{ emptyText: <Empty image={<FileSearchOutlined style={{ fontSize: 40, color: "#C3C8D4" }} />} description="No invitations yet" /> }}
           onRow={(r: any) => ({ onClick: () => nav(`/portal/rfqs/${r.id}`), className: "clickable-row" })}
           columns={[
             { title: "RFQ", render: (_, r: any) => <div className="vd-name"><b>{r.title}</b><small>{r.documentNo}{r.revision ? ` · Rev ${r.revision}` : ""} · {r.project}</small></div> },
@@ -138,7 +138,7 @@ export function PortalPoList() {
         <div className="vd-tile t-draft"><b>{inr(items.filter((p) => p.status === "released").reduce((s, p) => s + Number(p.total), 0))}</b><span>Open order value</span><small>Incl. GST & freight</small></div>
       </div>
       <Card className="card">
-        <Table rowKey="id" loading={q.isLoading} dataSource={items} scroll={{ x: 800 }} locale={{ emptyText: <Empty description="No purchase orders yet" /> }}
+        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={items} scroll={{ x: 800 }} locale={{ emptyText: <Empty description="No purchase orders yet" /> }}
           onRow={(r: any) => ({ onClick: () => nav(`/portal-orders/${r.id}`), className: "clickable-row" })}
           columns={[
             { title: "PO", render: (_, r: any) => <div className="vd-name"><b>{r.documentNo}</b><small>Rev {r.revision} · {r.project.name}</small></div> },

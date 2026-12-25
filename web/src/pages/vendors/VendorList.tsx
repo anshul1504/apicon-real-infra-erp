@@ -56,7 +56,7 @@ export default function VendorList() {
           <Select allowClear placeholder="All statuses" value={f.status || undefined} onChange={(v) => set("status", v ?? "")} style={{ width: 170 }}
             options={["draft", "in_review", "returned", "active", "blocked", "rejected"].map((s) => ({ value: s, label: label(s) }))} />
         </div>
-        <Table rowKey="id" loading={list.isLoading} dataSource={list.data?.items ?? []} scroll={{ x: 1180 }}
+        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={list.isLoading} dataSource={list.data?.items ?? []} scroll={{ x: 1180 }}
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
           locale={{ emptyText: f.q || f.status || f.type ? "No vendors match these filters" : "No vendors yet" }}
           columns={[

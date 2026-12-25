@@ -37,14 +37,14 @@ export default function PurchaseReturnList(){
  <Tabs activeKey={tab} onChange={change} items={[{key:'returns',label:'Supplier returns'},...passesAllowed?[{key:'passes',label:'Outward gate passes'}]:[],...creditsAllowed?[{key:'credits',label:'Vendor credit reconciliation'}]:[]]}/>
  <Select aria-label="Return register status" value={status} onChange={setStatus} options={[{value:'all',label:'All statuses'},...states.map(s=>({value:s,label:label(s)}))]} style={{minWidth:200}}/>
  </RegisterToolbar>
- {tab==='returns'?<Table rowKey="id" loading={current.isLoading} dataSource={visible} scroll={{x:960}} columns={[
+ {tab==='returns'?<Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={current.isLoading} dataSource={visible} scroll={{x:960}} columns={[
  {title:'Return',render:(_,r:any)=><div className="vd-name"><Link to={`${BASE}/${r.id}`}><b>{r.documentNo}</b></Link><small>{dayjs(r.createdAt).format('DD MMM YYYY')} · {r.createdBy}</small></div>},
  {title:'Supplier',render:(_,r:any)=>r.vendor.name},{title:'Batch lines',dataIndex:'lineCount'},{title:'Expected credit',align:'right',render:(_,r:any)=>money(r.expectedCredit)},
  {title:'Status',render:(_,r:any)=><State value={r.status}/>},{title:'Credit follow-up',render:(_,r:any)=><State value={r.creditStatus}/>},
- ]}/>:tab==='passes'?<Table rowKey="id" loading={current.isLoading} dataSource={visible} scroll={{x:820}} columns={[
+ ]}/>:tab==='passes'?<Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={current.isLoading} dataSource={visible} scroll={{x:820}} columns={[
  {title:'Pass',render:(_,p:any)=><Link to={`${BASE}/passes/${p.id}`}>{p.documentNo}</Link>},{title:'Return',dataIndex:'returnNo'},{title:'Vehicle',dataIndex:'vehicle'},{title:'Driver',dataIndex:'driverName'},
  {title:'Valid until (IST)',render:(_,p:any)=>new Date(p.validUntil).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})},{title:'Status',render:(_,p:any)=><State value={p.status}/>},
- ]}/>:<Table rowKey="id" loading={current.isLoading} dataSource={visible} scroll={{x:850}} columns={[
+ ]}/>:<Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={current.isLoading} dataSource={visible} scroll={{x:850}} columns={[
  {title:'Credit case',render:(_,c:any)=><Link to={`${BASE}/credits/${c.id}`}>{c.documentNo}</Link>},{title:'Supplier',dataIndex:'vendor'},{title:'Return',dataIndex:'returnNo'},
  {title:'Expected',align:'right',render:(_,c:any)=>money(c.expectedAmount)},{title:'Vendor credit',render:(_,c:any)=>c.creditNoteNo||'Awaiting note'},{title:'Status',render:(_,c:any)=><State value={c.status}/>},
  ]}/>}

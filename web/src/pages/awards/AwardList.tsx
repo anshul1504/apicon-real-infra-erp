@@ -42,7 +42,7 @@ export default function AwardList() {
           <Segmented value={view} onChange={v=>setSp({view:String(v)})} options={VIEWS.map(s=>({value:s,label:titleStatus(s)}))}/>
         </RegisterToolbar>
         {view === "to award" ? (
-          <Table rowKey="id" loading={pend.isLoading} dataSource={visible} scroll={{ x: 800 }} locale={{ emptyText: `No opened RFQs waiting for an award in ${empty}` }}
+          <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={pend.isLoading} dataSource={visible} scroll={{ x: 800 }} locale={{ emptyText: `No opened RFQs waiting for an award in ${empty}` }}
             onRow={(r: any) => ({ onClick: () => nav(`/procurement/rfqs/${r.id}/award`), className: "clickable-row" })}
             columns={[
               { title: "RFQ", width: 280, render: (_, r: any) => <div className="vd-name"><b>{r.title}</b><small>{r.documentNo}</small></div> },
@@ -51,7 +51,7 @@ export default function AwardList() {
               { title: "", width: 150, align: "right", render: () => <Tag color="purple" icon={<TrophyOutlined />}>Compare & award</Tag> },
             ]} />
         ) : (
-          <Table rowKey="id" loading={aw.isLoading} dataSource={visible} scroll={{ x: 900 }} locale={{ emptyText: `No awards in ${empty}` }}
+          <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={aw.isLoading} dataSource={visible} scroll={{ x: 900 }} locale={{ emptyText: `No awards in ${empty}` }}
             onRow={(r: any) => ({ onClick: () => nav(`/procurement/rfqs/${r.rfq.id}/award`), className: "clickable-row" })}
             columns={[
               { title: "Award", width: 200, render: (_, a: any) => <div className="vd-name"><b>{a.documentNo || "Draft"}</b><small>{dayjs(a.createdAt).format("DD MMM YYYY")} · {a.createdBy}</small></div> },

@@ -12,6 +12,7 @@ import { usePins, togglePin } from "../../lib/pins";
 type Tile = { to: string; label: string; hint: string; icon: ReactNode };
 const SECTIONS: { title: string; tiles: Tile[] }[] = [
   { title: "People & access", tiles: [
+    { to: "/settings/access", label: "Roadmap & access", hint: "Company setup step by step; job profiles — who does what", icon: <PartitionOutlined /> },
     { to: "/settings/users", label: "Users", hint: "Add people, temporary password, activate / deactivate", icon: <TeamOutlined /> },
     { to: "/settings/assignments", label: "Role assignments", hint: "Who can do what, in which company / project / site", icon: <SafetyCertificateOutlined /> },
     { to: "/settings/roles", label: "Roles", hint: "Role templates and what each can see", icon: <KeyOutlined /> },

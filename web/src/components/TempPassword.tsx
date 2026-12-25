@@ -7,13 +7,14 @@ import { api, errorText } from "../lib/api";
 type Temp = { temporaryPassword: string; expiresAt: string; login: string };
 
 /** ⭐ Shows a one-time temporary password (no mail needed) — copy or send on WhatsApp; the user must change it at first sign-in. */
-export function TempPasswordModal({ temp, name, onClose }: { temp?: Temp; name?: string; onClose: () => void }) {
+export function TempPasswordModal({ temp, name, onClose, note }: { temp?: Temp; name?: string; onClose: () => void; note?: string }) {
   const { message } = App.useApp();
   if (!temp) return null;
   const url = `${location.origin}/login`;
   const text = `BridgeLink ERP login\nURL: ${url}\nLogin: ${temp.login}\nTemporary password: ${temp.temporaryPassword}\nValid till ${dayjs(temp.expiresAt).format("DD MMM YYYY")}. You will set your own password at first sign-in.`;
   return <Modal open title={`Temporary password${name ? ` · ${name}` : ""}`} onCancel={onClose} footer={<Button type="primary" onClick={onClose}>Done</Button>}>
     <Alert type="warning" showIcon message="Shown only once. Share it privately with this person." style={{ marginBottom: 12 }} />
+    {note && <Alert type="info" showIcon message={note} style={{ marginBottom: 12 }} />}
     <Space direction="vertical" className="full-width">
       <Typography.Text type="secondary">Login</Typography.Text><Typography.Text strong copyable>{temp.login}</Typography.Text>
       <Typography.Text type="secondary">Temporary password</Typography.Text>

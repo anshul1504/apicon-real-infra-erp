@@ -321,7 +321,7 @@ class EmployeeViewSet(Base):
              'isSelf': acc.is_self(self.authz, e), 'sections': [k for k, v in sec.items() if v],
              'canLinkUser': e.status in ('active', 'notice') and acc.can(self.authz, 'employee', 'link_user', e),
              'canDelete': acc.can(self.authz, 'employee', 'delete', e) and e.user_id != self.request.user.pk,
-             'canCorrect': svc.can_correct(self.authz, e)}
+             'canCorrect': svc.can_correct(self.authz, e), 'suggestedProfile': __import__('iam.job_profiles', fromlist=['suggest']).suggest(e.designation)}
         if sec['personal']:
             d.update({'personalEmail': e.personal_email, 'dateOfBirth': e.date_of_birth, 'gender': e.gender, 'maritalStatus': e.marital_status,
                       'bloodGroup': e.blood_group, 'fatherName': e.father_name, 'address': e.address, 'emergencyName': e.emergency_name,
@@ -441,8 +441,8 @@ class EmployeeViewSet(Base):
 
     @action(detail=True, methods=['post'], url_path='create-login')
     def create_login(self, request, pk=None):
-        e = svc.employee_create_login(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), request.data.get('email', ''))
-        return Response({**self.out(self._get(e.pk), True), **getattr(e, '_temp_password', {})})
+        e = svc.employee_create_login(request.user, self.authz, self._get(pk), request.data.get('expectedVersion'), request.data.get('email', ''), request.data.get('profile', ''))
+        return Response({**self.out(self._get(e.pk), True), **getattr(e, '_temp_password', {}), 'access': getattr(e, '_access', None)})
 
     def destroy(self, request, pk=None):
         # ⭐ HR deletes a wrong / duplicate / test employee record completely (blocked after salary is paid)

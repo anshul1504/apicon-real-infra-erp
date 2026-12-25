@@ -185,11 +185,14 @@ function LinkUserModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
 }
 
 function CreateLoginModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
- const qc=useQueryClient(),[email,setEmail]=useState<string>(d.officialEmail??''),[error,setError]=useState(''),[busy,setBusy]=useState(false),[temp,setTemp]=useState<any>();
- const go=async()=>{setError('');setBusy(true);try{const r:any=await api(`/employees/${d.id}/create-login`,{method:'POST',body:{expectedVersion:d.version,email}});setTemp(r);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- if(temp)return <TempPasswordModal temp={temp} name={d.name} onClose={()=>{qc.invalidateQueries();onClose();}}/>;
- return <Modal open={open} title={`Create login · ${d.code}`} onCancel={onClose} onOk={go} okText="Create login" confirmLoading={busy}>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}<p className="muted">A temporary password is shown next — share it with the employee (no mail needed). Self-service access only; other roles from Settings → Role assignments.</p>
- <Input aria-label="Login email" type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@apicon.in"/></Modal>;
+ const qc=useQueryClient(),[email,setEmail]=useState<string>(d.officialEmail??''),[profile,setProfile]=useState<string>(d.suggestedProfile??'staff'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[temp,setTemp]=useState<any>();
+ const profiles=useQuery({queryKey:['access-profiles'],queryFn:()=>api('/access/job-profiles')}),p=(profiles.data?.items??[]).find((x:any)=>x.key===profile);
+ const go=async()=>{setError('');setBusy(true);try{const r:any=await api(`/employees/${d.id}/create-login`,{method:'POST',body:{expectedVersion:d.version,email,profile}});setTemp(r);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ if(temp)return <TempPasswordModal temp={temp} name={d.name} onClose={()=>{qc.invalidateQueries();onClose();}} note={temp.access?.pending?.length?'Finance / HR approval rights need an organisation admin: Settings → Roadmap & access → Who does what.':undefined}/>;
+ return <Modal open={open} title={`Create login · ${d.code} ${d.name}`} onCancel={onClose} onOk={go} okText="Create login" confirmLoading={busy}>{error&&<Alert type="error" showIcon message={error} style={{marginBottom:12}}/>}
+  <Form layout="vertical"><Form.Item label="Login email" required><Input type="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="name@apicon.in"/></Form.Item>
+  <Form.Item label="Job profile" extra={p?p.summary:undefined}><Select value={profile} onChange={setProfile} options={(profiles.data?.items??[]).map((x:any)=>({value:x.key,label:`${x.label}${x.key===d.suggestedProfile?' — suggested':''}`}))}/></Form.Item></Form>
+  <p className="muted" style={{marginBottom:0}}>A temporary password is shown next — share it with the employee.</p></Modal>;
 }
 
 export function EmployeeDetail(){

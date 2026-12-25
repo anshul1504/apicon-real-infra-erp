@@ -1027,7 +1027,7 @@ def candidate_convert(user, authz, c):
 
 
 @transaction.atomic
-def employee_create_login(user, authz, e, version, email=''):
+def employee_create_login(user, authz, e, version, email='', profile=''):
     """HR gives an active employee a BridgeLink login (only people added inside the ERP can sign in; there is no sign-up).
     The account starts without a usable password: the employee sets one through Forgot password from the welcome mail."""
     e = lock(e)
@@ -1051,7 +1051,10 @@ def employee_create_login(user, authz, e, version, email=''):
     e.user = u
     _save_unique(e, UNIQUE)
     _grant_self_service(e, user, business_date())
-    stamp(e, user, 'create_login', data={'user': str(u.pk), 'email': email})
+    if profile and profile != 'staff':  # ORG-05: job profile roles (privileged ones only when HR is also an admin)
+        from iam import job_profiles as jp
+        e._access = jp.apply(user, u, e.entity, profile, reason='Login created with job profile')
+    stamp(e, user, 'create_login', data={'user': str(u.pk), 'email': email, 'profile': profile})
     transaction.on_commit(lambda: _welcome_mail(u, e))
     return e
 

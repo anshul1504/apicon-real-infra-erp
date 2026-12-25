@@ -1,0 +1,138 @@
+"""ORG-05 job profiles: the 42 technical roles bundled by the job people actually do at a bridge contractor.
+
+HR / admin picks "Site In-charge" instead of five role codes. The profile is suggested from the employee's designation,
+its roles are granted together (company-wide, all projects), and "who can do what" is shown in plain words.
+Privileged roles (finance / HR / payroll / admin) are granted only by an organisation or super admin.
+"""
+from django.db import transaction
+from django.db.models import F
+
+from core.services import DomainError, audit, business_date
+
+# key: (label, who it is for, designation keywords, roles, what they do in plain words)
+PROFILES = [
+    ('management', 'Director / MD / GM', 'Managing director, directors, general managers',
+     ['managing director', 'director', 'general manager', 'gm ', 'ceo', 'head - marketing'],
+     ['MANAGEMENT_VIEWER', 'FINANCE_CHECKER', 'PROCUREMENT_APPROVER', 'PAYROLL_CHECKER', 'EMPLOYEE_SELF'],
+     'Sees every module and report; gives final approval for purchases, payments, salary and big decisions'),
+    ('hr', 'HR manager', 'HR manager, HR executive, admin officer', ['hr manager', 'hr executive', 'human resource', 'admin officer', 'hr '],
+     ['HR_ADMIN', 'PAYROLL_MAKER', 'BENEFITS_ADMIN', 'EMPLOYEE_SELF'],
+     'Adds and updates employees, documents, attendance, leave and salary sheets; creates logins'),
+    ('finance', 'Finance head', 'GM finance, senior account manager', ['finance', 'sr account manager', 'senior account', 'account manager', 'cfo'],
+     ['FINANCE_CHECKER', 'ACCOUNTANT', 'PAYROLL_CHECKER', 'EMPLOYEE_SELF'],
+     'Checks and approves payments, vouchers, GST and payroll; sees all accounts'),
+    ('accounts', 'Accountant', 'Accountant, account executive, junior accountant', ['accountant', 'account executive', 'accounts'],
+     ['ACCOUNTANT', 'AP_AR_MAKER', 'EMPLOYEE_SELF'],
+     'Enters vendor bills, receipts, payments, vouchers and GST; prepares statements for approval'),
+    ('purchase', 'Purchase manager', 'Purchase manager, procurement head', ['purchase', 'procurement'],
+     ['PROCUREMENT_BUYER', 'VENDOR_ADMIN', 'EMPLOYEE_SELF'],
+     'Adds vendors, asks quotations, compares rates and raises purchase orders'),
+    ('stores', 'Store keeper', 'Store keeper, store in-charge', ['store'],
+     ['STORE_KEEPER', 'ASSET_CUSTODIAN', 'EMPLOYEE_SELF'],
+     'Receives material (GRN), issues to site, keeps stock and tools records'),
+    ('project_incharge', 'Project / site in-charge', 'Project in-charge, site in-charge, project manager',
+     ['project in-charge', 'project incharge', 'project manager', 'site in-charge', 'site incharge', 'in-charge', 'incharge'],
+     ['PROJECT_MANAGER', 'LINE_MANAGER', 'LABOUR_SUPERVISOR', 'MEASUREMENT_CHECKER', 'EMPLOYEE_SELF'],
+     'Runs the site: plans work, approves material requests, DPR, labour and measurements; approves team leave'),
+    ('design', 'Design engineer', 'Structure design engineer, assistant design engineer', ['design'],
+     ['STRUCTURAL_DESIGN_ENGINEER', 'EMPLOYEE_SELF'],
+     'Uploads drawings and BBS, answers site queries, revises designs'),
+    ('billing', 'Billing engineer', 'Billing engineer, quantity surveyor', ['billing', 'quantity surveyor', 'qs '],
+     ['BILLING_ENGINEER', 'EMPLOYEE_SELF'],
+     'Prepares client RA bills and contractor bills from measurements'),
+    ('quality', 'Quality engineer', 'QA / QC engineer', ['quality', 'qa', 'qc'],
+     ['QA_INSPECTOR', 'EMPLOYEE_SELF'],
+     'Does inspections and tests, raises and closes snags'),
+    ('site_engineer', 'Site engineer', 'Site engineer, engineer', ['site engineer', 'engineer'],
+     ['SITE_ENGINEER', 'LABOUR_SUPERVISOR', 'EMPLOYEE_SELF'],
+     'Writes DPR, raises material requests, marks labour attendance, records measurements'),
+    ('marketing', 'Marketing / BD', 'Marketing, business development', ['marketing', 'business development', 'bd '],
+     ['SALES_EXECUTIVE', 'EMPLOYEE_SELF'],
+     'Tracks tenders, clients and sales orders'),
+    ('supervisor', 'Supervisor', 'Site / labour supervisor', ['supervisor', 'foreman'],
+     ['LABOUR_SUPERVISOR', 'EMPLOYEE_SELF'],
+     'Marks labour attendance and work done at site'),
+    ('staff', 'Staff (self-service)', 'Operators, ticket staff, data entry, drivers, helpers', [],
+     ['EMPLOYEE_SELF'],
+     'Own attendance, leave, salary slips and documents only'),
+]
+BY_KEY = {p[0]: p for p in PROFILES}
+
+MODULE = [  # resource prefix → module name (first match wins)
+    (('employee', 'attendance', 'leave', 'overtime', 'payroll', 'salary', 'hr', 'vacancy', 'candidate', 'separation', 'transfer', 'expense', 'loan', 'insurance', 'tax', 'benefit', 'comp_off', 'holiday', 'shift'), 'HR & payroll'),
+    (('labour',), 'Labour'), (('machine', 'plant', 'fuel'), 'Plant & machinery'), (('asset',), 'Assets'),
+    (('material_issue', 'stock', 'grn', 'warehouse', 'item', 'uom', 'store'), 'Stores'),
+    (('material_request', 'purchase', 'rfq', 'quotation', 'po', 'procurement', 'indent'), 'Purchase'), (('vendor',), 'Vendors'),
+    (('work_order', 'wo_', 'contractor', 'contract', 'measurement', 'bbs'), 'Work & contractors'),
+    (('qc', 'quality', 'snag', 'ie_', 'bridge_quality'), 'Quality'),
+    (('project', 'site', 'wbs', 'schedule', 'dpr', 'drawing', 'estimate', 'bridge_register', 'completion'), 'Projects'),
+    (('sales', 'ra_bill', 'client', 'tender', 'invoice'), 'Sales & billing'),
+    (('account', 'voucher', 'journal', 'ledger', 'gst', 'tds', 'payment', 'receipt', 'bank', 'fiscal', 'tally', 'rcm', 'budget'), 'Accounts'),
+]
+CREATE = {'create_draft', 'edit_draft', 'submit', 'receive', 'dispatch', 'mark', 'work', 'progress', 'execute', 'handover', 'generate', 'respond'}
+APPROVE = {'approve', 'verify', 'approve_hr', 'approve_attendance', 'release', 'close', 'reverse', 'reconcile', 'publish'}
+
+
+def module_of(resource):
+    for prefixes, name in MODULE:
+        if resource.startswith(prefixes): return name
+    return 'Other'
+
+
+def suggest(designation):
+    d = f" {(designation or '').lower()} "
+    for key, _l, _w, words, _r, _s in PROFILES:
+        if any(w in d for w in words): return key
+    return 'staff'
+
+
+def can_do(roles):
+    """Module → view / create / approve from the union of the roles' grants."""
+    from iam.models import RoleGrant
+    out = {}
+    for res, act in RoleGrant.objects.filter(role_id__in=roles).values_list('resource', 'action'):
+        m = out.setdefault(module_of(res), {'view': False, 'create': False, 'approve': False})
+        if act in ('view', 'list'): m['view'] = True
+        if act in CREATE: m['create'] = True
+        if act in APPROVE: m['approve'] = True
+    order = [n for _, n in MODULE] + ['Other']
+    return [{'module': k, **v} for k, v in sorted(out.items(), key=lambda kv: order.index(kv[0])) if k != 'Other' or len(out) == 1]
+
+
+def privileged(roles):
+    from iam.models import Role
+    return set(Role.objects.filter(code__in=roles, is_privileged=True).values_list('code', flat=True))
+
+
+def is_admin(user, entity_id=None):
+    from iam.models import RoleAssignment
+    q = RoleAssignment.objects.filter(RoleAssignment.active_q(), user=user, role_id__in=['SUPER_ADMIN', 'ORG_ADMIN'])
+    return q.filter(entity_id=entity_id).exists() if entity_id else q.exists()
+
+
+def catalogue():
+    return [{'key': k, 'label': l, 'who': w, 'roles': r, 'summary': s, 'privileged': sorted(privileged(r)), 'canDo': can_do(r)}
+            for k, l, w, _words, r, s in PROFILES]
+
+
+@transaction.atomic
+def apply(actor, user, entity, key, reason='Job profile'):
+    """Grant the profile's roles to the login (company-wide, all projects). Non-admins can grant only non-privileged roles;
+    the privileged rest is returned as pending so the admin can give it."""
+    from iam.models import RoleAssignment, TrustedDevice, User
+    if key not in BY_KEY: raise DomainError('Choose a job profile', field_errors={'profile': ['Unknown profile']})
+    roles = BY_KEY[key][4]
+    priv = privileged(roles)
+    admin = is_admin(actor, entity.pk)
+    granted, pending = [], []
+    for code in roles:
+        if code in priv and not admin: pending.append(code); continue
+        if RoleAssignment.objects.filter(RoleAssignment.active_q(), user=user, role_id=code, entity=entity).exists(): continue
+        RoleAssignment.objects.create(user=user, role_id=code, org_id=entity.org_id, entity=entity, all_projects=True, valid_from=business_date(), granted_by=actor)
+        granted.append(code)
+    if set(granted) & priv:
+        User.objects.filter(pk=user.pk).update(security_version=F('security_version') + 1, version=F('version') + 1)
+        TrustedDevice.objects.filter(user=user).delete()
+    audit('iam.job_profile_applied', user, actor=actor, reason=reason, data={'profile': key, 'granted': granted, 'pending': pending},
+          object_type='iam.user', object_id=str(user.pk), org_id=entity.org_id)
+    return {'profile': key, 'label': BY_KEY[key][1], 'granted': granted, 'pending': pending}

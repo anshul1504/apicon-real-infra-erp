@@ -340,3 +340,30 @@ def test_salary_split_from_ctc_or_gross_and_qualification_fields(client_for):
     assert (d['qualification'], d['qualificationYear'], d['emergencyRelation']) == ('B.E. Civil', 2016, 'Spouse')
     bad = employee(client_for, first='Old', pan='ABCPZ1234F', aadhaar=aadhaar('45678901234'), mobile='9876500002', qualificationYear=1900, expect=422, activate=False)
     assert 'qualificationYear' in bad['fieldErrors']
+
+
+def test_job_profiles_suggest_grant_and_roadmap(client_for):
+    """ORG-05: login with a job profile grants its roles; privileged ones only via an admin; roadmap reports live progress."""
+    from iam.models import RoleAssignment
+    hr = client_for('hr.admin')
+    e = employee(client_for, first='Raju', designation='Site Engineer', officialEmail='raju.site@apicon.example')
+    assert hr.get(f"/api/v1/employees/{e['id']}").data['suggestedProfile'] == 'site_engineer'
+    r = hr.post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': e['version'], 'profile': 'site_engineer'}, format='json')
+    assert r.status_code == 200, r.data
+    u = User.objects.get(email='raju.site@apicon.example')
+    assert set(RoleAssignment.objects.filter(user=u, is_revoked=False).values_list('role_id', flat=True)) >= {'SITE_ENGINEER', 'LABOUR_SUPERVISOR', 'EMPLOYEE_SELF'}
+    # HR cannot hand out finance / HR approval rights alone
+    m = employee(client_for, first='Neha', designation='HR Manager', officialEmail='neha.hr@apicon.example', pan='ABCPN1234F', aadhaar=aadhaar('56789012345'), mobile='9876500003')
+    r2 = hr.post(f"/api/v1/employees/{m['id']}/create-login", {'expectedVersion': m['version'], 'profile': 'hr'}, format='json')
+    assert r2.status_code == 200 and 'HR_ADMIN' in r2.data['access']['pending']
+    hu = User.objects.get(email='neha.hr@apicon.example')
+    assert not RoleAssignment.objects.filter(user=hu, role_id='HR_ADMIN').exists()
+    assert hr.post(f"/api/v1/access/users/{hu.pk}/job-profile", {'profile': 'hr'}, format='json').status_code == 403
+    admin = client_for('superadmin')
+    g = admin.post(f"/api/v1/access/users/{hu.pk}/job-profile", {'profile': 'hr', 'entityId': m['entityId']}, format='json')
+    assert g.status_code == 200 and 'HR_ADMIN' in g.data['granted']
+    profiles = {p['key']: p for p in admin.get('/api/v1/access/job-profiles').data['items']}
+    assert any(x['code'] == e['code'] and x['hasAccess'] for x in profiles['site_engineer']['people'])
+    assert any(row['module'] == 'Projects' and row['create'] for row in profiles['site_engineer']['canDo'])
+    rm = admin.get('/api/v1/access/roadmap').data
+    assert len(rm['steps']) == 10 and next(s for s in rm['steps'] if s['key'] == 'employees')['done'] >= 2

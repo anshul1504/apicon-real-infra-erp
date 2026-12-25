@@ -106,6 +106,7 @@ import PermissionMatrix from "./pages/settings/PermissionMatrix";
 import SettingsPage from "./pages/settings/SettingsPage";
 import DataEntryMetrics from "./pages/settings/DataEntryMetrics";
 import GoLiveData from "./pages/settings/GoLiveData";
+import AccessGuide from "./pages/settings/AccessGuide";
 import MobileAppControl from "./pages/settings/MobileAppControl";
 import ModuleHome from "./pages/ModuleHome";
 import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
@@ -685,6 +686,7 @@ export default function App() {
                 <Route path="/settings/permissions" element={<PermissionMatrix />} />
                 <Route path="/settings/data-entry" element={<DataEntryMetrics />} />
                 <Route path="/settings/go-live-data" element={<GoLiveData />} />
+                <Route path="/settings/access" element={<AccessGuide />} />
                 <Route path="/hr/go-live-data" element={<GoLiveData dept="hr" />} />
                 <Route path="/projects/data-import" element={<GoLiveData dept="management" />} />
                 <Route path="/vendors/data-import" element={<GoLiveData dept="purchase" />} />

@@ -14,7 +14,7 @@ from worktasks import api as worktask_api
 from chat import api as chat_api
 from mail import api as mail_api
 from meetings import api as meet_api
-from iam import auth_api, settings_api, profile_api, foundation_api
+from iam import auth_api, settings_api, profile_api, foundation_api, access_api
 from masters import api as masters_api
 from procurement import api as proc_api
 from procurement import free_issue_api, mis_api, consumption_api, rate_history_api, material_report_api, vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
@@ -153,6 +153,9 @@ api = [
     path("settings/organisation/documents/<uuid:pk>", company_api.document),
     path("settings/organisation/documents/<uuid:pk>/revisions", company_api.revisions),
     path("settings/organisation/documents/<uuid:pk>/download", company_api.download),
+    path("access/job-profiles", access_api.job_profiles),
+    path("access/roadmap", access_api.roadmap),
+    path("access/users/<uuid:pk>/job-profile", access_api.apply_profile),
     path("settings/organisation/setup", settings_api.SettingsViewSet.as_view({"get": "setup"}), {"kind": "organisation"}),
     path("settings/<str:kind>", settings_api.SettingsViewSet.as_view({"get": "list", "post": "create"})),
     path("settings/<str:kind>/schema", settings_api.SettingsViewSet.as_view({"get": "form_schema"})),

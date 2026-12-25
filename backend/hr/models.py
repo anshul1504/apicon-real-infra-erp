@@ -27,7 +27,7 @@ CHANGE_FIELDS = {
     'pay': ['basic_monthly', 'hra_monthly', 'conveyance_monthly', 'special_monthly', 'other_monthly', 'ctc_annual', 'pf_applicable', 'esi_applicable',
             'pf_wage_ceiling'],
     'employment': ['employment_type', 'probation_end', 'contract_end'],
-    'personal': ['mobile', 'personal_email', 'address', 'emergency_name', 'emergency_phone', 'blood_group', 'marital_status'],
+    'personal': ['mobile', 'personal_email', 'address', 'emergency_name', 'emergency_phone', 'emergency_relation', 'blood_group', 'marital_status', 'qualification', 'qualification_year'],
     'bank': ['bank_name', 'bank_account', 'ifsc'],
 }
 DOC_TYPES = {
@@ -35,6 +35,7 @@ DOC_TYPES = {
     'offer_letter': ('Offer letter', True, False, False), 'appointment': ('Appointment letter', True, False, False),
     'contract': ('Employment contract / NDA', True, False, False), 'pan': ('PAN card', True, False, False),
     'aadhaar': ('Aadhaar (masked copy)', True, False, False), 'address_proof': ('Address proof', True, False, False),
+    'photo': ('Passport-size photo', False, False, False), 'resume': ('Resume / CV', False, False, False),
     'education': ('Education certificate', False, False, False), 'experience': ('Experience / relieving letter', False, False, False),
     'bank_proof': ('Cancelled cheque / bank proof', True, False, False), 'police_verification': ('Police verification', True, True, False),
     'medical_fitness': ('Medical fitness (height work)', True, True, True), 'crane_operator': ('Crane operator licence', False, True, True),
@@ -78,6 +79,9 @@ class Employee(Envelope):
     address = models.CharField(max_length=500, blank=True)
     emergency_name = models.CharField(max_length=120, blank=True)
     emergency_phone = models.CharField(max_length=15, blank=True)
+    emergency_relation = models.CharField(max_length=40, blank=True)
+    qualification = models.CharField(max_length=200, blank=True)  # highest qualification
+    qualification_year = models.PositiveSmallIntegerField(null=True, blank=True)  # year of passing
     pan = models.CharField(max_length=10, blank=True)
     aadhaar_last4 = models.CharField(max_length=4, blank=True)
     aadhaar_hash = models.CharField(max_length=64, blank=True, db_index=True)

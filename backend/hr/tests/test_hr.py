@@ -3,6 +3,7 @@ only, employee own record), Aadhaar never stored in full, effective-dated change
 date (and waits for company assets), transfers keep history and move access at the effective time, duplicate hire conversion
 returns the existing employee, interview access by assignment, verified + versioned documents with expiry."""
 import io
+from decimal import Decimal
 import uuid
 from datetime import timedelta
 
@@ -322,3 +323,20 @@ def test_hr_deletes_employee_and_bulk_delete_reports_blocked_rows(client_for):
     assert AuditEvent.objects.filter(action='hr.employee_deleted', object_id=a['id']).exists()
     r = hr.post('/api/v1/employees/bulk-delete', {'ids': [b['id']], 'reason': 'Test data'}, format='json')
     assert r.status_code == 200 and r.data['deleted'] == 1 and not r.data['failed']
+
+
+def test_salary_split_from_ctc_or_gross_and_qualification_fields(client_for):
+    hr = client_for('hr.admin')
+    x = hr.get('/api/v1/employees/salary-split?ctc=180000').data  # ₹15,000 / month CTC: ESI applies
+    g = Decimal(x['grossMonthly'])
+    assert g + Decimal(x['employerPf']) + Decimal(x['employerEsi']) == Decimal('15000.00') and x['esiApplicable'] and x['pfWageCeiling']
+    assert Decimal(x['basicMonthly']) == (g / 2).quantize(Decimal('1')) and sum(Decimal(x[k]) for k in ('basicMonthly', 'hraMonthly', 'conveyanceMonthly', 'specialMonthly')) == g
+    hi = hr.get('/api/v1/employees/salary-split?ctc=600000').data  # above ESI limit; PF capped at ₹15,000 basic
+    assert not hi['esiApplicable'] and hi['employerPf'] == '1800.00' and Decimal(hi['grossMonthly']) == Decimal('48200.00')
+    assert hr.get('/api/v1/employees/salary-split?gross=13730').data['ctcAnnual'] == '180000.00'  # current monthly salary → CTC
+    assert hr.get('/api/v1/employees/salary-split?ctc=0').status_code == 422
+    e = employee(client_for, qualification='B.E. Civil', qualificationYear=2016, emergencyName='Sita Kumar', emergencyRelation='Spouse', emergencyPhone='9876500009')
+    d = hr.get(f"/api/v1/employees/{e['id']}").data
+    assert (d['qualification'], d['qualificationYear'], d['emergencyRelation']) == ('B.E. Civil', 2016, 'Spouse')
+    bad = employee(client_for, first='Old', pan='ABCPZ1234F', aadhaar=aadhaar('45678901234'), mobile='9876500002', qualificationYear=1900, expect=422, activate=False)
+    assert 'qualificationYear' in bad['fieldErrors']

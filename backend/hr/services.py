@@ -76,6 +76,7 @@ def check_identity(e):
     if e.pan and not PAN_RE.match(e.pan): raise bad('PAN must look like ABCDE1234F', 'pan')
     if e.ifsc and not IFSC_RE.match(e.ifsc): raise bad('IFSC must look like SBIN0001234', 'ifsc')
     if e.mobile and not MOBILE_RE.match(e.mobile): raise bad('Enter a 10-digit Indian mobile number', 'mobile')
+    if e.qualification_year and not 1950 <= e.qualification_year <= business_date().year + 1: raise bad('Enter a valid year of passing', 'qualificationYear')
     if e.emergency_phone and not MOBILE_RE.match(e.emergency_phone): raise bad('Enter a 10-digit Indian mobile number', 'emergencyPhone')
     if e.uan and not re.fullmatch(r'\d{12}', e.uan): raise bad('UAN is 12 digits', 'uan')
     if e.esic_no and not re.fullmatch(r'\d{10}|\d{17}', e.esic_no): raise bad('ESIC IP number is 10 or 17 digits', 'esicNo')
@@ -169,8 +170,8 @@ def entity_employee(entity_id, pk, field, statuses=('active', 'notice')):
 
 # ---- HR-01 employee master -----------------------------------------------------------------------------------------------
 TEXT = ['code', 'first_name', 'last_name', 'designation', 'work_location', 'mobile', 'official_email', 'personal_email', 'father_name', 'address',
-        'emergency_name', 'emergency_phone', 'pan', 'uan', 'esic_no', 'bank_name', 'bank_account', 'ifsc', 'notes', 'blood_group', 'marital_status']
-FIELDS = TEXT + ['department', 'grade', 'employment_type', 'date_of_joining', 'probation_end', 'contract_end', 'supervisor', 'date_of_birth', 'gender',
+        'emergency_name', 'emergency_phone', 'emergency_relation', 'qualification', 'pan', 'uan', 'esic_no', 'bank_name', 'bank_account', 'ifsc', 'notes', 'blood_group', 'marital_status']
+FIELDS = TEXT + ['qualification_year', 'department', 'grade', 'employment_type', 'date_of_joining', 'probation_end', 'contract_end', 'supervisor', 'date_of_birth', 'gender',
                  'ctc_annual', 'basic_monthly', 'hra_monthly', 'conveyance_monthly', 'special_monthly', 'other_monthly', 'pf_applicable', 'pf_wage_ceiling',
                  'esi_applicable', 'project', 'site', 'user']
 MONEY = ['ctc_annual', 'basic_monthly', 'hra_monthly', 'conveyance_monthly', 'special_monthly', 'other_monthly']
@@ -254,7 +255,7 @@ def employee_update(user, authz, e, version, d):
     return stamp(e, user, 'update')
 
 
-PERSONAL_FIELDS = {'personal_email', 'date_of_birth', 'gender', 'marital_status', 'blood_group', 'father_name', 'address', 'emergency_name', 'emergency_phone', 'pan', 'aadhaar'}
+PERSONAL_FIELDS = {'personal_email', 'date_of_birth', 'gender', 'marital_status', 'blood_group', 'father_name', 'address', 'emergency_name', 'emergency_phone', 'emergency_relation', 'qualification', 'qualification_year', 'pan', 'aadhaar'}
 PAY_FIELDS = {'uan', 'esic_no', 'bank_name', 'bank_account', 'ifsc', 'pf_applicable', 'pf_wage_ceiling', 'esi_applicable', *MONEY}
 SENSITIVE = {'pan', 'aadhaar', 'bank_account', 'ifsc', 'uan', 'esic_no', *MONEY}
 

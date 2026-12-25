@@ -4,6 +4,7 @@ Employee payloads carry only the field sections the caller may read (roster · p
 """
 import csv
 from datetime import date
+from decimal import Decimal, InvalidOperation
 import io
 
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -253,6 +254,9 @@ class EmployeeIn(serializers.Serializer):
     address = serializers.CharField(max_length=500, required=False, allow_blank=True)
     emergencyName = serializers.CharField(max_length=120, source='emergency_name', required=False, allow_blank=True)
     emergencyPhone = serializers.CharField(max_length=15, source='emergency_phone', required=False, allow_blank=True)
+    emergencyRelation = serializers.CharField(max_length=40, source='emergency_relation', required=False, allow_blank=True)
+    qualification = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    qualificationYear = serializers.IntegerField(source='qualification_year', required=False, allow_null=True)
     pan = serializers.CharField(max_length=10, required=False, allow_blank=True)
     aadhaar = serializers.CharField(max_length=14, required=False, allow_blank=True)
     uan = serializers.CharField(max_length=12, required=False, allow_blank=True)
@@ -321,7 +325,8 @@ class EmployeeViewSet(Base):
         if sec['personal']:
             d.update({'personalEmail': e.personal_email, 'dateOfBirth': e.date_of_birth, 'gender': e.gender, 'maritalStatus': e.marital_status,
                       'bloodGroup': e.blood_group, 'fatherName': e.father_name, 'address': e.address, 'emergencyName': e.emergency_name,
-                      'emergencyPhone': e.emergency_phone, 'pan': e.pan, 'aadhaar': svc.mask_aadhaar(e.aadhaar_last4)})
+                      'emergencyPhone': e.emergency_phone, 'emergencyRelation': e.emergency_relation, 'qualification': e.qualification,
+                      'qualificationYear': e.qualification_year, 'pan': e.pan, 'aadhaar': svc.mask_aadhaar(e.aadhaar_last4)})
         if sec['pay']:
             d.update({'uan': e.uan, 'esicNo': e.esic_no, 'bankName': e.bank_name, 'bankAccount': e.bank_account if detail else svc.mask_tail(e.bank_account),
                       'ifsc': e.ifsc, 'ctcAnnual': s(e.ctc_annual), 'basicMonthly': s(e.basic_monthly), 'hraMonthly': s(e.hra_monthly),
@@ -372,6 +377,19 @@ class EmployeeViewSet(Base):
         e = Employee.objects.filter(user=request.user, org=request.user.org).exclude(status__in=['cancelled', 'rejected']).order_by('-created_at').first()
         if not e: return Response({'employee': None})
         return Response({'employee': self.out(e, True)})
+
+    @action(detail=False, methods=['get'], url_path='salary-split')
+    def salary_split(self, request):
+        """HR-01f: Basic / HRA / conveyance / special + PF / ESI from the annual CTC (company payroll rules when approved)."""
+        from .salary import split, from_gross
+        try: ctc = Decimal(str(request.query_params.get('ctc') or '0')); gross = Decimal(str(request.query_params.get('gross') or '0'))
+        except InvalidOperation: raise DomainError("Enter the annual CTC", code="VALIDATION", status=422)
+        ent = request.query_params.get('entityId')
+        if ent and not LegalEntity.objects.filter(pk=ent, org=request.user.org).exists(): ent = None
+        pf = request.query_params.get('pf', '1') != '0'
+        out = from_gross(gross, ent, pf) if gross > 0 else split(ctc, ent, pf)
+        if not out: raise DomainError('Enter the annual CTC or monthly gross', code='VALIDATION', status=422)
+        return Response(out)
 
     @action(detail=False, methods=['get'])
     def choices(self, request):

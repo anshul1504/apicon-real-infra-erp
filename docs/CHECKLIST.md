@@ -249,6 +249,9 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~HR-CRUD Delete for draft / returned / rejected / cancelled HR records (maker or HR admin)~~ ✅
 - ~~HR-01e 5-digit org-wide employee ID (auto when blank)~~ ✅
 - ~~HR-07a One-step document upload from the employee page (type + file → verification); missing-scan flag~~ ✅
+- ~~HR-01f Pay & statutory auto-split from CTC or monthly gross (Basic/HRA/conveyance/special, PF ceiling, ESI limit)~~ ✅
+- ~~HR-01g Qualification + year of passing, emergency contact relation~~ ✅
+- ~~HR-07b Joining-document checklist with per-type upload~~ ✅
 - ~~E2E-01..08 end-to-end journeys (demand→AP→Tally, WO→settlement, bill→collection, attendance→payroll, asset/machine, tenant/parking, posting policy, Tally)~~ ✅
 
 ### ⭐ IT Helpdesk & System Health (client ki request — SRS ke bahar)

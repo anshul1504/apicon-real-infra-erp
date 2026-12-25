@@ -902,6 +902,9 @@ Clicking a module on the launcher, or "Open overview" at the top of its sidebar 
 - **Lists show 20 rows per page:** every register / table opens with 20 records per page; the page-size picker offers 20 / 50 / 100.
 - **Employee ID is a 5-digit number (10001, 10002 …):** when HR leaves the ID blank, the next number across all companies is assigned automatically; numbers are never reused.
 - **Upload an HR document in one step:** Employee → Documents tab → *Upload document*. Pick the type, choose or photograph the file(s), and tick *Send for HR verification*. Rows without a scan show *No file* with an *Upload* button; the link icon opens the copy sent through the Google Form.
+- **Salary auto-calculates from CTC:** on the employee form, enter the annual CTC, or the current monthly gross. The form fills Basic (50 % of gross), HRA (40 % of basic), conveyance (₹1,600) and special allowance (the balance). PF is on the ₹15,000 ceiling (employer ₹1,800 max). ESI applies only when gross ≤ ₹21,000. A line shows employer PF / ESI and the approximate take-home. Rates follow the approved payroll rules when set.
+- **Qualification & emergency contact:** the employee form has highest qualification, year of passing, and emergency contact name / relation / phone. The profile shows them under Personal.
+- **Joining-document checklist:** the employee Documents tab lists Aadhaar, PAN, bank proof, photo, education, address proof, resume, offer letter, appointment letter, experience letter and police verification. Each shows Verified / In verification / Uploaded / No file / Missing, with a one-tap Upload.
 - **Approvals (`/inbox`):**
   - tabs: Waiting on me, Submitted by me (with the stage it is at and who it waits for), Decided by me (your decision and note);
   - tiles: overdue and due in 24 h;

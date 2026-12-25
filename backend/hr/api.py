@@ -317,7 +317,7 @@ class EmployeeViewSet(Base):
             a = self.authz
             vis = lambda res, qs: qs.filter(acc.visible_q(a, res)).distinct()
             d.update({
-                'notes': e.notes, 'approvals': engine.history(e), 'files': file_list(e), 'separatedAt': e.separated_at, 'exitReason': e.exit_reason,
+                'notes': e.notes if sec['personal'] else '', 'approvals': engine.history(e), 'files': file_list(e), 'separatedAt': e.separated_at, 'exitReason': e.exit_reason,
                 'sourceCandidate': doc_ref(e.source_candidate) if e.source_candidate_id else None,
                 'assignments': [{'project': proj_ref(x.project), 'site': site_ref(x.site), 'department': x.department, 'supervisor': emp_ref(x.supervisor),
                                  'validFrom': x.valid_from, 'validTo': x.valid_to, 'source': x.source}

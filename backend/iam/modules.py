@@ -45,10 +45,11 @@ MODULES: dict[str, set[str]] = {
 }
 
 
-def for_roles(roles) -> list[str]:
+def for_roles(roles, limit=None) -> list[str]:
+    """limit: nav modules the login's designation allows (iam.job_profiles.allowed_modules); None = no limit."""
     roles = set(roles)
     if "SUPER_ADMIN" in roles:
         return [m for m in MODULES if m != "portal"]  # includes helpdesk
-    out = [m for m, allowed in MODULES.items() if roles & allowed]
+    out = [m for m, allowed in MODULES.items() if roles & allowed and (limit is None or m in limit or not allowed)]
     if roles - EXTERNAL: out += ["tasks", "reports", "chat", "calendar", "mail", "search", "helpdesk", "visitors", "workreport"]  # internal staff only; external parties use their own portal / contacts
     return out

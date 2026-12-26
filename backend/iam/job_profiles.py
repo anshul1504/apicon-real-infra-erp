@@ -81,6 +81,49 @@ MODULE = [  # resource prefix → module name (first match wins)
     (('sales', 'ra_bill', 'client', 'tender', 'invoice'), 'Sales & billing'),
     (('account', 'voucher', 'journal', 'ledger', 'gst', 'tds', 'payment', 'receipt', 'bank', 'fiscal', 'tally', 'rcm', 'budget'), 'Accounts'),
 ]
+# ⭐ Client rule (26 Dec 2026): each designation sees only the modules of its job — in the menu AND in the API (no data leak).
+# Nav module keys (iam.modules). None = no limit (management). Admin roles are never limited.
+PROFILE_MODULES = {
+    'management': None,
+    'hr': {'hr', 'labour', 'policies', 'settings'},
+    'finance': {'accounts', 'procurement', 'vendors', 'sales', 'assets', 'policies', 'hr'},
+    'accounts': {'accounts', 'procurement', 'vendors', 'sales', 'hr'},
+    'purchase': {'procurement', 'vendors', 'hr'},
+    'stores': {'procurement', 'assets', 'plant', 'hr'},
+    'project_incharge': {'projects', 'procurement', 'vendors', 'contracts', 'quality', 'labour', 'plant', 'assets', 'hr'},
+    'design_assistant': {'projects', 'quality', 'hr'},
+    'design': {'projects', 'quality', 'hr'},
+    'billing': {'projects', 'contracts', 'sales', 'hr'},
+    'quality': {'projects', 'quality', 'hr'},
+    'site_engineer': {'projects', 'procurement', 'contracts', 'quality', 'labour', 'hr'},
+    'marketing': {'sales', 'hr'},
+    'security': {'security', 'hr'},
+    'reception': {'security', 'hr'},
+    'supervisor': {'labour', 'quality', 'hr'},
+    'staff': {'hr'},
+}
+# nav module → resource groups (module_of) blocked in the API when the nav module is not allowed. Projects / HR stay open in the API
+# (project lists feed every screen; HR carries self-service) — they are hidden from the menu only.
+NAV_RESOURCES = {'labour': {'Labour'}, 'plant': {'Plant & machinery'}, 'assets': {'Assets'}, 'procurement': {'Stores', 'Purchase'},
+                 'vendors': {'Vendors'}, 'contracts': {'Work & contractors'}, 'quality': {'Quality'}, 'security': {'Security & reception'},
+                 'sales': {'Sales & billing'}, 'accounts': {'Accounts'}}
+UNLIMITED_ROLES = {'SUPER_ADMIN', 'ORG_ADMIN', 'MANAGEMENT_VIEWER', 'AUDITOR'}
+
+
+def allowed_modules(user, roles):
+    """Nav modules this login may use by its designation, or None for no limit (admins, management, logins without an employee record)."""
+    if getattr(user, 'is_superuser', False) or set(roles) & UNLIMITED_ROLES: return None
+    from hr.models import Employee
+    d = Employee.objects.filter(user=user).exclude(status__in=['cancelled', 'rejected']).values_list('designation', flat=True).first()
+    if d is None: return None
+    return PROFILE_MODULES.get(suggest(d, user.org_id), {'hr'})
+
+
+def blocked_resource_groups(allowed):
+    if allowed is None: return set()
+    return set().union(*(g for m, g in NAV_RESOURCES.items() if m not in allowed))
+
+
 CREATE = {'create_draft', 'edit_draft', 'submit', 'receive', 'dispatch', 'mark', 'work', 'progress', 'execute', 'handover', 'generate', 'respond'}
 APPROVE = {'approve', 'verify', 'approve_hr', 'approve_attendance', 'release', 'close', 'reverse', 'reconcile', 'publish'}
 

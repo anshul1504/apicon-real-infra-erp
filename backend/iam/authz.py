@@ -77,6 +77,11 @@ class Authz:
         if self._grants is None:
             roles = {g.role for g in self.grantables}
             self._grants = {(g.role_id, g.resource, g.action): g for g in RoleGrant.objects.filter(role_id__in=roles)}
+            # ⭐ designation module limit: grants of modules outside the person's job are dropped (menu and API agree)
+            from . import job_profiles as jp
+            blocked = jp.blocked_resource_groups(jp.allowed_modules(self.user, roles)) if getattr(self.user, 'is_authenticated', False) and getattr(self.user, 'pk', None) else set()
+            if blocked:
+                self._grants = {k: v for k, v in self._grants.items() if jp.module_of(k[1]) not in blocked}
         return self._grants
 
     # ---- checks ---------------------------------------------------------------------------

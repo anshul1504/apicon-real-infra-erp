@@ -19,7 +19,7 @@ def me(request):
     emp = Employee.objects.filter(user=u).exclude(status__in=["cancelled", "rejected"]).values("designation").first()
     designation = (emp or {}).get("designation") or u.job_title or ""
     return Response({"id": str(u.pk), "username": u.username, "name": u.get_full_name() or u.username, "designation": designation,
-                     "email": u.email, "has_avatar": bool(u.avatar), "version": u.version, "roles": roles, "modules": modules.for_roles(roles), "profiles": job_profiles.mine(roles), "language": u.preferred_language,
+                     "email": u.email, "has_avatar": bool(u.avatar), "version": u.version, "roles": roles, "modules": modules.for_roles(roles, job_profiles.allowed_modules(u, roles)), "profiles": job_profiles.mine(roles), "language": u.preferred_language,
                      "displayTimeZone": settings.DISPLAY_TIME_ZONE,
                      "mustChangePassword": u.must_change_password})
 

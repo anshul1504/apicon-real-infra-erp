@@ -19,7 +19,7 @@ function Roadmap() {
   return <Card className="card" loading={q.isLoading} title={<Space><Progress type="circle" size={44} percent={d?.percent ?? 0} strokeColor="#465AA3" /><span>Company setup — step by step</span></Space>}>
     <Typography.Paragraph type="secondary" style={{ marginTop: -4 }}>Each step needs data from one person. Finish them in order; the next pending step is highlighted.</Typography.Paragraph>
     <div style={{ display: "grid", gap: 10 }}>
-      {(d?.steps ?? []).map((s, i) => <div key={s.key} style={{ display: "grid", gridTemplateColumns: "36px 1fr auto", gap: 12, alignItems: "center", padding: "10px 12px", border: `1px solid ${d?.next === s.key ? "#465AA3" : "#E9EDF5"}`, borderRadius: 10, background: d?.next === s.key ? "#F3F5FB" : "#fff" }}>
+      {(d?.steps ?? []).map((s, i) => <div key={s.key} style={{ display: "grid", gridTemplateColumns: "36px minmax(0, 1fr) auto", gap: 12, alignItems: "center", padding: "10px 12px", border: `1px solid ${d?.next === s.key ? "#465AA3" : "#E9EDF5"}`, borderRadius: 10, background: d?.next === s.key ? "#F3F5FB" : "#fff" }}>
         <span style={{ width: 32, height: 32, borderRadius: 16, display: "grid", placeItems: "center", background: s.percent >= 100 ? "#E8F3EA" : "#F3F4F6", color: s.percent >= 100 ? "#367A3F" : "#4D5765", fontWeight: 600 }}>{s.percent >= 100 ? <CheckCircleFilled /> : i + 1}</span>
         <div><b>{s.title}</b> <Tag bordered={false} color="blue" style={{ marginLeft: 6 }}>{s.owner}</Tag>{d?.next === s.key && <Tag color="gold">Next</Tag>}
           <div className="muted" style={{ fontSize: 13 }}>Data: {s.data}</div>

@@ -2778,3 +2778,51 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .acc-co-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .acc-all { display: flex; align-items: center; gap: 6px; font-size: 12px; }
 .acc-co-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+
+/* UI-SP: consistent breathing room between stacked blocks (sweep of every page, 26 Dec 2026) */
+.ant-card-head-wrapper { gap: 12px; }
+.ant-card-head-title { min-width: 0; }
+.ant-card-extra { margin-inline-start: 0; }
+.ant-btn + .ant-form-item, .ant-card + .ant-btn, .ant-alert + .ant-form-item, .ant-alert + .ant-btn, .ant-alert + form,
+.stock-statement-filters + .ant-form-item, .ant-card + .ant-form-item, .ant-btn + .ant-card { margin-top: 16px; }
+.ant-form-item + .ant-alert, .ant-card + .ant-alert, .ant-table-wrapper + .ant-btn { margin-top: 12px; }
+.ant-tabs-top + .ant-table-wrapper { margin-top: 4px; }
+/* form grids: fields line up by their labels (help text under one field no longer pushes its label up); buttons still sit on the input line */
+.wo-form-grid { align-items: start; }
+.wo-form-grid > :not(.ant-form-item) { align-self: end; }
+.wo-form-grid > .ant-form-item:not(:has(.ant-form-item-label)) { align-self: end; }
+
+/* UI-SP mobile: stat cards stack (label, value, hint) so amounts and numbers never clip; tighter page chrome */
+@media screen and (max-width: 640px) {
+  .content { padding: 12px 12px 20px; }
+  .module-crumbs { padding: 6px 12px; }
+  .content .register-overview { gap: 8px; }
+  .content .overview-card, .content .overview-card.wide-value { grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 12px; align-items: start; }
+  .content .overview-top { grid-column: 1; grid-row: 1; min-height: 0; }
+  .content .overview-value, .content .overview-card.wide-value .overview-value { grid-column: 1; grid-row: 2; font-size: 20px; line-height: 1.2; letter-spacing: -.3px; overflow-wrap: anywhere; align-self: start; }
+  .content .overview-hint { grid-column: 1; grid-row: 3; }
+  .content .overview-label { font-size: 11px; line-height: 1.35; }
+  .content .page-head-actions { gap: 8px; flex-wrap: wrap; }
+  .content .register-toolbar-top { flex-wrap: wrap; gap: 8px; }
+  .content .ant-card .ant-card-head { padding-inline: 12px; }
+  .content .ant-card .ant-card-head-wrapper { flex-wrap: wrap; row-gap: 6px; padding-block: 6px; }
+  .content .ant-tabs-nav { margin-bottom: 10px; }
+  .content .ant-space-horizontal { flex-wrap: wrap; }
+  .content .wo-form-grid, .content .settings-form-grid { grid-template-columns: minmax(0, 1fr) !important; }
+  .wt-stats, .wt-bar { gap: 8px; }
+  .wt-row { flex-wrap: wrap; row-gap: 6px; }
+  .wt-dash-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media screen and (max-width: 640px) {
+  .wt-views { overflow-x: auto; scrollbar-width: none; }
+  .wt-views button { flex: none; padding: 10px 12px 12px; }
+  .wt-bar > .ant-segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .wt-bar > .ant-input-search, .wt-bar > .ant-select { flex: 1 1 100%; max-width: none !important; width: 100% !important; }
+  .wt-stats { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}
+@media screen and (max-width: 640px) {
+  .content .jv-line { display: flex !important; flex-wrap: wrap; gap: 8px; }
+  .content .jv-line > :first-child { flex: 1 1 100%; }
+  .content .jv-line > .ant-form-item { flex: 1 1 120px; min-width: 0; }
+  .content .crit-row { width: 100%; }
+}

@@ -187,7 +187,7 @@ function EnrollModal({p,onClose}:{p:any;onClose:()=>void}){
   <Form.Item name="employeeId" label="Employee" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={[...p.eligibleNotEnrolled,...p.enrollments.filter((x:any)=>x.status==='enrolled').map((x:any)=>x.employee)].map((e:any)=>({value:e.id,label:`${e.code} · ${e.name}`}))}/></Form.Item>
   <Form.Item name="sumInsured" label="Sum insured (₹)" extra={`Up to ${inr(p.sumInsured)}`}><InputNumber min={1} max={Number(p.sumInsured)} className="full-width"/></Form.Item>
   <Form.Item name="memberId" label="Insurer member ID"><Input maxLength={60}/></Form.Item></div>
-  {p.coversDependants&&<Card size="small" className="nested-card" title="Dependants (restricted)"><Form.List name="dependants">{(fields,{add,remove})=><>{fields.map(f=><Space key={f.key} align="baseline" wrap>
+  {p.coversDependants&&<Card size="small" className="nested-card" title="Dependants (restricted)"><Form.List name="dependants">{(fields,{add,remove})=><>{fields.map(f=><Space key={f.key} align="start" wrap className="crit-row">
    <Form.Item name={[f.name,'name']} rules={[{required:true}]}><Input placeholder="Name" maxLength={120}/></Form.Item>
    <Form.Item name={[f.name,'relation']} rules={[{required:true}]}><Select style={{width:140}} placeholder="Relation" options={opt(ch.data?.relations)}/></Form.Item>
    <Form.Item name={[f.name,'dateOfBirth']}><Input type="date" max={TODAY()}/></Form.Item><MinusCircleOutlined onClick={()=>remove(f.name)}/></Space>)}
@@ -289,7 +289,7 @@ export function CycleForm(){
   <Form.Item name="scaleMax" label="Rating scale (1 – n)"><InputNumber min={3} max={10} className="full-width"/></Form.Item>
   <Form.Item name="departments" label="Departments (blank = all)"><Select mode="multiple" options={opt(ch.data?.departments)}/></Form.Item></div>
   <Card size="small" className="nested-card" title="Criteria" extra={<Tag color={total===100?'green':'red'}>Weights {total} / 100</Tag>}><Form.List name="criteria">{(fields,{add,remove})=><>{fields.map(f=><Space key={f.key} align="baseline" wrap>
-   <Form.Item name={[f.name,'code']} rules={[{required:true}]}><Input placeholder="Code" style={{width:110}} maxLength={20}/></Form.Item><Form.Item name={[f.name,'name']} rules={[{required:true}]}><Input placeholder="Criterion" style={{width:380}} maxLength={160}/></Form.Item>
+   <Form.Item name={[f.name,'code']} rules={[{required:true}]}><Input placeholder="Code" style={{width:110}} maxLength={20}/></Form.Item><Form.Item name={[f.name,'name']} rules={[{required:true}]}><Input placeholder="Criterion" style={{width:380,maxWidth:'calc(100vw - 96px)'}} maxLength={160}/></Form.Item>
    <Form.Item name={[f.name,'weight']} rules={[{required:true}]}><InputNumber min={1} max={100} addonAfter="%"/></Form.Item><MinusCircleOutlined onClick={()=>remove(f.name)}/></Space>)}
    <Button icon={<PlusOutlined/>} onClick={()=>add({weight:10})}>Add criterion</Button></>}</Form.List></Card>
   <Button type="primary" htmlType="submit" loading={busy} style={{marginTop:16}}>Save draft</Button></Form></Card></Space>;

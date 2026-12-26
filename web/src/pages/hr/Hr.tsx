@@ -8,6 +8,7 @@ import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx,useRecordContext} from '../../lib/context';
+import {selfServiceOnly} from '../../lib/nav';
 import {PrintButton} from '../../components/PrintDoc';
 import TempPasswordButton,{TempPasswordModal} from '../../components/TempPassword';
 import PageHeader from '../../components/PageHeader';
@@ -65,6 +66,8 @@ function useSave(base:string,detail:string,id?:string,version?:number){
  return {save,busy,error};
 }
 const inr0=(v:any)=>Number(v||0).toLocaleString('en-IN',{maximumFractionDigits:0});
+// an employee-only login opening Change / Resign / Upload document gets their own record (no need to find themselves first)
+const useSelfEmployee=(need:boolean)=>{const {me}=useCtx();const on=need&&selfServiceOnly(me?.roles);const q=useQuery({queryKey:['employee-me'],queryFn:()=>api('/employees/me'),enabled:on});return on?(q.data as any)?.employee?.id as string|undefined:undefined;};
 const useEmpChoices=()=>useQuery({queryKey:['employee-choices'],queryFn:()=>api('/employees/choices')});
 const empOptions=(xs:any[]=[])=>xs.map((e:any)=>({value:e.id,label:`${e.code} · ${e.name} — ${e.designation}`}));
 
@@ -360,7 +363,7 @@ function ChangeValue({field,choices,...p}:{field:string;choices:any;[k:string]:a
 export function ChangeForm(){
  const {id}=useParams(),[sp]=useSearchParams(),[form]=Form.useForm(),nav=useNavigate(),ch=useEmpChoices(),c=ch.data;
  const r=useQuery({queryKey:['employee-change',id],queryFn:()=>api(`/employee-changes/${id}`),enabled:!!id});
- const empId=id?r.data?.employee?.id:sp.get('employee'),emp=useQuery({queryKey:['employee',empId],queryFn:()=>api(`/employees/${empId}`),enabled:!!empId});
+ const mine=useSelfEmployee(!id&&!sp.get('employee')),empId=id?r.data?.employee?.id:(sp.get('employee')??mine),emp=useQuery({queryKey:['employee',empId],queryFn:()=>api(`/employees/${empId}`),enabled:!!empId});
  const {save,busy,error}=useSave('/employee-changes','/hr/changes',id,r.data?.version);
  const kind=Form.useWatch('kind',form),fields:string[]=c?.changeFields?.[kind]??[];
  const kinds=(emp.data?.isSelf&&!(emp.data?.sections??[]).includes('personal')?['personal','bank']:emp.data?.isSelf&&!id?['personal','bank']:c?.changeKinds)??[];
@@ -398,7 +401,7 @@ export function Exits(){
 export function ExitForm(){
  const {id}=useParams(),[sp]=useSearchParams(),[form]=Form.useForm(),nav=useNavigate(),ch=useEmpChoices();
  const r=useQuery({queryKey:['employee-exit',id],queryFn:()=>api(`/employee-exits/${id}`),enabled:!!id});
- const empId=id?r.data?.employee?.id:sp.get('employee'),emp=useQuery({queryKey:['employee',empId],queryFn:()=>api(`/employees/${empId}`),enabled:!!empId});
+ const mine=useSelfEmployee(!id&&!sp.get('employee')),empId=id?r.data?.employee?.id:(sp.get('employee')??mine),emp=useQuery({queryKey:['employee',empId],queryFn:()=>api(`/employees/${empId}`),enabled:!!empId});
  const {save,busy,error}=useSave('/employee-exits','/hr/exits',id,r.data?.version),type=Form.useWatch('exitType',form);
  useEffect(()=>{if(r.data)form.setFieldsValue(r.data);},[r.data,form]);
  if(!empId)return <Alert type="info" message="Open an employee and choose Offboard / Resign."/>;
@@ -440,7 +443,7 @@ export function DocumentForm(){
  const {id}=useParams(),[sp]=useSearchParams(),[form]=Form.useForm(),nav=useNavigate(),ch=useEmpChoices(),qc=useQueryClient(),{message}=App.useApp();
  const r=useQuery({queryKey:['employee-document',id],queryFn:()=>api(`/employee-documents/${id}`),enabled:!!id});
  const sup=sp.get('supersedes'),prior=useQuery({queryKey:['employee-document',sup],queryFn:()=>api(`/employee-documents/${sup}`),enabled:!!sup});
- const empId=id?r.data?.employee?.id:sp.get('employee')??prior.data?.employee?.id,emp=useQuery({queryKey:['employee',empId],queryFn:()=>api(`/employees/${empId}`),enabled:!!empId});
+ const mine=useSelfEmployee(!id&&!sp.get('employee')),empId=id?r.data?.employee?.id:sp.get('employee')??prior.data?.employee?.id??mine,emp=useQuery({queryKey:['employee',empId],queryFn:()=>api(`/employees/${empId}`),enabled:!!empId});
  const [files,setFiles]=useState<File[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(''),[key]=useState(newKey);
  const docType=Form.useWatch('docType',form)??prior.data?.docType??r.data?.docType;
  const t=(ch.data?.docTypes??[]).find((x:any)=>x.value===docType);

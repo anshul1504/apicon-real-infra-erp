@@ -13,6 +13,7 @@ export default function Variation(){
  const r=useQuery({queryKey:['wov',id],queryFn:()=>api(`/wo-variations/${id}`),enabled:!!id});
  const woId=r.data?.woId??params.get('wo');const wo=useQuery({queryKey:['wo',woId],queryFn:()=>api(`/work-orders/${woId}`),enabled:!!woId});
  const choices=useQuery({queryKey:['wo-choices',wo.data?.projectId],queryFn:()=>api(`/work-orders/choices?project=${wo.data?.projectId}`),enabled:!!wo.data});
+ if(!id&&!woId)return <Alert type="info" showIcon message="Open a work order and choose Variation — a variation always belongs to one work order." action={<Button size="small" onClick={()=>nav('/contracts/work-orders')}>Work orders</Button>}/>;
  const d=r.data;if(!wo.data||(id&&!d))return <Alert type={r.error||wo.error?'error':'info'} message={r.error||wo.error?errorText(r.error||wo.error):'Loading scope…'}/>;
  const run=async(v:any)=>{if(id)delete v.woId;setBusy(true);setError('');try{const out=await api(id?`/wo-variations/${id}`:'/wo-variations',{method:id?'PATCH':'POST',idempotencyKey:operation,body:{...v,...(id?{expectedVersion:d.version}:{woId})}});message.success('Variation saved');await qc.invalidateQueries({queryKey:['wov']});nav(`/contracts/variations/${out.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const decide=async(v:any)=>{setBusy(true);try{await api(`/wo-variations/${id}/transitions`,{method:'POST',body:{...v,expectedVersion:d.version}});await qc.invalidateQueries();message.success('Variation updated');}catch(e){setError(errorText(e));}finally{setBusy(false);}};

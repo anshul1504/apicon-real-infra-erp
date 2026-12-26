@@ -66,6 +66,8 @@ PROFILES = [
      'Own attendance, leave, salary slips and documents only'),
 ]
 BY_KEY = {p[0]: p for p in PROFILES}
+ALL_PROJECT_PROFILES = {'management'}  # client rule: only management (and admins) see every project; others join project teams
+ALL_PROJECT_ROLES = {'SUPER_ADMIN', 'ORG_ADMIN', 'MANAGEMENT_VIEWER', 'AUDITOR'}
 
 MODULE = [  # resource prefix → module name (first match wins)
     (('employee', 'attendance', 'leave', 'overtime', 'payroll', 'salary', 'hr', 'vacancy', 'candidate', 'separation', 'transfer', 'expense', 'loan', 'insurance', 'tax', 'benefit', 'comp_off', 'holiday', 'shift'), 'HR & payroll'),
@@ -149,7 +151,8 @@ def catalogue():
 
 @transaction.atomic
 def apply(actor, user, entity, key, reason='Job profile'):
-    """Grant the profile's roles to the login (company-wide, all projects). Non-admins can grant only non-privileged roles;
+    """Grant the profile's roles to the login. Only management (Director / MD / GM) gets every project; everyone else gets the company
+    roles with no project — the project manager / admin adds them to project teams. Non-admins can grant only non-privileged roles;
     the privileged rest is returned as pending so the admin can give it."""
     from iam.models import RoleAssignment, TrustedDevice, User
     if key not in BY_KEY: raise DomainError('Choose a job profile', field_errors={'profile': ['Unknown profile']})
@@ -160,7 +163,8 @@ def apply(actor, user, entity, key, reason='Job profile'):
     for code in roles:
         if code in priv and not admin: pending.append(code); continue
         if RoleAssignment.objects.filter(RoleAssignment.active_q(), user=user, role_id=code, entity=entity).exists(): continue
-        RoleAssignment.objects.create(user=user, role_id=code, org_id=entity.org_id, entity=entity, all_projects=True, valid_from=business_date(), granted_by=actor)
+        RoleAssignment.objects.create(user=user, role_id=code, org_id=entity.org_id, entity=entity, all_projects=key in ALL_PROJECT_PROFILES,
+                                      valid_from=business_date(), granted_by=actor)
         granted.append(code)
     if set(granted) & priv:
         User.objects.filter(pk=user.pk).update(security_version=F('security_version') + 1, version=F('version') + 1)

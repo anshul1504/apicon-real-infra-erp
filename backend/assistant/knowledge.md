@@ -1139,3 +1139,4 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - Company / project holidays and approved leave of you and your team (HR / management: everyone) show on the calendar.
 - Meeting minutes: the organiser or anyone in the meeting writes minutes in the event and can send them to everyone; action items are work tasks made from the meeting and are listed in it.
 - Phone sync: a private link adds BridgeLink meetings, task due dates and holidays to Google / iPhone / Outlook calendar; making a new link stops the old one.
+- Project access rule (26 Dec 2026): only management (Director / MD / GM profile) and admins see every project. Everyone else sees only the projects whose team they are on. Team → **Add people**: tick people (or the top tick box to select all) → **Add to team**; on the Team tab tick people → **Remove**. Anyone who may create projects (PMO / org admin), the project manager and the super admin can do this.

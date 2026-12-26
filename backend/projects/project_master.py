@@ -42,6 +42,8 @@ def code_key(v):
 
 def require(authz, project, action):
     d = authz.check(RESOURCE, action, entity_id=project.entity_id, project_id=project.pk)
+    if not d.allowed and action == 'manage_team':  # whoever may create projects may also build their teams
+        d = authz.check(RESOURCE, 'create_draft', entity_id=project.entity_id, project_id=project.pk)
     if not d.allowed:
         from rest_framework.exceptions import PermissionDenied
         raise PermissionDenied(f'Not permitted to {action.replace("_", " ")} this project')

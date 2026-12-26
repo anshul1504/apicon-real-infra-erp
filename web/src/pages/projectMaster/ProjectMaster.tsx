@@ -1,7 +1,8 @@
 import {useEffect,useState} from 'react';
+import dayjs from 'dayjs';
 import { Alert, App, Button, Card, Checkbox, Descriptions, Empty, Form, Input, InputNumber, Modal, Segmented, Select, Space, Switch, Tabs, Tag, Timeline } from 'antd';
 import { Table } from '../../components/DataTable';
-import {CheckCircleFilled,CloseCircleFilled,DownloadOutlined,MinusCircleOutlined,PlusOutlined} from '@ant-design/icons';
+import {CheckCircleFilled,CloseCircleFilled,DownloadOutlined,MinusCircleOutlined,PlusOutlined,SearchOutlined} from '@ant-design/icons';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Link,useNavigate,useParams} from 'react-router-dom';
 import {api,errorText,newKey} from '../../lib/api';
@@ -120,38 +121,42 @@ function SitesStores({d,refresh}:{d:any;refresh:()=>void}){
 }
 
 function Team({d}:{d:any}){
- const qc=useQueryClient();const {message}=App.useApp();
+ const qc=useQueryClient();const {message,modal}=App.useApp();
  const q=useQuery({queryKey:['project-master',d.id,'team'],queryFn:()=>api<any>(`/project-master/${d.id}/team`)});
- const [pick,setPick]=useState<Record<string,boolean>>({}),[search,setSearch]=useState(''),[show,setShow]=useState<'team'|'all'>('team'),[busy,setBusy]=useState(false),[note,setNote]=useState('');
- const t=q.data;const people:any[]=t?.people??[];
- useEffect(()=>{setPick({});},[q.dataUpdatedAt]);
- const on=(r:any)=>r.userId in pick?pick[r.userId]:r.onTeam;
- const changed=people.filter(r=>r.userId in pick&&pick[r.userId]!==r.onTeam);
- const adds=changed.filter(r=>pick[r.userId]),removes=changed.filter(r=>!pick[r.userId]);
+ const [sel,setSel]=useState<React.Key[]>([]),[search,setSearch]=useState(''),[tab,setTab]=useState<'team'|'add'>('team'),[busy,setBusy]=useState(false),[note,setNote]=useState('');
+ const t=q.data;const people:any[]=t?.people??[];const manage=!!t?.manage;
+ useEffect(()=>{setSel([]);},[tab,q.dataUpdatedAt]);
  const s=search.trim().toLowerCase();
- const rows=people.filter(r=>(show==='all'||r.onTeam||r.userId in pick)&&(!s||`${r.name} ${r.designation} ${r.username}`.toLowerCase().includes(s)));
- const save=async()=>{setBusy(true);setNote('');try{const r:any=await api(`/project-master/${d.id}/team/save`,{method:'POST',body:{add:adds.map(x=>x.userId),remove:removes.map(x=>x.userId)}});
-   const msg=[r.added?.length?`${r.added.length} added`:'',r.removed?.length?`${r.removed.length} removed`:'',r.loginsCreated?.length?`${r.loginsCreated.length} new logins (welcome mail sent)`:''].filter(Boolean).join(', ');if(msg)message.success(msg);
+ const match=(r:any)=>!s||`${r.name} ${r.designation} ${r.username}`.toLowerCase().includes(s);
+ const team=people.filter(r=>r.onTeam),others=people.filter(r=>!r.onTeam);
+ const rows=(tab==='team'?team:others).filter(match);
+ const canPick=(r:any)=>tab==='team'?r.removable&&!r.companyWide:!(r.hasLogin===false&&!r.hasEmail);
+ const run=async(body:any)=>{setBusy(true);setNote('');try{const r:any=await api(`/project-master/${d.id}/team/save`,{method:'POST',body});
+   const msg=[r.added?.length?`${r.added.length} added to the team`:'',r.removed?.length?`${r.removed.length} removed`:'',r.loginsCreated?.length?`${r.loginsCreated.length} new logins made`:''].filter(Boolean).join(' · ');if(msg)message.success(msg);
    if(r.skipped?.length)setNote(r.skipped.map((x:any)=>`${x.user}: ${x.reason}`).join(' · '));
-   qc.invalidateQueries({queryKey:['project-master',d.id]});}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
- const count=people.filter(r=>r.onTeam).length;
- return <Card className="card pm-team" title={<span>Project team <span className="muted">· {count}</span></span>}
-  extra={<Space wrap><Input allowClear placeholder="Search name or designation" value={search} onChange={e=>setSearch(e.target.value)} style={{width:240}}/>
-   {t?.manage&&<Segmented value={show} onChange={v=>setShow(v as any)} options={[{label:'On team',value:'team'},{label:'Add people',value:'all'}]}/>}</Space>}>
+   setSel([]);if(body.add?.length)setTab('team');qc.invalidateQueries({queryKey:['project-master',d.id]});}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const add=()=>run({add:sel});
+ const remove=()=>modal.confirm({title:`Remove ${sel.length} from this project?`,content:'They keep their company access; only this project is taken away.',okText:'Remove',okButtonProps:{danger:true},onOk:()=>run({remove:sel})});
+ const mgmt=team.filter(r=>r.companyWide).length;
+ const initials=(n:string)=>n.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
+ return <Card className="card pm-team" title={<div className="pm-team-head"><b>Project team</b><span className="pm-chip">{team.length} members</span>{mgmt>0&&<span className="pm-chip muted">{mgmt} management · all projects</span>}</div>}>
+  <div className="pm-team-bar">
+   <Segmented value={tab} onChange={v=>setTab(v as any)} options={[{label:`Team (${team.length})`,value:'team'},...(manage?[{label:<span><PlusOutlined/> Add people</span>,value:'add'}]:[])]}/>
+   <Input allowClear prefix={<SearchOutlined/>} placeholder="Search name or designation" value={search} onChange={e=>setSearch(e.target.value)} className="pm-team-search"/>
+   <span className="pm-grow"/>
+   {manage&&tab==='add'&&<Button type="primary" icon={<PlusOutlined/>} disabled={!sel.length} loading={busy} onClick={add}>Add{sel.length?` ${sel.length}`:''} to team</Button>}
+   {manage&&tab==='team'&&sel.length>0&&<Button danger loading={busy} onClick={remove}>Remove {sel.length}</Button>}
+  </div>
   {q.isError&&<Alert type="error" message={errorText(q.error)}/>}
   {note&&<Alert type="warning" showIcon closable message={note} style={{marginBottom:10}} onClose={()=>setNote('')}/>}
-  <Table rowKey="userId" size="small" loading={q.isLoading} dataSource={rows} pagination={{pageSize:50,hideOnSinglePage:true}} scroll={{x:640}}
-   locale={{emptyText:show==='team'&&t?.manage?<span>No one yet — choose <b>Add people</b></span>:'No one found'}} columns={[
-   {title:'Member',render:(_:any,r:any)=><div className="vd-name"><b>{r.name}</b><small>{r.designation||r.username}</small></div>},
-   {title:'Access',render:(_:any,r:any)=>r.companyWide?<Tag bordered={false} color="blue">All projects</Tag>:r.onTeam?<Tag bordered={false} color="green">This project</Tag>:r.hasLogin===false?(r.hasEmail?<span className="muted">No login yet · made on save</span>:<span className="muted">No email in HR — add it first</span>):<span className="muted">—</span>},
-   {title:'Sites',render:(_:any,r:any)=>r.onTeam?(r.sites.length?r.sites.join(', '):'All sites'):''},
-   {title:'Since',render:(_:any,r:any)=>r.since||''},
-   ...(t?.manage?[{title:'On project',width:120,align:'center' as const,render:(_:any,r:any)=>{
-     const locked=r.companyWide||(r.onTeam&&!r.removable)||(r.hasLogin===false&&!r.hasEmail);
-     return <Switch size="small" checked={on(r)} disabled={locked} onChange={v=>setPick(x=>{const n={...x};if(v===r.onTeam)delete n[r.userId];else n[r.userId]=v;return n;})}/>;}}]:[]),
+  <Table rowKey="userId" size="middle" loading={q.isLoading} dataSource={rows} pagination={{pageSize:50,hideOnSinglePage:true}} scroll={{x:640}}
+   rowSelection={manage?{selectedRowKeys:sel,onChange:setSel,getCheckboxProps:(r:any)=>({disabled:!canPick(r)}),columnTitle:undefined}:undefined}
+   locale={{emptyText:tab==='team'?(manage?<span>No members yet — open <b>Add people</b></span>:'No members yet'):'Everyone is already on the team'}} columns={[
+   {title:'Member',render:(_:any,r:any)=><div className="pm-person"><span className="pm-av">{initials(r.name||'?')}</span><span><b>{r.name}</b><small>{r.designation||r.username}</small></span></div>},
+   {title:'Access',width:190,render:(_:any,r:any)=>r.companyWide?<Tag bordered={false} color="gold">Management · all projects</Tag>:r.onTeam?<Tag bordered={false} color="green">This project</Tag>
+     :r.hasLogin===false?(r.hasEmail?<Tag bordered={false}>No login · made on add</Tag>:<Tag bordered={false} color="red">No email in HR</Tag>):<Tag bordered={false} color="blue">Has login</Tag>},
+   ...(tab==='team'?[{title:'Sites',width:140,render:(_:any,r:any)=>r.sites.length?r.sites.join(', '):'All sites'},{title:'Since',width:120,render:(_:any,r:any)=>r.since?dayjs(r.since).format('DD MMM YYYY'):''}]:[]),
   ]}/>
-  {changed.length>0&&<div className="pm-team-save"><span>{adds.length?`${adds.length} to add`:''}{adds.length&&removes.length?' · ':''}{removes.length?`${removes.length} to remove`:''}</span>
-   <Button onClick={()=>setPick({})}>Undo</Button><Button type="primary" loading={busy} onClick={save}>Save team</Button></div>}
  </Card>;
 }
 

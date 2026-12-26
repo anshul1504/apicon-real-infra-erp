@@ -150,7 +150,10 @@ class Base(viewsets.ViewSet):
         return p
 
     def can(self, p, act):
-        return self.authz.check(R, act, entity_id=p.entity_id, project_id=p.pk).allowed
+        ok = self.authz.check(R, act, entity_id=p.entity_id, project_id=p.pk).allowed
+        if not ok and act == 'manage_team':  # project creators build teams too
+            ok = self.authz.check(R, 'create_draft', entity_id=p.entity_id, project_id=p.pk).allowed
+        return ok
 
 
 class ProjectMasterViewSet(Base):

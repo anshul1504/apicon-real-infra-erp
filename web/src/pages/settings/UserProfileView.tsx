@@ -10,6 +10,28 @@ import PageHeader from "../../components/PageHeader";
 import { initials } from "../../lib/nav";
 import type { Row } from "./settingsConfig";
 import { useState } from "react";
+import { App, Checkbox } from "antd";
+import { useQueryClient } from "@tanstack/react-query";
+import { api, errorText } from "../../lib/api";
+
+const EXTRA = [["projects", "Projects"], ["procurement", "Stores & purchase"], ["vendors", "Vendors"], ["contracts", "Work & contractors"], ["quality", "Quality"],
+  ["sales", "Sales & billing"], ["accounts", "Accounts"], ["labour", "Labour"], ["assets", "Assets"], ["plant", "Plant & machinery"], ["security", "Security & reception"],
+  ["policies", "Insurance & policies"], ["hr", "HR"], ["settings", "Settings"]];
+
+/** Modules come from the designation; anything more is given here, on request, by an organisation admin. */
+function ExtraModules({ user }: { user: Row }) {
+  const { me } = useCtx(); const { message } = App.useApp(); const qc = useQueryClient();
+  const admin = (me?.roles ?? []).some((r: string) => ["SUPER_ADMIN", "ORG_ADMIN"].includes(r));
+  const [v, setV] = useState<string[]>(user.extra_modules ?? []), [busy, setBusy] = useState(false);
+  const dirty = [...v].sort().join() !== [...(user.extra_modules ?? [])].sort().join();
+  const save = async () => { setBusy(true); try { await api(`/settings/users/${user.id}`, { method: "PATCH", body: { extra_modules: v, expectedVersion: user.version } }); message.success("Access updated — applies at next page load"); qc.invalidateQueries(); } catch (e) { message.error(errorText(e)); } finally { setBusy(false); } };
+  return <Card className="card" title={<Space><SafetyCertificateOutlined />Extra modules</Space>} style={{ marginTop: 20 }}
+    extra={admin && dirty && <Button type="primary" size="small" loading={busy} onClick={save}>Save</Button>}>
+    <Typography.Text type="secondary" style={{ fontSize: 12, display: "block", marginBottom: 8 }}>Beyond the designation. The person also needs a role for the module.</Typography.Text>
+    <Checkbox.Group disabled={!admin} value={v} onChange={(x) => setV(x as string[])} style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6 }}
+      options={EXTRA.map(([value, label]) => ({ value, label }))} />
+  </Card>;
+}
 import AccessScope from "../../components/AccessScope";
 
 function state(row: Row) {
@@ -38,6 +60,7 @@ export default function UserProfileView({ user, assignments, projects, sites, lo
         <Card className="card profile-info-card" title={<Space><UserOutlined />Account information</Space>} extra={user.permissions.edit && <Button type="text" icon={<EditOutlined />} aria-label="Edit account information" onClick={() => nav(`${base}/edit`)} />}>
           <Descriptions layout="vertical" column={1} colon={false}><Descriptions.Item label="Full name">{name}</Descriptions.Item><Descriptions.Item label="Username">{user.username}</Descriptions.Item><Descriptions.Item label="Work email">{user.email}</Descriptions.Item><Descriptions.Item label="Mobile">{user.mobile || <Typography.Text type="secondary">Not added</Typography.Text>}</Descriptions.Item><Descriptions.Item label="Job title">{user.job_title || "Not added"}</Descriptions.Item><Descriptions.Item label="Language">{user.preferred_language === "hi" ? "Hindi" : "English"}</Descriptions.Item></Descriptions>
         </Card>
+        {!user.is_superuser && <ExtraModules key={user.version} user={user} />}
         {user.bio && <Card className="card" title="About" style={{marginTop:20}}><Typography.Paragraph style={{whiteSpace:"pre-wrap"}}>{user.bio}</Typography.Paragraph></Card>}
         <Card className="card profile-info-card" title={<Space><CalendarOutlined />Account activity</Space>} style={{marginTop:20}}><Descriptions layout="vertical" column={1} colon={false}><Descriptions.Item label="Joined">{dayjs(user.date_joined).format("DD MMM YYYY")}</Descriptions.Item><Descriptions.Item label="Last sign-in">{user.last_login ? dayjs(user.last_login).format("DD MMM YYYY · hh:mm A") : "Not signed in yet"}</Descriptions.Item></Descriptions></Card>
       </Col>

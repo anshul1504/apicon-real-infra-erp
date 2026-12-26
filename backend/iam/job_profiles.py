@@ -116,7 +116,7 @@ def allowed_modules(user, roles):
     from hr.models import Employee
     d = Employee.objects.filter(user=user).exclude(status__in=['cancelled', 'rejected']).values_list('designation', flat=True).first()
     if d is None: return None
-    return PROFILE_MODULES.get(suggest(d, user.org_id), {'hr'})
+    return set(PROFILE_MODULES.get(suggest(d, user.org_id), {'hr'})) | set(getattr(user, 'extra_modules', None) or [])
 
 
 def blocked_resource_groups(allowed):

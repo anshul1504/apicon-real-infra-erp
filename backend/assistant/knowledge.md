@@ -1152,3 +1152,4 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - The form asks only "Site (where it is needed)" — the project is taken from the site. Projects with no sites appear by name.
 - Each quantity has a unit dropdown (default = item's base unit). If the unit has no conversion yet, the form asks "1 <unit> = ? <base unit>" once; that size is saved as the item's conversion and used for issues and stock.
 - Each material line also has optional Size (Length × Width × Thickness, mm), Grade (pick M30, Fe 500D, E250, OPC 53 … or type any) and a 📎 attach button (photo / drawing / spec). Files picked on a line are saved to the request's Attachments as "L<line no> · <file name>".
+- Extra access on request: an organisation admin opens Settings › Users › the person › "Extra modules" and ticks the module (e.g. Plant). It adds to the designation's modules; the person also needs a role for that module. HR cannot give extra modules.

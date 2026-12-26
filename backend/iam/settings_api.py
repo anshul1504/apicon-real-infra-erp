@@ -109,6 +109,7 @@ class UserIn(serializers.Serializer):
     preferred_language = serializers.ChoiceField(choices=["en", "hi"], default="en")
     is_active = serializers.BooleanField(default=True)
     initialPassword = serializers.CharField(min_length=8, max_length=128, required=False, write_only=True)
+    extra_modules = serializers.ListField(child=serializers.ChoiceField(choices=["procurement", "vendors", "projects", "contracts", "quality", "sales", "accounts", "hr", "labour", "assets", "plant", "security", "policies", "settings"]), required=False)
 
 class AssignmentIn(serializers.Serializer):
     user = serializers.UUIDField()
@@ -225,6 +226,7 @@ class SettingsViewSet(viewsets.ViewSet):
             result["last_login"] = obj.last_login.isoformat() if obj.last_login else None
             result["date_joined"] = obj.date_joined.isoformat()
             result["must_change_password"] = obj.must_change_password
+            result["extra_modules"] = list(obj.extra_modules or [])
             result["temp_password_expires_at"] = obj.temp_password_expires_at.isoformat() if obj.temp_password_expires_at else None
         if self.kind == "assignments":
             result.update(projects=[str(v) for v in obj.projects.values_list("pk", flat=True)],
@@ -321,6 +323,8 @@ class SettingsViewSet(viewsets.ViewSet):
         s = SCHEMAS[self.kind](data=raw, partial=obj is not None)
         s.is_valid(raise_exception=True)
         data = dict(s.validated_data)
+        if "extra_modules" in data and getattr(self, "hr_only", False) and list(data["extra_modules"]) != list(getattr(obj, "extra_modules", []) or []):
+            raise Forbidden("Extra module access is given by an organisation administrator.")
         # Validate the complete candidate, including existing values for PATCH.
         def value(key, default=None): return data.get(key, getattr(obj, key, default) if obj else default)
         k = self.kind

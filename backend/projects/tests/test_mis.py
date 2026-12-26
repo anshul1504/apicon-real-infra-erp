@@ -12,7 +12,7 @@ def test_portfolio_is_role_scoped_and_closed_projects_are_excluded_from_totals(s
     ProjectProfile.objects.update_or_create(project=sky, defaults={'contract_value': 1000})
     ProjectProfile.objects.update_or_create(project=met, defaults={'contract_value': 500})
     pm = client_for('pm.sky').get('/api/v1/projects-mis').data
-    assert [r['code'] for r in pm['rows']] == ['SKY'] and pm['totals']['contractValue'] == '1000'
+    assert [r['code'] for r in pm['rows']] == ['SKY'] and pm['commercialHidden'] is True and pm['rows'][0]['contractValue'] is None  # client rule: PM does not see contract value
     mg = client_for('mgmt').get('/api/v1/projects-mis').data
     assert {'SKY', 'MET'} <= {r['code'] for r in mg['rows']} and 'GRN' not in {r['code'] for r in mg['rows']}
     assert mg['totals']['contractValue'] == '1500' and mg['rules']['scope']

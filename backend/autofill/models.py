@@ -70,7 +70,7 @@ class FormTemplate(models.Model):
     updated_at = models.DateTimeField(auto_now=True)
 
 
-IMPORT_KINDS = ['items', 'labour_workers']
+IMPORT_KINDS = ['items', 'labour_workers', 'vendor_prices']
 
 
 class ImportJob(models.Model):

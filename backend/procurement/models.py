@@ -1183,3 +1183,33 @@ class FreeIssueReconLine(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=['reconciliation', 'item'], name='free_issue_recon_line_unique'),
                        models.CheckConstraint(condition=models.Q(theoretical_qty__gte=0), name='free_issue_recon_line_valid')]
+
+
+class VendorPrice(models.Model):
+    """⭐ Vendor price list: a vendor's agreed / offered rate for an item, valid for a period. Reference rate for buyers
+    (comparison, RFQ shortlisting, PO check) — not a purchase document; posted rate history (MaterialRate) stays separate."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    org = models.ForeignKey('core.Organisation', on_delete=models.PROTECT, related_name='+')
+    vendor = models.ForeignKey('vendors.Vendor', on_delete=models.CASCADE, related_name='prices')
+    item = models.ForeignKey(Item, on_delete=models.CASCADE, related_name='vendor_prices')
+    uom = models.ForeignKey(Uom, on_delete=models.PROTECT, related_name='+')
+    rate = models.DecimalField(max_digits=18, decimal_places=2)  # INR per uom, before GST
+    gst_pct = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    brand = models.CharField(max_length=120, blank=True)
+    min_qty = models.DecimalField(max_digits=18, decimal_places=3, null=True, blank=True)
+    lead_days = models.PositiveIntegerField(null=True, blank=True)
+    valid_from = models.DateField()
+    valid_to = models.DateField(null=True, blank=True)
+    remarks = models.CharField(max_length=300, blank=True)
+    source = models.CharField(max_length=20, default='manual')  # manual / import
+    is_active = models.BooleanField(default=True)
+    version = models.PositiveIntegerField(default=1)
+    created_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, related_name='+', null=True)
+    updated_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, related_name='+', null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['item__name', 'rate']
+        indexes = [models.Index(fields=['org', 'item']), models.Index(fields=['org', 'vendor'])]
+        constraints = [models.CheckConstraint(condition=models.Q(rate__gt=0), name='vendor_price_rate_pos')]

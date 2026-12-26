@@ -111,6 +111,7 @@ import MobileAppControl from "./pages/settings/MobileAppControl";
 import ModuleHome from "./pages/ModuleHome";
 import {SecurityDashboard,Visitors as SecVisitors,Vehicles as SecVehicles,Roster as SecRoster,Patrol as SecPatrol,PatrolScanPage,Incidents as SecIncidents,IncidentDetail as SecIncidentDetail,Posts as SecPosts,Guards as SecGuards} from "./pages/security/Security";
 import ItemMaster from "./pages/procurement/ItemMaster";
+import VendorPrices from "./pages/procurement/VendorPrices";
 import {Reception as SecReception,Courier as SecCourier,MyVisitors} from "./pages/security/Reception";
 import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
 import ComingSoon from "./pages/ComingSoon";
@@ -713,6 +714,7 @@ export default function App() {
                 <Route path="/security/dashboard" element={<SecurityDashboard/>}/>
                 <Route path="/security/visitors" element={<SecVisitors/>}/>
                 <Route path="/procurement/items" element={<ItemMaster/>}/>
+                <Route path="/procurement/vendor-prices" element={<VendorPrices/>}/>
                 <Route path="/security/reception" element={<SecReception/>}/>
                 <Route path="/security/courier" element={<SecCourier/>}/>
                 <Route path="/my-visitors" element={<MyVisitors/>}/>

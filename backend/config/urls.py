@@ -17,7 +17,7 @@ from meetings import api as meet_api
 from iam import auth_api, settings_api, profile_api, foundation_api, access_api
 from masters import api as masters_api
 from procurement import api as proc_api
-from procurement import free_issue_api, mis_api, consumption_api, rate_history_api, material_report_api, vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
+from procurement import vendor_price_api, free_issue_api, mis_api, consumption_api, rate_history_api, material_report_api, vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
 
@@ -121,6 +121,7 @@ router.register("gate-entries", receipt_api.GateViewSet, basename="gate-entry")
 router.register("goods-receipts", receipt_api.ReceiptViewSet, basename="goods-receipt")
 router.register("items", masters_api.ItemViewSet, basename="item")
 router.register("item-master", masters_item_api.ItemMasterViewSet, basename="item-master")
+router.register("vendor-prices", vendor_price_api.VendorPriceViewSet, basename="vendor-prices")
 router.register("uoms", masters_api.UomViewSet, basename="uom")
 router.register("warehouses", masters_api.WarehouseViewSet, basename="warehouse")
 router.register("projects", masters_api.ProjectViewSet, basename="project")

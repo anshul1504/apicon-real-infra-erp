@@ -103,7 +103,7 @@ export function MissingAsk({ items, onClose }: { items: { field: string; questio
 const STATUS_COLOR: Record<string, string> = { valid: "green", created: "green", error: "red", failed: "red", duplicate: "default" };
 
 /** AUTO-02 spreadsheet import: template → dry run (per-row errors, nothing written) → import valid rows → re-run corrected file safely. */
-export function ImportButton({ kind, projectId, label = "Import", onDone }: { kind: "items" | "labour_workers"; projectId?: string; label?: string; onDone?: () => void }) {
+export function ImportButton({ kind, projectId, label = "Import", onDone }: { kind: "items" | "labour_workers" | "vendor_prices"; projectId?: string; label?: string; onDone?: () => void }) {
   const { message } = App.useApp();
   const [open, setOpen] = useState(false), [file, setFile] = useState<File>(), [job, setJob] = useState<any>(), [busy, setBusy] = useState(false), [error, setError] = useState("");
   const reset = () => { setFile(undefined); setJob(undefined); setError(""); };

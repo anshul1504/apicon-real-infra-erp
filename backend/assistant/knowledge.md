@@ -67,6 +67,14 @@ If a user asks for something not live yet, say which phase it is planned for.
 - Every list shows **S.No.** as the first column (continues across pages) and the total ("1–100 of 460"). Rows per page: 20 / 50 / 100 / 200 / 500 / 1000.
 - Lists always load the complete data — the screen fetches every page from the server, so nothing stops at the first 50 rows.
 
+## Vendor price list (Procurement & Stores → Masters → Vendor price list, `/procurement/vendor-prices`)
+- Each vendor's rate for an item: rate before GST per unit, GST %, brand, minimum order qty, delivery days, valid from / to, remarks.
+- The cheapest running rate of every item has a 👑 crown; "Cheapest only" shows just those. Click a rate to compare all vendors for that item (+% above best) and see the last ordered PO rate.
+- A new rate for the same vendor + item that starts later automatically ends the old one the day before; an overlapping earlier rate is refused.
+- Status filter: Current / Upcoming / Expired / Inactive / All; filters for category (Civil / Mechanical) and vendor.
+- Import from Excel (columns: vendor, item, rate, unit, gst, brand, validfrom, validto, remarks — "1029/-" style rates are understood) and Export.
+- Who: procurement buyer and vendor admin add / edit; procurement approver deactivates (with reason) or deletes; stores, project managers, planners, finance, management and auditor can view. Every change is in the history.
+
 ## Item master (Procurement & Stores → Item master, `/procurement/items`)
 - One list of every material, tool and consumable: code, name, category (**Civil** or **Mechanical**), unit, HSN, batch/heat tracking.
 - Filters: Status (Active / Inactive / All), Category, Unit, HSN (Missing / Filled) and search; applied filters show as chips with **Clear all**. Tiles: active items, per category, HSN missing, inactive. **Export** to Excel (CSV), **Import** from Excel.

@@ -98,6 +98,14 @@ ROLES['STORE_KEEPER'][4]['item'] = ('entity', VIEW + ['create', 'edit'])
 ROLES['PROCUREMENT_BUYER'][4]['item'] = ('entity', VIEW + ['create', 'edit'])
 ROLES['STORE_CHECKER'][4]['item'] = ('entity', VIEW + ['edit', 'deactivate'])
 ROLES['PROCUREMENT_APPROVER'][4]['item'] = ('entity', VIEW + ['edit', 'deactivate'])
+# ⭐ Vendor price list: buyers / vendor admin keep rates; approver deactivates or deletes; stores, project controls,
+# finance, management and auditor read them; org admin administers.
+ROLES['PROCUREMENT_BUYER'][4]['vendor_price'] = ('entity', VIEW + ['create', 'edit'])
+ROLES['VENDOR_ADMIN'][4]['vendor_price'] = ('entity', VIEW + ['create', 'edit'])
+ROLES['PROCUREMENT_APPROVER'][4]['vendor_price'] = ('entity', VIEW + ['edit', 'deactivate', 'delete'])
+ROLES['ORG_ADMIN'][4]['vendor_price'] = ('entity', VIEW + ['administer'])
+for _c in ['STORE_KEEPER', 'STORE_CHECKER', 'PROJECT_MANAGER', 'PMO_PLANNER', 'AP_AR_MAKER', 'FINANCE_CHECKER', 'MANAGEMENT_VIEWER', 'AUDITOR']:
+    ROLES[_c][4].setdefault('vendor_price', ('entity', VIEW))
 ROLES['PROCUREMENT_BUYER'][4]['purchase_order'] = ('project', DRAFT + ['close'])
 for code in ['QA_INSPECTOR','QA_LEAD']:
     ROLES[code][4]['stock_lot'] = ('project', VIEW)

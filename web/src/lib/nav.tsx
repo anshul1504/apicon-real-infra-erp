@@ -47,6 +47,7 @@ export const NAV: NavSection[] = [
     { key: "/procurement", module: "procurement", label: "Procurement & Stores", icon: <ShoppingCartOutlined />, phase: "Live", color: "#465AA3",
       desc: "Material requests, indents, RFQs, POs, GRN and stock", children: [
       { key: "/procurement/items", label: "Item master", ready: true, group: "Masters", srs: "⭐" },
+      { key: "/procurement/vendor-prices", label: "Vendor price list", ready: true, group: "Masters", srs: "⭐" },
       { key: "/procurement/material-requests", label: "Material Requests", ready: true, group: "Requisition", srs: "PR-01" },
       { key: "/procurement/indents", label: "Indents", ready: true, group: "Requisition", srs: "PR-02" },
       { key: "/procurement/rfqs", label: "Requests for Quotation", ready: true, group: "Purchasing", srs: "PR-03" },

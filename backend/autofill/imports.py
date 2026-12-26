@@ -165,7 +165,60 @@ class WorkerKind:
         return w.pk, w.document_no
 
 
-KINDS = {'items': ItemKind(), 'labour_workers': WorkerKind()}
+class VendorPriceKind:
+    label = 'Vendor price list'
+    columns = [('vendor', True, 'Vendor legal name, GSTIN or vendor number'), ('item', True, 'Item code or exact item name'),
+               ('rate', True, 'Rate in ₹ before GST, e.g. 1029 or 1029/-'), ('unit', False, 'Unit code; blank = item base unit'),
+               ('gst', False, 'GST %, e.g. 18'), ('brand', False, 'Make / brand quoted'), ('validfrom', False, 'Date; blank = today'),
+               ('validto', False, 'Date; blank = open'), ('remarks', False, '')]
+    sensitive = []
+
+    def allowed(self, user, authz, job):
+        return any(r == 'vendor_price' and a in ('create', 'administer') for (_ro, r, a) in authz.grants)
+
+    def create(self, user, authz, job, r):
+        from django.db.models import Q
+        from django.utils import timezone
+        from masters.models import Item, Uom
+        from procurement.models import VendorPrice
+        from procurement.vendor_price_api import parse_rate, supersede
+        from vendors.models import Vendor
+        errs, org = {}, user.org
+        v = (r.get('vendor') or '').strip()
+        vendor = Vendor.objects.filter(Q(legal_name__iexact=v) | Q(gstin__iexact=v) | Q(document_no__iexact=v) | Q(trade_name__iexact=v), org=org).exclude(status='rejected').first() if v else None
+        if not vendor: errs['vendor'] = ['Unknown vendor' if v else 'Required']
+        i = (r.get('item') or '').strip()
+        item = (Item.objects.filter(org=org, code__iexact=i, is_active=True).first() or Item.objects.filter(org=org, name__iexact=i, is_active=True).first()) if i else None
+        if not item: errs['item'] = ['Unknown item' if i else 'Required']
+        rate = parse_rate(r.get('rate'))
+        if not rate: errs['rate'] = ['Not a rate']
+        uom = item.base_uom if item else None
+        if r.get('unit'):
+            uom = Uom.objects.filter(org=org, code__iexact=r['unit'], is_active=True).first()
+            if not uom: errs['unit'] = ['Unknown unit']
+        gst = None
+        if r.get('gst'):
+            try:
+                gst = Decimal(str(r['gst']).replace('%', '').strip())
+                if not (0 <= gst <= 28): raise InvalidOperation
+            except (InvalidOperation, ValueError): errs['gst'] = ['0–28']
+        vf = vt = None
+        try: vf = _date(r.get('validfrom'))
+        except DomainError: errs['validfrom'] = ['Invalid date']
+        try: vt = _date(r.get('validto'))
+        except DomainError: errs['validto'] = ['Invalid date']
+        vf = vf or timezone.localdate()
+        if vt and vt < vf: errs['validto'] = ['Before valid from']
+        if errs: raise DomainError('Row has errors', field_errors=errs)
+        if VendorPrice.objects.filter(org=org, vendor=vendor, item=item, uom=uom, rate=rate, is_active=True).filter(Q(valid_to__isnull=True) | Q(valid_to__gte=vf)).exists():
+            raise Exists(f'{vendor.legal_name} · {item.code}')
+        supersede(org, vendor, item, uom, vf, user)
+        p = VendorPrice.objects.create(org=org, vendor=vendor, item=item, uom=uom, rate=rate, gst_pct=gst, brand=(r.get('brand') or '')[:120],
+                                       valid_from=vf, valid_to=vt, remarks=(r.get('remarks') or '')[:300], source='import', created_by=user, updated_by=user)
+        return p.pk, f'{item.code} · {vendor.legal_name[:40]}'
+
+
+KINDS = {'items': ItemKind(), 'labour_workers': WorkerKind(), 'vendor_prices': VendorPriceKind()}
 
 
 def template_csv(kind):

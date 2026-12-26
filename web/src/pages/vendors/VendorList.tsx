@@ -1,7 +1,7 @@
-import { Button, Card, Input, Select, Tag, Tooltip } from "antd";
-import { Table } from "../../components/DataTable";
-import { BankOutlined, CheckCircleFilled, DownloadOutlined, PlusOutlined, SearchOutlined, StopOutlined } from "@ant-design/icons";
-import { useQuery } from "@tanstack/react-query";
+import { Button, Card, Form, Input, Select, Tag, Tooltip } from "antd";
+import { Table, type BulkAction } from "../../components/DataTable";
+import { BankOutlined, CheckCircleFilled, CheckOutlined, DownloadOutlined, PlusOutlined, SearchOutlined, SendOutlined, StopOutlined, TagsOutlined, UndoOutlined } from "@ant-design/icons";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../../lib/api";
 import { useCtx } from "../../lib/context";
@@ -33,6 +33,28 @@ export default function VendorList() {
   const cats = useQuery({ queryKey: ["vendor-cats"], queryFn: () => api<any[]>("/vendors/categories") });
   const rows = list.data?.items ?? [];
   const canCreate = !!me?.roles.some((r) => r === "VENDOR_ADMIN" || r === "SUPER_ADMIN");
+  const has = (...rs: string[]) => !!me?.roles.some((r) => r === "SUPER_ADMIN" || rs.includes(r));
+  const qc = useQueryClient();
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["vendors"] }); qc.invalidateQueries({ queryKey: ["vendors-summary"] }); };
+  const move = (x: any, action: string, note = "") => api(`/vendors/${x.id}/transitions`, { method: "POST", body: { action, note, expectedVersion: x.version } });
+  const reason = <Form.Item name="note" label="Reason" rules={[{ required: true, message: "Write the reason" }]}><Input.TextArea rows={2} maxLength={300} /></Form.Item>;
+  // bulk on ticked vendors — role-wise; the server checks every vendor again
+  const bulk: BulkAction<any>[] = [
+    ...(has("VENDOR_ADMIN") ? [
+      { key: "cat", label: "Add category", icon: <TagsOutlined />, when: (x: any) => !["in_review", "rejected"].includes(x.status),
+        run: (x: any, v: any) => api(`/vendors/${x.id}`, { method: "PATCH", body: { categoryIds: [...new Set([...(x.categoryIds ?? []), ...v.categoryIds])], expectedVersion: x.version } }),
+        form: <Form.Item name="categoryIds" label="Categories to add" rules={[{ required: true, message: "Choose at least one" }]}>
+          <Select mode="multiple" options={(cats.data ?? []).map((c: any) => ({ value: String(c.id), label: c.name }))} /></Form.Item> },
+      { key: "submit", label: "Submit for review", icon: <SendOutlined />, when: (x: any) => ["draft", "returned"].includes(x.status), confirm: "Send the selected drafts to compliance review?",
+        run: (x: any) => move(x, "submit") },
+    ] : []),
+    ...(has("PROCUREMENT_APPROVER") ? [{ key: "approve", label: "Approve", icon: <CheckOutlined />, when: (x: any) => x.status === "in_review", confirm: "Approve the selected vendors?",
+      run: (x: any) => move(x, "approve") }] : []),
+    ...(has("VENDOR_ADMIN", "PROCUREMENT_APPROVER") ? [
+      { key: "block", label: "Block", icon: <StopOutlined />, danger: true, when: (x: any) => x.status === "active", form: reason, run: (x: any, v: any) => move(x, "block", v.note) },
+      { key: "unblock", label: "Unblock", icon: <UndoOutlined />, when: (x: any) => x.status === "blocked", form: reason, run: (x: any, v: any) => move(x, "unblock", v.note) },
+    ] : []),
+  ];
 
   return (
     <>
@@ -64,7 +86,7 @@ export default function VendorList() {
           <Select allowClear placeholder="All statuses" value={f.status || undefined} onChange={(v) => set("status", v ?? "")} style={{ width: 170 }}
             options={["draft", "in_review", "returned", "active", "blocked", "rejected"].map((s) => ({ value: s, label: label(s) }))} />
         </div>
-        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={list.isLoading} dataSource={rows} scroll={{ x: 1180 }}
+        <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" bulk={bulk} onBulkDone={refresh} loading={list.isLoading} dataSource={rows} scroll={{ x: 1180 }}
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
           locale={{ emptyText: f.q || f.status || f.type || f.category ? "No vendors match these filters" : "No vendors yet" }}
           columns={[

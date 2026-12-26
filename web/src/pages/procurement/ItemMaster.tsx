@@ -3,7 +3,7 @@
 import { useState } from "react";
 import dayjs from "dayjs";
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Select, Space, Switch, Tag, Timeline } from "antd";
-import { Table } from "../../components/DataTable";
+import { Table, type BulkAction } from "../../components/DataTable";
 import { DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, newKey } from "../../lib/api";
@@ -126,6 +126,27 @@ export default function ItemMaster() {
   ];
   const clearAll = () => { setStatus("active"); setCat(undefined); setUom(undefined); setHsn(undefined); setText(""); };
   const refresh = () => { qc.invalidateQueries({ queryKey: ["item-master-list"] }); qc.invalidateQueries({ queryKey: ["items"] }); };
+  // bulk on ticked rows — only what this role may do; the server checks each row again
+  const patch = (x: any, body: any) => api(`${A}/${x.id}`, { method: "PATCH", body: { ...body, expectedVersion: x.version } });
+  const bulk: BulkAction<any>[] = [
+    ...(perms.edit ? [
+      { key: "cat", label: "Set category", icon: <EditOutlined />, run: (x: any, v: any) => patch(x, { categoryId: v.categoryId }),
+        form: <Form.Item name="categoryId" label="Category" rules={[{ required: true, message: "Choose" }]}><Select showSearch optionFilterProp="label" options={(meta?.categories ?? []).map((c: any) => ({ value: c.value, label: c.label }))} /></Form.Item> },
+      { key: "uom", label: "Set unit", run: (x: any, v: any) => patch(x, { baseUomId: v.baseUomId }),
+        form: <Form.Item name="baseUomId" label="Unit" extra="Items already used keep their unit" rules={[{ required: true, message: "Choose" }]}><Select showSearch optionFilterProp="label" options={meta?.uoms ?? []} /></Form.Item> },
+      { key: "hsn", label: "Set HSN", run: (x: any, v: any) => patch(x, { hsn: v.hsn }),
+        form: <Form.Item name="hsn" label="HSN" rules={[{ required: true, pattern: /^\s*(\d\s*){4,8}$/, message: "4–8 digits" }]}><Input inputMode="numeric" maxLength={10} /></Form.Item> },
+    ] : []),
+    ...(perms.deactivate ? [
+      { key: "off", label: "Deactivate", icon: <StopOutlined />, danger: true, when: (x: any) => x.active,
+        run: (x: any, v: any) => api(`${A}/${x.id}/deactivate`, { method: "POST", body: { reason: v.reason, expectedVersion: x.version } }),
+        form: <Form.Item name="reason" label="Reason" rules={[{ required: true, message: "Write why" }]}><Input.TextArea rows={2} maxLength={300} /></Form.Item> },
+      { key: "on", label: "Reactivate", icon: <UndoOutlined />, when: (x: any) => !x.active,
+        run: (x: any) => api(`${A}/${x.id}/reactivate`, { method: "POST", body: { expectedVersion: x.version } }) },
+    ] : []),
+    ...(perms.delete ? [{ key: "del", label: "Delete", icon: <DeleteOutlined />, danger: true, confirm: "Delete the selected items for good? Items already used are kept.",
+      run: (x: any) => api(`${A}/${x.id}`, { method: "DELETE" }) }] : []),
+  ];
   return <Space direction="vertical" className="full-width">
     <PageHeader title="Item master" sub="Every material, tool and consumable the company buys or stocks — one code, one unit, one category"
       crumbs={[{ label: "Procurement & Stores", to: "/procurement" }, { label: "Item master" }]}
@@ -159,7 +180,7 @@ export default function ItemMaster() {
             <Button size="small" type="link" onClick={clearAll}>Clear all</Button></div>}
         </div>
       </RegisterToolbar>
-      <Table rowKey="id" size="middle" loading={r.isLoading} dataSource={meta?.items ?? []} pagination={{ defaultPageSize: 50, showSizeChanger: true, hideOnSinglePage: true }}
+      <Table rowKey="id" size="middle" bulk={bulk} onBulkDone={refresh} loading={r.isLoading} dataSource={meta?.items ?? []} pagination={{ defaultPageSize: 50, showSizeChanger: true, hideOnSinglePage: true }}
         onRow={(x) => ({ onClick: () => setOpen(x.id), style: { cursor: "pointer" } })} scroll={{ x: 760 }}
         locale={{ emptyText: <Empty description={perms.create ? "No items — add one or import the Excel" : "No items match"} /> }}
         columns={[

@@ -2736,5 +2736,8 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 
 /* Export on register tables (components/DataTable) */
 .data-table-tools{display:flex;justify-content:flex-end;margin:0 0 8px}
+.data-table-sel{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px;padding:6px 10px;background:#EEF1FA;border:1px solid #D5DBF0;border-radius:8px}
+.data-table-sel>b{color:#465AA3;font-weight:600;font-size:13px}
+.data-table-sel>.ant-btn:last-child{margin-left:auto}
 
 .ant-table .sno-col{color:#4D5765;font-variant-numeric:tabular-nums}

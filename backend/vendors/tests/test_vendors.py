@@ -105,3 +105,16 @@ def test_stale_version_and_idempotent_create(seeded, client_for):
     assert r1.status_code == r2.status_code == 201 and r1.data["id"] == r2.data["id"]
     stale = va.patch(f"/api/v1/vendors/{r1.data['id']}", {"expectedVersion": 99, "city": "Mumbai"}, format="json")
     assert stale.status_code == 409 and stale.data["code"] == "STALE_VERSION"
+
+
+def test_list_rows_carry_version_and_category_ids_for_bulk(seeded, client_for):
+    """Bulk actions on the vendor list (add category, submit, block) send each row's version and keep its categories."""
+    from masters.models import ItemCategory
+    va = client_for("vendor.admin")
+    cat = ItemCategory.objects.first()
+    r = va.post("/api/v1/vendors", _payload(categoryIds=[str(cat.pk)]), format="json")
+    assert r.status_code == 201, r.data
+    row = next(x for x in va.get("/api/v1/vendors?limit=200").data["items"] if x["id"] == r.data["id"])
+    assert row["version"] == r.data["version"] and row["categoryIds"] == [str(cat.pk)] and row["pan"] == "AAHFN1111A"
+    p = va.patch(f"/api/v1/vendors/{row['id']}", {"categoryIds": row["categoryIds"], "expectedVersion": row["version"]}, format="json")
+    assert p.status_code == 200, p.data

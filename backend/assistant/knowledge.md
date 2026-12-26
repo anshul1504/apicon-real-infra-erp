@@ -66,6 +66,11 @@ If a user asks for something not live yet, say which phase it is planned for.
 ## Tables everywhere
 - Every list shows **S.No.** as the first column (continues across pages) and the total ("1–100 of 460"). Rows per page: 20 / 50 / 100 / 200 / 500 / 1000.
 - Lists always load the complete data — the screen fetches every page from the server, so nothing stops at the first 50 rows.
+- **Select rows**: every register has a checkbox column. The header box ticks the page; its arrow menu has "Select all N rows" (every row across pages), "Invert" and "Clear". With rows ticked a blue bar shows "N selected", **Export selected** and the bulk actions your role allows.
+- Bulk actions are role-wise and every row is checked again on the server; rows that don't qualify are skipped (the button shows how many qualify, e.g. "Block (3)"). At the end a note says how many were done and why any failed.
+  - Item master: Set category / Set unit / Set HSN (store keeper, buyer), Deactivate with reason / Reactivate (store checker, procurement approver), Delete unused items (admin).
+  - Vendor price list: Set valid till, Set GST % (buyer, vendor admin), Deactivate / Reactivate (procurement approver), Delete.
+  - Vendor database: Add category, Submit drafts for review (vendor admin), Approve in-review vendors (procurement approver), Block / Unblock with reason (vendor admin, procurement approver).
 
 ## Vendor price list (Procurement & Stores → Masters → Vendor price list, `/procurement/vendor-prices`)
 - Each vendor's rate for an item: rate before GST per unit, GST %, brand, minimum order qty, delivery days, valid from / to, remarks.

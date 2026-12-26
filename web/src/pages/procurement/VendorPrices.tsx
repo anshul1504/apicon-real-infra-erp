@@ -3,7 +3,7 @@
 import { useState } from "react";
 import dayjs from "dayjs";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Drawer, Empty, Form, Input, InputNumber, Modal, Popconfirm, Radio, Select, Space, Tag, Timeline } from "antd";
-import { Table } from "../../components/DataTable";
+import { Table, type BulkAction } from "../../components/DataTable";
 import { CrownOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, newKey } from "../../lib/api";
@@ -142,6 +142,24 @@ export default function VendorPrices() {
   ];
   const clearAll = () => { setStatus("current"); setCat(undefined); setVendor(undefined); setBest(false); setText(""); };
   const refresh = () => qc.invalidateQueries({ queryKey: ["vendor-prices"] });
+  const patch = (x: any, body: any) => api(`${A}/${x.id}`, { method: "PATCH", body: { ...body, expectedVersion: x.version } });
+  const bulk: BulkAction<any>[] = [
+    ...(perms.edit ? [
+      { key: "till", label: "Set valid till", icon: <EditOutlined />, run: (x: any, v: any) => patch(x, { validTo: v.validTo ? v.validTo.format("YYYY-MM-DD") : null }),
+        form: <Form.Item name="validTo" label="Valid till" extra="Leave blank = open-ended"><DatePicker format="DD-MM-YYYY" className="full-width" /></Form.Item> },
+      { key: "gst", label: "Set GST %", run: (x: any, v: any) => patch(x, { gstPct: v.gstPct }),
+        form: <Form.Item name="gstPct" label="GST %" rules={[{ required: true, message: "Choose" }]}><Radio.Group optionType="button" buttonStyle="solid" options={[0, 5, 12, 18, 28].map((g) => ({ value: g, label: `${g}%` }))} /></Form.Item> },
+    ] : []),
+    ...(perms.deactivate ? [
+      { key: "off", label: "Deactivate", icon: <StopOutlined />, danger: true, when: (x: any) => x.active,
+        run: (x: any, v: any) => api(`${A}/${x.id}/deactivate`, { method: "POST", body: { reason: v.reason, expectedVersion: x.version } }),
+        form: <Form.Item name="reason" label="Reason" rules={[{ required: true, message: "Write why" }]}><Input.TextArea rows={2} maxLength={300} placeholder="e.g. vendor withdrew the offer" /></Form.Item> },
+      { key: "on", label: "Reactivate", icon: <UndoOutlined />, when: (x: any) => !x.active,
+        run: (x: any) => api(`${A}/${x.id}/reactivate`, { method: "POST", body: { expectedVersion: x.version } }) },
+    ] : []),
+    ...(perms.delete ? [{ key: "del", label: "Delete", icon: <DeleteOutlined />, danger: true, confirm: "Delete the selected rates for good?",
+      run: (x: any) => api(`${A}/${x.id}`, { method: "DELETE" }) }] : []),
+  ];
   return <Space direction="vertical" className="full-width">
     <PageHeader title="Vendor price list" sub="Each vendor's rate per item with validity — cheapest running rate marked, compare before RFQ or PO"
       crumbs={[{ label: "Procurement & Stores", to: "/procurement" }, { label: "Vendor price list" }]}
@@ -175,7 +193,7 @@ export default function VendorPrices() {
             <Button size="small" type="link" onClick={clearAll}>Clear all</Button></div>}
         </div>
       </RegisterToolbar>
-      <Table rowKey="id" size="middle" loading={r.isLoading} dataSource={rows} pagination={{ defaultPageSize: 50, hideOnSinglePage: true }} noExport
+      <Table rowKey="id" size="middle" bulk={bulk} onBulkDone={refresh} loading={r.isLoading} dataSource={rows} pagination={{ defaultPageSize: 50, hideOnSinglePage: true }} noExport
         onRow={(x) => ({ onClick: () => setOpen(x.id), style: { cursor: "pointer" } })} scroll={{ x: 980 }}
         locale={{ emptyText: <Empty description={perms.create ? "No rates — add one or import the Excel" : "No rates match"} /> }}
         columns={[

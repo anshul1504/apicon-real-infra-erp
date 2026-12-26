@@ -154,11 +154,16 @@ class VendorListOut(serializers.ModelSerializer):
 
     class Meta:
         model = Vendor
-        fields = ["id", "documentNo", "status", "legalName", "vendorType", "vendorTypeLabel", "gstin", "city",
-                  "categories", "primaryContact", "awardEligible", "bankChangePending", "entityCode", "updatedAt"]
+        fields = ["id", "version", "documentNo", "status", "legalName", "vendorType", "vendorTypeLabel", "gstin", "pan", "city",
+                  "categories", "categoryIds", "primaryContact", "awardEligible", "bankChangePending", "entityCode", "updatedAt"]
+
+    categoryIds = serializers.SerializerMethodField()
 
     def get_categories(self, o):
         return [c.name for c in o.categories.all()]
+
+    def get_categoryIds(self, o):
+        return [str(c.pk) for c in o.categories.all()]
 
     def get_primaryContact(self, o):
         c = next(iter(o.contacts.all()), None)

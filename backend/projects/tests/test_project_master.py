@@ -256,3 +256,16 @@ def test_team_bulk_sites(seeded, client_for):
     assert people['pm.met']['sites'] == ['P1']
     r = c.post(f"{B}/{p['id']}/team/save", {'setSites': [str(pm.pk)], 'siteIds': []}, format='json').data
     assert r['sitesSet'] and {x['username']: x for x in c.get(f"{B}/{p['id']}/team").data['people']}['pm.met']['sites'] == []
+
+
+def test_contract_mode_and_value_hidden_from_team_members(seeded, client_for):
+    """Client rule: only management / admins / PMO / finance see contract mode and value."""
+    c = client_for('planner.sky')
+    p = new(c, contractValue='125000000.00').data
+    pm = User.objects.get(username='pm.met')
+    c.post(f"{B}/{p['id']}/team/save", {'add': [str(pm.pk)]}, format='json')
+    assert get(c, p['id'])['contractValue'] and get(c, p['id'])['contractMode']
+    d = client_for('pm.met').get(f"{B}/{p['id']}").data
+    assert d['contractValue'] is None and d['contractMode'] is None and d['commercialHidden'] is True
+    rows = client_for('pm.met').get(B).data['items']
+    assert all(r['contractValue'] is None for r in rows)

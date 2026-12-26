@@ -40,6 +40,14 @@ def code_key(v):
     return re.sub(r'[^A-Z0-9]', '', (v or '').upper())
 
 
+COMMERCIAL_ROLES = {'SUPER_ADMIN', 'ORG_ADMIN', 'PMO_PLANNER', 'MANAGEMENT_VIEWER', 'FINANCE_CHECKER', 'AUDITOR'}
+
+
+def sees_commercials(authz):
+    """Client rule: contract mode and contract value only for management, admins, PMO and finance / audit — not other team members."""
+    return bool(authz.user.is_superuser or (authz.roles() & COMMERCIAL_ROLES))
+
+
 def require(authz, project, action):
     d = authz.check(RESOURCE, action, entity_id=project.entity_id, project_id=project.pk)
     if not d.allowed and action == 'manage_team':  # whoever may create projects may also build their teams

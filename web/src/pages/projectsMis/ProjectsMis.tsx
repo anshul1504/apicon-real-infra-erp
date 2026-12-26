@@ -23,7 +23,7 @@ export default function ProjectsMis(){
   {q.isError&&<Alert type="error" message={errorText(q.error)}/>}
   <RegisterOverview loading={q.isLoading} metrics={[
    {label:'Projects in portfolio',value:d?.totals.projects??0,hint:closed?`${d?.totals.closedListed??0} closed listed, not totalled`:'Draft + active',tone:'blue'},
-   {label:'Contract value',value:money(d?.totals.contractValue),hint:'Open projects · INR',tone:'slate'},
+   ...(d?.commercialHidden?[]:[{label:'Contract value',value:money(d?.totals.contractValue),hint:'Open projects · INR',tone:'slate' as const}]),
    {label:'Budget exposure',value:money(d?.totals.exposure),hint:`EAC ${money(d?.totals.eac)} vs budget ${money(d?.totals.budget)}`,tone:Number(d?.totals.exposure??0)>0?'amber':'green'},
    {label:'Projects at risk',value:d?.totals.atRisk??0,hint:`${d?.totals.lateMilestones??0} late milestones · ${d?.totals.pendingApprovals??0} approvals pending`,tone:d?.totals.atRisk?'amber':'green'},
   ]}/>
@@ -31,7 +31,7 @@ export default function ProjectsMis(){
    <Space wrap><span>As of</span><Input type="date" value={asOf} onChange={e=>setAsOf(e.target.value)} style={{width:160}} aria-label="As of date"/><Switch checked={closed} onChange={setClosed} aria-label="Include closed projects"/><span>Include closed projects</span></Space></RegisterToolbar>
    <Table rowKey="id" loading={q.isLoading} dataSource={rows} pagination={false} scroll={{x:1400}} columns={[
     {title:'Project',fixed:'left',width:220,render:(_,r:any)=><div className="vd-name"><a onClick={()=>go(r,`/projects/master/${r.id}`)}><b>{r.code}</b></a><small>{r.name} · {r.entity}</small>{r.status!=='active'&&<Tag style={{marginTop:4,width:'fit-content'}}>{titleStatus(r.status)}</Tag>}</div>},
-    {title:'Client',render:(_,r:any)=>r.client||'—'},{title:'Contract value',align:'right',render:(_,r:any)=>money(r.contractValue)},
+    {title:'Client',render:(_,r:any)=>r.client||'—'},...(d?.commercialHidden?[]:[{title:'Contract value',align:'right' as const,render:(_:any,r:any)=>money(r.contractValue)}]),
     {title:'Finish (baseline → current)',render:(_,r:any)=><a onClick={()=>go(r,'/projects/gantt')}>{fmt(r.baselineFinish)} → {fmt(r.currentFinish)}</a>},
     {title:'Slip',align:'right',render:(_,r:any)=>r.slipDays==null?'—':<span style={{color:r.slipDays>0?'#DC3545':'#367A3F'}}>{r.slipDays>0?'+':''}{r.slipDays}d</span>},
     {title:'% complete',align:'right',render:(_,r:any)=>r.percentComplete==null?'—':`${r.percentComplete}%`},

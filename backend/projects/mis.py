@@ -88,11 +88,15 @@ def project_row(p, as_of):
 def portfolio(authz, user, entity=None, include_closed=False, as_of=None):
     as_of = as_of or business_date()
     rows = [project_row(p, as_of) for p in scoped_projects(authz, user, entity, include_closed)]
+    from .project_master import sees_commercials
+    hidden = not sees_commercials(authz)
+    if hidden:  # client rule: contract value only for management / admins / PMO / finance
+        for r in rows: r['contractValue'] = None
     live = [r for r in rows if r['status'] != 'closed']
     tot = {k: sum((r[k] or Z) for r in live) for k in ('contractValue', 'budget', 'actual', 'committed', 'eac', 'exposure')}
     tot.update({'projects': len(live), 'atRisk': sum(1 for r in live if r['flags']), 'lateMilestones': sum(r['lateMilestones'] for r in live),
                 'pendingApprovals': sum(r['pendingApprovals'] for r in live), 'closedListed': len(rows) - len(live)})
-    return {'asOf': str(as_of), 'rows': rows, 'totals': tot,
+    return {'asOf': str(as_of), 'rows': rows, 'totals': tot, 'commercialHidden': hidden,
             'rules': {'scope': 'Projects you may view in Project Master (role assignment); totals exclude closed projects',
                       'slip': 'Current-plan finish − original-baseline finish (calendar days)',
                       'percentComplete': 'Duration-weighted latest recorded progress on the current plan',

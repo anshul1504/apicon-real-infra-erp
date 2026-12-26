@@ -168,6 +168,8 @@ class ProjectMasterViewSet(Base):
                'agreementNo': prof.agreement.agreement_no if prof.agreement_id else None, 'currency': 'INR'}
         if counts is not None:
             out.update(counts)
+        if not svc.sees_commercials(self.authz):
+            out.update({'contractMode': None, 'contractValue': None, 'commercialHidden': True})
         return out
 
     def list(self, request):
@@ -217,7 +219,7 @@ class ProjectMasterViewSet(Base):
             'calendar': calendar_out(cal),
             'workingDays': svc.working_days(cal, p.start_date, p.end_date) if p.start_date and p.end_date else None,
             'readiness': svc.readiness(p),
-            'agreements': [{'id': str(a.pk), 'agreementNo': a.agreement_no, 'documentNo': a.document_no, 'contractValue': money(a.contract_value)}
+            'agreements': [{'id': str(a.pk), 'agreementNo': a.agreement_no, 'documentNo': a.document_no, 'contractValue': money(a.contract_value) if svc.sees_commercials(self.authz) else None}
                            for a in ClientAgreement.objects.filter(project=p, status='approved')],
             'openCorrection': {'documentNo': corr.document_no, 'validUntil': corr.valid_until} if corr else None,
             'permissions': {'edit': edit, 'editCode': edit and p.status == 'draft', 'activate': p.status == 'draft' and self.can(p, 'activate'),

@@ -99,10 +99,10 @@ function DeleteModal({ids,path,name,onClose}:{ids:string[];path:string;name?:str
 
 // ---- HR-01 employees ---------------------------------------------------------------------------------------------------
 export function Employees(){
- const nav=useNavigate(),ch=useEmpChoices(),[department,setDepartment]=useState<string>(),[status,setStatus]=useState<string>(),[type,setType]=useState<string>();
+ const nav=useNavigate(),ch=useEmpChoices(),[department,setDepartment]=useState<string>(),[status,setStatus]=useState<string>(),[type,setType]=useState<string>(),[login,setLogin]=useState<string>();
  // bulk "Create login": one temporary password per employee, listed once at the end (download for HR to share privately)
  const made=useRef<any[]>([]),[logins,setLogins]=useState<any[]>();
- const bulk:BulkAction<any>[]=[{key:'login',label:'Create login',icon:<UserAddOutlined/>,when:(x:any)=>x.canLinkUser&&!x.user,
+ const bulk:BulkAction<any>[]=[{key:'login',label:'Create login',icon:<UserAddOutlined/>,when:(x:any)=>x.canLinkUser&&!x.user&&x.hasEmail!==false,
   form:<><Alert type="info" showIcon style={{marginBottom:12}} message="Each login uses the employee's official email (or personal email when there is none) and gets employee self-service: own attendance, leave, claims, payslips. Employees with no email are reported and skipped."/>
    <Form.Item name="profile" label="Job profile" initialValue="suggested"><Select options={[{value:'suggested',label:'Suggested by designation'},{value:'staff',label:'Self-service only'}]}/></Form.Item></>,
   run:async(x:any,v:any)=>{const res:any=await api(`/employees/${x.id}/create-login`,{method:'POST',body:{expectedVersion:x.version,email:x.officialEmail||x.personalEmail||'',profile:v.profile==='staff'?'staff':(x.suggestedProfile||'staff')}});
@@ -114,15 +114,18 @@ export function Employees(){
   <Alert type="warning" showIcon style={{marginBottom:12}} message="Temporary passwords are shown only now. Download the list and share each one privately — employees set their own password at first sign-in."/>
   <Table size="small" rowKey="code" pagination={false} scroll={{y:360}} dataSource={logins} columns={[{title:'Employee',render:(_:any,x:any)=>`${x.code} · ${x.name}`},{title:'Login',dataIndex:'login'},{title:'Temporary password',dataIndex:'temporaryPassword',render:(v:string)=><code>{v}</code>}]}/></Modal>}
  <Register deletable bulk={bulk} onBulkDone={doneLogins} title="Employees" crumb="Employees" path="/employees" qkey="employees" sub="Employee master: activated after HR verification; roster fields for site supervisors, salary only for payroll, identity for HR — and every employee sees their own record. Aadhaar is kept masked (last 4 digits only)."
-  extraQs={{department,status,type}} actions={<Space><Button onClick={()=>nav('/hr/me')}>My profile</Button>{(ch.data?.entities??[]).length>0&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/hr/employees/new')}>New employee</Button>}</Space>}
+  extraQs={{department,status,type,login}} actions={<Space><Button onClick={()=>nav('/hr/me')}>My profile</Button>{(ch.data?.entities??[]).length>0&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/hr/employees/new')}>New employee</Button>}</Space>}
   metrics={(rows)=>[{label:'On rolls',value:rows.filter(e=>['active','notice'].includes(e.status)).length,hint:`${rows.filter(e=>e.status==='notice').length} serving notice`},{label:'Awaiting HR verification',value:rows.filter(e=>e.status==='in_review').length,tone:'amber'},
-   {label:'Probation ending ≤30 days',value:rows.filter(e=>e.status==='active'&&e.probationEnd&&dayjs(e.probationEnd).diff(dayjs(),'day')<=30&&dayjs(e.probationEnd).isAfter(dayjs().subtract(1,'day'))).length,tone:'amber'},{label:'Separated',value:rows.filter(e=>e.status==='separated').length}]}
+   {label:'Probation ending ≤30 days',value:rows.filter(e=>e.status==='active'&&e.probationEnd&&dayjs(e.probationEnd).diff(dayjs(),'day')<=30&&dayjs(e.probationEnd).isAfter(dayjs().subtract(1,'day'))).length,tone:'amber'},{label:'Separated',value:rows.filter(e=>e.status==='separated').length},
+   {label:'No ERP login',value:rows.filter(e=>['active','notice'].includes(e.status)&&!e.user).length,hint:`${rows.filter(e=>['active','notice'].includes(e.status)&&!e.user&&e.hasEmail===false).length} without any email`,tone:'amber',onClick:()=>setLogin('no')}]}
   filters={<><Select aria-label="Department" allowClear placeholder="All departments" value={department} onChange={setDepartment} options={opt(ch.data?.departments,DEPT)} popupMatchSelectWidth={false}/>
    <Select aria-label="Type" allowClear placeholder="Any employment" value={type} onChange={setType} options={opt(ch.data?.employmentTypes)}/>
-   <Select aria-label="Status" allowClear placeholder="Live records" value={status} onChange={setStatus} options={opt(['draft','in_review','returned','active','notice','separated'])}/></>}
+   <Select aria-label="Status" allowClear placeholder="Live records" value={status} onChange={setStatus} options={opt(['draft','in_review','returned','active','notice','separated'])}/>
+   <Select aria-label="ERP login" allowClear placeholder="Any login" value={login} onChange={setLogin} options={[{value:'yes',label:'Has ERP login'},{value:'no',label:'No ERP login'},{value:'noemail',label:'No email (cannot get login)'}]} popupMatchSelectWidth={false}/></>}
   cols={[{title:'Employee',render:(_:any,e:any)=><EmpCell e={e}/>},{title:'Department',render:(_:any,e:any)=><div className="vd-name"><span>{dept(e.department)}</span><small>{e.grade||''} · {label(e.employmentType)}</small></div>},
    {title:'Assignment',render:(_:any,e:any)=><div className="vd-name"><span>{e.projectCode??'Head office'}{e.site?` · ${e.site}`:''}</span><small>{e.supervisor?`Reports to ${e.supervisor.name}`:''}</small></div>},
    {title:'Joined',dataIndex:'dateOfJoining',render:day},{title:'Mobile',dataIndex:'mobile'},{title:'Gross / month',render:(_:any,e:any)=>e.grossMonthly?inr(e.grossMonthly):<span className="muted">restricted</span>},
+   {title:'ERP login',render:(_:any,e:any)=>e.user?<Tag color="green">Yes</Tag>:e.hasEmail===false?<Tag color="red">No email</Tag>:<Tag>Not yet</Tag>},
    {title:'State',render:(_:any,e:any)=><Space size={4} wrap>{tag(e.status)}{e.exitDate&&<Tag>LWD {day(e.exitDate)}</Tag>}</Space>}]}/></>;
 }
 

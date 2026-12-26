@@ -378,3 +378,16 @@ def test_me_reports_job_profiles_for_module_home(client_for):
     assert jp.mine(['EMPLOYEE_SELF']) == ['staff'] and jp.mine(['ORG_ADMIN', 'HR_ADMIN']) == ['admin']
     assert 'hr' in client_for('hr.admin').get('/api/v1/me').data['profiles']
     assert client_for('superadmin').get('/api/v1/me').data['profiles'] == ['admin']
+
+
+def test_employee_login_filter_and_email_flag(seeded, client_for):
+    """HR → Employees: filter by ERP login (has / none / no email) so HR can give logins or chase missing emails."""
+    from hr.models import Employee
+    hr = client_for('hr.admin')
+    e = Employee.objects.filter(status='active', user__isnull=True).first()
+    if e is None: return
+    Employee.objects.filter(pk=e.pk).update(official_email='', personal_email='')
+    rows = hr.get('/api/v1/employees?login=noemail&limit=200').data['items']
+    assert any(r['id'] == str(e.pk) and r['hasEmail'] is False and r['user'] is None for r in rows)
+    assert all(r['user'] is None for r in hr.get('/api/v1/employees?login=no&limit=200').data['items'])
+    assert all(r['user'] for r in hr.get('/api/v1/employees?login=yes&limit=200').data['items'])

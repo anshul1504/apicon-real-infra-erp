@@ -118,7 +118,7 @@ function DataTable<T extends object>(p: TableProps<T> & { exportName?: string; n
     {picked.length < rows.length && <Button size="small" type="link" onClick={() => setSel(rows.map((r, i) => keyOf(r, i)))}>Select all {rows.length}</Button>}
     <Space wrap size={6}>
       <Button size="small" icon={<DownloadOutlined />} onClick={() => exportRegister(name, picked as any[])}>Export selected</Button>
-      {(bulk ?? []).map(a => {
+      {(bulk ?? []).filter(a => !a.when || rows.some(a.when)).map(a => {
         const n = a.when ? picked.filter(a.when).length : picked.length;
         const btn = (click?: () => void) => <Button key={a.key} size="small" danger={a.danger} icon={a.icon} loading={busy === a.key} disabled={!!busy || !n} onClick={click}>
           {a.label}{n !== picked.length ? ` (${n})` : ''}</Button>;

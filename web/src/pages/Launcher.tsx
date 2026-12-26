@@ -22,7 +22,7 @@ export default function Launcher() {
   const greet = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const end = auth.sessionEnd;
 
-  const mine = useMemo(() => navFor(me?.modules).flatMap((s) => s.items).filter((i) => i.module), [me?.modules]);
+  const mine = useMemo(() => navFor(me?.modules, me?.roles).flatMap((s) => s.items).filter((i) => i.module), [me?.modules]);
   const shown = useMemo(() => {
     const t = q.trim().toLowerCase();
     return mine.filter((m) => !t || `${m.label} ${m.desc} ${m.children?.map((c) => c.label).join(" ")}`.toLowerCase().includes(t));

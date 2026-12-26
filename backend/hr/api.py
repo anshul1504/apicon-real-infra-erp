@@ -294,6 +294,10 @@ class EmployeeViewSet(Base):
         if q.get('supervisor'): qs = qs.filter(supervisor_id=q['supervisor'])
         if q.get('type'): qs = qs.filter(employment_type=q['type'])
         if q.get('current'): qs = qs.filter(status__in=['active', 'notice'])
+        # ERP login: has one / none yet / no email to create one with
+        if q.get('login') == 'yes': qs = qs.filter(user__isnull=False)
+        elif q.get('login') == 'no': qs = qs.filter(user__isnull=True)
+        elif q.get('login') == 'noemail': qs = qs.filter(user__isnull=True, official_email='', personal_email='')
         return qs.order_by('code')
 
     def resolve(self, d):
@@ -317,7 +321,7 @@ class EmployeeViewSet(Base):
         d = {**self.common(e), 'code': e.code, 'name': e.name, 'firstName': e.first_name, 'lastName': e.last_name, 'designation': e.designation,
              'department': e.department, 'grade': e.grade, 'employmentType': e.employment_type, 'dateOfJoining': e.date_of_joining,
              'probationEnd': e.probation_end, 'contractEnd': e.contract_end, 'supervisor': emp_ref(e.supervisor), 'workLocation': e.work_location,
-             'mobile': e.mobile, 'officialEmail': e.official_email, 'user': user_ref(e.user), 'exitDate': e.exit_date, 'exitType': e.exit_type,
+             'mobile': e.mobile, 'officialEmail': e.official_email, 'user': user_ref(e.user), 'hasEmail': bool(e.official_email or e.personal_email), 'exitDate': e.exit_date, 'exitType': e.exit_type,
              'isSelf': acc.is_self(self.authz, e), 'sections': [k for k, v in sec.items() if v],
              'canLinkUser': e.status in ('active', 'notice') and acc.can(self.authz, 'employee', 'link_user', e),
              'canDelete': acc.can(self.authz, 'employee', 'delete', e) and e.user_id != self.request.user.pk,

@@ -20,7 +20,7 @@ export default function Sidebar({ collapsed, onNavigate, pending, chat = 0, mail
   const scroller = useRef<HTMLElement>(null);
   const go = (key: string) => { setFly(null); nav(key); onNavigate?.(); };
   const { pinned } = usePins();
-  const dests = destinations(me?.modules);
+  const dests = destinations(me?.modules, me?.roles);
   const pinnedItems = pinned.map((k) => dests.find((d) => d.key === k)).filter(Boolean) as ReturnType<typeof destinations>;
   // Remember screens the user opens (⌘K "Recently visited")
   useEffect(() => { const s = screenOf(pathname, me?.modules); if (s?.ready) visitScreen(s.key); }, [pathname, me?.modules]);
@@ -136,7 +136,7 @@ export default function Sidebar({ collapsed, onNavigate, pending, chat = 0, mail
             })}</ul>
           </div>
         )}
-        {navFor(me?.modules).map((s) => (
+        {navFor(me?.modules, me?.roles).map((s) => (
           <div key={s.title} className="sb-sec">
             {!collapsed ? <div className="sb-sec-title">{s.title}</div> : <div className="sb-sec-rule" />}
             <ul>{s.items.map(item)}</ul>

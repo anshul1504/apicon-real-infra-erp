@@ -24,7 +24,7 @@ export default function CommandPalette({ open, onClose }: { open: boolean; onClo
 
   const results = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const dests = destinations(me?.modules);
+    const dests = destinations(me?.modules, me?.roles);
     // "po" finds Purchase Orders, "new mr" finds New material request: match words in any order + word initials
     const hay = (d: any) => { const l = `${d.label} ${d.parent} ${d.section}`.toLowerCase(); return `${l} ${d.label.toLowerCase().replace(/^new /, "").split(/[^a-z0-9]+/).filter(Boolean).map((w: string) => w[0]).join("")}`; };
     const words = t.split(/\s+/).filter(Boolean);

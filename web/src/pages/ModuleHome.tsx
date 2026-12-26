@@ -5,7 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import { api } from "../lib/api";
 import { useCtx } from "../lib/context";
-import { moduleOfPath, navFor, type NavLeaf } from "../lib/nav";
+import { moduleOfPath, navFor, leafAllowed, type NavLeaf } from "../lib/nav";
 import { focusPaths, PROFILE_LABEL } from "../lib/focus";
 import PageHeader from "../components/PageHeader";
 import RegisterOverview from "../components/RegisterOverview";
@@ -24,7 +24,7 @@ export default function ModuleHome() {
   if (!mod) return <Navigate to="/" replace />;
   if (me && !allowed) return <Navigate to="/" replace />;
 
-  const ready: NavLeaf[] = (mod.children ?? []).filter((l) => l.ready);
+  const ready: NavLeaf[] = (mod.children ?? []).filter((l) => l.ready && leafAllowed(l.key, me?.roles));
   const byKey = new Map(ready.map((l) => [l.key, l]));
   const mine = focusPaths(me?.profiles).map((k) => byKey.get(k)).filter((l): l is NavLeaf => !!l);
   const mineKeys = new Set(mine.map((l) => l.key));

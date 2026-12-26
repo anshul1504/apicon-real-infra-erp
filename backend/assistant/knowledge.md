@@ -75,6 +75,8 @@ If a user asks for something not live yet, say which phase it is planned for.
 
 ## Who sees what (privacy)
 - An employee's login (employee self-service) shows only their own record, attendance, leave, claims, loans, payslips and documents. A line manager sees their team; HR sees everyone.
+- An employee-only login sees just the self-service HR screens in the menu: My profile, HR dashboard (own), My attendance, Regularisations, Leaves, Comp off & OT, Payslips, Loans, Claims, Travel, My insurance cover, Documents, Changes, Resign (exits), Parking and the holiday / shift calendar. HR's registers (payroll runs, recruitment, tenants, MIS …) are hidden.
+- HR → Employees has an **ERP login** column and filter (Has login / No login / No email — cannot get a login) and a "No ERP login" tile, so HR can give logins or chase missing emails. Logins use the official email, else the personal email.
 - The list of people under job profiles (Settings → Who does what) is only for admins and HR — an employee sees just the profiles.
 - Vendor, contractor and client logins never see the company's staff or employee list: internal pick-lists and go-live data are closed to them; they see only their own RFQs, orders, work orders or bills.
 

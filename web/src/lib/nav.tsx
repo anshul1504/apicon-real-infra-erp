@@ -264,16 +264,23 @@ export const NAV: NavSection[] = [
 /** NAV filtered to the modules the signed-in user's roles allow. */
 /** External vendor principals get only their portal; internal users never see it. */
 export const isPortalOnly = (modules?: string[]) => !!modules && modules.length > 0 && modules.every((m) => m === "portal");
-export const navFor = (modules?: string[]) => isPortalOnly(modules)
+/** A login that is only "employee self-service" sees the HR screens for their own records — not HR's admin registers. */
+const SELF_ROLES = new Set(["EMPLOYEE_SELF"]);
+const SELF_HR = new Set(["/hr/me", "/hr/dashboard", "/hr/attendance/punch", "/hr/regularizations", "/hr/leaves", "/hr/overtime", "/hr/payslips",
+  "/hr/loans", "/hr/claims", "/hr/travel", "/hr/my-cover", "/hr/documents", "/hr/changes", "/hr/exits", "/hr/parking", "/hr/time-setup"]);
+export const selfServiceOnly = (roles?: string[]) => !!roles && roles.length > 0 && roles.every((r) => SELF_ROLES.has(r));
+export const leafAllowed = (key: string, roles?: string[]) => !selfServiceOnly(roles) || !key.startsWith("/hr/") || SELF_HR.has(key);
+export const navFor = (modules?: string[], roles?: string[]) => isPortalOnly(modules)
   ? NAV.filter((s) => s.title === "Vendor portal")
-  : NAV.filter((s) => s.title !== "Vendor portal").map((s) => ({ ...s, items: s.items.filter((i) => !i.module || !modules || modules.includes(i.module)) }))
+  : NAV.filter((s) => s.title !== "Vendor portal").map((s) => ({ ...s, items: s.items.filter((i) => !i.module || !modules || modules.includes(i.module))
+    .map((i) => i.children ? { ...i, children: i.children.filter((c) => leafAllowed(c.key, roles)) } : i) }))
   .filter((s) => s.items.length);
 
 export const MODULE_ITEMS = NAV.flatMap((s) => s.items).filter((i) => i.module);
 export const moduleOfPath = (p: string) => MODULE_ITEMS.find((m) => p === m.key || p.startsWith(m.key + "/"));
 
 /** Flat list of navigable destinations (for search). */
-export const destinations = (modules?: string[]) => navFor(modules).flatMap((s) => s.items.flatMap((i) => i.children
+export const destinations = (modules?: string[], roles?: string[]) => navFor(modules, roles).flatMap((s) => s.items.flatMap((i) => i.children
   ? i.children.map((c) => ({ ...c, parent: i.label, icon: i.icon, section: s.title }))
   : [{ key: i.key, label: i.label, ready: i.ready, parent: "", icon: i.icon, section: s.title }]));
 

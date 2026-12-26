@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space } from "antd";
-import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
+import { Alert, App, AutoComplete, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Tooltip, Upload } from "antd";
+import { DeleteOutlined, PaperClipOutlined, PlusOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -9,6 +9,10 @@ import { api, errorText, newKey } from "../lib/api";
 import { useCtx } from "../lib/context";
 import { saveProvenance, useFormMetrics, useProvenance, useRecent, withRecent } from "../lib/autofill";
 import { MissingAsk, SourceTag, TemplateMenu, VoiceCapture } from "../components/Autofill";
+
+// Common grades on bridge work: concrete (IS 456), rebar (IS 1786), structural steel (IS 2062), cement (IS 269).
+const GRADES = ["M15", "M20", "M25", "M30", "M35", "M40", "M45", "M50", "M60", "Fe 415", "Fe 500", "Fe 500D", "Fe 550D", "Fe 600",
+  "E250 (IS 2062)", "E350 (IS 2062)", "OPC 43", "OPC 53", "PPC", "PSC", "Grade I", "Grade II"];
 
 export default function MrForm() {
   const { id } = useParams();
@@ -32,7 +36,9 @@ export default function MrForm() {
     queryFn: () => api<any>(`/assistant/drafts/${draftId}?t=${encodeURIComponent(params.get("t") || "")}`) });
   // Project + site are chosen on the form itself (prefilled from the header) — the request must say where the material goes.
   const projects = useMemo(() => entities.flatMap((e) => e.projects.map((p) => ({ ...p, entityCode: e.code }))), [entities]);
+  const fieldsKeys = useRef<number[]>([]);
   const [triedSave, setTriedSave] = useState(false);
+  const [lineFiles, setLineFiles] = useState<Record<number, File[]>>({}); // per item line, uploaded to the request on save
   const pid = Form.useWatch("projectId", form), sid = Form.useWatch("siteId", form);
   const picked = projects.find((p) => p.id === (id ? existing.data?.project?.id : pid));
   const recordProject = id ? existing.data?.project : picked;
@@ -76,7 +82,8 @@ export default function MrForm() {
   useEffect(() => {
     const d = existing.data;
     if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
-      lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
+      lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, grade: l.grade || undefined,
+        length: l.length != null ? Number(l.length) : undefined, width: l.width != null ? Number(l.width) : undefined, thickness: l.thickness != null ? Number(l.thickness) : undefined, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
   }, [existing.data]);
   useEffect(() => {
     const f = draft.data?.fields;
@@ -94,7 +101,8 @@ export default function MrForm() {
     const body = {
       siteId: recordSite?.id, needBy: v.needBy.format("YYYY-MM-DD"), purpose: v.purpose || "", notes: v.notes || "",
       lines: v.lines.map((l: any) => ({ itemId: l.itemId, uomId: l.uomId || itemMap[l.itemId].baseUom.id, wbsId: l.wbsId,
-        ...(l.factor ? { factor: Number(l.factor).toFixed(6) } : {}),
+        ...(l.factor ? { factor: Number(l.factor).toFixed(6) } : {}), grade: l.grade || "",
+        ...Object.fromEntries(["length", "width", "thickness"].filter((k) => l[k] != null && l[k] !== "").map((k) => [k, Number(l[k]).toFixed(2)])),
         qty: Number(l.qty).toFixed(3), remarks: l.remarks || "" })),
     };
     try {
@@ -105,7 +113,17 @@ export default function MrForm() {
       await saveProvenance("material_request", r.id, built.fields);
       recentItems.push(v.lines.map((l: any) => l.itemId));
       if (!id) metrics.saved(r.id);
-      message.success("Draft saved");
+      const pending = fieldsKeys.current.flatMap((k, i) => (lineFiles[k] ?? []).map((f) => ({ f, n: i + 1 })));
+      let bad = 0;
+      for (const { f, n } of pending) {
+        try {
+          const fd = new FormData(); fd.append("file", new File([f], `L${n} · ${f.name}`, { type: f.type })); fd.append("operationId", newKey());
+          fd.append("entityId", r.entityId); fd.append("ownerType", "procurement.materialrequest"); fd.append("ownerId", r.id); fd.append("docType", "other");
+          const up = await api<any>("/files/uploads", { method: "POST", body: fd });
+          await api(`/files/${up.id}/complete`, { method: "POST", body: { checksum: up.checksum, expectedVersion: up.version } });
+        } catch { bad++; }
+      }
+      message.success(bad ? `Draft saved · ${bad} attachment(s) failed, add them on the request` : "Draft saved");
       qc.invalidateQueries({ queryKey: ["mr"] });
       nav(`/procurement/material-requests/${r.id}`);
     } catch (e) { setError(errorText(e)); if (!id) metrics.failed(e); } finally { setSaving(false); }
@@ -164,8 +182,9 @@ export default function MrForm() {
         <Card className="card" title="Materials" extra={<span style={{ color: "#888C97", fontSize: 13 }}>{lines.length} line{lines.length === 1 ? "" : "s"}</span>} style={{ marginBottom: 16 }}>
           <Form.List name="lines">
             {(fields, { add, remove }) => (
-              <div className="lines">
-                <div className="lines-head"><span>#</span><span>Item</span><span>WBS</span><span>Quantity</span><span>Remarks</span><span /></div>
+              <div className="lines mr-lines">
+                <div className="lines-head"><span>#</span><span>Item</span><span>WBS</span><span>Quantity · unit</span><span>Size L × W × T (mm)</span><span>Grade</span><span>Remarks</span><span /><span /></div>
+                {(fieldsKeys.current = fields.map((x) => x.key), null)}
                 {fields.map((f, idx) => {
                   const it = itemMap[lines[f.name]?.itemId], base = it?.baseUom;
                   const unitId = lines[f.name]?.uomId || base?.id;
@@ -198,7 +217,19 @@ export default function MrForm() {
                         <InputNumber min={0.000001} style={{ width: "100%" }} placeholder="e.g. 50" addonAfter={base?.code} />
                       </Form.Item>}
                       </div>
+                      <Space.Compact className="mr-size">
+                        {(["length", "width", "thickness"] as const).map((k) => (
+                          <Form.Item key={k} name={[f.name, k]} noStyle><InputNumber min={0} precision={2} controls={false} placeholder={k[0].toUpperCase()} style={{ width: "33.4%" }} /></Form.Item>))}
+                      </Space.Compact>
+                      <Form.Item name={[f.name, "grade"]} label="Grade">
+                        <AutoComplete allowClear placeholder="e.g. M30" options={GRADES.map((g) => ({ value: g }))} filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
+                      </Form.Item>
                       <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={200} placeholder="Optional" /></Form.Item>
+                      <Upload multiple showUploadList={false} beforeUpload={(file) => { setLineFiles((m) => ({ ...m, [f.key]: [...(m[f.key] ?? []), file] })); return false; }}>
+                        <Tooltip title={(lineFiles[f.key] ?? []).map((x) => x.name).join(", ") || "Attach photo / drawing / spec"}>
+                          <Button type="text" icon={<PaperClipOutlined />} style={{ marginTop: 3 }}>{lineFiles[f.key]?.length || ""}</Button>
+                        </Tooltip>
+                      </Upload>
                       <Button type="text" danger icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} style={{ marginTop: 3 }} />
                     </div>
                   );

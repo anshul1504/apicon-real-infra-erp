@@ -22,6 +22,10 @@ class LineIn(serializers.Serializer):
     wbsId = serializers.PrimaryKeyRelatedField(queryset=WbsNode.objects.all(), source="wbs")
     qty = serializers.DecimalField(max_digits=18, decimal_places=3)
     factor = serializers.DecimalField(max_digits=18, decimal_places=6, required=False, allow_null=True)  # 1 uom = factor × base unit
+    length = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    width = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    thickness = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    grade = serializers.CharField(max_length=60, required=False, allow_blank=True)
     remarks = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 
@@ -61,6 +65,10 @@ class LineOut(serializers.Serializer):
     toProcure = serializers.DecimalField(max_digits=18, decimal_places=3, source="to_procure")
     indentedQty = serializers.DecimalField(max_digits=18, decimal_places=3, source="indented_qty")
     openToIndent = serializers.DecimalField(max_digits=18, decimal_places=3, source="open_to_indent")
+    length = serializers.DecimalField(max_digits=12, decimal_places=2)
+    width = serializers.DecimalField(max_digits=12, decimal_places=2)
+    thickness = serializers.DecimalField(max_digits=12, decimal_places=2)
+    grade = serializers.CharField()
     remarks = serializers.CharField()
 
     def get_item(self, o):

@@ -294,3 +294,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~CAL-03 Calendar: holidays, team leave, minutes of meeting + action items, phone calendar sync link (backend)~~ 🟡 (naya calendar UI chal raha hai)
 - ~~Designation ke hisaab se modules: har banda sirf apne kaam ke modules dekhe (menu + server dono), management / admin sab dekhe; contract mode / value sirf management, admin, PMO, finance~~ ✅
 - ~~Material request: sirf site chunna (project apne aap); quantity ke saath unit dropdown (naya unit ho to size ek baar poochta hai)~~ ✅
+- ~~Material request line: size L × W × T, grade, har item ke saath attachment~~ ✅

@@ -44,6 +44,11 @@ class MaterialRequestLine(models.Model):
     reserved_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))
     issued_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))
     indented_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))  # PR-02 allocations
+    # Size and grade asked on site (plates, ply, sections, concrete / steel grade): optional, mm.
+    length = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    width = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    thickness = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    grade = models.CharField(max_length=60, blank=True)
     remarks = models.CharField(max_length=200, blank=True)
 
     class Meta:

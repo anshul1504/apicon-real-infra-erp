@@ -66,6 +66,8 @@ export default function MrDetail() {
           { title: "Item", render: (_, l: any) => `${l.item.code} — ${l.item.name}` },
           { title: "WBS", render: (_, l: any) => `${l.wbs.code} ${l.wbs.name}` },
           { title: "Requested", render: (_, l: any) => `${Number(l.qty)} ${l.uom}` },
+          { title: "Size L×W×T (mm)", render: (_, l: any) => [l.length, l.width, l.thickness].some((x) => x != null) ? [l.length, l.width, l.thickness].map((x) => x != null ? Number(x) : "–").join(" × ") : "" },
+          { title: "Grade", dataIndex: "grade" },
           { title: "Approved", dataIndex: "approvedQty", render: Number },
           { title: "Reserved", dataIndex: "reservedQty", render: Number },
           { title: "Issued", dataIndex: "issuedQty", render: Number },

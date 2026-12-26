@@ -32,6 +32,10 @@ class Conversation(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     last_message_at = models.DateTimeField(null=True, blank=True)
     change_seq = models.BigIntegerField(default=0, db_index=True)
+    # CH-2: project / site team group, announcement-only groups (admins post), one pinned message on top
+    project = models.ForeignKey("core.Project", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    announce = models.BooleanField(default=False)
+    pinned_message = models.ForeignKey("Message", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
 
 
 class Member(models.Model):
@@ -75,6 +79,7 @@ class Message(models.Model):
     file_type = models.CharField(max_length=100, blank=True)
     duration = models.PositiveSmallIntegerField(default=0)  # voice message length in seconds
     mentions = models.JSONField(default=list, blank=True)  # user ids
+    forwarded = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
@@ -93,3 +98,13 @@ class Reaction(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["message", "user", "emoji"], name="chat_one_reaction")]
+
+
+class Star(models.Model):
+    """A message a person saved for later (private to them)."""
+    message = models.ForeignKey(Message, on_delete=models.CASCADE, related_name="stars")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["message", "user"], name="chat_one_star")]

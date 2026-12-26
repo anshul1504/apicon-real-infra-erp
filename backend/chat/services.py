@@ -11,7 +11,7 @@ from django.utils import timezone
 from core.services import DomainError, Forbidden
 from iam.models import User
 
-from .models import Conversation, Member, Message, Reaction, next_seq
+from .models import Conversation, Member, Message, Reaction, Star, next_seq
 
 EDIT_WINDOW = timedelta(hours=24)
 ONLINE_SECONDS = 60
@@ -253,6 +253,7 @@ def send(user, conv_id, body="", reply_to=None, client_id=None, upload=None, voi
     if reply_to:
         parent = conv.messages.filter(pk=reply_to).first()
         if not parent: raise DomainError("The message you replied to is not in this chat.", field_errors={"replyTo": ["Not found"]})
+    if conv.announce and me.role != "admin": raise Forbidden("Only group admins post in this announcement group.")
     msg = Message(conversation=conv, sender=user, body=body, reply_to=parent, client_id=client_id, mentions=_mentions(conv, body))
     if upload and voice is not None:
         mime, ext = check_voice(upload, voice)
@@ -380,3 +381,132 @@ def search(user, q):
     qs = Message.objects.filter(visible, deleted_at__isnull=True).exclude(kind="system")
     for t in q.split()[:6]: qs = qs.filter(Q(body__icontains=t) | Q(file_name__icontains=t))
     return list(qs.select_related("sender", "conversation").order_by("-id")[:40])
+
+
+# ---------- CH-2: forward, pin, star, read info, files, project groups, announcement ----------
+
+def _visible_message(user, mid):
+    msg = Message.objects.select_related("conversation", "sender").filter(pk=mid, conversation__org_id=user.org_id).first()
+    if not msg: raise DomainError("Message not found.", code="NOT_FOUND", status=404)
+    m = Member.objects.filter(conversation_id=msg.conversation_id, user=user, left_at__isnull=True).first()
+    if not m or msg.pk <= m.history_from or msg.deleted_at or msg.kind == "system": raise DomainError("Message not found.", code="NOT_FOUND", status=404)
+    return msg, m
+
+
+@transaction.atomic
+def forward(user, mid, conv_ids):
+    """Copy a message (text or file) into other chats you are in; marked "Forwarded"."""
+    from django.core.files.base import ContentFile
+    src, _ = _visible_message(user, mid)
+    targets = list(dict.fromkeys(str(c) for c in conv_ids))[:10]
+    if not targets: raise DomainError("Choose a chat.", field_errors={"conversationIds": ["Required"]})
+    out = []
+    for cid in targets:
+        me = membership(user, cid, lock=True)
+        conv = me.conversation
+        if conv.announce and me.role != "admin": raise Forbidden(f"Only admins post in {conv.title}.")
+        msg = Message(conversation=conv, sender=user, kind=src.kind if src.kind != "voice" else "file", body=src.body, forwarded=True, mentions=[])
+        if src.file:
+            msg.file_name, msg.file_size, msg.file_type, msg.duration = src.file_name, src.file_size, src.file_type, src.duration
+            msg.kind = src.kind
+            with src.file.open("rb") as fh:
+                msg.file.save(f"{conv.org_id}/{uuid.uuid4()}{Path(src.file.name).suffix}", ContentFile(fh.read()), save=False)
+        msg.change_seq = next_seq()
+        msg.save()
+        conv.last_message_at = msg.created_at
+        touch(conv, "last_message_at")
+        me.last_read_id = msg.pk; touch(me, "last_read_id")
+        transaction.on_commit(lambda pk=msg.pk: notify(pk))
+        out.append(msg)
+    return out
+
+
+@transaction.atomic
+def pin(user, conv_id, mid=None):
+    me = membership(user, conv_id, lock=True)
+    conv = me.conversation
+    if conv.kind == "group" and me.role != "admin": raise Forbidden("Only group admins pin messages.")
+    msg = None
+    if mid:
+        msg, _ = _visible_message(user, mid)
+        if msg.conversation_id != conv.pk: raise DomainError("That message is not in this chat.")
+    conv.pinned_message = msg
+    touch(conv, "pinned_message")
+    system(conv, user, f"{name(user)} {'pinned a message' if msg else 'unpinned the message'}")
+    return conv
+
+
+def star(user, mid, on=True):
+    msg, _ = _visible_message(user, mid)
+    if on: Star.objects.get_or_create(message=msg, user=user)
+    else: Star.objects.filter(message=msg, user=user).delete()
+    return msg
+
+
+def starred(user):
+    rows = Star.objects.filter(user=user, message__deleted_at__isnull=True, message__conversation__members__user=user,
+                               message__conversation__members__left_at__isnull=True).select_related("message", "message__sender", "message__conversation").order_by("-created_at")[:200]
+    return [s.message for s in rows]
+
+
+def read_info(user, mid):
+    """Who has read / not read your message (sender only, like WhatsApp message info)."""
+    msg, _ = _visible_message(user, mid)
+    if msg.sender_id != user.pk: raise Forbidden("Only the sender sees message info.")
+    rows = Member.objects.filter(conversation_id=msg.conversation_id, left_at__isnull=True, history_from__lt=msg.pk).exclude(user=user).select_related("user")
+    return {"read": [name(m.user) for m in rows if m.last_read_id >= msg.pk], "notRead": [name(m.user) for m in rows if m.last_read_id < msg.pk]}
+
+
+def files(user, conv_id):
+    me = membership(user, conv_id)
+    return list(me.conversation.messages.filter(id__gt=me.history_from, deleted_at__isnull=True, kind__in=["file", "voice"]).select_related("sender").order_by("-id")[:300])
+
+
+def project_people(project):
+    from iam.models import RoleAssignment
+    q = RoleAssignment.objects.filter(RoleAssignment.active_q(), entity_id=project.entity_id).filter(Q(all_projects=True) | Q(projects=project))
+    from iam.models import User
+    return User.objects.filter(pk__in=q.values("user_id"), is_active=True, party_id__isnull=True, org_id=project.org_id)
+
+
+@transaction.atomic
+def project_group(user, project_id):
+    """One team group per project: everyone with access to the project joins; opening it again adds new people."""
+    from core.models import Project
+    require_staff(user)
+    p = Project.objects.filter(pk=project_id, org_id=user.org_id).first()
+    if not p: raise DomainError("Project not found.", code="NOT_FOUND", status=404)
+    people = list(project_people(p))
+    if user.pk not in {u.pk for u in people} and not user.is_superuser:
+        from iam.authz import Authz
+        if not (Authz(user).roles() & {"SUPER_ADMIN", "ORG_ADMIN"}): raise Forbidden("You are not on this project.")
+    conv = Conversation.objects.select_for_update().filter(org_id=user.org_id, kind="group", project=p).first()
+    created = conv is None
+    if created:
+        conv = Conversation.objects.create(org_id=user.org_id, kind="group", title=f"{p.code} · {p.name}"[:80], description="Project team", created_by=user, project=p,
+                                           change_seq=next_seq())
+        Member.objects.create(conversation=conv, user=user, role="admin", change_seq=next_seq())
+        system(conv, user, f"{name(user)} created the project group")
+    have = {m.user_id: m for m in conv.members.all()}
+    added = []
+    for u in people:
+        m = have.get(u.pk)
+        if m and not m.left_at: continue
+        if m:
+            m.left_at, m.history_from = None, conv.messages.aggregate(x=Max("id"))["x"] or 0
+            touch(m, "left_at", "history_from")
+        else:
+            Member.objects.create(conversation=conv, user=u, history_from=0 if created else (conv.messages.aggregate(x=Max("id"))["x"] or 0), change_seq=next_seq())
+        added.append(name(u))
+    if added and not created: system(conv, user, f"Added from project access: {', '.join(added[:10])}{' …' if len(added) > 10 else ''}")
+    return conv, len(added)
+
+
+def set_announce(user, conv_id, on):
+    me = membership(user, conv_id, lock=True)
+    if me.conversation.kind != "group" or me.role != "admin": raise Forbidden("Only group admins change this.")
+    conv = me.conversation
+    conv.announce = bool(on)
+    touch(conv, "announce")
+    system(conv, user, f"{name(user)} {'made this an announcement group — only admins post' if on else 'let everyone post again'}")
+    return conv

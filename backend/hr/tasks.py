@@ -46,5 +46,5 @@ def send_greetings():
 @shared_task
 def work_report_reminders():
     """Hourly from 6 pm IST (Mon–Sat): one reminder to write today's work report (HR-20)."""
-    from .workreport_api import send_reminders
-    return send_reminders()
+    from .workreport_api import manager_reminders, send_reminders
+    return {'employees': send_reminders(), 'managers': manager_reminders()}

@@ -81,3 +81,52 @@ def test_eod_reminder_once_after_6pm_skips_those_done(seeded, client_for):
     if ist(nxt).weekday() != 6:
         send_reminders(nxt)
         assert not Notification.objects.filter(user=emp.user, source_key=f'eod-remind:{emp.pk}:{ist(nxt).date()}').exists()
+
+
+def test_eod_lines_return_missing_tasks_and_manager_nudge(seeded, client_for):
+    """HR-20b: line-wise work across sites, pre-fill from the day's task updates, manager sends back and the corrected
+    report returns for rating, 'not sent' list for the team, attendance / leave flags, manager reminder for waiting reports."""
+    from core.models import Project
+    from iam.models import User
+    from notify.models import Notification
+    from hr.workreport_api import manager_reminders
+    emp = _setup(client_for)
+    me, mgr = client_for('emp.sky'), client_for('pm.sky')
+    p = Project.objects.filter(org=emp.org).order_by('code').first()
+    # a work task updated today appears as a ready line
+    eu = User.objects.get(username='emp.sky')
+    t = mgr.post('/api/v1/work-tasks', {'title': 'Cube test P3', 'assigneeId': str(eu.pk)}, format='json').data
+    me.post(f"/api/v1/work-tasks/{t['id']}/act", {'action': 'progress', 'progress': 50, 'note': '6 cubes cast', 'expectedVersion': t['version']}, format='json')
+    tt = me.get(f'{A}/today-tasks').data['items']
+    assert tt and tt[0]['taskId'] == t['id'] and '6 cubes cast' in tt[0]['activity']
+    # nobody has sent today → the manager's not-sent list shows the employee
+    miss = mgr.get(f'{A}/missing').data
+    assert any(x['employee']['id'] == str(emp.pk) for x in miss['items'])
+    lines = [{'activity': tt[0]['activity'], 'taskId': t['id'], 'projectId': str(p.pk), 'hours': '3'},
+             {'activity': 'Pile cap P4 reinforcement', 'projectId': str(p.pk), 'hours': '5', 'qty': '2.4', 'unit': 'MT'}, {'activity': '  '}]
+    r = me.post(A, {'lines': lines}, format='json', HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert r.status_code == 201, r.data
+    assert len(r.data['lines']) == 2 and r.data['hours'] == '8.0' and 'Pile cap P4' in r.data['workDone'] and r.data['lines'][0]['task']
+    assert not any(x['employee']['id'] == str(emp.pk) for x in mgr.get(f'{A}/missing').data['items'])
+    bad = me.post(A, {'lines': [{'activity': 'x', 'projectId': str(uuid.uuid4())}], 'date': str(timezone.localdate() - timedelta(days=1))}, format='json', HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert bad.status_code == 422
+    # manager sends back with a note; employee corrects; it is back for rating
+    rid = r.data['id']
+    assert mgr.post(f'{A}/{rid}/return', {'expectedVersion': r.data['version']}, format='json').status_code == 422
+    back = mgr.post(f'{A}/{rid}/return', {'note': 'Add pour quantity', 'expectedVersion': r.data['version']}, format='json')
+    assert back.status_code == 200 and back.data['status'] == 'returned' and not back.data['can']['review']
+    assert Notification.objects.filter(user=eu, source_key__startswith=f'eod-ret:{rid}').exists()
+    assert mgr.post(f'{A}/{rid}/review', {'rating': 4, 'expectedVersion': back.data['version']}, format='json').status_code == 409
+    fixed = me.patch(f'{A}/{rid}', {'expectedVersion': back.data['version'], 'lines': lines[:2] + [{'activity': 'Pour P3 pier cap', 'qty': '18', 'unit': 'cum'}]}, format='json')
+    assert fixed.status_code == 200 and fixed.data['status'] == 'submitted' and len(fixed.data['lines']) == 3
+    # bulk rating
+    br = mgr.post(f'{A}/bulk-review', {'ids': [rid], 'rating': 5, 'remark': 'Clear'}, format='json')
+    assert br.status_code == 200 and br.data['reviewed'] == 1
+    assert WorkReport.objects.get(pk=rid).rating == 5
+    # a waiting report older than a day → one nudge to the manager at 10 am
+    old = me.post(A, {'workDone': 'Survey with PWD', 'date': str(timezone.localdate() - timedelta(days=2))}, format='json', HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    WorkReport.objects.filter(pk=old.data['id']).update(submitted_at=timezone.now() - timedelta(days=2))
+    import datetime as dt
+    from zoneinfo import ZoneInfo
+    monday_11 = dt.datetime.combine(timezone.localdate() + timedelta(days=(7 - timezone.localdate().weekday()) % 7), dt.time(11), tzinfo=ZoneInfo('Asia/Kolkata'))
+    assert manager_reminders(monday_11) == 1 and manager_reminders(monday_11) == 0

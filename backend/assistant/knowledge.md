@@ -1099,6 +1099,21 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - Assistant structure/structural design engineers get the **Assistant designer** profile (assistant designer role only, no design release); structure design engineers get **Design engineer**.
 - Employees without a login: click "employees without login" to open HR → Employees filtered on "No ERP login" and use bulk Create login.
 
+## Daily Work Report — line-wise EOD, send back, not-sent list (HR-20b, 26 Dec 2026)
+- Write today's work line by line: activity, project, site, hours, quantity + unit (e.g. "Pier P3 shuttering · SKY · 6 h · 12 cum"). Total hours add up by themselves. "Fill from my tasks" pulls the work tasks you updated today.
+- Attach site photos / files to a report ("Site photos & files").
+- Flags shown to the manager: on leave that day, absent in attendance, hours more than attendance.
+- The reporting manager can **Send back** with a note (must write why); the employee fixes and resubmits and the manager is told. Bulk rate many reports at once.
+- **Not sent** tab: team (or everyone for HR/management) without a report for a day, with leave / holiday / attendance shown.
+- Managers with reports waiting more than 24 h get a reminder from 10 am.
+
+## Team Chat — forward, pin, star, project groups (CH-2, 26 Dec 2026)
+- Message menu (⋮): Reply, **Forward** (up to 10 chats; shows "Forwarded"), **Make a work task** (opens Assign task with a link back to the chat), **Star** (find later from the ☆ button at the top of Chats), **Pin in chat** (group admins; anyone in a 1:1 chat — shows on top of the chat), **Info** on your own message (read by / not read yet), Copy, Edit, Delete.
+- New chat → **Project team**: pick a project; everyone with access to that project joins. Opening it again adds people given access later.
+- Group info → "Only admins can send messages" switch makes an announcement group; others can read and react but not post.
+- Chat info shows **Media & files** shared in the chat.
+- Chat settings (🎨 button at the top of Chats): change your profile photo, pick a wallpaper (Bridge, Plain, Blue, Sand, Green, Dark or your own photo — saved on that device), and see how chats are kept private (members only, no old history for new members, files only after sign-in over HTTPS).
+
 ## Team chat look
 - The chat thread background shows a faint bridge line pattern (arch, cable-stayed pylon, truss, girder on piers) in the brand blue.
 

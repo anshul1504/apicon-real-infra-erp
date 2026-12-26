@@ -83,6 +83,8 @@ def _owner_models():
         **_more_owners(),
         # WT-2: proof of work (site photo, submitted letter, bill copy) on a task — assignee / assigner while it is live
         'worktasks.worktask': (__import__('worktasks.models',fromlist=['WorkTask']).WorkTask, {'open','in_progress','done'}),
+        # HR-20b: site photos / DPR copy on an end-of-day report — the employee while it is not yet rated
+        'hr.workreport': (__import__('hr.workreport_models',fromlist=['WorkReport']).WorkReport, {'submitted','returned'}),
     }
 
 
@@ -102,7 +104,12 @@ def owner(user, owner_type, owner_id, write=False):
     model, writable = reg[owner_type]
     try: doc=model.objects.filter(pk=owner_id,org=user.org).first()
     except (ValueError,TypeError,DjangoValidationError):raise Http404
-    if owner_type.startswith('hr.'):  # HR-14: role + employee scope (incl. self) on every open / download
+    if owner_type=='hr.workreport':  # HR-20b: the employee, their managers up the chain and HR / management (same as the report)
+        from hr.workreport_api import team_ids,view_entities
+        mine=bool(doc) and doc.employee.user_id==user.pk
+        seen=bool(doc) and (mine or doc.employee_id in team_ids(user) or doc.entity_id in view_entities(Authz(user)))
+        allowed=lambda act:seen and (act=='view' or mine)
+    elif owner_type.startswith('hr.'):  # HR-14: role + employee scope (incl. self) on every open / download
         from hr.access import can as hr_can
         allowed=lambda act:hr_can(Authz(user),doc.RESOURCE,act,doc)
     elif owner_type=='worktasks.worktask':  # WT-2: whoever sees the task reads proof; assignee / assigner / admin add it
@@ -247,7 +254,7 @@ def upload(request):
     try:operation=uuid.UUID(str(request.data.get('operationId','')))
     except ValueError:raise DomainError('A valid upload operationId is required.')
     entity=LegalEntity.objects.filter(pk=request.data.get('entityId'),org=request.user.org,is_active=True).first()
-    task_proof=request.data.get('ownerType')=='worktasks.worktask'  # WT-2: the task (not a role grant) decides who may attach
+    task_proof=request.data.get('ownerType') in ('worktasks.worktask','hr.workreport')  # WT-2: the task (not a role grant) decides who may attach
     if not entity or not (task_proof or any(g.entity_id==entity.pk for g in Authz(request.user).grantables)):raise Http404
     doc=None
     if request.data.get('ownerType'):

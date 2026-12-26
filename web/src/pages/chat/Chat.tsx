@@ -1,24 +1,51 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { App, Button, Drawer, Dropdown, Empty, Image, Input, Modal, Popover, Segmented, Spin, Tooltip } from "antd";
+import { App, Button, Drawer, Dropdown, Empty, Image, Input, Modal, Popover, Segmented, Select, Spin, Switch, Tooltip } from "antd";
 import {
   ArrowLeftOutlined, AudioOutlined, CaretRightFilled, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, FileOutlined, MessageOutlined, MoreOutlined, PauseOutlined,
   PaperClipOutlined, PushpinOutlined, SearchOutlined, SendOutlined, SmileOutlined, SoundOutlined, TeamOutlined, UsergroupAddOutlined,
+  StarFilled, StarOutlined, BgColorsOutlined, LockOutlined, ShareAltOutlined, CheckSquareOutlined, InfoCircleOutlined, NotificationOutlined, ApartmentOutlined,
 } from "@ant-design/icons";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, errorText } from "../../lib/api";
 import { useCtx } from "../../lib/context";
 import { useDocumentTitle } from "../../lib/title";
 import UserAvatar from "../../components/UserAvatar";
+import ProfilePhotoActions from "../../components/ProfilePhotoActions";
+
+/** Chat wallpaper: each person picks their own (saved on this device). */
+const WALLS: { key: string; label: string; css: React.CSSProperties }[] = [
+  { key: "bridge", label: "Bridge", css: {} },
+  { key: "plain", label: "Plain", css: { background: "#F3F5FA" } },
+  { key: "blue", label: "Blue", css: { background: "linear-gradient(160deg,#E8ECF8,#D5DCF0)" } },
+  { key: "sand", label: "Sand", css: { background: "linear-gradient(160deg,#FBF3E4,#F2E6CF)" } },
+  { key: "green", label: "Green", css: { background: "linear-gradient(160deg,#E7F2E9,#D3E7D6)" } },
+  { key: "dark", label: "Dark", css: { background: "#1B2233 url('/chat-bridge-bg.svg') repeat", backgroundSize: "360px 240px", backgroundBlendMode: "soft-light" } },
+];
+const wallKey = (uid?: string) => `bl-chat-wall:${uid || ""}`;
+function wallStyle(v: string | null): React.CSSProperties {
+  if (!v) return {};
+  if (v.startsWith("data:image/")) return { background: `#F3F5FA url("${v}") center / cover no-repeat` };
+  return WALLS.find(w => w.key === v)?.css || {};
+}
+async function shrink(file: File): Promise<string> {
+  const img = await createImageBitmap(file);
+  const k = Math.min(1, 1280 / Math.max(img.width, img.height));
+  const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  c.getContext("2d")!.drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.72);
+}
 
 type Person = { id: string; name: string; jobTitle?: string; hasAvatar?: boolean; version?: number; online?: boolean };
 type Msg = { id: string; conversationId: string; kind: "text" | "file" | "voice" | "system"; body: string; deleted: boolean; sender: Person | null; mine: boolean; at: string;
   editedAt?: string; mentions: string[]; seq: number; replyTo?: { id: string; senderName: string; text: string } | null;
   file?: { name: string; size: number; type: string; image: boolean; url: string; voice?: boolean; duration?: number } | null; reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
-  pending?: boolean; failed?: boolean; clientId?: string };
+  pending?: boolean; failed?: boolean; clientId?: string; forwarded?: boolean; starred?: boolean };
 type Conv = { id: string; kind: "direct" | "group"; title: string; description?: string; person?: Person | null; memberCount: number; unread: number; muted: boolean;
   pinned: boolean; role: string; lastMessage?: { id: string; text: string; senderName: string; senderId?: string; at: string; kind: string } | null; lastMessageAt: string;
-  members?: (Person & { role: string; self: boolean })[]; reads?: Record<string, number>; canManage?: boolean };
+  members?: (Person & { role: string; self: boolean })[]; reads?: Record<string, number>; canManage?: boolean;
+  projectId?: string | null; announce?: boolean; canPost?: boolean; canPin?: boolean; pinnedMessageId?: string | null;
+  pinnedMessage?: { id: string; text: string; senderName: string } | null };
 
 const EMOJI = ["👍", "❤️", "😂", "😮", "🙏", "✅"];
 const uuid = () => crypto.randomUUID?.() ?? "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
@@ -53,6 +80,12 @@ export default function Chat() {
   const [found, setFound] = useState<any[] | null>(null);
   const [newChat, setNewChat] = useState(false);
   const [info, setInfo] = useState(false);
+  const [fwd, setFwd] = useState<Msg | null>(null);
+  const [stars, setStars] = useState(false);
+  const [settings, setSettings] = useState(false);
+  const [wall, setWall] = useState<string | null>(() => localStorage.getItem(wallKey(me?.id)));
+  useEffect(() => { setWall(localStorage.getItem(wallKey(me?.id))); }, [me?.id]);
+  const pickWall = (v: string | null) => { try { if (v) localStorage.setItem(wallKey(me?.id), v); else localStorage.removeItem(wallKey(me?.id)); setWall(v); } catch { toast.error("This photo is too big for this device — choose a smaller one"); } };
   const cursor = useRef<number | null>(null);
   const conv = openId ? convs[openId] : undefined;
   const totalUnread = Object.values(convs).reduce((n, c) => n + (c.muted ? 0 : c.unread), 0);
@@ -135,7 +168,11 @@ export default function Chat() {
       <aside className="ch-list">
         <div className="ch-list-head">
           <h2>Chats</h2>
-          <Tooltip title="New chat or group"><Button type="primary" shape="circle" icon={<MessageOutlined />} onClick={() => setNewChat(true)} /></Tooltip>
+          <span className="ch-list-acts">
+            <Tooltip title="Chat settings — wallpaper, photo"><Button type="text" shape="circle" icon={<BgColorsOutlined />} onClick={() => setSettings(true)} aria-label="Chat settings" /></Tooltip>
+            <Tooltip title="Starred messages"><Button type="text" shape="circle" icon={<StarOutlined />} onClick={() => setStars(true)} aria-label="Starred messages" /></Tooltip>
+            <Tooltip title="New chat, group or project team"><Button type="primary" shape="circle" icon={<MessageOutlined />} onClick={() => setNewChat(true)} /></Tooltip>
+          </span>
         </div>
         <div className="ch-filter"><Input allowClear prefix={<SearchOutlined />} placeholder="Search chats and messages" value={filter} onChange={e => setFilter(e.target.value)} /></div>
         <div className="ch-rows">
@@ -162,9 +199,9 @@ export default function Chat() {
         </div>
       </aside>
 
-      <section className="ch-thread">
+      <section className="ch-thread" style={wallStyle(wall)}>
         {conv ? <Thread key={conv.id} conv={withOnline(conv)} msgs={list} hasMore={!!more[conv.id]} onOlder={loadOlder} reads={reads[conv.id] || conv.reads || {}}
-          typing={typing} meId={me?.id} onBack={() => open(null)} onInfo={() => setInfo(true)} put={putMsgs}
+          typing={typing} meId={me?.id} onBack={() => open(null)} onInfo={() => setInfo(true)} put={putMsgs} onForward={setFwd} onConv={(c) => putConvs([c])}
           addPending={(m) => setMsgs(x => ({ ...x, [conv.id]: [...(x[conv.id] || []), m] }))}
           dropPending={(cid, fail) => setMsgs(x => ({ ...x, [conv.id]: (x[conv.id] || []).map(m => m.clientId === cid ? { ...m, failed: fail } : m).filter(m => fail || m.clientId !== cid) }))} />
           : <div className="ch-empty"><span className="ch-empty-ic"><MessageOutlined /></span><h3>BridgeLink Team Chat</h3>
@@ -172,6 +209,9 @@ export default function Chat() {
               <Button type="primary" icon={<MessageOutlined />} onClick={() => setNewChat(true)}>Start a chat</Button></div>}
       </section>
 
+      <Forward msg={fwd} convs={Object.values(convs).sort(sortConvs).filter(c => c.canPost !== false)} onClose={() => setFwd(null)} onDone={(items) => { putMsgs(items); setFwd(null); }} />
+      <ChatSettings open={settings} onClose={() => setSettings(false)} wall={wall} onWall={pickWall} />
+      <Starred open={stars} onClose={() => setStars(false)} onOpen={(id) => { setStars(false); open(id); }} />
       <NewChat open={newChat} onClose={() => setNewChat(false)} onOpened={(c) => { putConvs([c]); setNewChat(false); open(c.id); }} />
       {conv && <Info open={info} conv={conv} onClose={() => setInfo(false)} onChanged={(c) => putConvs([c])}
         onLeft={() => { setInfo(false); setConvs(p => { const n = { ...p }; delete n[conv.id]; return n; }); open(null); }} confirm={modal.confirm} />}
@@ -179,11 +219,14 @@ export default function Chat() {
   );
 }
 
-function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onInfo, put, addPending, dropPending }: {
+function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onInfo, put, addPending, dropPending, onForward, onConv }: {
   conv: Conv; msgs?: Msg[]; hasMore: boolean; onOlder: () => Promise<void>; reads: Record<string, number>; typing: string[]; meId?: string;
   onBack: () => void; onInfo: () => void; put: (m: Msg[]) => void; addPending: (m: Msg) => void; dropPending: (clientId: string, fail: boolean) => void;
+  onForward: (m: Msg) => void; onConv: (c: Conv) => void;
 }) {
   const { message: toast } = App.useApp();
+  const nav = useNavigate();
+  const [readBy, setReadBy] = useState<{ read: string[]; notRead: string[] } | null>(null);
   const [text, setText] = useState("");
   const [reply, setReply] = useState<Msg | null>(null);
   const [editing, setEditing] = useState<Msg | null>(null);
@@ -258,6 +301,11 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
       if (what === "edit") { setEditing(m); setReply(null); setText(m.body); input.current?.focus(); }
       if (what === "delete") put([await api<Msg>(`/chat/messages/${m.id}`, { method: "DELETE" })]);
       if (what === "copy") { await navigator.clipboard.writeText(m.body); toast.success("Copied"); }
+      if (what === "forward") onForward(m);
+      if (what === "task") nav(`/tasks?assign=1&label=${encodeURIComponent((m.body || m.file?.name || "Chat message").slice(0, 80))}&link=${encodeURIComponent(`/chat?c=${conv.id}`)}`);
+      if (what === "star" || what === "unstar") { put([await api<Msg>(`/chat/messages/${m.id}/star`, { method: "POST", body: { on: what === "star" } })]); toast.success(what === "star" ? "Starred" : "Removed from starred"); }
+      if (what === "pin" || what === "unpin") onConv(await api<Conv>(`/chat/conversations/${conv.id}/pin`, { method: "POST", body: { messageId: what === "pin" ? Number(m.id) : null } }));
+      if (what === "info") setReadBy(await api(`/chat/messages/${m.id}/info`));
     } catch (e) { toast.error(errorText(e)); }
   };
   const react = async (m: Msg, emoji: string) => { try { put([await api<Msg>(`/chat/messages/${m.id}/react`, { method: "POST", body: { emoji } })]); } catch (e) { toast.error(errorText(e)); } };
@@ -272,6 +320,8 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
         <button className="ch-head-who" onClick={onInfo}><Avatar c={conv} size={38} /><span><b>{conv.title}</b><small className={typing.length ? "typing" : ""}>{sub}</small></span></button>
         <Button type="text" icon={<MoreOutlined />} onClick={onInfo} aria-label="Chat info" />
       </header>
+      {conv.pinnedMessage && <div className="ch-pinned"><PushpinOutlined /><span><b>{conv.pinnedMessage.senderName}</b>{conv.pinnedMessage.text}</span>
+        {conv.canPin && <Button type="text" size="small" icon={<CloseOutlined />} aria-label="Unpin" onClick={() => act({ id: conv.pinnedMessage!.id } as Msg, "unpin")} />}</div>}
       <div className="ch-msgs" ref={box} onScroll={onScroll}>
         {older && <div className="ch-older"><Spin size="small" /></div>}
         {!msgs && <div className="ch-older"><Spin /></div>}
@@ -283,7 +333,8 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
           return <div key={m.id}>
             {newDay && <div className="ch-day"><span>{dayLabel(m.at)}</span></div>}
             {m.kind === "system" ? <div className="ch-sys"><span>{m.body}</span></div>
-              : <Bubble m={m} group={conv.kind === "group"} grouped={!!grouped} seen={m.mine && !m.pending && +m.id <= seenUpTo} meId={meId} onAct={act} onReact={react} />}
+              : <Bubble m={m} group={conv.kind === "group"} grouped={!!grouped} seen={m.mine && !m.pending && +m.id <= seenUpTo} meId={meId} onAct={act} onReact={react}
+                  pinned={conv.pinnedMessageId === m.id} canPin={!!conv.canPin} />}
           </div>;
         })}
       </div>
@@ -292,7 +343,7 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
           <span><b>{editing ? "Edit message" : `Replying to ${reply?.mine ? "yourself" : reply?.sender?.name}`}</b>{(editing || reply)?.body || (reply?.file?.name ?? "")}</span>
           <Button type="text" size="small" icon={<CloseOutlined />} onClick={() => { setReply(null); if (editing) { setEditing(null); setText(""); } }} />
         </div>}
-        {rec !== null ? <div className="ch-input ch-rec">
+        {conv.canPost === false ? <div className="ch-readonly"><NotificationOutlined /> Only group admins can send messages</div> : rec !== null ? <div className="ch-input ch-rec">
           <Tooltip title="Discard"><Button type="text" danger icon={<DeleteOutlined />} onClick={() => stopRec(false)} aria-label="Discard recording" /></Tooltip>
           <span className="ch-rec-live"><i />{clock(rec)}<small>Recording… max {clock(VOICE_MAX)}</small></span>
           <Button type="primary" shape="circle" icon={<SendOutlined />} onClick={() => stopRec(true)} aria-label="Send voice message" />
@@ -309,25 +360,38 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
             : <Button type="primary" shape="circle" icon={editing ? <CheckOutlined /> : <SendOutlined />} disabled={!text.trim()} onClick={() => send()} aria-label="Send" />}
         </div>}
       </footer>
+      <Modal open={!!readBy} onCancel={() => setReadBy(null)} footer={null} title="Message info" width={360}>
+        <div className="ch-sec">Read by · {readBy?.read.length}</div>
+        {readBy?.read.map(n => <div key={n} className="ch-readby"><span className="tick seen">✓✓</span> {n}</div>)}
+        {!!readBy?.notRead.length && <><div className="ch-sec">Not read yet · {readBy.notRead.length}</div>
+          {readBy.notRead.map(n => <div key={n} className="ch-readby"><span className="tick">✓</span> {n}</div>)}</>}
+      </Modal>
     </>
   );
 }
 
-function Bubble({ m, group, grouped, seen, meId, onAct, onReact }: { m: Msg; group: boolean; grouped: boolean; seen: boolean; meId?: string; onAct: (m: Msg, a: string) => void; onReact: (m: Msg, e: string) => void }) {
+function Bubble({ m, group, grouped, seen, meId, onAct, onReact, pinned, canPin }: { m: Msg; group: boolean; grouped: boolean; seen: boolean; meId?: string;
+  onAct: (m: Msg, a: string) => void; onReact: (m: Msg, e: string) => void; pinned: boolean; canPin: boolean }) {
   const canEdit = m.mine && !m.deleted && !m.pending && dayjs().diff(m.at, "hour") < 24;
-  const items = [{ key: "reply", label: "Reply" }, ...(m.body ? [{ key: "copy", label: "Copy text" }] : []),
+  const items = [{ key: "reply", label: "Reply" }, { key: "forward", label: "Forward", icon: <ShareAltOutlined /> },
+    { key: "task", label: "Make a work task", icon: <CheckSquareOutlined /> },
+    m.starred ? { key: "unstar", label: "Unstar", icon: <StarFilled /> } : { key: "star", label: "Star", icon: <StarOutlined /> },
+    ...(canPin ? [pinned ? { key: "unpin", label: "Unpin", icon: <PushpinOutlined /> } : { key: "pin", label: "Pin in chat", icon: <PushpinOutlined /> }] : []),
+    ...(m.mine ? [{ key: "info", label: "Info (read by)", icon: <InfoCircleOutlined /> }] : []),
+    ...(m.body ? [{ key: "copy", label: "Copy text" }] : []),
     ...(canEdit && m.kind === "text" ? [{ key: "edit", label: "Edit", icon: <EditOutlined /> }] : []), ...(canEdit ? [{ key: "delete", label: "Delete for everyone", icon: <DeleteOutlined />, danger: true }] : [])];
   const body = m.body.split(/(@[A-Z][\w.]*(?: [A-Z][\w.]*)?)/g).map((p, i) => p.startsWith("@") ? <b key={i} className="ch-at">{p}</b> : p);
   return (
     <div className={`ch-b-row ${m.mine ? "mine" : ""} ${grouped ? "grouped" : ""}`}>
       <div className={`ch-b ${m.deleted ? "deleted" : ""} ${m.failed ? "failed" : ""} ${m.mentions.includes(meId || "") ? "mention" : ""}`}>
         {group && !m.mine && !grouped && <div className="ch-b-who">{m.sender?.name}</div>}
+        {m.forwarded && !m.deleted && <div className="ch-b-fwd"><ShareAltOutlined /> Forwarded</div>}
         {m.replyTo && <div className="ch-b-quote"><b>{m.replyTo.senderName}</b><span>{m.replyTo.text}</span></div>}
         {m.deleted ? <i>This message was deleted</i> : <>
           {m.file && (m.file.voice ? <VoiceNote m={m} /> : m.file.image ? <ChatImage m={m} /> : <FileCard m={m} />)}
           {m.body && <div className="ch-b-text">{body}</div>}
         </>}
-        <span className="ch-b-meta">{m.editedAt && !m.deleted && "edited · "}{dayjs(m.at).format("h:mm A")}
+        <span className="ch-b-meta">{m.starred && <StarFilled className="ch-star" />}{m.editedAt && !m.deleted && "edited · "}{dayjs(m.at).format("h:mm A")}
           {m.mine && !m.deleted && (m.failed ? <span className="fail"> · not sent</span> : m.pending ? <span className="tick">🕓</span> : <span className={`tick ${seen ? "seen" : ""}`}>{seen ? "✓✓" : "✓"}</span>)}</span>
         {m.reactions.length > 0 && <div className="ch-b-reacts">{m.reactions.map(r => <Tooltip key={r.emoji} title={r.names.join(", ")}>
           <button className={r.mine ? "mine" : ""} onClick={() => onReact(m, r.emoji)}>{r.emoji}{r.count > 1 && <small>{r.count}</small>}</button></Tooltip>)}</div>}
@@ -386,14 +450,14 @@ function VoiceNote({ m }: { m: Msg }) {
   </div>;
 }
 
-function FileCard({ m }: { m: Msg }) {
+function FileCard({ m, sub }: { m: Msg; sub?: string }) {
   const { message: toast } = App.useApp();
   const download = async () => {
     if (!m.file?.url) return;
     try { const b = await api<Blob>(m.file.url, { responseType: "blob" }); const a = document.createElement("a"); a.href = URL.createObjectURL(b); a.download = m.file.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
     catch (e) { toast.error(errorText(e)); }
   };
-  return <button className="ch-file" onClick={download} disabled={!m.file?.url}><FileOutlined /><span><b>{m.file?.name}</b><small>{m.file ? size(m.file.size) : ""}{m.file?.url ? " · Download" : " · Sending…"}</small></span></button>;
+  return <button className="ch-file" onClick={download} disabled={!m.file?.url}><FileOutlined /><span><b>{m.file?.name}</b><small>{sub ? `${sub} · ` : ""}{m.file ? size(m.file.size) : ""}{m.file?.url ? " · Download" : " · Sending…"}</small></span></button>;
 }
 
 function PeoplePicker({ value, onChange, multiple, exclude = [] }: { value: string[]; onChange: (v: string[], people: Person[]) => void; multiple?: boolean; exclude?: string[] }) {
@@ -417,7 +481,11 @@ function PeoplePicker({ value, onChange, multiple, exclude = [] }: { value: stri
 
 function NewChat({ open, onClose, onOpened }: { open: boolean; onClose: () => void; onOpened: (c: Conv) => void }) {
   const { message: toast } = App.useApp();
-  const [mode, setMode] = useState<"direct" | "group">("direct");
+  const [mode, setMode] = useState<"direct" | "group" | "project">("direct");
+  const { entities } = useCtx();
+  const [pid, setPid] = useState<string>();
+  const projects = entities.flatMap(e => e.projects.map(p => ({ value: p.id, label: `${p.code} · ${p.name}`, entity: e.code })));
+  const team = async () => { setBusy(true); try { const c = await api<Conv & { added: number }>("/chat/project-group", { method: "POST", body: { projectId: pid } }); if (c.added) toast.success(`${c.added} people added from project access`); onOpened(c); } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); } };
   const [ids, setIds] = useState<string[]>([]), [title, setTitle] = useState(""), [busy, setBusy] = useState(false);
   useEffect(() => { if (open) { setMode("direct"); setIds([]); setTitle(""); } }, [open]);
   const start = async (v: string[]) => {
@@ -425,10 +493,17 @@ function NewChat({ open, onClose, onOpened }: { open: boolean; onClose: () => vo
   };
   const make = async () => { setBusy(true); try { onOpened(await api<Conv>("/chat/conversations", { method: "POST", body: { kind: "group", title, memberIds: ids } })); } catch (e) { toast.error(errorText(e)); } finally { setBusy(false); } };
   return <Modal open={open} onCancel={onClose} title="New chat" width={460} destroyOnHidden
-    footer={mode === "group" ? <Button type="primary" loading={busy} disabled={!title.trim() || !ids.length} onClick={make}>Create group · {ids.length + 1} people</Button> : null}>
-    <Segmented block value={mode} onChange={v => { setMode(v as any); setIds([]); }} options={[{ label: "Person", value: "direct" }, { label: <><UsergroupAddOutlined /> Group</>, value: "group" }]} style={{ marginBottom: 12 }} />
+    footer={mode === "group" ? <Button type="primary" loading={busy} disabled={!title.trim() || !ids.length} onClick={make}>Create group · {ids.length + 1} people</Button>
+      : mode === "project" ? <Button type="primary" loading={busy} disabled={!pid} onClick={team}>Open project group</Button> : null}>
+    <Segmented block value={mode} onChange={v => { setMode(v as any); setIds([]); }} options={[{ label: "Person", value: "direct" }, { label: <><UsergroupAddOutlined /> Group</>, value: "group" },
+      { label: <><ApartmentOutlined /> Project team</>, value: "project" }]} style={{ marginBottom: 12 }} />
+    {mode === "project" ? <>
+      <Select showSearch optionFilterProp="label" placeholder="Choose project" style={{ width: "100%" }} value={pid} onChange={setPid} options={projects} />
+      <p className="ch-hint">Everyone with access to this project joins. Opening it again adds people given access later.</p>
+    </> : <>
     {mode === "group" && <Input placeholder="Group name, e.g. SKY bridge site team" maxLength={80} value={title} onChange={e => setTitle(e.target.value)} style={{ marginBottom: 10 }} />}
     <Spin spinning={busy}><PeoplePicker multiple={mode === "group"} value={ids} onChange={(v) => { setIds(v); if (mode === "direct" && v[0]) start(v); }} /></Spin>
+    </>}
   </Modal>;
 }
 
@@ -450,6 +525,9 @@ function Info({ open, conv, onClose, onChanged, onLeft, confirm }: { open: boole
       <Button icon={<PushpinOutlined />} onClick={() => patch({ pinned: !conv.pinned }, conv.pinned ? "Unpinned" : "Pinned to top")}>{conv.pinned ? "Unpin" : "Pin"}</Button>
       <Button icon={<SoundOutlined />} onClick={() => patch({ muted: !conv.muted }, conv.muted ? "Notifications on" : "Muted")}>{conv.muted ? "Unmute" : "Mute"}</Button>
     </div>
+    {conv.kind === "group" && conv.canManage && <div className="ch-info-row"><span><NotificationOutlined /> Only admins can send messages</span>
+      <Switch size="small" checked={!!conv.announce} onChange={v => patch({ announce: v }, v ? "Announcement group" : "Everyone can post")} /></div>}
+    <ChatFiles convId={conv.id} open={open} />
     {conv.kind === "group" && <>
       <div className="ch-sec">Members · {conv.members?.length}{conv.canManage && <Button size="small" type="link" icon={<UsergroupAddOutlined />} onClick={() => setShowAdd(s => !s)}>Add</Button>}</div>
       {showAdd && <div style={{ marginBottom: 12 }}><PeoplePicker multiple value={adding} exclude={(conv.members || []).map(m => m.id)} onChange={setAdding} />
@@ -464,5 +542,76 @@ function Info({ open, conv, onClose, onChanged, onLeft, confirm }: { open: boole
       <Button danger block style={{ marginTop: 16 }} onClick={() => confirm({ title: `Leave “${conv.title}”?`, content: "You will stop getting its messages.", okText: "Leave", okButtonProps: { danger: true },
         onOk: async () => { const r = await run(() => api(`/chat/conversations/${conv.id}/leave`, { method: "POST" })); if (r) onLeft(); } })}>Leave group</Button>
     </>}
+  </Drawer>;
+}
+
+function ChatFiles({ convId, open }: { convId: string; open: boolean }) {
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => { if (open) api<{ items: any[] }>(`/chat/conversations/${convId}/files`).then(d => setRows(d.items)).catch(() => setRows([])); }, [convId, open]);
+  if (!rows?.length) return null;
+  return <>
+    <div className="ch-sec">Media & files · {rows.length}</div>
+    <div className="ch-files">{rows.slice(0, 30).map(f => <FileCard key={f.id} m={{ file: f } as Msg} sub={`${f.senderName} · ${when(f.at)}`} />)}</div>
+  </>;
+}
+
+function Forward({ msg, convs, onClose, onDone }: { msg: Msg | null; convs: Conv[]; onClose: () => void; onDone: (m: Msg[]) => void }) {
+  const { message: toast } = App.useApp();
+  const [ids, setIds] = useState<string[]>([]), [q, setQ] = useState(""), [busy, setBusy] = useState(false);
+  useEffect(() => { setIds([]); setQ(""); }, [msg?.id]);
+  const list = convs.filter(c => !q.trim() || c.title.toLowerCase().includes(q.trim().toLowerCase()));
+  const go = async () => { if (!msg) return; setBusy(true);
+    try { const d = await api<{ items: Msg[] }>(`/chat/messages/${msg.id}/forward`, { method: "POST", body: { conversationIds: ids } }); toast.success(`Forwarded to ${ids.length} chat${ids.length > 1 ? "s" : ""}`); onDone(d.items); }
+    catch (e) { toast.error(errorText(e)); } finally { setBusy(false); } };
+  return <Modal open={!!msg} onCancel={onClose} title="Forward to" width={420} destroyOnHidden
+    footer={<Button type="primary" icon={<ShareAltOutlined />} loading={busy} disabled={!ids.length} onClick={go}>Forward{ids.length ? ` · ${ids.length}` : ""}</Button>}>
+    <Input allowClear prefix={<SearchOutlined />} placeholder="Search chats" value={q} onChange={e => setQ(e.target.value)} style={{ marginBottom: 8 }} />
+    <div className="ch-pick-rows">{list.map(c => { const on = ids.includes(c.id); return (
+      <button key={c.id} className={`ch-pick-row ${on ? "on" : ""}`} onClick={() => setIds(v => on ? v.filter(x => x !== c.id) : v.length >= 10 ? v : [...v, c.id])}>
+        <Avatar c={c} size={36} /><span className="who"><b>{c.title}</b><small>{c.kind === "group" ? `${c.memberCount} members` : c.person?.jobTitle}</small></span>
+        <span className="tickbox">{on && <CheckOutlined />}</span>
+      </button>); })}</div>
+  </Modal>;
+}
+
+function Starred({ open, onClose, onOpen }: { open: boolean; onClose: () => void; onOpen: (convId: string) => void }) {
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => { if (open) { setRows(null); api<{ items: any[] }>("/chat/starred").then(d => setRows(d.items)).catch(() => setRows([])); } }, [open]);
+  return <Drawer open={open} onClose={onClose} title="Starred messages" width={380}>
+    {!rows && <Spin />}
+    {rows && !rows.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Star a message to find it here" />}
+    {rows?.map(m => <button key={m.id} className="ch-row ch-row--msg" onClick={() => onOpen(m.conversationId)}>
+      <span className="ch-row-main"><span className="ch-row-top"><b>{m.conversationTitle}</b><small>{when(m.at)}</small></span>
+        <span className="ch-row-bot"><span className="txt">{m.mine ? "You" : m.sender?.name?.split(" ")[0]}: {m.body || m.file?.name}</span></span></span>
+    </button>)}
+  </Drawer>;
+}
+
+function ChatSettings({ open, onClose, wall, onWall }: { open: boolean; onClose: () => void; wall: string | null; onWall: (v: string | null) => void }) {
+  const { me } = useCtx();
+  const { message: toast } = App.useApp();
+  const fileIn = useRef<HTMLInputElement>(null);
+  const cur = wall || "bridge";
+  return <Drawer open={open} onClose={onClose} title="Chat settings" width={380}>
+    {me && <><div className="ch-sec">Profile photo</div>
+      <div className="ch-set-me"><UserAvatar id={me.id} name={me.name} hasAvatar={me.has_avatar} version={me.version} size={56} />
+        <span><b>{me.name}</b><ProfilePhotoActions user={me as any} /></span></div></>}
+    <div className="ch-sec">Wallpaper</div>
+    <div className="ch-walls">
+      {WALLS.map(w => <button key={w.key} className={`ch-wall ${cur === w.key ? "on" : ""}`} onClick={() => onWall(w.key === "bridge" ? null : w.key)}>
+        <span className={`sw sw-${w.key}`} style={w.key === "bridge" ? undefined : w.css} /><small>{w.label}</small></button>)}
+      <button className={`ch-wall ${cur.startsWith("data:") ? "on" : ""}`} onClick={() => fileIn.current?.click()}>
+        <span className="sw" style={cur.startsWith("data:") ? { background: `url("${cur}") center / cover` } : undefined}>{!cur.startsWith("data:") && <PaperClipOutlined />}</span><small>My photo</small></button>
+    </div>
+    <input ref={fileIn} type="file" hidden accept="image/jpeg,image/png,image/webp" onChange={async e => { const f = e.target.files?.[0]; e.target.value = "";
+      if (!f) return; if (f.size > 10 * 1048576) { toast.error("Choose a photo up to 10 MB"); return; }
+      try { onWall(await shrink(f)); } catch { toast.error("Could not use this photo"); } }} />
+    <div className="ch-sec"><span><LockOutlined /> Privacy</span></div>
+    <ul className="ch-secure">
+      <li>Only people in a chat can read it or open its files; vendors, clients and labour logins have no chat.</li>
+      <li>A person added to a group does not see older messages; a person removed loses access at once.</li>
+      <li>Everything travels over HTTPS; files open only after sign-in and are never public links.</li>
+      <li>"Delete for everyone" removes the message and file for all members.</li>
+    </ul>
   </Drawer>;
 }

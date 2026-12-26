@@ -17,7 +17,10 @@ class WorkReport(models.Model):
     hours = models.DecimalField(max_digits=4, decimal_places=1, null=True, blank=True)
     blockers = models.CharField(max_length=1000, blank=True)
     plan_next = models.CharField(max_length=1000, blank=True)
-    status = models.CharField(max_length=12, default='submitted')  # submitted | reviewed
+    status = models.CharField(max_length=12, default='submitted')  # submitted | returned | reviewed
+    # HR-20b: line-wise work — [{activity, projectId, siteId, hours, qty, unit, taskId}] (several sites in one day)
+    lines = models.JSONField(default=list, blank=True)
+    return_note = models.CharField(max_length=1000, blank=True)  # manager sent it back for correction
     submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
     submitted_at = models.DateTimeField(auto_now_add=True)
     late = models.BooleanField(default=False)  # written after the report day

@@ -18,6 +18,13 @@ GET  /chat/updates?since=<cursor>&open=<id>   everything that changed: messages,
 GET  /chat/people?q=                          colleagues to start a chat with
 GET  /chat/search?q=                          my messages
 GET  /chat/unread                             badge total
+POST /chat/messages/{id}/forward              {conversationIds[]}  copy into other chats ("Forwarded")
+POST /chat/messages/{id}/star                 {on}  save for later · GET /chat/starred
+GET  /chat/messages/{id}/info                 read / not read by (sender only)
+POST /chat/conversations/{id}/pin             {messageId|null}  (group admin)
+GET  /chat/conversations/{id}/files           photos, documents, voice notes
+PATCH /chat/conversations/{id}                {announce} only admins post (group admin)
+POST /chat/project-group                      {projectId} open / sync the project team group
 """
 import uuid
 
@@ -60,7 +67,8 @@ def msg_out(m, user):
     deleted = bool(m.deleted_at)
     out = {"id": str(m.pk), "conversationId": str(m.conversation_id), "kind": m.kind, "body": "" if deleted else m.body,
            "deleted": deleted, "sender": _person(m.sender), "mine": m.sender_id == user.pk, "at": m.created_at,
-           "editedAt": m.edited_at, "mentions": m.mentions, "seq": m.change_seq, "replyTo": None, "file": None, "reactions": []}
+           "editedAt": m.edited_at, "mentions": m.mentions, "seq": m.change_seq, "replyTo": None, "file": None, "reactions": [],
+           "forwarded": m.forwarded, "starred": any(s.user_id == user.pk for s in m.stars.all())}
     if m.reply_to_id:
         r = m.reply_to
         out["replyTo"] = {"id": str(r.pk), "senderName": svc.name(r.sender), "text": "This message was deleted" if r.deleted_at else (r.body[:140] or ("🎤 Voice message" if r.kind == "voice" else f"📎 {r.file_name}"))} if r else None
@@ -77,7 +85,7 @@ def msg_out(m, user):
 
 
 def _messages(qs):
-    return qs.select_related("sender", "reply_to", "reply_to__sender").prefetch_related("reactions__user")
+    return qs.select_related("sender", "reply_to", "reply_to__sender").prefetch_related("reactions__user", "stars")
 
 
 def conv_out(mem, user, online, now, last=None, people=None):
@@ -87,7 +95,9 @@ def conv_out(mem, user, online, now, last=None, people=None):
     return {"id": str(c.pk), "kind": c.kind, "title": c.title if c.kind == "group" else svc.name(other) or "Former colleague",
             "description": c.description, "person": _person(other, online, now) if other else None, "memberCount": len(others) + 1,
             "unread": getattr(mem, "unread", None) or 0, "muted": mem.muted, "pinned": mem.pinned, "role": mem.role,
-            "lastMessage": _preview(last), "lastMessageAt": c.last_message_at or c.created_at, "seq": max(c.change_seq, mem.change_seq), "left": bool(mem.left_at)}
+            "lastMessage": _preview(last), "lastMessageAt": c.last_message_at or c.created_at, "seq": max(c.change_seq, mem.change_seq), "left": bool(mem.left_at),
+            "projectId": str(c.project_id) if c.project_id else None, "announce": c.announce,
+            "canPost": not (c.announce and mem.role != "admin"), "pinnedMessageId": str(c.pinned_message_id) if c.pinned_message_id else None}
 
 
 def _list(user, members):
@@ -112,6 +122,9 @@ def _detail(user, mem):
     out["members"] = [{**_person(m.user, online, now), "role": m.role, "self": m.user_id == user.pk} for m in members]
     out["reads"] = {str(m.user_id): m.last_read_id for m in members if m.user_id != user.pk}
     out["canManage"] = c.kind == "group" and mem.role == "admin"
+    out["canPin"] = c.kind == "direct" or mem.role == "admin"
+    pm = c.pinned_message
+    out["pinnedMessage"] = _preview(pm) if pm and not pm.deleted_at and pm.pk > mem.history_from else None
     return out
 
 
@@ -141,6 +154,8 @@ def conversation(request, pk):
                 svc.rename(u, pk, d.get("title", svc.membership(u, pk).conversation.title), d.get("description"))
             if "muted" in d or "pinned" in d:
                 svc.prefs(u, pk, d.get("muted"), d.get("pinned"))
+            if "announce" in d:
+                svc.set_announce(u, pk, d.get("announce") in (True, "true", "1", 1))
         return Response(_detail(u, svc.membership(u, pk)))
     except Conversation.DoesNotExist:
         raise Http404
@@ -316,3 +331,67 @@ def unread(request):
     u = request.user
     if not svc.is_internal(u): return Response({"total": 0})
     return Response({"total": svc.unread_total(u)})
+
+
+def _one(m, u):
+    return msg_out(_messages(Message.objects.filter(pk=m.pk)).get(), u)
+
+
+@api_view(["POST"])
+def forward(request, mid):
+    u = request.user; svc.require_staff(u)
+    ids = [x for x in map(_uuid, request.data.get("conversationIds") or []) if x]
+    try: rows = svc.forward(u, mid, ids)
+    except Conversation.DoesNotExist: raise Http404
+    return Response({"items": [_one(m, u) for m in rows]}, status=201)
+
+
+@api_view(["POST"])
+def star(request, mid):
+    u = request.user; svc.require_staff(u)
+    m = svc.star(u, mid, request.data.get("on", True) not in (False, "false", "0", 0))
+    return Response(_one(m, u))
+
+
+@api_view(["GET"])
+def starred(request):
+    u = request.user; svc.require_staff(u)
+    rows = svc.starred(u)
+    ids = [m.pk for m in rows]
+    full = {m.pk: m for m in _messages(Message.objects.filter(pk__in=ids)).select_related("conversation")}
+    return Response({"items": [{**msg_out(full[i], u), "conversationTitle": full[i].conversation.title if full[i].conversation.kind == "group" else svc.name(full[i].sender)} for i in ids if i in full]})
+
+
+@api_view(["GET"])
+def info(request, mid):
+    u = request.user; svc.require_staff(u)
+    return Response(svc.read_info(u, mid))
+
+
+@api_view(["POST"])
+def pin(request, pk):
+    u = request.user; svc.require_staff(u)
+    raw = request.data.get("messageId")
+    try: mid = int(raw) if raw else None
+    except ValueError: raise DomainError("Unknown message.", field_errors={"messageId": ["Invalid"]})
+    try: svc.pin(u, pk, mid)
+    except Conversation.DoesNotExist: raise Http404
+    return Response(_detail(u, svc.membership(u, pk)))
+
+
+@api_view(["GET"])
+def files(request, pk):
+    u = request.user; svc.require_staff(u)
+    try: rows = svc.files(u, pk)
+    except Conversation.DoesNotExist: raise Http404
+    return Response({"items": [{"id": str(m.pk), "name": m.file_name, "size": m.file_size, "type": m.file_type, "voice": m.kind == "voice",
+                                "image": m.file_type.startswith("image/"), "url": f"/chat/files/{m.pk}", "senderName": svc.name(m.sender), "at": m.created_at} for m in rows]})
+
+
+@api_view(["POST"])
+def project_group(request):
+    u = request.user; svc.require_staff(u)
+    pid = _uuid(request.data.get("projectId"))
+    if not pid: raise DomainError("Choose a project.", field_errors={"projectId": ["Required"]})
+    conv, added = svc.project_group(u, pid)
+    return Response({**_detail(u, svc.membership(u, conv.pk)), "added": added}, status=201)

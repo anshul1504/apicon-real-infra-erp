@@ -21,7 +21,7 @@ LABELS = {
     'procurement.materialgatepass': 'Gate pass',
 }
 # Owners whose attachments belong to other registers (vendor compliance is VN-05).
-EXCLUDED = {'vendors.vendor'}
+EXCLUDED = {'vendors.vendor', 'hr.workreport'}  # EOD photos stay inside the report (employee + managers)
 
 
 def _visible(authz, project=None, owner_type=None):

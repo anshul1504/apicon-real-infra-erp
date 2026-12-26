@@ -2826,3 +2826,35 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
   .content .jv-line > .ant-form-item { flex: 1 1 120px; min-width: 0; }
   .content .crit-row { width: 100%; }
 }
+
+/* HR-20b line-wise work report */
+.wr-form { display: flex; flex-direction: column; gap: 10px; }
+.wr-top { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.wr-line { border: 1px solid var(--bs-border); border-radius: 10px; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: #FBFCFE; }
+.wr-line-meta { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.wr-more { display: flex; flex-direction: column; gap: 8px; }
+.mt-12 { margin-top: 12px; }
+
+/* CH-2 chat: pinned bar, forwarded label, read-only compose, starred */
+.ch-list-acts{display:flex;gap:6px;align-items:center}
+.ch-pinned{display:flex;align-items:center;gap:10px;padding:6px 14px;background:#fff;border-bottom:1px solid #E9EDF5;font-size:13px}
+.ch-pinned>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ch-pinned b{margin-right:6px;color:#465AA3}
+.ch-b-fwd{font-size:11px;color:#6b7280;font-style:italic;margin-bottom:2px}
+.ch-star{color:#FFB539;margin-right:4px}
+.ch-readonly{padding:12px;text-align:center;color:#4D5765;font-size:13px;background:#F3F4F6;border-radius:8px}
+.ch-readby{padding:4px 0;font-size:13px}
+.ch-info-row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid #E9EDF5;font-size:13px}
+.ch-files{display:flex;flex-direction:column;gap:6px;margin-bottom:12px}
+.ch-files .ch-file{width:100%}
+.ch-hint{color:#6b7280;font-size:12px;margin:8px 0 0}
+.ch-set-me{display:flex;gap:12px;align-items:center;margin-bottom:8px}
+.ch-set-me>span{display:flex;flex-direction:column;gap:8px}
+.ch-walls{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:8px}
+.ch-wall{border:0;background:none;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:4px;font:inherit}
+.ch-wall .sw{width:100%;aspect-ratio:3/4;border-radius:8px;border:2px solid #E9EDF5;display:flex;align-items:center;justify-content:center;color:#4D5765;background:#F3F5FA}
+.ch-wall .sw-bridge{background:#F3F5FA url("/chat-bridge-bg.svg") repeat;background-size:180px 120px}
+.ch-wall.on .sw{border-color:#465AA3}
+.ch-wall small{font-size:12px;color:#4D5765}
+.ch-secure{padding-left:18px;margin:0;color:#4D5765;font-size:13px;display:flex;flex-direction:column;gap:6px}
+.ch-empty{background:rgba(255,255,255,.9);border-radius:14px;padding:28px 24px;margin:auto;max-width:420px}

@@ -157,3 +157,17 @@ def test_global_uom_conversion_is_accepted_and_foreign_items_rejected(client_for
     body["lines"][0]["itemId"] = str(other_item.pk)
     denied = eng.post(f"/api/v1/projects/{project.pk}/material-requests", body, format="json")
     assert denied.status_code == 422
+
+
+def test_unit_picked_on_request_with_its_size_becomes_item_conversion(client_for):
+    from masters.models import UomConversion
+    eng = client_for("eng.sky")
+    p, body = _payload()
+    mt = Uom.objects.get(code="MT")
+    body["lines"][0].update(uomId=str(mt.pk), factor="20", qty="2.000")
+    r = eng.post(f"/api/v1/projects/{p.pk}/material-requests", body, format="json", HTTP_IDEMPOTENCY_KEY="u1")
+    assert r.status_code == 201, r.data
+    item = Item.objects.get(code="CEM-OPC53")
+    assert UomConversion.objects.filter(item=item, from_uom=mt, to_uom=item.base_uom, factor=20).exists()
+    units = {u["code"]: u["factor"] for u in next(i for i in eng.get("/api/v1/items").data if i["code"] == "CEM-OPC53")["units"]}
+    assert units["MT"] == "20" and units[item.base_uom.code] == "1"

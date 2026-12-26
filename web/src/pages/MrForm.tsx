@@ -24,6 +24,7 @@ export default function MrForm() {
   const baseVersion = useRef<number>();
   const key = useRef(newKey()); // one Idempotency-Key per form session (API-03)
   const items = useQuery({ queryKey: ["items"], queryFn: () => api<any[]>("/items") });
+  const uoms = useQuery({ queryKey: ["uoms"], queryFn: () => api<any[]>("/uoms") });
   const existing = useQuery({ queryKey: ["mr", id], enabled: !!id, queryFn: () => api(`/material-requests/${id}`) });
   const [params] = useSearchParams();
   const draftId = !id ? params.get("draft") : null; // AI-03 review link from Ask Span
@@ -31,6 +32,7 @@ export default function MrForm() {
     queryFn: () => api<any>(`/assistant/drafts/${draftId}?t=${encodeURIComponent(params.get("t") || "")}`) });
   // Project + site are chosen on the form itself (prefilled from the header) — the request must say where the material goes.
   const projects = useMemo(() => entities.flatMap((e) => e.projects.map((p) => ({ ...p, entityCode: e.code }))), [entities]);
+  const [triedSave, setTriedSave] = useState(false);
   const pid = Form.useWatch("projectId", form), sid = Form.useWatch("siteId", form);
   const picked = projects.find((p) => p.id === (id ? existing.data?.project?.id : pid));
   const recordProject = id ? existing.data?.project : picked;
@@ -74,7 +76,7 @@ export default function MrForm() {
   useEffect(() => {
     const d = existing.data;
     if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
-      lines: d.lines.map((l: any) => ({ itemId: l.item.id, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
+      lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
   }, [existing.data]);
   useEffect(() => {
     const f = draft.data?.fields;
@@ -91,7 +93,8 @@ export default function MrForm() {
     metrics.counts(built, prov.sources());
     const body = {
       siteId: recordSite?.id, needBy: v.needBy.format("YYYY-MM-DD"), purpose: v.purpose || "", notes: v.notes || "",
-      lines: v.lines.map((l: any) => ({ itemId: l.itemId, uomId: itemMap[l.itemId].baseUom.id, wbsId: l.wbsId,
+      lines: v.lines.map((l: any) => ({ itemId: l.itemId, uomId: l.uomId || itemMap[l.itemId].baseUom.id, wbsId: l.wbsId,
+        ...(l.factor ? { factor: Number(l.factor).toFixed(6) } : {}),
         qty: Number(l.qty).toFixed(3), remarks: l.remarks || "" })),
     };
     try {
@@ -122,7 +125,7 @@ export default function MrForm() {
         description="Check every field (material, quantity, WBS, date) before saving. You can still change anything." />}
       {draft.isError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={errorText(draft.error)} />}
       {existing.isError && <Alert type="error" message={errorText(existing.error)} style={{ marginBottom: 16 }} />}
-      <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} requiredMark onValuesChange={() => metrics.touched()}
+      <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} onFinishFailed={() => setTriedSave(true)} requiredMark onValuesChange={() => metrics.touched()}
         initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>
         <Card className="card" title="Request details" style={{ marginBottom: 16 }}>
           {!id && !projects.length && (me?.roles?.some((r: string) => ["SUPER_ADMIN", "ORG_ADMIN", "PMO_PLANNER"].includes(r))
@@ -133,16 +136,16 @@ export default function MrForm() {
               description="Ask the administrator to create the project or give you access to it (Settings → Users → Projects)." />)}
           <Row gutter={16}>
             <Col xs={24} md={12}>
-              <Form.Item name={id ? undefined : "projectId"} label="Project" rules={id ? [] : [{ required: true, message: "Choose the project" }]}>
-                {id ? <Select disabled options={recordProject ? [{ value: "x", label: `${recordProject.code} · ${recordProject.name}` }] : []} value={recordProject ? "x" : undefined} />
-                  : <Select showSearch optionFilterProp="label" placeholder="Choose project" onChange={changeProject}
-                    options={projects.map((p) => ({ value: p.id, label: `${p.code} · ${p.name}` }))} />}
-              </Form.Item>
-            </Col>
-            <Col xs={24} md={12}>
-              <Form.Item name="siteId" label="Site (where it is needed)" rules={[{ required: sites.length > 0, message: "Choose the site" }]}>
-                <Select showSearch allowClear optionFilterProp="label" disabled={!picked} placeholder={!picked ? "Choose project first" : sites.length ? "Choose site" : "No sites on this project"}
-                  options={sites.map((s) => ({ value: s.id, label: `${s.code} · ${s.name}` }))} />
+              {/* Only the site is asked; the project comes from the site picked. */}
+              <Form.Item name={id ? undefined : "projectId"} hidden rules={id ? [] : [{ required: true, message: "Choose the site" }]}><Input /></Form.Item>
+              <Form.Item name="siteId" hidden><Input /></Form.Item>
+              <Form.Item label="Site (where it is needed)" required validateStatus={!id && !pid && triedSave ? "error" : undefined}
+                help={!id && !pid && triedSave ? "Choose the site" : undefined}>
+                <Select showSearch optionFilterProp="label" placeholder="Choose site" disabled={!!id && !sites.length}
+                  value={recordProject ? `${recordProject.id}|${sid ?? ""}` : undefined}
+                  onChange={(v: string) => { const [p, s] = v.split("|"); if (!id && p !== pid) { changeProject(p); form.setFieldsValue({ projectId: p }); } form.setFieldsValue({ siteId: s || undefined }); }}
+                  options={(id ? projects.filter((p) => p.id === recordProject?.id).concat(recordProject && !picked ? [{ ...recordProject, sites: [] } as any] : []) : projects).flatMap((p) =>
+                    p.sites.length ? p.sites.map((x) => ({ value: `${p.id}|${x.id}`, label: `${x.name} · ${p.code}` })) : [{ value: `${p.id}|`, label: `${p.name} · ${p.code}` }])} />
               </Form.Item>
             </Col>
           </Row>
@@ -164,20 +167,37 @@ export default function MrForm() {
               <div className="lines">
                 <div className="lines-head"><span>#</span><span>Item</span><span>WBS</span><span>Quantity</span><span>Remarks</span><span /></div>
                 {fields.map((f, idx) => {
-                  const uom = itemMap[lines[f.name]?.itemId]?.baseUom.code;
+                  const it = itemMap[lines[f.name]?.itemId], base = it?.baseUom;
+                  const unitId = lines[f.name]?.uomId || base?.id;
+                  const known = !base || unitId === base.id || (it.units ?? []).some((u: any) => u.id === unitId);
+                  const unitCode = (uoms.data ?? []).find((u) => u.id === unitId)?.code;
                   return (
                     <div className="lines-row" key={f.key}>
                       <span className="no">{idx + 1}</span>
                       <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]} extra={<SourceTag p={prov} field={`lines[${f.name}].itemId`} value={lines[f.name]?.itemId} />}>
                         <Select showSearch placeholder="Search item" optionFilterProp="label" loading={items.isLoading}
+                          onChange={() => { form.setFieldValue(["lines", f.name, "uomId"], undefined); form.setFieldValue(["lines", f.name, "factor"], undefined); }}
                           options={withRecent((items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` })), recentItems.items)} />
                       </Form.Item>
                       <Form.Item name={[f.name, "wbsId"]} label="WBS" rules={[{ required: true, message: "Select WBS" }]}>
                         <Select placeholder="Select WBS" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
                       </Form.Item>
+                      <div>
                       <Form.Item name={[f.name, "qty"]} label="Quantity" extra={<SourceTag p={prov} field={`lines[${f.name}].qty`} value={lines[f.name]?.qty} />} rules={[{ required: true, message: "Enter qty" }, { type: "number", min: 0.001, message: "Must be > 0" }]}>
-                        <InputNumber placeholder="0" min={0.001} precision={3} style={{ width: "100%" }} addonAfter={uom ?? "UOM"} />
+                        <InputNumber placeholder="0" min={0.001} precision={3} style={{ width: "100%" }}
+                          addonAfter={<Form.Item name={[f.name, "uomId"]} noStyle>
+                            <Select showSearch optionFilterProp="label" variant="borderless" style={{ width: 96 }} disabled={!base} placeholder={base?.code ?? "Unit"}
+                              popupMatchSelectWidth={180}
+                              onChange={() => form.setFieldValue(["lines", f.name, "factor"], undefined)}
+                              options={[...(it?.units ?? []).map((u: any) => ({ value: u.id, label: u.code })),
+                                ...(uoms.data ?? []).filter((u) => !(it?.units ?? []).some((x: any) => x.id === u.id)).map((u) => ({ value: u.id, label: u.code }))]} />
+                          </Form.Item>} />
                       </Form.Item>
+                      {!known && <Form.Item name={[f.name, "factor"]} label={`1 ${unitCode ?? ""} =`} rules={[{ required: true, message: `How many ${base?.code}?` }]}
+                        style={{ marginTop: -8 }}>
+                        <InputNumber min={0.000001} style={{ width: "100%" }} placeholder="e.g. 50" addonAfter={base?.code} />
+                      </Form.Item>}
+                      </div>
                       <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={200} placeholder="Optional" /></Form.Item>
                       <Button type="text" danger icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} style={{ marginTop: 3 }} />
                     </div>

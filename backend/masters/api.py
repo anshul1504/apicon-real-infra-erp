@@ -4,7 +4,7 @@ from core.api.scoped import ScopedReadOnlyViewSet
 from core.models import Project, Site
 from projects.models import WbsNode
 
-from .models import Item, Uom, Warehouse
+from .models import Item, Uom, UomConversion, Warehouse
 
 
 class UomSerializer(serializers.ModelSerializer):
@@ -16,10 +16,26 @@ class UomSerializer(serializers.ModelSerializer):
 class ItemSerializer(serializers.ModelSerializer):
     baseUom = UomSerializer(source="base_uom")
     category = serializers.CharField(source="category.name", default=None)
+    units = serializers.SerializerMethodField()
 
     class Meta:
         model = Item
-        fields = ["id", "code", "name", "category", "baseUom", "hsn_code", "is_active"]
+        fields = ["id", "code", "name", "category", "baseUom", "units", "hsn_code", "is_active"]
+
+    def get_units(self, obj):
+        """Units this item can be requested in: base (factor 1) + active conversions to the base unit."""
+        c = self.context.setdefault("_conv", None)
+        if c is None:
+            c = {"item": {}, "global": {}}
+            for cv in UomConversion.objects.filter(from_uom__org_id=obj.org_id, is_active=True).select_related("from_uom"):
+                key = ("item", cv.item_id) if cv.item_id else ("global", cv.to_uom_id)
+                c[key[0]].setdefault(key[1], {}).setdefault(cv.from_uom_id, cv)
+            self.context["_conv"] = c
+        out = {obj.base_uom_id: {"id": str(obj.base_uom_id), "code": obj.base_uom.code, "factor": "1"}}
+        for src in (c["item"].get(obj.pk, {}), c["global"].get(obj.base_uom_id, {})):
+            for uid, cv in src.items():
+                out.setdefault(uid, {"id": str(uid), "code": cv.from_uom.code, "factor": f"{cv.factor.normalize():f}"})
+        return list(out.values())
 
 
 class WarehouseSerializer(serializers.ModelSerializer):

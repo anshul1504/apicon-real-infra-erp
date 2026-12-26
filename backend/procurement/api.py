@@ -21,6 +21,7 @@ class LineIn(serializers.Serializer):
     uomId = serializers.PrimaryKeyRelatedField(queryset=Uom.objects.all(), source="uom")
     wbsId = serializers.PrimaryKeyRelatedField(queryset=WbsNode.objects.all(), source="wbs")
     qty = serializers.DecimalField(max_digits=18, decimal_places=3)
+    factor = serializers.DecimalField(max_digits=18, decimal_places=6, required=False, allow_null=True)  # 1 uom = factor × base unit
     remarks = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 

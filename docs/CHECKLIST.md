@@ -293,3 +293,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Project team: ek saath kai log select karke add, apni maujooda access ke saath; Project Manager / Super admin saare employees me se team chun sakte hain (bina login walon ka login save par ban jaata hai, access designation ke hisaab se sirf us project ki), list me on/off switch + ek Save; har jagah role ki jagah designation~~ ✅
 - ~~CAL-03 Calendar: holidays, team leave, minutes of meeting + action items, phone calendar sync link (backend)~~ 🟡 (naya calendar UI chal raha hai)
 - ~~Designation ke hisaab se modules: har banda sirf apne kaam ke modules dekhe (menu + server dono), management / admin sab dekhe; contract mode / value sirf management, admin, PMO, finance~~ ✅
+- ~~Material request: sirf site chunna (project apne aap); quantity ke saath unit dropdown (naya unit ho to size ek baar poochta hai)~~ ✅

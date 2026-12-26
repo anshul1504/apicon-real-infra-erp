@@ -25,6 +25,11 @@ def _validate_lines(project, lines):
         wbs = ln["wbs"]
         if wbs.project_id != project.pk or not wbs.is_active:
             e.append("WBS is inactive or belongs to another project")
+        f = ln.get("factor")
+        if ln["uom"].pk != item.base_uom_id and f and f > 0 and ln["uom"].org_id == item.org_id and not UomConversion.objects.filter(
+                is_active=True, from_uom=ln["uom"], to_uom=item.base_uom).filter(Q(item=item) | Q(item__isnull=True)).exists():
+            # Unit picked on the request with its size (e.g. 1 Bag = 50 Kg): saved as this item's conversion.
+            UomConversion.objects.create(item=item, from_uom=ln["uom"], to_uom=item.base_uom, factor=f)
         if ln["uom"].pk != item.base_uom_id and not UomConversion.objects.filter(
             is_active=True,
                 from_uom=ln["uom"], to_uom=item.base_uom).filter(Q(item=item) | Q(item__isnull=True)).exists():

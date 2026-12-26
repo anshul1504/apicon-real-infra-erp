@@ -1147,3 +1147,7 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - Site engineer / engineer: Projects, Purchase (indents), Work & contractors, Quality, Labour, HR self-service. Project / site in-charge: also Vendors, Plant and Assets. Supervisor: Labour, Quality. Designer: Projects, Quality. Accountant: Accounts, Purchase, Vendors, Sales. Finance head: also Assets and Insurance. Purchase: Purchase, Vendors. Store keeper: Purchase / stores, Assets, Plant. Billing: Projects, Work & contractors, Sales. Quality: Projects, Quality. Marketing: Sales. Security / reception: Security. HR: HR, Labour, Insurance, Settings (users). Others: HR self-service only.
 - Everyone keeps Work Tasks, Daily Work Report, Chat, Calendar, Mail, Reports (own modules), Helpdesk and Visitors.
 - To give someone more, an admin changes the job profile of that designation (Settings › Access › Roles by designation).
+
+## Material request: site only + unit per line (26 Dec 2026)
+- The form asks only "Site (where it is needed)" — the project is taken from the site. Projects with no sites appear by name.
+- Each quantity has a unit dropdown (default = item's base unit). If the unit has no conversion yet, the form asks "1 <unit> = ? <base unit>" once; that size is saved as the item's conversion and used for issues and stock.

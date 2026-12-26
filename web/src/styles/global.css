@@ -2859,3 +2859,5 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .ch-secure{padding-left:18px;margin:0;color:#4D5765;font-size:13px;display:flex;flex-direction:column;gap:6px}
 .ch-empty{background:rgba(255,255,255,.9);border-radius:14px;padding:28px 24px;margin:auto;max-width:420px}
 .pm-pick{display:flex;flex-direction:column;line-height:1.3}.pm-pick small{color:#6b7280;font-size:12px}
+.pm-team-save{position:sticky;bottom:0;display:flex;gap:8px;align-items:center;justify-content:flex-end;padding:10px 12px;margin-top:10px;background:#fff;border-top:1px solid #E9EDF5;box-shadow:0 -4px 12px rgba(14,18,29,.06);border-radius:0 0 8px 8px}
+.pm-team-save>span{margin-right:auto;color:#465AA3;font-weight:600}

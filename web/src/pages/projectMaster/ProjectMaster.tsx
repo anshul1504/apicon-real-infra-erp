@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import { Alert, App, Button, Card, Checkbox, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tabs, Tag, Timeline } from 'antd';
+import { Alert, App, Button, Card, Checkbox, Descriptions, Empty, Form, Input, InputNumber, Modal, Segmented, Select, Space, Switch, Tabs, Tag, Timeline } from 'antd';
 import { Table } from '../../components/DataTable';
 import {CheckCircleFilled,CloseCircleFilled,DownloadOutlined,MinusCircleOutlined,PlusOutlined} from '@ant-design/icons';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -120,32 +120,38 @@ function SitesStores({d,refresh}:{d:any;refresh:()=>void}){
 }
 
 function Team({d}:{d:any}){
- const qc=useQueryClient();const {message}=App.useApp();const q=useQuery({queryKey:['project-master',d.id,'team'],queryFn:()=>api(`/project-master/${d.id}/team`)});
- const [open,setOpen]=useState(false),[revoke,setRevoke]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[form]=Form.useForm();const [op,setOp]=useState(newKey);
- const refresh=()=>{qc.invalidateQueries({queryKey:['project-master',d.id]});};
- const add=async(v:any)=>{setBusy(true);setError('');try{const r:any=await api(`/project-master/${d.id}/team`,{method:'POST',body:{...v,role:v.role||''},idempotencyKey:op});setOp(newKey());
-   if(r.added?.length)message.success(`${r.added.length} added to the team`);
-   if(r.skipped?.length){setError(r.skipped.map((x:any)=>`${x.user}: ${x.reason}`).join(' · '));form.setFieldsValue({userIds:[]});}else setOpen(false);refresh();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- const remove=async(v:any)=>{setBusy(true);setError('');try{await api(`/project-master/${d.id}/team/${revoke.id}/revoke`,{method:'POST',body:v});setRevoke(null);message.success('Member removed');refresh();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
- const t=q.data;
- return <Card className="card" title="Project team & scope roles" extra={t?.manage&&<Button icon={<PlusOutlined/>} onClick={()=>{form.resetFields();setError('');setOpen(true);}}>Add member</Button>}>
+ const qc=useQueryClient();const {message}=App.useApp();
+ const q=useQuery({queryKey:['project-master',d.id,'team'],queryFn:()=>api<any>(`/project-master/${d.id}/team`)});
+ const [pick,setPick]=useState<Record<string,boolean>>({}),[search,setSearch]=useState(''),[show,setShow]=useState<'team'|'all'>('team'),[busy,setBusy]=useState(false),[note,setNote]=useState('');
+ const t=q.data;const people:any[]=t?.people??[];
+ useEffect(()=>{setPick({});},[q.dataUpdatedAt]);
+ const on=(r:any)=>r.userId in pick?pick[r.userId]:r.onTeam;
+ const changed=people.filter(r=>r.userId in pick&&pick[r.userId]!==r.onTeam);
+ const adds=changed.filter(r=>pick[r.userId]),removes=changed.filter(r=>!pick[r.userId]);
+ const s=search.trim().toLowerCase();
+ const rows=people.filter(r=>(show==='all'||r.onTeam||r.userId in pick)&&(!s||`${r.name} ${r.designation} ${r.username}`.toLowerCase().includes(s)));
+ const save=async()=>{setBusy(true);setNote('');try{const r:any=await api(`/project-master/${d.id}/team/save`,{method:'POST',body:{add:adds.map(x=>x.userId),remove:removes.map(x=>x.userId)}});
+   const msg=[r.added?.length?`${r.added.length} added`:'',r.removed?.length?`${r.removed.length} removed`:''].filter(Boolean).join(', ');if(msg)message.success(msg);
+   if(r.skipped?.length)setNote(r.skipped.map((x:any)=>`${x.user}: ${x.reason}`).join(' · '));
+   qc.invalidateQueries({queryKey:['project-master',d.id]});}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const count=people.filter(r=>r.onTeam).length;
+ return <Card className="card pm-team" title={<span>Project team <span className="muted">· {count}</span></span>}
+  extra={<Space wrap><Input allowClear placeholder="Search name or designation" value={search} onChange={e=>setSearch(e.target.value)} style={{width:240}}/>
+   {t?.manage&&<Segmented value={show} onChange={v=>setShow(v as any)} options={[{label:'On team',value:'team'},{label:'Add people',value:'all'}]}/>}</Space>}>
   {q.isError&&<Alert type="error" message={errorText(q.error)}/>}
-  <Table rowKey="id" size="small" loading={q.isLoading} dataSource={t?.items} pagination={{pageSize:15,hideOnSinglePage:true}} scroll={{x:800}} columns={[
-   {title:'Member',render:(_,r:any)=><div className="vd-name"><b>{r.user}</b><small>{r.username}</small></div>},
-   {title:'Designation',dataIndex:'designation'},{title:'Scope',dataIndex:'scope'},{title:'Sites',render:(_,r:any)=>r.sites.length?r.sites.join(', '):'All sites'},
-   {title:'Valid',render:(_,r:any)=>`${r.validFrom} → ${r.validTo||'open'}`},
-   {title:'',width:90,render:(_,r:any)=>r.revocable&&<Button size="small" danger onClick={()=>{setError('');setRevoke(r);}}>Remove</Button>},
+  {note&&<Alert type="warning" showIcon closable message={note} style={{marginBottom:10}} onClose={()=>setNote('')}/>}
+  <Table rowKey="userId" size="small" loading={q.isLoading} dataSource={rows} pagination={{pageSize:50,hideOnSinglePage:true}} scroll={{x:640}}
+   locale={{emptyText:show==='team'&&t?.manage?<span>No one yet — choose <b>Add people</b></span>:'No one found'}} columns={[
+   {title:'Member',render:(_:any,r:any)=><div className="vd-name"><b>{r.name}</b><small>{r.designation||r.username}</small></div>},
+   {title:'Access',render:(_:any,r:any)=>r.companyWide?<Tag bordered={false} color="blue">All projects</Tag>:r.onTeam?<Tag bordered={false} color="green">This project</Tag>:r.hasAccess===false?<span className="muted">No access set</span>:<span className="muted">—</span>},
+   {title:'Sites',render:(_:any,r:any)=>r.onTeam?(r.sites.length?r.sites.join(', '):'All sites'):''},
+   {title:'Since',render:(_:any,r:any)=>r.since||''},
+   ...(t?.manage?[{title:'On project',width:120,align:'center' as const,render:(_:any,r:any)=>{
+     const locked=r.companyWide||(r.onTeam&&!r.removable)||(!r.onTeam&&r.hasAccess===false);
+     return <Switch size="small" checked={on(r)} disabled={locked} onChange={v=>setPick(x=>{const n={...x};if(v===r.onTeam)delete n[r.userId];else n[r.userId]=v;return n;})}/>;}}]:[]),
   ]}/>
-  <p className="muted" style={{marginTop:8}}>Organisation-wide and privileged assignments are managed in Settings › Role assignments.</p>
-  <Modal title="Add project member" open={open} onCancel={()=>setOpen(false)} footer={null} destroyOnHidden>{error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}<Form form={form} layout="vertical" onFinish={add}>
-   <Form.Item name="userIds" label="People" rules={[{required:true,message:'Choose people'}]}><Select mode="multiple" showSearch optionFilterProp="label" placeholder="Search name or designation — pick many" maxTagCount="responsive"
-     options={t?.users.map((u:any)=>({value:u.id,disabled:u.onTeam,label:`${u.name} ${u.designation||''} ${u.username}`,
-       title:u.name,name:u.name,sub:[u.designation,u.onTeam?'already on team':!u.hasAccess?'no access yet':''].filter(Boolean).join(' · ')}))}
-     optionRender={(o:any)=><div className="pm-pick"><b>{o.data.name}</b><small>{o.data.sub}</small></div>} labelRender={(o:any)=>t?.users.find((u:any)=>u.id===o.value)?.name||o.label}/></Form.Item>
-   <Form.Item name="siteIds" label="Limit to sites"><Select mode="multiple" allowClear placeholder="All sites" options={d.sites.map((s:any)=>({value:s.id,label:s.code}))}/></Form.Item>
-   <div className="receiving-fields"><Form.Item name="validFrom" label="Valid from"><Input type="date"/></Form.Item><Form.Item name="validTo" label="Valid to"><Input type="date"/></Form.Item></div>
-   <Button type="primary" htmlType="submit" loading={busy}>Add to team</Button></Form></Modal>
-  <Modal title={`Remove ${revoke?.user||''}`} open={!!revoke} onCancel={()=>setRevoke(null)} footer={null} destroyOnHidden>{error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}<Form layout="vertical" onFinish={remove}><Form.Item name="reason" label="Reason" rules={[{required:true}]}><Input.TextArea rows={2} maxLength={1000}/></Form.Item><Button danger htmlType="submit" loading={busy}>Remove from project</Button></Form></Modal>
+  {changed.length>0&&<div className="pm-team-save"><span>{adds.length?`${adds.length} to add`:''}{adds.length&&removes.length?' · ':''}{removes.length?`${removes.length} to remove`:''}</span>
+   <Button onClick={()=>setPick({})}>Undo</Button><Button type="primary" loading={busy} onClick={save}>Save team</Button></div>}
  </Card>;
 }
 

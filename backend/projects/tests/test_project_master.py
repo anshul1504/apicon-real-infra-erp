@@ -205,3 +205,18 @@ def test_team_bulk_add_with_present_role_and_pm_builds_own_team(seeded, client_f
     # the project manager now manages the team of this project
     pmc = client_for('pm.met')
     assert pmc.get(f"{B}/{p['id']}/team").data['manage'] is True
+
+
+def test_team_tick_and_save(seeded, client_for):
+    """Client request: one row per person in the team list; tick / untick and save once."""
+    c = client_for('planner.sky')
+    p = new(c).data
+    pm, store = User.objects.get(username='pm.met'), User.objects.get(username='store.sky')
+    r = c.post(f"{B}/{p['id']}/team/save", {'add': [str(pm.pk), str(store.pk)]}, format='json')
+    assert r.status_code == 200 and len(r.data['added']) == 2, r.data
+    people = {x['username']: x for x in c.get(f"{B}/{p['id']}/team").data['people']}
+    assert people['pm.met']['onTeam'] and people['pm.met']['removable'] and people['pm.met']['designation'] is not None
+    assert len([x for x in c.get(f"{B}/{p['id']}/team").data['people'] if x['username'] == 'pm.met']) == 1
+    r = c.post(f"{B}/{p['id']}/team/save", {'remove': [str(pm.pk)]}, format='json')
+    assert r.data['removed'] == [people['pm.met']['name']]
+    assert not {x['username']: x for x in c.get(f"{B}/{p['id']}/team").data['people']}['pm.met']['onTeam']

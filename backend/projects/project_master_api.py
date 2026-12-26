@@ -321,7 +321,26 @@ class ProjectMasterViewSet(Base):
                           'onTeam': u.pk in on} for u in
                          User.objects.filter(org=request.user.org, is_active=True, party_id__isnull=True).exclude(pk=request.user.pk).order_by('first_name')]
                 roles = [{'code': r.code, 'name': r.name} for r in Role.objects.filter(is_privileged=False, is_external=False).order_by('name')]
-            return Response({'items': [{'id': str(a.pk), 'userId': str(a.user_id), 'user': name_of(a.user), 'username': a.user.username,
+            # one row per person: on this project (own assignment), company-wide (all projects) or not on the team
+            people = {}
+            for a in rows:
+                r = people.setdefault(a.user_id, {'userId': str(a.user_id), 'name': name_of(a.user), 'username': a.user.username,
+                                                  'designation': desig.get(a.user_id) or a.user.job_title or '', 'onTeam': True, 'companyWide': False,
+                                                  'sites': set(), 'allSites': False, 'removable': False, 'since': a.valid_from})
+                if a.all_projects: r['companyWide'] = True
+                if not a.sites.exists(): r['allSites'] = True
+                r['sites'] |= {s.code for s in a.sites.all()}
+                if manage and svc.revocable(a, p) and a.user_id != request.user.pk: r['removable'] = True
+                r['since'] = min(r['since'], a.valid_from)
+            for r in people.values():
+                r['removable'] = r['removable'] and not r['companyWide']
+                r['sites'] = [] if r['allSites'] else sorted(r['sites'])
+            for u in users:
+                if u['id'] not in {x['userId'] for x in people.values()}:
+                    people[u['id']] = {'userId': u['id'], 'name': u['name'], 'username': u['username'], 'designation': u['designation'], 'onTeam': False,
+                                       'companyWide': False, 'sites': [], 'allSites': True, 'removable': False, 'since': None, 'hasAccess': u['hasAccess']}
+            return Response({'people': sorted(people.values(), key=lambda r: (not r['onTeam'], (r['name'] or '').lower())),
+                             'items': [{'id': str(a.pk), 'userId': str(a.user_id), 'user': name_of(a.user), 'username': a.user.username,
                                         'designation': desig.get(a.user_id) or a.user.job_title or '',
                                         'role': a.role_id, 'roleName': a.role.name, 'scope': 'All projects in entity' if a.all_projects else (
                                             'This project' if [x.pk for x in a.projects.all()] == [p.pk] else f'{a.projects.count()} projects'),
@@ -360,6 +379,30 @@ class ProjectMasterViewSet(Base):
             raise DomainError(skipped[0]['reason'], code='TEAM_DUPLICATE' if skipped[0]['reason'].startswith('Already') else 'VALIDATION', status=409 if skipped[0]['reason'].startswith('Already') else 422,
                               field_errors={'role': [skipped[0]['reason']]} if not skipped[0]['reason'].startswith('Already') else {})
         return Response({'id': added[0]['id'] if added else None, 'added': added, 'skipped': skipped}, status=201)
+
+    @action(detail=True, methods=['post'], url_path='team/save')
+    def team_save(self, request, pk=None):
+        """{add: [userIds], remove: [userIds]} — tick / untick people in the team list and save once."""
+        p = self.project(pk)
+        add = [x for x in (request.data.get('add') or []) if x][:200]
+        remove = [x for x in (request.data.get('remove') or []) if x][:200]
+        out = {'added': [], 'removed': [], 'skipped': []}
+        if add:
+            members = list(User.objects.filter(pk__in=add, org=request.user.org, is_active=True))
+            for m in members:
+                r = svc.current_role(m, p)
+                if not r:
+                    out['skipped'].append({'user': name_of(m), 'reason': 'No access in this company yet — ask the admin to set it'}); continue
+                if svc.team_q(p).filter(user=m, role=r).exists(): continue
+                svc.add_member(request.user, self.authz, p, m, r)
+                out['added'].append(name_of(m))
+        if remove:
+            for a in svc.team_q(p).filter(user_id__in=remove).select_related('user', 'role').prefetch_related('projects'):
+                if not svc.revocable(a, p) or a.user_id == request.user.pk:
+                    out['skipped'].append({'user': name_of(a.user), 'reason': 'Has access to all projects — change it in Settings'}); continue
+                svc.revoke_member(request.user, self.authz, p, a, request.data.get('reason') or 'Removed from the project team')
+                if name_of(a.user) not in out['removed']: out['removed'].append(name_of(a.user))
+        return Response(out)
 
     @action(detail=True, methods=['post'], url_path=r'team/(?P<aid>[0-9a-f-]+)/revoke')
     def revoke(self, request, pk=None, aid=None):

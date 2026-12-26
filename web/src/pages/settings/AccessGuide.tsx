@@ -61,8 +61,38 @@ function Profiles() {
   </Space>;
 }
 
+type DRow = { designation: string; key: string; count: number; withLogin: number; needAccess: number; noLogin: number; profile: string; auto: string; overridden: boolean; label: string; roles: string[] };
+function ByDesignation() {
+  const qc = useQueryClient(), { message, modal } = App.useApp(), [busy, setBusy] = useState<string>();
+  const q = useQuery({ queryKey: ["access-designations"], queryFn: () => api<{ items: DRow[]; profiles: { value: string; label: string; roles: string[] }[]; canEdit: boolean }>("/access/designation-roles") });
+  const rows = q.data?.items ?? [], edit = !!q.data?.canEdit, need = rows.reduce((a, r) => a + r.needAccess, 0), nolog = rows.reduce((a, r) => a + r.noLogin, 0);
+  const refresh = () => { qc.invalidateQueries({ queryKey: ["access-designations"] }); qc.invalidateQueries({ queryKey: ["access-profiles"] }); };
+  const setProfile = async (r: DRow, profile: string) => {
+    setBusy(r.key); try { await api("/access/designation-roles", { method: "POST", body: { designation: r.designation, profile: profile === r.auto ? "" : profile } }); refresh(); }
+    catch (e) { message.error(errorText(e)); } finally { setBusy(undefined); }
+  };
+  const apply = (r?: DRow) => modal.confirm({ title: r ? `Give ${r.label} roles to every ${r.designation}?` : "Give every employee with a login the roles of their designation?",
+    content: "Roles are only added — roles given by hand stay. People with finance/HR approval rights verify sign-in by email.", okText: "Give roles",
+    onOk: async () => { try { const x: any = await api("/access/designation-roles/apply", { method: "POST", body: r ? { designation: r.designation } : {} }); message.success(`${x.people} people checked · ${x.rolesGiven} roles given`); refresh(); } catch (e) { message.error(errorText(e)); } } });
+  return <Space direction="vertical" className="full-width">
+    <Card className="card" size="small"><Space wrap>
+      <Tag color={need ? "orange" : "green"}>{need ? `${need} logins missing roles` : "All logins have their roles"}</Tag>
+      {nolog > 0 && <Link to="/hr/employees?login=no"><Tag>{nolog} employees without login</Tag></Link>}
+      {edit && <Button type="primary" size="small" icon={<KeyOutlined />} disabled={!need} onClick={() => apply()}>Give roles to all</Button>}
+      <Typography.Text type="secondary">New logins created from HR get the profile set here.</Typography.Text></Space></Card>
+    <Table size="small" loading={q.isLoading} rowKey="key" dataSource={rows} pagination={false} columns={[
+      { title: "Designation", dataIndex: "designation", render: (v: string, r: DRow) => <>{v} {r.overridden && <Tag bordered={false} color="blue">set</Tag>}</> },
+      { title: "People", dataIndex: "count", width: 80, align: "center" as const },
+      { title: "Job profile", dataIndex: "profile", width: 240, render: (v: string, r: DRow) => edit ? <Select size="small" style={{ width: 220 }} value={v} loading={busy === r.key} onChange={x => setProfile(r, x)} options={(q.data?.profiles ?? []).map(p => ({ value: p.value, label: p.value === r.auto ? `${p.label} (suggested)` : p.label }))} /> : r.label },
+      { title: "Roles", dataIndex: "roles", render: (v: string[]) => <Space size={[4, 4]} wrap>{v.map(x => <Tag key={x} bordered={false}>{x.replace(/_/g, " ").toLowerCase()}</Tag>)}</Space> },
+      { title: "Logins", key: "l", width: 160, render: (_: any, r: DRow) => r.withLogin ? (r.needAccess ? <Tag color="orange">{r.needAccess}/{r.withLogin} missing</Tag> : <Tag color="green">{r.withLogin} ready</Tag>) : <span className="muted">No login</span> },
+      ...(edit ? [{ title: "", key: "a", width: 110, render: (_: any, r: DRow) => r.needAccess > 0 && <Button size="small" onClick={() => apply(r)}>Give roles</Button> }] : []),
+    ]} />
+  </Space>;
+}
+
 export default function AccessGuide() {
   const [sp, setSp] = useSearchParams(), tab = sp.get("tab") ?? "progress";
   return <Space direction="vertical" className="full-width"><PageHeader title="Company roadmap & access" sub="Who gives which data, and who can do what." crumbs={[{ label: "Settings", to: "/settings" }, { label: "Roadmap & access" }]} />
-    <Tabs activeKey={tab} onChange={t => setSp({ tab: t })} items={[{ key: "progress", label: "Company progress", children: <Roadmap /> }, { key: "who", label: "Who does what", children: <Profiles /> }]} /></Space>;
+    <Tabs activeKey={tab} onChange={t => setSp({ tab: t })} items={[{ key: "progress", label: "Company progress", children: <Roadmap /> }, { key: "designation", label: "Roles by designation", children: <ByDesignation /> }, { key: "who", label: "Who does what", children: <Profiles /> }]} /></Space>;
 }

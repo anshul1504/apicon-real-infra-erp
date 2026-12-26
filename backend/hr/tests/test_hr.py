@@ -391,3 +391,27 @@ def test_employee_login_filter_and_email_flag(seeded, client_for):
     assert any(r['id'] == str(e.pk) and r['hasEmail'] is False and r['user'] is None for r in rows)
     assert all(r['user'] is None for r in hr.get('/api/v1/employees?login=no&limit=200').data['items'])
     assert all(r['user'] for r in hr.get('/api/v1/employees?login=yes&limit=200').data['items'])
+
+
+def test_roles_by_designation_override_and_apply(client_for):
+    """ORG-07: admin sets the job profile per designation; new logins follow it; Apply gives existing logins their roles."""
+    from iam.models import RoleAssignment
+    hr, admin = client_for('hr.admin'), client_for('superadmin')
+    e = employee(client_for, first='Tara', designation='Ticket Checker', officialEmail='tara.tc@apicon.example')
+    rows = {r['key']: r for r in hr.get('/api/v1/access/designation-roles').data['items']}
+    assert rows['ticket checker']['count'] == 1 and rows['ticket checker']['noLogin'] == 1
+    assert hr.post('/api/v1/access/designation-roles', {'designation': 'Ticket Checker', 'profile': 'stores'}, format='json').status_code == 403
+    assert admin.post('/api/v1/access/designation-roles', {'designation': ' ticket  CHECKER ', 'profile': 'stores'}, format='json').status_code == 200
+    assert hr.get(f"/api/v1/employees/{e['id']}").data['suggestedProfile'] == 'stores'
+    r = hr.post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': e['version'], 'profile': 'staff'}, format='json')
+    assert r.status_code == 200, r.data
+    u = User.objects.get(email='tara.tc@apicon.example')
+    roles = lambda: set(RoleAssignment.objects.filter(RoleAssignment.active_q(), user=u).values_list('role_id', flat=True))
+    assert 'STORE_KEEPER' not in roles()
+    row = next(x for x in admin.get('/api/v1/access/designation-roles').data['items'] if x['key'] == 'ticket checker')
+    assert row['overridden'] and row['needAccess'] == 1
+    assert hr.post('/api/v1/access/designation-roles/apply', {}, format='json').status_code == 403
+    a = admin.post('/api/v1/access/designation-roles/apply', {'designation': 'Ticket Checker'}, format='json')
+    assert a.status_code == 200 and a.data['people'] == 1 and a.data['rolesGiven'] >= 1
+    assert 'STORE_KEEPER' in roles()
+    assert admin.post('/api/v1/access/designation-roles', {'designation': 'Ticket Checker', 'profile': ''}, format='json').data['items']

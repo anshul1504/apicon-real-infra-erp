@@ -325,7 +325,7 @@ class EmployeeViewSet(Base):
              'isSelf': acc.is_self(self.authz, e), 'sections': [k for k, v in sec.items() if v],
              'canLinkUser': e.status in ('active', 'notice') and acc.can(self.authz, 'employee', 'link_user', e),
              'canDelete': acc.can(self.authz, 'employee', 'delete', e) and e.user_id != self.request.user.pk,
-             'canCorrect': svc.can_correct(self.authz, e), 'suggestedProfile': __import__('iam.job_profiles', fromlist=['suggest']).suggest(e.designation)}
+             'canCorrect': svc.can_correct(self.authz, e), 'suggestedProfile': __import__('iam.job_profiles', fromlist=['suggest']).suggest(e.designation, e.org_id)}
         if sec['personal']:
             d.update({'personalEmail': e.personal_email, 'dateOfBirth': e.date_of_birth, 'gender': e.gender, 'maritalStatus': e.marital_status,
                       'bloodGroup': e.blood_group, 'fatherName': e.father_name, 'address': e.address, 'emergencyName': e.emergency_name,

@@ -149,3 +149,15 @@ class TrustedDevice(models.Model):
 
     class Meta:
         unique_together = [("user", "device_hash")]
+
+
+class DesignationProfile(models.Model):
+    """⭐ ORG-07 admin's choice of job profile for a designation (overrides the keyword suggestion). designation is stored lower-case."""
+    org = models.ForeignKey(Organisation, on_delete=models.CASCADE, related_name="+")
+    designation = models.CharField(max_length=120)
+    profile = models.CharField(max_length=40)
+    updated_by = models.ForeignKey(User, on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["org", "designation"], name="one_profile_per_designation")]

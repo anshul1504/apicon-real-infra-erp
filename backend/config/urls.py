@@ -160,6 +160,8 @@ api = [
     path("settings/organisation/documents/<uuid:pk>/download", company_api.download),
     path("access/job-profiles", access_api.job_profiles),
     path("access/roadmap", access_api.roadmap),
+    path("access/designation-roles", access_api.designation_roles),
+    path("access/designation-roles/apply", access_api.designation_roles_apply),
     path("access/users/<uuid:pk>/job-profile", access_api.apply_profile),
     path("settings/organisation/setup", settings_api.SettingsViewSet.as_view({"get": "setup"}), {"kind": "organisation"}),
     path("settings/<str:kind>", settings_api.SettingsViewSet.as_view({"get": "list", "post": "create"})),

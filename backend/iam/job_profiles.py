@@ -86,7 +86,19 @@ def module_of(resource):
     return 'Other'
 
 
-def suggest(designation):
+def norm(designation): return ' '.join((designation or '').lower().split())
+
+
+def suggest(designation, org_id=None):
+    """Admin's mapping for this designation (ORG-07) first, else the keyword match."""
+    if org_id and designation:
+        from iam.models import DesignationProfile
+        o = DesignationProfile.objects.filter(org_id=org_id, designation=norm(designation)).values_list('profile', flat=True).first()
+        if o in BY_KEY: return o
+    return auto(designation)
+
+
+def auto(designation):
     d = f" {(designation or '').lower()} "
     first = [x for x in PROFILES if x[0] == 'security']  # "Security in-charge / supervisor" is security, not project in-charge
     for key, _l, _w, words, _r, _s in first + [x for x in PROFILES if x[0] != 'security']:

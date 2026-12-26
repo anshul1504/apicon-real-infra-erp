@@ -1078,3 +1078,14 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - **Role access audit:** every role sees the menu modules of the registers it may view. Structure design engineer / Assistant see Projects (drawings, design quantities, schedules, DPRs) and Procurement (material estimates); store keeper, QA inspector/lead and accountant see Projects for drawings, BBS, schedules and budgets; QA roles see Work & Contractors for work orders. An automated test opens every register for every role (allowed = opens, not allowed = hidden).
 - **System mail delivery:** sign-in codes, password resets and notifications to @apicon.in addresses go through the Apicon mail host; mail to any other address (Gmail, other companies) goes through Amazon SES, because the shared mail host discards outside mail for an hour after a few failures. If someone outside apicon.in gets no code, ask them to check Spam and tell the administrator.
 - **Designers' site work (client request, Omkareshwar):** Structure design engineer and Assistant structure designer also run site paperwork on their projects: DPR / weekly progress and material planning (material requests, material and consumption reports) in Projects & Procurement; site handling in Work & Contractors (labour reports, measurements, contractor attendance; work orders and bills read-only); QAP (bridge quality plan and records, QC inspections, snags) in Quality; and RA bill preparation with client measurements and purchase bills in Sales & Billing (RA bill drafts only — submitting/dispatching stays with the billing engineer).
+
+
+## ⭐ Roles by designation (ORG-07)
+- Settings → Roadmap & access → **Roles by designation** (`/settings/access?tab=designation`) lists every designation in HR with the number of people, its job profile, the roles in it and how many logins still miss those roles.
+- An organisation admin can change the job profile of a designation from the dropdown (the keyword suggestion is marked "suggested"; choosing it again clears the override). HR can view only.
+- When HR creates a login for an employee, the suggested profile is the one set for their designation.
+- "Give roles" on a row (or "Give roles to all") gives every employee with a login the roles of their designation's profile. It only adds roles; roles given by hand stay. Finance/HR approval roles make that person verify sign-in by email.
+- Employees without a login: click "employees without login" to open HR → Employees filtered on "No ERP login" and use bulk Create login.
+
+## Team chat look
+- The chat thread background shows a faint bridge line pattern (arch, cable-stayed pylon, truss, girder on piers) in the brand blue.

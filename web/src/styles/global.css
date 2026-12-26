@@ -2241,7 +2241,7 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .ch-av { position: relative; display: inline-flex; flex: none; }
 .ch-av .on, .ch-pick-row .on { position: absolute; right: 0; bottom: 0; width: 11px; height: 11px; border-radius: 50%; background: #2DBE60; border: 2px solid #fff; }
 .ch-gav { flex: none; border-radius: 50%; background: var(--bs-primary-soft); color: var(--bs-primary); display: grid; place-items: center; font-size: 18px; }
-.ch-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #F4F2EE url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80'%3E%3Cpath d='M0 60 Q20 40 40 60 T80 60' fill='none' stroke='%23e6e1d8' stroke-width='1'/%3E%3C/svg%3E"); }
+.ch-thread { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #F3F5FA url("/chat-bridge-bg.svg") repeat; background-size: 360px 240px; }
 .ch-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: #fff; border-bottom: 1px solid var(--bs-border); }
 .ch-back { display: none; }
 .ch-head-who { flex: 1; display: flex; align-items: center; gap: 10px; border: 0; background: transparent; cursor: pointer; text-align: left; font-family: inherit; min-width: 0; padding: 4px; }

@@ -102,7 +102,7 @@ function DeleteModal({ids,path,name,onClose}:{ids:string[];path:string;name?:str
 
 // ---- HR-01 employees ---------------------------------------------------------------------------------------------------
 export function Employees(){
- const nav=useNavigate(),ch=useEmpChoices(),[department,setDepartment]=useState<string>(),[status,setStatus]=useState<string>(),[type,setType]=useState<string>(),[login,setLogin]=useState<string>();
+ const nav=useNavigate(),ch=useEmpChoices(),[department,setDepartment]=useState<string>(),[status,setStatus]=useState<string>(),[type,setType]=useState<string>(),[login,setLogin]=useState<string|undefined>(new URLSearchParams(location.search).get('login')??undefined);
  // bulk "Create login": one temporary password per employee, listed once at the end (download for HR to share privately)
  const made=useRef<any[]>([]),[logins,setLogins]=useState<any[]>();
  const bulk:BulkAction<any>[]=[{key:'login',label:'Create login',icon:<UserAddOutlined/>,when:(x:any)=>x.canLinkUser&&!x.user&&x.hasEmail!==false,

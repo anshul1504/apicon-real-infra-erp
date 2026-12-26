@@ -29,7 +29,7 @@ def job_profiles(request):
     see_people = request.user.is_superuser or jp.is_admin(request.user) or RoleAssignment.objects.filter(
         RoleAssignment.active_q(), user=request.user, role_id='HR_ADMIN').exists()
     for e in (Employee.objects.filter(org=request.user.org, status__in=['active', 'notice']).select_related('user').order_by('code') if see_people else []):
-        key = jp.suggest(e.designation)
+        key = jp.suggest(e.designation, e.org_id)
         roles = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), user_id=e.user_id).values_list('role_id', flat=True)) if e.user_id else set()
         need = set(jp.BY_KEY[key][4])
         people.setdefault(key, []).append({'id': str(e.pk), 'code': e.code, 'name': f'{e.first_name} {e.last_name}'.strip(), 'designation': e.designation,
@@ -101,3 +101,62 @@ def roadmap(request):
     first = next((s for s in steps if s['percent'] < 100), None)
     return Response({'steps': steps, 'next': first['key'] if first else None,
                      'percent': round(sum(s['percent'] for s in steps) / len(steps))})
+
+
+# ---- ⭐ ORG-07 roles by designation ------------------------------------------------------------------------------------
+def _by_designation(org):
+    from collections import defaultdict
+    from hr.models import Employee
+    from iam.models import DesignationProfile, RoleAssignment
+    over = dict(DesignationProfile.objects.filter(org=org).values_list('designation', 'profile'))
+    groups = defaultdict(list)
+    for e in Employee.objects.filter(org=org, status__in=['active', 'notice']).select_related('user', 'entity').order_by('code'):
+        groups[jp.norm(e.designation)].append(e)
+    rows = []
+    for d, emps in sorted(groups.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+        key = over.get(d) if over.get(d) in jp.BY_KEY else jp.auto(emps[0].designation)
+        need = set(jp.BY_KEY[key][4])
+        logins = [e for e in emps if e.user_id]
+        missing = [e for e in logins if not need <= set(RoleAssignment.objects.filter(RoleAssignment.active_q(), user_id=e.user_id).values_list('role_id', flat=True))]
+        rows.append({'designation': emps[0].designation.strip(), 'key': d, 'count': len(emps), 'withLogin': len(logins), 'needAccess': len(missing),
+                     'noLogin': len(emps) - len(logins), 'profile': key, 'auto': jp.auto(emps[0].designation), 'overridden': d in over,
+                     'label': jp.BY_KEY[key][1], 'roles': jp.BY_KEY[key][4],
+                     'people': [{'id': str(e.pk), 'code': e.code, 'name': e.name, 'hasLogin': bool(e.user_id), 'ready': bool(e.user_id) and e not in missing} for e in emps]})
+    return rows, groups, over
+
+
+@api_view(['GET', 'POST'])
+def designation_roles(request):
+    """GET: every designation in HR with its job profile (admin's choice or the suggestion), how many have a login and still miss roles.
+    POST {designation, profile}: an admin sets the profile for that designation ('' = back to the suggestion)."""
+    from iam.models import DesignationProfile, RoleAssignment
+    see = request.user.is_superuser or jp.is_admin(request.user) or RoleAssignment.objects.filter(RoleAssignment.active_q(), user=request.user, role_id='HR_ADMIN').exists()
+    if not see: raise Forbidden('Only HR or an admin can see this')
+    if request.method == 'POST':
+        if not jp.is_admin(request.user): raise Forbidden('Only an organisation admin can change roles by designation')
+        d, p = jp.norm(request.data.get('designation')), str(request.data.get('profile') or '')
+        if not d: raise DomainError('Choose a designation', field_errors={'designation': ['Required']})
+        if p and p not in jp.BY_KEY: raise DomainError('Choose a job profile', field_errors={'profile': ['Unknown']})
+        if p: DesignationProfile.objects.update_or_create(org=request.user.org, designation=d, defaults={'profile': p, 'updated_by': request.user})
+        else: DesignationProfile.objects.filter(org=request.user.org, designation=d).delete()
+        from core.services import audit
+        audit('iam.designation_profile', actor=request.user, org_id=request.user.org_id, object_type='iam.designation', object_id=d[:60], data={'designation': d, 'profile': p or 'suggested'})
+    rows, _g, _o = _by_designation(request.user.org)
+    return Response({'items': rows, 'profiles': [{'value': k, 'label': l, 'roles': r} for k, l, _w, _words, r, _s in jp.PROFILES], 'canEdit': jp.is_admin(request.user)})
+
+
+@api_view(['POST'])
+def designation_roles_apply(request):
+    """Give every employee who has a login the roles of their designation's profile ({designation} for one, else all). Adds roles only —
+    roles given by hand stay. Employees without a login get the same profile when HR creates their login."""
+    if not jp.is_admin(request.user): raise Forbidden('Only an organisation admin can give access')
+    rows, groups, _o = _by_designation(request.user.org)
+    only = jp.norm(request.data.get('designation')) if request.data.get('designation') else None
+    done, people, pending = 0, 0, set()
+    for r in rows:
+        if only and r['key'] != only: continue
+        for e in groups[r['key']]:
+            if not e.user_id or not e.user.is_active: continue
+            res = jp.apply(request.user, e.user, e.entity, r['profile'], reason=f"Roles by designation: {r['designation']}")
+            people += 1; done += len(res['granted']); pending |= set(res['pending'])
+    return Response({'people': people, 'rolesGiven': done, 'pending': sorted(pending)})

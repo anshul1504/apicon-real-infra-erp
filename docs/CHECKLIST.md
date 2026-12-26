@@ -257,6 +257,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~ORG-05 Job profiles (role bundles by designation), who-does-what chart, company setup roadmap with owners & live progress, login with job profile~~ ✅
 - ~~AUTH-HR HR admin adds users and issues temporary passwords (not admin accounts); other settings read-only~~ ✅
 - ~~ORG-06 Module home pages by job profile ("Your work" first, other screens collapsed)~~ ✅
+- ~~ORG-07 Roles by designation: admin sets the job profile per designation, new logins follow it, one click gives every existing login its roles~~ ✅
 - ~~HR-07d HR documents: many PDFs/photos per document, View opens each in a new tab; attach while under verification~~ ✅
 - ~~HR-19 Birthdays & work anniversaries on everyone's calendar + automatic greeting mail from HR at 9 am~~ ✅
 - ~~CAL-02 Meetings start without sign-in (8x8 JaaS moderator token for staff, guest link for outsiders; public-Jitsi start hint)~~ 🟡 (JaaS keys to be set on the server)

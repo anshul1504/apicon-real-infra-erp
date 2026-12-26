@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="360" height="240" viewBox="0 0 360 240" fill="none" stroke="#465AA3" stroke-opacity=".11" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+  <!-- arch bridge -->
+  <path d="M10 70h150"/><path d="M20 70q65-58 130 0"/>
+  <path d="M40 70v-24M60 70v-36M85 70v-41M110 70v-37M130 70v-24"/>
+  <path d="M20 70v22M150 70v22M14 92h12M144 92h12"/>
+  <path d="M6 100q12-5 24 0t24 0 24 0 24 0 24 0 24 0 24 0"/>
+  <!-- cable-stayed pylon -->
+  <path d="M250 12v88M244 100h12M200 70h110"/>
+  <path d="M250 18l-42 52M250 28l-30 42M250 38l-18 32M250 18l42 52M250 28l30 42M250 38l18 32"/>
+  <!-- truss girder -->
+  <path d="M190 170h140M190 196h140"/>
+  <path d="M190 196l20-26 20 26 20-26 20 26 20-26 20 26 20-26"/>
+  <path d="M190 196v18M330 196v18M184 214h12M324 214h12"/>
+  <!-- girder on piers -->
+  <path d="M20 180h120M20 186h120"/>
+  <path d="M40 186v32M80 186v32M120 186v32M34 218h12M74 218h12M114 218h12"/>
+  <path d="M36 192h8M76 192h8M116 192h8"/>
+  <!-- helmet -->
+  <path d="M160 140a14 14 0 0 1 28 0M156 140h36M174 126v-4"/>
+</svg>

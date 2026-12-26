@@ -26,6 +26,9 @@ window.addEventListener("beforeprint", () => {
 });
 
 const qc = new QueryClient({ defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } } });
+// Speed: masters change rarely — reuse for 5 minutes instead of fetching again on every form (saves still refresh them).
+qc.setQueryDefaults(["items"], { staleTime: 300_000 });
+qc.setQueryDefaults(["uoms"], { staleTime: 300_000 });
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

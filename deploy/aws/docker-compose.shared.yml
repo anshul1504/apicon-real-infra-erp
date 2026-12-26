@@ -24,17 +24,13 @@ services:
     command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
   backend:
     command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "2", "--threads", "4",
-              "--timeout", "120", "--max-requests", "500", "--max-requests-jitter", "50", "--access-logfile", "-"]
+              "--timeout", "120", "--max-requests", "500", "--max-requests-jitter", "50", "--preload", "--access-logfile", "-"]
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_started}
       searxng: {condition: service_started}
   worker:
-    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency=1", "--max-tasks-per-child=50"]
-    depends_on:
-      db: {condition: service_healthy}
-      redis: {condition: service_started}
-  beat:
+    command: ["celery", "-A", "config", "worker", "-B", "-l", "info", "--concurrency=1", "--max-tasks-per-child=50", "--schedule", "/tmp/celerybeat-schedule"]
     depends_on:
       db: {condition: service_healthy}
       redis: {condition: service_started}

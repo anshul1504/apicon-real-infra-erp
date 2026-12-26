@@ -31,12 +31,9 @@ services:
       retries: 3
   worker:
     <<: *backend
-    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency=2"]
+    # -B: the one scheduler runs inside the worker (saves a container's RAM on a small server; keep exactly one worker)
+    command: ["celery", "-A", "config", "worker", "-B", "-l", "info", "--concurrency=2", "--schedule", "/tmp/celerybeat-schedule"]
     volumes: [media:/app/media]
-    depends_on: [redis]
-  beat:  # exactly one scheduler (reminders, digests, quality alerts)
-    <<: *backend
-    command: ["celery", "-A", "config", "beat", "-l", "info", "--schedule", "/tmp/celerybeat-schedule"]
     depends_on: [redis]
   web:
     build: ../../web

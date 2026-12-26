@@ -25,7 +25,10 @@ def job_profiles(request):
     from hr.models import Employee
     from iam.models import RoleAssignment
     people = {}
-    for e in Employee.objects.filter(org=request.user.org, status__in=['active', 'notice']).select_related('user').order_by('code'):
+    # the list of people (names, codes, designations) is only for admins / HR — an employee sees just the profiles
+    see_people = request.user.is_superuser or jp.is_admin(request.user) or RoleAssignment.objects.filter(
+        RoleAssignment.active_q(), user=request.user, role_id='HR_ADMIN').exists()
+    for e in (Employee.objects.filter(org=request.user.org, status__in=['active', 'notice']).select_related('user').order_by('code') if see_people else []):
         key = jp.suggest(e.designation)
         roles = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), user_id=e.user_id).values_list('role_id', flat=True)) if e.user_id else set()
         need = set(jp.BY_KEY[key][4])

@@ -136,6 +136,12 @@ class OnboardingViewSet(viewsets.ViewSet):
     """AUTO-06 go-live workbook: download (one sheet per department) → check all sheets → import all valid rows."""
     parser_classes = [MultiPartParser, FormParser, JSONParser]
 
+    def initial(self, request, *args, **kwargs):
+        super().initial(request, *args, **kwargs)
+        if getattr(request.user, 'party_id', None):  # go-live data is internal — never for vendor / contractor / client logins
+            from django.http import Http404
+            raise Http404
+
     def list(self, request):
         dept = request.query_params.get('dept') or None
         r = HttpResponse(onboarding.workbook(request.user, dept), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')

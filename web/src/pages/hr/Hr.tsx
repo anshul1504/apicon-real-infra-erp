@@ -1,8 +1,8 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useRef,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
 import { Alert, App, Button, Card, Checkbox, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Switch, Tabs, Tag, Upload } from 'antd';
-import { Table } from '../../components/DataTable';
+import { Table, type BulkAction } from '../../components/DataTable';
 import {DeleteOutlined,DownloadOutlined,EditOutlined,PlusOutlined,SendOutlined,SwapOutlined,LogoutOutlined,FileProtectOutlined,DiffOutlined,UserAddOutlined,UploadOutlined,LinkOutlined,EyeOutlined} from '@ant-design/icons';
 import {Link,Navigate,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -69,16 +69,19 @@ const useEmpChoices=()=>useQuery({queryKey:['employee-choices'],queryFn:()=>api(
 const empOptions=(xs:any[]=[])=>xs.map((e:any)=>({value:e.id,label:`${e.code} · ${e.name} — ${e.designation}`}));
 
 /** Register shell shared by HR lists. */
-function Register({title,sub,crumb,path,qkey,cols,filters,actions,extraQs={},metrics,tabs,x=1000,deletable}:{title:string;sub:string;crumb:string;path:string;qkey:string;cols:any[];filters?:ReactNode;actions?:ReactNode;extraQs?:Record<string,any>;metrics?:(items:any[])=>any[];tabs?:ReactNode;x?:number;deletable?:boolean}){
- const {entity}=useCtx(),exp=useExport(),[search,setSearch]=useState(''),[sel,setSel]=useState<React.Key[]>([]),[del,setDel]=useState(false);
+function Register({title,sub,crumb,path,qkey,cols,filters,actions,extraQs={},metrics,tabs,x=1000,deletable,bulk,onBulkDone}:{title:string;sub:string;crumb:string;path:string;qkey:string;cols:any[];filters?:ReactNode;actions?:ReactNode;extraQs?:Record<string,any>;metrics?:(items:any[])=>any[];tabs?:ReactNode;x?:number;deletable?:boolean;bulk?:BulkAction<any>[];onBulkDone?:()=>void}){
+ const {entity}=useCtx(),exp=useExport(),[search,setSearch]=useState('');
  const qs=qsOf({entity:entity?.id,search,...extraQs}),r=useQuery({queryKey:[qkey,qs],queryFn:()=>api(`${path}?${qs}`)}),rows=r.data?.items??[];
  const canDel=deletable&&rows.some((x:any)=>x.canDelete);
  return <Space direction="vertical" className="full-width"><PageHeader title={title} sub={sub} crumbs={[CRUMB,{label:crumb}]} actions={actions}/>{r.error&&<Alert type="error" message={errorText(r.error)}/>}
  {metrics&&<RegisterOverview loading={r.isLoading} metrics={metrics(rows)}/>}
  <Card className="card register-card">{tabs}<RegisterToolbar title={title} count={rows.length} text={search} onSearch={setSearch} onRefresh={()=>r.refetch()} loading={r.isFetching} actions={<Button icon={<DownloadOutlined/>} onClick={()=>exp(`${path}/export?${qs}`,`${qkey}.csv`)}>Export CSV</Button>}>{filters&&<div className="register-filters">{filters}</div>}</RegisterToolbar>
- {canDel&&sel.length>0&&<Space style={{margin:'8px 0'}}><Button danger icon={<DeleteOutlined/>} onClick={()=>setDel(true)}>Delete selected ({sel.length})</Button><Button type="link" onClick={()=>setSel([])}>Clear</Button></Space>}
- <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x}} columns={cols} rowSelection={canDel?{selectedRowKeys:sel,onChange:setSel,getCheckboxProps:(x:any)=>({disabled:!x.canDelete}),selections:[Table.SELECTION_ALL,Table.SELECTION_INVERT,Table.SELECTION_NONE]}:undefined}/></Card>
- {del&&<DeleteModal ids={sel.map(String)} path={path} onClose={(done)=>{setDel(false);if(done){setSel([]);r.refetch();}}}/>}</Space>;
+ <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" dataSource={rows} loading={r.isLoading} scroll={{x}} columns={cols}
+  bulk={[...(bulk??[]),...(canDel?[{key:'del',label:'Delete',danger:true,icon:<DeleteOutlined/>,when:(x:any)=>x.canDelete,
+   form:<><Alert type="warning" showIcon message="Permanent — the record with its documents, attendance and leave is removed. Employees already paid through payroll are kept (use Offboard)." style={{marginBottom:12}}/>
+    <Form.Item name="reason" label="Reason" rules={[{required:true,message:'Give a reason'}]}><Input.TextArea rows={2} placeholder="e.g. duplicate / test data"/></Form.Item></>,
+   run:async(x:any,v:any)=>{const res:any=await api(`${path}/bulk-delete`,{method:'POST',body:{ids:[x.id],reason:v.reason}});if(res.failed?.length)throw new Error(res.failed[0].error);}}]:[])]}
+  onBulkDone={()=>{r.refetch();onBulkDone?.();}}/></Card></Space>;
 }
 
 // ⭐ HR deletes wrong / duplicate / test employee records (salary-paid records are kept — use Offboard)
@@ -97,7 +100,20 @@ function DeleteModal({ids,path,name,onClose}:{ids:string[];path:string;name?:str
 // ---- HR-01 employees ---------------------------------------------------------------------------------------------------
 export function Employees(){
  const nav=useNavigate(),ch=useEmpChoices(),[department,setDepartment]=useState<string>(),[status,setStatus]=useState<string>(),[type,setType]=useState<string>();
- return <Register deletable title="Employees" crumb="Employees" path="/employees" qkey="employees" sub="Employee master: activated after HR verification; roster fields for site supervisors, salary only for payroll, identity for HR — and every employee sees their own record. Aadhaar is kept masked (last 4 digits only)."
+ // bulk "Create login": one temporary password per employee, listed once at the end (download for HR to share privately)
+ const made=useRef<any[]>([]),[logins,setLogins]=useState<any[]>();
+ const bulk:BulkAction<any>[]=[{key:'login',label:'Create login',icon:<UserAddOutlined/>,when:(x:any)=>x.canLinkUser&&!x.user,
+  form:<><Alert type="info" showIcon style={{marginBottom:12}} message="Each login uses the employee's official email and gets employee self-service (own attendance, leave, claims, payslips). Employees without an official email are reported and skipped."/>
+   <Form.Item name="profile" label="Job profile" initialValue="suggested"><Select options={[{value:'suggested',label:'Suggested by designation'},{value:'staff',label:'Self-service only'}]}/></Form.Item></>,
+  run:async(x:any,v:any)=>{const res:any=await api(`/employees/${x.id}/create-login`,{method:'POST',body:{expectedVersion:x.version,email:x.officialEmail??'',profile:v.profile==='staff'?'staff':(x.suggestedProfile||'staff')}});
+   made.current.push({code:x.code,name:x.name,login:res.login??res.user?.email,temporaryPassword:res.temporaryPassword,validTill:res.expiresAt?dayjs(res.expiresAt).format('DD MMM YYYY'):''});}}];
+ const doneLogins=()=>{if(made.current.length){setLogins(made.current);made.current=[];}};
+ const csv=(xs:any[])=>{const q=(t:any)=>`"${String(t??'').replace(/"/g,'""')}"`;const body='\ufeffCode,Name,Login,Temporary password,Valid till,URL\n'+xs.map(x=>[x.code,x.name,x.login,x.temporaryPassword,x.validTill,`${location.origin}/login`].map(q).join(',')).join('\n');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:'text/csv'}));a.download=`employee-logins-${dayjs().format('YYYY-MM-DD')}.csv`;a.click();};
+ return <>{logins&&<Modal open width={720} title={`${logins.length} logins created`} onCancel={()=>setLogins(undefined)} footer={<Space><Button icon={<DownloadOutlined/>} onClick={()=>csv(logins)}>Download list</Button><Button type="primary" onClick={()=>setLogins(undefined)}>Done</Button></Space>}>
+  <Alert type="warning" showIcon style={{marginBottom:12}} message="Temporary passwords are shown only now. Download the list and share each one privately — employees set their own password at first sign-in."/>
+  <Table size="small" rowKey="code" pagination={false} scroll={{y:360}} dataSource={logins} columns={[{title:'Employee',render:(_:any,x:any)=>`${x.code} · ${x.name}`},{title:'Login',dataIndex:'login'},{title:'Temporary password',dataIndex:'temporaryPassword',render:(v:string)=><code>{v}</code>}]}/></Modal>}
+ <Register deletable bulk={bulk} onBulkDone={doneLogins} title="Employees" crumb="Employees" path="/employees" qkey="employees" sub="Employee master: activated after HR verification; roster fields for site supervisors, salary only for payroll, identity for HR — and every employee sees their own record. Aadhaar is kept masked (last 4 digits only)."
   extraQs={{department,status,type}} actions={<Space><Button onClick={()=>nav('/hr/me')}>My profile</Button>{(ch.data?.entities??[]).length>0&&<Button type="primary" icon={<PlusOutlined/>} onClick={()=>nav('/hr/employees/new')}>New employee</Button>}</Space>}
   metrics={(rows)=>[{label:'On rolls',value:rows.filter(e=>['active','notice'].includes(e.status)).length,hint:`${rows.filter(e=>e.status==='notice').length} serving notice`},{label:'Awaiting HR verification',value:rows.filter(e=>e.status==='in_review').length,tone:'amber'},
    {label:'Probation ending ≤30 days',value:rows.filter(e=>e.status==='active'&&e.probationEnd&&dayjs(e.probationEnd).diff(dayjs(),'day')<=30&&dayjs(e.probationEnd).isAfter(dayjs().subtract(1,'day'))).length,tone:'amber'},{label:'Separated',value:rows.filter(e=>e.status==='separated').length}]}
@@ -107,7 +123,7 @@ export function Employees(){
   cols={[{title:'Employee',render:(_:any,e:any)=><EmpCell e={e}/>},{title:'Department',render:(_:any,e:any)=><div className="vd-name"><span>{dept(e.department)}</span><small>{e.grade||''} · {label(e.employmentType)}</small></div>},
    {title:'Assignment',render:(_:any,e:any)=><div className="vd-name"><span>{e.projectCode??'Head office'}{e.site?` · ${e.site}`:''}</span><small>{e.supervisor?`Reports to ${e.supervisor.name}`:''}</small></div>},
    {title:'Joined',dataIndex:'dateOfJoining',render:day},{title:'Mobile',dataIndex:'mobile'},{title:'Gross / month',render:(_:any,e:any)=>e.grossMonthly?inr(e.grossMonthly):<span className="muted">restricted</span>},
-   {title:'State',render:(_:any,e:any)=><Space size={4} wrap>{tag(e.status)}{e.exitDate&&<Tag>LWD {day(e.exitDate)}</Tag>}</Space>}]}/>;
+   {title:'State',render:(_:any,e:any)=><Space size={4} wrap>{tag(e.status)}{e.exitDate&&<Tag>LWD {day(e.exitDate)}</Tag>}</Space>}]}/></>;
 }
 
 export function MyProfile(){

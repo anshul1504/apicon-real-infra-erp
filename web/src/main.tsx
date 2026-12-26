@@ -10,6 +10,11 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import { installFlash, FLASH_SECONDS } from "./lib/flash";
 
 installFlash();
+// After a deploy an open tab may ask for a page file that no longer exists: reload once to pick up the new version.
+window.addEventListener("vite:preloadError", (e) => {
+  const k = "bl-chunk-reload", last = Number(sessionStorage.getItem(k) || 0);
+  if (Date.now() - last > 60_000) { e.preventDefault(); sessionStorage.setItem(k, String(Date.now())); location.reload(); }
+});
 // Reports → Exports: every printed / saved-as-PDF screen is recorded (server downloads are logged by the API itself).
 let lastPrint = 0;
 window.addEventListener("beforeprint", () => {

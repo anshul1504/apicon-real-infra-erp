@@ -61,6 +61,7 @@ function ItemDetail({ id, perms, meta, onClose, onChanged }: { id?: string; perm
   const d = useQuery({ queryKey: ["item-master", id], enabled: !!id, queryFn: () => api<any>(`${A}/${id}`) });
   const [edit, setEdit] = useState(false), [off, setOff] = useState(false), [reason, setReason] = useState("");
   const x = d.data;
+  const rates = useQuery({ queryKey: ["vendor-prices", "compare", id], enabled: !!id, retry: false, queryFn: () => api<any>(`/vendor-prices/compare?item=${id}`) });
   const act = async (path: string, body: any) => {
     try { await api(`${A}/${id}/${path}`, { method: "POST", body: { ...body, expectedVersion: x.version } }); message.success(path === "deactivate" ? "Item deactivated" : "Item active again"); setOff(false); setReason(""); d.refetch(); onChanged(); }
     catch (e) { message.error(errorText(e)); }
@@ -87,6 +88,11 @@ function ItemDetail({ id, perms, meta, onClose, onChanged }: { id?: string; perm
       <Card size="small" title="Used in">
         {x.usage.length ? <Space wrap>{x.usage.map((u: any) => <Tag key={u.what}>{u.what} · {u.count}</Tag>)}</Space> : <span className="muted">Not used yet — unit and code can still change; admin can delete it.</span>}
       </Card>
+      {rates.data && <Card size="small" title={`Vendor rates · ${rates.data.prices.length}`} extra={<a href="/procurement/vendor-prices">Price list</a>}>
+        {rates.data.prices.length ? rates.data.prices.map((p: any) => <div key={p.id} className="muted">{p.best ? "👑 " : ""}<b>₹ {Number(p.rate).toLocaleString("en-IN")}</b>/{p.uom} · {p.vendor}{p.best ? "" : ` (+${p.aboveBestPct}%)`}</div>)
+          : <span className="muted">No vendor rate yet</span>}
+        {rates.data.lastOrdered && <div className="muted mt-8">Last ordered ₹ {Number(rates.data.lastOrdered.rate).toLocaleString("en-IN")} · {rates.data.lastOrdered.vendor} · {rates.data.lastOrdered.documentNo}</div>}
+      </Card>}
       <Card size="small" title="Change history">
         {x.history.length ? <Timeline items={x.history.map((h: any, i: number) => ({ key: i, children: <div>
           <b style={{ textTransform: "capitalize" }}>{h.action}</b> · {h.by || "—"} · <span className="muted">{dayjs(h.at).format("DD MMM YYYY, h:mm A")}</span>

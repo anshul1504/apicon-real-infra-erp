@@ -26,6 +26,7 @@ export default function VendorDetail() {
   const q = useQuery({ queryKey: ["vendor", id], queryFn: () => api<any>(`/vendors/${id}`) });
   const h = useQuery({ queryKey: ["vendor-h", id], queryFn: () => api<any>(`/vendors/${id}/history`) });
   const d = q.data;
+  const prices = useQuery({ queryKey: ["vendor-prices", "vendor", id], queryFn: () => api<any>(`/vendor-prices?vendor=${id}&status=current`), retry: false });
   useRecordContext(d?.id,undefined,undefined,d?.entity?.id);
 
   const run = async (action: string, n = "") => {
@@ -104,6 +105,14 @@ export default function VendorDetail() {
             { title: "Email", dataIndex: "email", render: (v) => v ? <a href={`mailto:${v}`}>{v}</a> : "—" },
           ]} />
       </Card>
+
+      {prices.data && <Card className="card" title={`Price list · ${prices.data.items.length} running rate${prices.data.items.length === 1 ? "" : "s"}`}
+        extra={<Button type="link" onClick={() => nav(`/procurement/vendor-prices`)}>Open price list</Button>}>
+        <Table size="small" rowKey="id" pagination={{ defaultPageSize: 10, hideOnSinglePage: true }} dataSource={prices.data.items} locale={{ emptyText: "No rates from this vendor yet" }}
+          columns={[{ title: "Item", dataIndex: "item", render: (v: string, x: any) => <span>{v} <span className="muted">{x.itemCode}</span></span> },
+            { title: "Rate", dataIndex: "rate", align: "right", render: (v: any, x: any) => <span>{x.best && <Tag color="gold">Cheapest</Tag>}<b>₹ {Number(v).toLocaleString("en-IN")}</b>/{x.uom}</span> },
+            { title: "Valid to", dataIndex: "validTo", render: (v: any) => v ? dayjs(v).format("DD MMM YYYY") : "open" }]} />
+      </Card>}
 
       <RecordAttachments record={id!} entity={d.entity.id} editable={d.permissions.edit} ownerType="vendors.vendor"
         basePath={`/vendors/list/${id}`} backLabel="Back to vendor" title="Documents (PAN, GST certificate, cancelled cheque, MSME)" />

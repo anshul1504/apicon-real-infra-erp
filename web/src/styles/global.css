@@ -2741,3 +2741,40 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .data-table-sel>.ant-btn:last-child{margin-left:auto}
 
 .ant-table .sno-col{color:#4D5765;font-variant-numeric:tabular-nums}
+
+/* WT-2 work tasks: team / dashboard / repeating / proof */
+.wt-badge { display: inline-block; margin-left: 6px; min-width: 18px; padding: 0 5px; border-radius: 9px; background: #DC3545; color: #fff; font-size: 11px; line-height: 18px; }
+.wt-mini { margin-left: 6px; font-size: 10px; line-height: 16px; padding: 0 5px; }
+.wt-row.is-off { opacity: .55; }
+.wt-sub { display: flex; align-items: center; gap: 8px; padding: 6px 4px; border-bottom: 1px solid var(--bs-border); cursor: pointer; font-size: 13px; }
+.wt-sub > span:nth-child(2) { flex: 1; color: var(--bs-ink); }
+.wt-sub small.late { color: #DC3545; }
+.wt-pbox { display: flex; align-items: center; gap: 12px; font-size: 13px; }
+.wt-pbox b { min-width: 40px; text-align: right; color: #465AA3; }
+.wt-inline { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; }
+.wt-switch { display: flex !important; align-items: center; gap: 8px; font-weight: 400 !important; }
+.wt-presets { margin-bottom: 4px; }
+.wt-presets button { font-size: 12px; }
+.wt-proof { margin: 12px 0; }
+.wt-dash-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr); gap: 12px; margin-top: 12px; }
+.wt-dash-side { display: flex; flex-direction: column; gap: 12px; }
+.wt-dash .wt-card { padding: 12px 14px; }
+.wt-dash h4 { margin: 0 0 8px; font-size: 13px; color: var(--bs-ink); }
+.wt-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.wt-table th { text-align: left; font-weight: 500; color: var(--bs-body); padding: 6px; border-bottom: 1px solid var(--bs-border); white-space: nowrap; }
+.wt-table td { padding: 6px; border-bottom: 1px solid var(--bs-border); }
+.wt-table td small { display: block; color: var(--bs-body); font-size: 11px; }
+.wt-table td.late { color: #DC3545; font-weight: 600; }
+.wt-table tbody tr { cursor: pointer; }
+.wt-table tbody tr:hover { background: #F3F4F6; }
+.wt-bar-row { display: grid; grid-template-columns: 120px 1fr auto; align-items: center; gap: 8px; font-size: 12px; margin: 5px 0; }
+.wt-bar-row i { display: block; height: 8px; border-radius: 4px; background: #465AA3; min-width: 2px; }
+.wt-bar-row em { color: #DC3545; font-style: normal; }
+@media (max-width: 900px) { .wt-dash-grid { grid-template-columns: 1fr; } }
+
+/* ORG-09 companies / projects / sites access */
+.acc-co { border: 1px solid var(--bs-border); border-radius: 8px; padding: 10px 12px; margin-bottom: 8px; }
+.acc-co.on { border-color: #465AA3; background: #F7F8FC; }
+.acc-co-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.acc-all { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.acc-co-body { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }

@@ -9,6 +9,8 @@ import { useCtx } from "../../lib/context";
 import PageHeader from "../../components/PageHeader";
 import { initials } from "../../lib/nav";
 import type { Row } from "./settingsConfig";
+import { useState } from "react";
+import AccessScope from "../../components/AccessScope";
 
 function state(row: Row) {
   if (row.is_revoked) return "Revoked";
@@ -23,6 +25,7 @@ export default function UserProfileView({ user, assignments, projects, sites, lo
   const active = access.filter(a => state(a) === "Active");
   const name = user.name || `${user.first_name} ${user.last_name || ""}`.trim();
   const base = `/settings/users/${user.id}`;
+  const [scope, setScope] = useState(false);
   const [sp, setSp] = useSearchParams(); const autoIssue = sp.get("issue") === "1" && user.permissions.edit && me?.id !== user.id;
   return <>
     <PageHeader title="User profile" sub="Account details and workspace access." actions={<Space wrap><Button icon={<ArrowLeftOutlined />} onClick={() => nav("/settings/users")}>Back to users</Button>{user.permissions.edit && me?.id !== user.id && user.is_active && <TempPasswordButton path={`/settings/users/${user.id}/temporary-password`} name={name} auto={autoIssue} onDone={() => sp.get("issue") && setSp({}, { replace: true })} />}<Button icon={<UserAddOutlined />} onClick={() => nav("/settings/users/new")}>Create user</Button></Space>} />
@@ -39,7 +42,7 @@ export default function UserProfileView({ user, assignments, projects, sites, lo
         <Card className="card profile-info-card" title={<Space><CalendarOutlined />Account activity</Space>} style={{marginTop:20}}><Descriptions layout="vertical" column={1} colon={false}><Descriptions.Item label="Joined">{dayjs(user.date_joined).format("DD MMM YYYY")}</Descriptions.Item><Descriptions.Item label="Last sign-in">{user.last_login ? dayjs(user.last_login).format("DD MMM YYYY · hh:mm A") : "Not signed in yet"}</Descriptions.Item></Descriptions></Card>
       </Col>
       <Col xs={24} xl={16}>
-        <Card className="card profile-access-panel" loading={loading} title={<Space><SafetyCertificateOutlined />Roles & access</Space>} extra={<Button type="primary" ghost icon={<PlusOutlined />} onClick={() => nav(`/settings/assignments/new?user=${user.id}`)}>Assign role</Button>}>
+        <Card className="card profile-access-panel" loading={loading} title={<Space><SafetyCertificateOutlined />Roles & access</Space>} extra={<Space>{user.permissions.edit && me?.id !== user.id && <Button icon={<ApartmentOutlined />} onClick={() => setScope(true)}>Companies, projects & sites</Button>}<Button type="primary" ghost icon={<PlusOutlined />} onClick={() => nav(`/settings/assignments/new?user=${user.id}`)}>Assign role</Button></Space>}>
           <div className="profile-access-grid">{access.map(assignment => {
             const status=state(assignment);
             const projectNames=assignment.projects.map((id:string)=>projects.find(p=>p.id===id)?.name).filter(Boolean);
@@ -51,5 +54,6 @@ export default function UserProfileView({ user, assignments, projects, sites, lo
         </Card>
       </Col>
     </GridRow>
+    <AccessScope userId={user.id} open={scope} onClose={() => setScope(false)} />
   </>;
 }

@@ -29,7 +29,7 @@ def test_assign_do_check_close_flow(seeded, client_for):
     assert WorkTask.objects.get(pk=tid).due_at > timezone.now()  # default due: tomorrow
     assert Notification.objects.filter(user=eng_u, source_key=f"wtask:{tid}:assigned", category="task").exists()
     mine = eng.get("/api/v1/work-tasks?box=mine").data
-    assert [t["id"] for t in mine["items"]] == [tid] and mine["items"][0]["can"] == ["start", "done", "comment"]
+    assert [t["id"] for t in mine["items"]] == [tid] and mine["items"][0]["can"] == ["start", "progress", "done", "extend", "subtask", "comment"]
     assert _act(pm, tid, "start").status_code == 403  # only the assignee starts
     assert _act(eng, tid, "start").data["status"] == "in_progress"
     done = _act(eng, tid, "done", note="Reports uploaded to QC folder")

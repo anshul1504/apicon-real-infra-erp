@@ -438,6 +438,8 @@ class EvaluationViewSet(ScopedViewSetMixin, viewsets.ViewSet):
         if hr or rv:  # HR-20: the period's end-of-day work report record for the appraisal
             from .workreport_api import summary as wr_summary
             o['workReports'] = wr_summary([e.employee], e.cycle.period_start, e.cycle.period_end, months=True)[0]
+            from worktasks.automation import person_summary  # WT-2: assigned work done on time, extensions, late items
+            o['workTasks'] = person_summary(e.employee.user, e.cycle.period_start, e.cycle.period_end) if e.employee.user_id else None
         o['can'] = {'self': me and e.status == 'self_review' and e.cycle.status == 'approved', 'score': rv and not me and e.status in ('self_review', 'manager_review'),
                     'calibrate': hr and not me and e.scored_by_id != u.pk and e.status == 'calibration', 'acknowledge': me and e.status == 'published' and not e.acknowledged_at,
                     'reassign': hr and e.status in ('self_review', 'manager_review')}

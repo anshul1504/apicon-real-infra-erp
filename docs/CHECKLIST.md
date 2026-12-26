@@ -260,6 +260,8 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~ORG-06 Module home pages by job profile ("Your work" first, other screens collapsed)~~ ✅
 - ~~ORG-07 Roles by designation: admin sets the job profile per designation, new logins follow it, one click gives every existing login its roles~~ ✅
 - ~~ORG-08 First-login reminders: new logins that never signed in get a daily reminder mail until the first sign-in (then every 3rd day, up to 45 days)~~ ✅
+- ~~ORG-09 One person, many companies / projects / sites: give the chosen roles in several companies at once, each with all projects or picked projects and sites~~ ✅
+- ~~WT-03 Work Tasks for Indian office working: many people at once, kind of work, daily % update, "need more time" with approval (first target kept), sub-tasks, proof before Done, watchers, My team / Watching, repeating duties (DPR, RA bill, GST/TDS/PF) with Sunday/holiday shift, 2/5-day escalation up the reporting line, 9 am digest, templates, dashboard (people, ageing, kind of work, department), appraisal record~~ ✅
 - ~~HR-07d HR documents: many PDFs/photos per document, View opens each in a new tab; attach while under verification~~ ✅
 - ~~HR-19 Birthdays & work anniversaries on everyone's calendar + automatic greeting mail from HR at 9 am~~ ✅
 - ~~CAL-02 Meetings start without sign-in (8x8 JaaS moderator token for staff, guest link for outsiders; public-Jitsi start hint)~~ 🟡 (JaaS keys to be set on the server)

@@ -160,3 +160,86 @@ def designation_roles_apply(request):
             res = jp.apply(request.user, e.user, e.entity, r['profile'], reason=f"Roles by designation: {r['designation']}")
             people += 1; done += len(res['granted']); pending |= set(res['pending'])
     return Response({'people': people, 'rolesGiven': done, 'pending': sorted(pending)})
+
+
+# ---- ORG-09: one person, many companies / projects / sites --------------------------------------------------------
+ADMIN_ROLES = {'SUPER_ADMIN', 'ORG_ADMIN'}
+
+
+def _scope_out(u):
+    from core.models import Project, Site
+    from iam.models import RoleAssignment
+    org = u.org_id
+    rows = RoleAssignment.objects.filter(RoleAssignment.active_q(), user=u).select_related('entity').prefetch_related('projects', 'sites')
+    comp = {}
+    for a in rows:
+        c = comp.setdefault(str(a.entity_id), {'entityId': str(a.entity_id), 'code': a.entity.code, 'name': a.entity.name, 'roles': [], 'allProjects': False, 'projectIds': set(), 'siteIds': set()})
+        c['roles'].append(a.role_id)
+        c['allProjects'] = c['allProjects'] or a.all_projects
+        c['projectIds'] |= {str(p.pk) for p in a.projects.all()}
+        c['siteIds'] |= {str(s.pk) for s in a.sites.all()}
+    companies = [{**c, 'roles': sorted(set(c['roles'])), 'projectIds': sorted(c['projectIds']), 'siteIds': sorted(c['siteIds'])} for c in comp.values()]
+    return {'user': {'id': str(u.pk), 'name': u.get_full_name() or u.username}, 'roles': sorted({r for c in companies for r in c['roles']}), 'companies': companies,
+            'entities': [{'id': str(e.pk), 'code': e.code, 'name': e.name} for e in LegalEntity.objects.filter(org_id=org, is_active=True).order_by('code')],
+            'projects': [{'id': str(p.pk), 'code': p.code, 'name': p.name, 'entityId': str(p.entity_id)} for p in Project.objects.filter(org_id=org).exclude(status='closed').order_by('code')],
+            'sites': [{'id': str(s.pk), 'name': s.name, 'projectId': str(s.project_id)} for s in Site.objects.filter(project__org_id=org, is_active=True).order_by('name')]}
+
+
+@api_view(['GET', 'POST'])
+def user_scope(request, pk):
+    """GET what a login can reach (company → projects → sites, per role); POST give the chosen roles in many companies at
+    once, each with all projects or picked projects / sites. Companies not sent stay as they are (revoke from Access)."""
+    from django.db import transaction
+    from django.db.models import F
+    from core.models import Project, Site
+    from core.services import audit
+    from iam.models import Role, RoleAssignment, TrustedDevice, User
+    actor = request.user
+    if not (actor.is_superuser or jp.is_admin(actor)): raise Forbidden('Only an organisation admin can give access.')
+    u = User.objects.filter(pk=pk, org=actor.org, is_active=True).first()
+    if not u: raise Http404
+    if request.method == 'GET': return Response(_scope_out(u))
+    if u.pk == actor.pk: raise Forbidden('Another administrator must change your own access.')
+    if u.party_id: raise DomainError('Outside parties (vendors / clients) get access from their own portal binding.')
+    codes = sorted(set(request.data.get('roles') or []))
+    roles = {r.code: r for r in Role.objects.filter(code__in=codes)}
+    if not codes or len(roles) != len(codes): raise DomainError('Choose the roles to give', field_errors={'roles': ['required']})
+    if any(r.is_external for r in roles.values()): raise DomainError('Vendor / client roles cannot be given here.')
+    super_admin = actor.is_superuser or RoleAssignment.objects.filter(RoleAssignment.active_q(), user=actor, role_id='SUPER_ADMIN').exists()
+    if set(codes) & ADMIN_ROLES and not super_admin: raise Forbidden('Only a corporate administrator can give administrator roles.')
+    scopes = request.data.get('scopes') or []
+    if not scopes: raise DomainError('Choose at least one company', field_errors={'scopes': ['required']})
+    plan = []
+    for s in scopes:
+        ent = LegalEntity.objects.filter(pk=s.get('entityId'), org=actor.org, is_active=True).first()
+        if not ent: raise DomainError('Choose a valid company', field_errors={'scopes': ['entity']})
+        if not (super_admin or jp.is_admin(actor, ent.pk)): raise Forbidden(f'You are not an admin of {ent.code}.')
+        allp = bool(s.get('allProjects'))
+        pids, sids = set(map(str, s.get('projectIds') or [])), set(map(str, s.get('siteIds') or []))
+        ps = list(Project.objects.filter(pk__in=pids, org=actor.org, entity=ent)) if pids else []
+        ss = list(Site.objects.filter(pk__in=sids, project__entity=ent)) if sids else []
+        if len(ps) != len(pids) or len(ss) != len(sids): raise DomainError(f'Projects and sites must belong to {ent.code}.')
+        if not allp and not ps: raise DomainError(f'{ent.code}: tick All projects or pick projects.', field_errors={'scopes': ['projects']})
+        if allp: ps, ss = [], []
+        if ss and any(x.project_id not in {p.pk for p in ps} for x in ss): raise DomainError(f'{ent.code}: every site must be inside a chosen project.')
+        plan.append((ent, allp, ps, ss))
+    out = []
+    with transaction.atomic():
+        for ent, allp, ps, ss in plan:
+            for code in codes:
+                a = RoleAssignment.objects.select_for_update().filter(RoleAssignment.active_q(), user=u, role_id=code, entity=ent).first()
+                if a:
+                    a.all_projects, a.version = allp, a.version + 1
+                    a.save(update_fields=['all_projects', 'version'])
+                    op = 'update'
+                else:
+                    a = RoleAssignment.objects.create(user=u, role_id=code, org_id=actor.org_id, entity=ent, all_projects=allp, valid_from=jp.business_date(), granted_by=actor)
+                    op = 'create'
+                a.projects.set(ps); a.sites.set(ss)
+                audit(f'settings.{op}', a, actor=actor, reason=str(request.data.get('reason') or 'Company / project / site access'),
+                      data={'role': code, 'entity': ent.code, 'allProjects': allp, 'projects': [p.code for p in ps], 'sites': [x.name for x in ss]})
+                out.append(f'{code}@{ent.code}')
+        if set(codes) & set(jp.privileged(codes)):
+            User.objects.filter(pk=u.pk).update(security_version=F('security_version') + 1, version=F('version') + 1)
+            TrustedDevice.objects.filter(user=u).delete()
+    return Response({**_scope_out(u), 'saved': out})

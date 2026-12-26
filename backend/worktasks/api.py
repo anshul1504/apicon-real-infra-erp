@@ -18,12 +18,12 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from core.api.paging import window
-from core.models import Project, Site
-from core.services import Forbidden
+from core.models import LegalEntity, Project, Site
+from core.services import DomainError, Forbidden
 from iam.models import User
 
 from . import services as svc
-from .models import ACTIVE, PRIORITIES, TodoItem, WorkTask, WorkTaskItem
+from .models import ACTIVE, CATEGORIES, FREQS, PRIORITIES, TaskExtension, TaskRecurrence, TaskTemplate, TodoItem, WorkTask, WorkTaskItem
 
 
 def _person(u):
@@ -47,12 +47,22 @@ def row(t, user):
             "assignee": _person(t.assignee), "assignedBy": _person(t.created_by), "createdAt": t.created_at, "doneAt": t.done_at,
             "project": t.project.code if t.project_id else "", "link": t.link, "linkLabel": t.link_label, "version": t.version,
             "mine": t.assignee_id == user.pk, "can": svc.permitted(user, t), "checklist": {"done": done_n, "total": all_n},
-            "startedAt": t.started_at, "closedAt": t.closed_at}
+            "startedAt": t.started_at, "closedAt": t.closed_at, "category": t.category, "department": t.department, "progress": t.progress,
+            "originalDueAt": t.original_due_at, "parentId": str(t.parent_id) if t.parent_id else None, "proofRequired": t.proof_required,
+            "source": t.source, "escalated": t.escalated_level, "grouped": bool(t.group_key), "entityId": str(t.entity_id),
+            "lastUpdateAt": t.last_update_at, "subtaskCount": getattr(t, "_subs", None)}
 
 
 class CreateIn(serializers.Serializer):
-    title = serializers.CharField(max_length=200)
-    assigneeId = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), source="assignee")
+    title = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    assigneeId = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), source="assignee", required=False)
+    assigneeIds = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False, source="assignees")
+    category = serializers.ChoiceField(choices=CATEGORIES, required=False)
+    parentId = serializers.PrimaryKeyRelatedField(queryset=WorkTask.objects.all(), required=False, allow_null=True, source="parent")
+    proofRequired = serializers.BooleanField(required=False, source="proof_required")
+    watcherIds = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False, source="watchers")
+    templateId = serializers.UUIDField(required=False, allow_null=True)
+    meetingId = serializers.UUIDField(required=False, allow_null=True)
     dueAt = serializers.DateTimeField(required=False, source="due_at")
     priority = serializers.ChoiceField(choices=PRIORITIES, required=False)
     description = serializers.CharField(required=False, allow_blank=True, max_length=4000)
@@ -64,14 +74,55 @@ class CreateIn(serializers.Serializer):
 
 
 class ActIn(serializers.Serializer):
-    action = serializers.ChoiceField(choices=["start", "done", "reopen", "close", "cancel", "reassign", "comment"])
+    action = serializers.ChoiceField(choices=list(svc.KINDS))
     expectedVersion = serializers.IntegerField()
     note = serializers.CharField(required=False, allow_blank=True, max_length=2000)
     assigneeId = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), required=False)
+    progress = serializers.IntegerField(required=False, min_value=0, max_value=100)
+    dueAt = serializers.DateTimeField(required=False)
+    watcherIds = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True, required=False)
 
 
 def _qs(user):
-    return WorkTask.objects.filter(svc.visible_q(user)).select_related("assignee", "created_by", "project")
+    return WorkTask.objects.filter(pk__in=WorkTask.objects.filter(svc.visible_q(user)).values("pk")).select_related("assignee", "created_by", "project")
+
+
+def _create(u, d):
+    """Fills from a template / meeting, then one task per assignee (shared group when many)."""
+    tpl_id, meeting_id = d.pop("templateId", None), d.pop("meetingId", None)
+    steps = [x for x in d.pop("checklist", []) if x.strip()]
+    if tpl_id:
+        tpl = TaskTemplate.objects.filter(pk=tpl_id, org_id=u.org_id).first()
+        if not tpl:
+            raise Http404
+        d.setdefault("title", tpl.name)
+        d["title"] = d.get("title") or tpl.name
+        d.setdefault("category", tpl.category)
+        d.setdefault("priority", tpl.priority)
+        d["description"] = d.get("description") or tpl.description
+        d.setdefault("proof_required", tpl.proof_required)
+        if not d.get("due_at"):
+            d["due_at"] = svc.default_due() + timedelta(days=max(tpl.days - 1, 0))
+        steps = steps or list(tpl.checklist or [])
+        d["source"], d["source_ref"] = "template", str(tpl.pk)
+    if meeting_id:
+        from meetings.models import Event
+        from meetings.services import visible as meetings_visible
+        ev = meetings_visible(u).filter(pk=meeting_id).first()
+        if not ev:
+            raise Http404
+        d["source"], d["source_ref"] = "meeting", str(ev.pk)
+        d["link"], d["link_label"] = d.get("link") or "/calendar", d.get("link_label") or f"Meeting: {ev.title}"[:120]
+    for k in ("project", "parent"):
+        if d.get(k) is not None and d[k].org_id != u.org_id:
+            raise Http404
+    if d.get("parent") is not None and not _qs(u).filter(pk=d["parent"].pk).exists():
+        raise Http404
+    people = d.pop("assignees", None) or ([d.pop("assignee")] if d.get("assignee") else [])
+    d.pop("assignee", None)
+    if not people:
+        raise DomainError("Choose who will do it", field_errors={"assigneeId": ["required"]})
+    return svc.create_many(u, people, checklist=steps, **d)
 
 
 @api_view(["GET", "POST"])
@@ -80,22 +131,29 @@ def tasks(request):
     if request.method == "POST":
         s = CreateIn(data=request.data)
         s.is_valid(raise_exception=True)
-        d = dict(s.validated_data)
-        if d.get("project") and d["project"].org_id != u.org_id:
-            raise Http404
-        steps = [x for x in d.pop("checklist", []) if x.strip()]
-        t = svc.create(u, **d)
-        if steps:
-            svc.add_items(u, t, steps)
-        return Response(row(_qs(u).get(pk=t.pk), u), status=201)
+        made = _create(u, dict(s.validated_data))
+        out = row(_qs(u).get(pk=made[0].pk), u)
+        out["created"] = len(made)
+        return Response(out, status=201)
     qs = _qs(u)
     box = request.query_params.get("box") or "mine"
     if box == "mine":
         qs = qs.filter(assignee=u)
     elif box == "assigned":
         qs = qs.filter(created_by=u).exclude(assignee=u)
-    elif box != "all" or not svc.is_admin(u):
+    elif box == "team":
+        qs = qs.filter(assignee_id__in=svc.team_ids(u))
+    elif box == "watching":
+        qs = qs.filter(watchers=u)
+    elif box != "all" or not (svc.is_admin(u) or svc.sees_all(u)):
         qs = qs.filter(Q(assignee=u) | Q(created_by=u))
+    for k, f in (("category", "category"), ("assigneeId", "assignee_id"), ("projectId", "project_id"), ("department", "department")):
+        if request.query_params.get(k):
+            qs = qs.filter(**{f: request.query_params[k]})
+    if request.query_params.get("parentId"):
+        qs = qs.filter(parent_id=request.query_params["parentId"])
+    elif request.query_params.get("subtasks") != "1":
+        qs = qs.filter(parent__isnull=True)
     from notify.services import ist
     now = timezone.now()
     end_today = ist().replace(hour=23, minute=59, second=59, microsecond=999999)
@@ -114,14 +172,22 @@ def tasks(request):
         qs = qs.filter(status__in=ACTIVE, due_at__gte=now, due_at__lte=end_today)
     elif st in ("done", "closed", "cancelled"):
         qs = qs.filter(status=st)
+    elif st == "extension":
+        qs = qs.filter(status__in=ACTIVE, extensions__status="pending")
+    elif st == "escalated":
+        qs = qs.filter(status__in=ACTIVE, escalated_level__gt=0)
     q = (request.query_params.get("q") or "").strip()
     if q:
         qs = qs.filter(Q(title__icontains=q) | Q(document_no__icontains=q) | Q(assignee__first_name__icontains=q) | Q(assignee__last_name__icontains=q))
     qs = qs.order_by("due_at") if st in ("active", "overdue", "today", "board") else qs.order_by("-updated_at")
     rows, nxt = window(request, qs, default=100 if st == "board" else 50, maximum=200)
     rows = _progress(list(rows))
+    subs = dict(WorkTask.objects.filter(parent_id__in=[t.pk for t in rows]).exclude(status="cancelled").values("parent_id").annotate(n=Count("pk")).values_list("parent_id", "n"))
+    for t in rows:
+        t._subs = subs.get(t.pk, 0)
     return Response({"items": [row(t, u) for t in rows], "nextCursor": nxt, "counts": counts,
-                     "canAssign": svc.can_assign(u), "isAdmin": svc.is_admin(u)})
+                     "canAssign": svc.can_assign(u), "isAdmin": svc.is_admin(u), "seesAll": svc.sees_all(u), "hasTeam": bool(svc.team_ids(u)),
+                     "pendingExtensions": TaskExtension.objects.filter(status="pending", task__created_by=u).count()})
 
 
 def detail(t, user):
@@ -130,6 +196,17 @@ def detail(t, user):
     out["items"] = [{"id": str(i.pk), "text": i.text, "done": i.done, "doneBy": svc.name(i.done_by) if i.done_by_id else "", "doneAt": i.done_at}
                     for i in t.items.select_related("done_by")]
     out["canEditItems"] = svc.can_edit_items(user, t)
+    out["updates"] = [{"kind": x.kind, "note": x.note, "at": x.at, "by": svc.name(x.by), "progress": x.progress} for x in t.updates.select_related("by")]
+    out["watchers"] = [_person(w) for w in t.watchers.all()]
+    out["extensions"] = [{"id": x.id, "fromDue": x.from_due, "toDue": x.to_due, "reason": x.reason, "status": x.status, "note": x.note,
+                          "by": svc.name(x.requested_by), "decidedBy": svc.name(x.decided_by) if x.decided_by_id else "", "at": x.created_at}
+                         for x in t.extensions.select_related("requested_by", "decided_by")]
+    subs = _progress(list(t.subtasks.exclude(status="cancelled").select_related("assignee", "created_by", "project")))
+    out["subtasks"] = [row(x, user) for x in subs]
+    out["parent"] = {"id": str(t.parent_id), "title": t.parent.title, "documentNo": t.parent.document_no} if t.parent_id else None
+    out["proofCount"] = svc.proof_count(t)
+    out["canAttach"] = t.status in ("open", "in_progress", "done") and (user.pk in (t.assignee_id, t.created_by_id) or svc.is_admin(user))
+    out["group"] = WorkTask.objects.filter(group_key=t.group_key).exclude(pk=t.pk).count() if t.group_key else 0
     return out
 
 
@@ -149,14 +226,16 @@ def act(request, pk):
     s = ActIn(data=request.data)
     s.is_valid(raise_exception=True)
     d = s.validated_data
-    svc.act(request.user, t, d["action"], d["expectedVersion"], note=d.get("note", ""), assignee=d.get("assigneeId"))
+    svc.act(request.user, t, d["action"], d["expectedVersion"], note=d.get("note", ""), assignee=d.get("assigneeId"),
+            progress=d.get("progress"), due_at=d.get("dueAt"), watchers=d.get("watcherIds"))
     return Response(detail(_qs(request.user).get(pk=pk), request.user))
 
 
 @api_view(["GET"])
 def people(request):
     u = request.user
-    if not svc.can_assign(u):
+    watch = request.query_params.get("for") == "watch"  # anyone can be kept informed (director, PM, client-facing person)
+    if getattr(u, "party_id", None) or (not watch and not svc.can_assign(u)):
         raise Forbidden("Only admins and managers can assign work")
     qs = User.objects.filter(org_id=u.org_id, is_active=True, party_id__isnull=True)
     q = (request.query_params.get("q") or "").strip()
@@ -167,7 +246,7 @@ def people(request):
     from iam.authz import Authz
     people = sorted(qs[:200], key=lambda p: (order.get(p.pk, 999), svc.name(p).lower()))
     out = []
-    for p in [p for p in people if svc.can_assign_to(u, p)][:60]:
+    for p in [p for p in people if watch or svc.can_assign_to(u, p)][:60]:
         r = sorted(Authz(p).roles())
         out.append({**_person(p), "role": r[0].replace("_", " ").title() if r else "", "recent": p.pk in order, "self": p.pk == u.pk, "level": svc.level(p)})
     return Response({"items": out})
@@ -211,6 +290,184 @@ def item(request, pk, item_id):
         s.is_valid(raise_exception=True)
         svc.set_item(request.user, t, it, **s.validated_data)
     return Response(detail(_qs(request.user).get(pk=pk), request.user))
+
+
+# ---- WT-2: dashboard, templates, repeating duties -----------------------------------------------------------------
+def _period(request):
+    from notify.services import ist
+    import datetime as _dt
+    today = ist().date()
+    try:
+        d1 = _dt.date.fromisoformat(request.query_params.get("to") or today.isoformat())
+        d0 = _dt.date.fromisoformat(request.query_params.get("from") or (d1 - _dt.timedelta(days=30)).isoformat())
+    except ValueError:
+        raise DomainError("Dates must be YYYY-MM-DD")
+    if d0 > d1 or (d1 - d0).days > 400:
+        raise DomainError("Choose a period up to 13 months")
+    return d0, d1
+
+
+@api_view(["GET"])
+def dashboard(request):
+    u = request.user
+    if getattr(u, "party_id", None):
+        raise Forbidden("Tasks are for Apicon staff")
+    from .automation import dashboard as build
+    d0, d1 = _period(request)
+    return Response(build(u, d0, d1))
+
+
+def tpl_row(x):
+    return {"id": str(x.pk), "name": x.name, "category": x.category, "description": x.description, "priority": x.priority, "days": x.days,
+            "checklist": x.checklist, "proofRequired": x.proof_required, "createdBy": svc.name(x.created_by), "mine": None}
+
+
+class TemplateIn(serializers.Serializer):
+    name = serializers.CharField(max_length=120)
+    category = serializers.ChoiceField(choices=CATEGORIES, required=False)
+    description = serializers.CharField(max_length=4000, required=False, allow_blank=True)
+    priority = serializers.ChoiceField(choices=PRIORITIES, required=False)
+    days = serializers.IntegerField(min_value=1, max_value=365, required=False)
+    checklist = serializers.ListField(child=serializers.CharField(max_length=200, allow_blank=True), required=False, max_length=50)
+    proofRequired = serializers.BooleanField(required=False, source="proof_required")
+
+
+def _assigner(u):
+    if not svc.can_assign(u):
+        raise Forbidden("Only admins and managers can do this")
+
+
+@api_view(["GET", "POST"])
+def templates(request):
+    u = request.user
+    if request.method == "POST":
+        _assigner(u)
+        s = TemplateIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        d["checklist"] = [x.strip() for x in d.get("checklist", []) if x.strip()]
+        x = TaskTemplate.objects.create(org_id=u.org_id, created_by=u, **d)
+        return Response(tpl_row(x), status=201)
+    return Response({"items": [tpl_row(x) for x in TaskTemplate.objects.filter(org_id=u.org_id).select_related("created_by")]})
+
+
+@api_view(["PATCH", "DELETE"])
+def template(request, pk):
+    u = request.user
+    x = TaskTemplate.objects.filter(pk=pk, org_id=u.org_id).first()
+    if not x:
+        raise Http404
+    if x.created_by_id != u.pk and not svc.is_admin(u):
+        raise Forbidden("Only who made it (or an admin) can change it")
+    if request.method == "DELETE":
+        x.delete()
+        return Response(status=204)
+    s = TemplateIn(data=request.data, partial=True)
+    s.is_valid(raise_exception=True)
+    for k, v in s.validated_data.items():
+        setattr(x, k, [c.strip() for c in v if c.strip()] if k == "checklist" else v)
+    x.save()
+    return Response(tpl_row(x))
+
+
+def rec_row(x):
+    return {"id": str(x.pk), "title": x.title, "description": x.description, "category": x.category, "priority": x.priority, "freq": x.freq,
+            "weekday": x.weekday, "dayOfMonth": x.day_of_month, "month": x.month, "dueTime": x.due_time, "leadDays": x.lead_days,
+            "checklist": x.checklist, "proofRequired": x.proof_required, "active": x.active, "nextDue": x.next_due, "lastSpawned": x.last_spawned,
+            "assignees": [_person(a) for a in x.assignees.all()], "project": x.project.code if x.project_id else "", "createdBy": svc.name(x.created_by),
+            "projectId": str(x.project_id) if x.project_id else None}
+
+
+class RecurrenceIn(serializers.Serializer):
+    title = serializers.CharField(max_length=200)
+    description = serializers.CharField(max_length=4000, required=False, allow_blank=True)
+    category = serializers.ChoiceField(choices=CATEGORIES, required=False)
+    priority = serializers.ChoiceField(choices=PRIORITIES, required=False)
+    assigneeIds = serializers.PrimaryKeyRelatedField(queryset=User.objects.all(), many=True)
+    freq = serializers.ChoiceField(choices=FREQS)
+    weekday = serializers.IntegerField(min_value=0, max_value=6, required=False, allow_null=True)
+    dayOfMonth = serializers.IntegerField(min_value=1, max_value=31, required=False, allow_null=True, source="day_of_month")
+    month = serializers.IntegerField(min_value=1, max_value=12, required=False, allow_null=True)
+    dueTime = serializers.TimeField(required=False, source="due_time")
+    leadDays = serializers.IntegerField(min_value=0, max_value=30, required=False, source="lead_days")
+    checklist = serializers.ListField(child=serializers.CharField(max_length=200, allow_blank=True), required=False, max_length=50)
+    proofRequired = serializers.BooleanField(required=False, source="proof_required")
+    projectId = serializers.PrimaryKeyRelatedField(queryset=Project.objects.all(), required=False, allow_null=True, source="project")
+    active = serializers.BooleanField(required=False)
+
+
+def _rec_save(u, x, d, people):
+    from notify.services import ist
+    from .automation import first_due
+    if d.get("project") is not None and d["project"].org_id != u.org_id:
+        raise Http404
+    for p in people:
+        svc._assignee_ok(u, p)
+    if "checklist" in d:
+        d["checklist"] = [c.strip() for c in d["checklist"] if c.strip()]
+    for k, v in d.items():
+        setattr(x, k, v)
+    if not x.entity_id:
+        x.entity = x.project.entity if x.project_id else LegalEntity.objects.filter(org_id=u.org_id).order_by("code").first()
+    x.next_due = first_due(x, ist().date())
+    x.save()
+    if people:
+        x.assignees.set(people)
+    return x
+
+
+@api_view(["GET", "POST"])
+def recurring(request):
+    u = request.user
+    if request.method == "POST":
+        _assigner(u)
+        s = RecurrenceIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        people = d.pop("assigneeIds")
+        if not people:
+            raise DomainError("Choose who will do it", field_errors={"assigneeIds": ["required"]})
+        x = _rec_save(u, TaskRecurrence(org_id=u.org_id, created_by=u), d, people)
+        return Response(rec_row(x), status=201)
+    qs = TaskRecurrence.objects.filter(org_id=u.org_id).select_related("created_by", "project").prefetch_related("assignees")
+    if not (svc.is_admin(u) or svc.sees_all(u)):
+        qs = qs.filter(Q(created_by=u) | Q(assignees=u)).distinct()
+    return Response({"items": [rec_row(x) for x in qs]})
+
+
+@api_view(["PATCH", "DELETE"])
+def recurrence(request, pk):
+    u = request.user
+    x = TaskRecurrence.objects.filter(pk=pk, org_id=u.org_id).first()
+    if not x:
+        raise Http404
+    if x.created_by_id != u.pk and not svc.is_admin(u):
+        raise Forbidden("Only who set it up (or an admin) can change it")
+    if request.method == "DELETE":
+        x.active = False  # history stays: tasks already made keep their link
+        x.save(update_fields=["active"])
+        return Response(status=204)
+    s = RecurrenceIn(data=request.data, partial=True)
+    s.is_valid(raise_exception=True)
+    d = dict(s.validated_data)
+    people = d.pop("assigneeIds", None) or []
+    return Response(rec_row(_rec_save(u, x, d, people)))
+
+
+@api_view(["GET"])
+def person(request, pk):
+    """Appraisal record of one person (self, their managers up the chain, HR and management)."""
+    u = request.user
+    target = User.objects.filter(pk=pk, org_id=u.org_id).first()
+    if not target:
+        raise Http404
+    from iam.authz import Authz
+    hr = bool(Authz(u).roles() & {"HR_ADMIN", "HR_MANAGER"})
+    if not (target.pk == u.pk or svc.is_admin(u) or svc.sees_all(u) or hr or target.pk in svc.team_ids(u)):
+        raise Http404
+    from .automation import person_summary
+    d0, d1 = _period(request)
+    return Response({"person": _person(target), "from": d0, "to": d1, **person_summary(target, d0, d1)})
 
 
 # ---- personal to-do ------------------------------------------------------------------------------------------------

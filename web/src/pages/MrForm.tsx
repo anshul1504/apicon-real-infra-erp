@@ -182,8 +182,7 @@ export default function MrForm() {
         <Card className="card" title="Materials" extra={<span style={{ color: "#888C97", fontSize: 13 }}>{lines.length} line{lines.length === 1 ? "" : "s"}</span>} style={{ marginBottom: 16 }}>
           <Form.List name="lines">
             {(fields, { add, remove }) => (
-              <div className="lines mr-lines">
-                <div className="lines-head"><span>#</span><span>Item</span><span>WBS</span><span>Quantity · unit</span><span>Size L × W × T (mm)</span><span>Grade</span><span>Remarks</span><span /><span /></div>
+              <div className="mr-lines">
                 {(fieldsKeys.current = fields.map((x) => x.key), null)}
                 {fields.map((f, idx) => {
                   const it = itemMap[lines[f.name]?.itemId], base = it?.baseUom;
@@ -191,13 +190,22 @@ export default function MrForm() {
                   const known = !base || unitId === base.id || (it.units ?? []).some((u: any) => u.id === unitId);
                   const unitCode = (uoms.data ?? []).find((u) => u.id === unitId)?.code;
                   return (
-                    <div className="lines-row" key={f.key}>
+                    <div className="mr-line" key={f.key}>
+                      <div className="mr-line-top">
                       <span className="no">{idx + 1}</span>
                       <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]} extra={<SourceTag p={prov} field={`lines[${f.name}].itemId`} value={lines[f.name]?.itemId} />}>
                         <Select showSearch placeholder="Search item" optionFilterProp="label" loading={items.isLoading}
                           onChange={() => { form.setFieldValue(["lines", f.name, "uomId"], undefined); form.setFieldValue(["lines", f.name, "factor"], undefined); }}
                           options={withRecent((items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` })), recentItems.items)} />
                       </Form.Item>
+                      <Upload multiple showUploadList={false} beforeUpload={(file) => { setLineFiles((m) => ({ ...m, [f.key]: [...(m[f.key] ?? []), file] })); return false; }}>
+                        <Tooltip title={(lineFiles[f.key] ?? []).map((x) => x.name).join(", ") || "Attach photo / drawing / spec"}>
+                          <Button icon={<PaperClipOutlined />}>{lineFiles[f.key]?.length ? `${lineFiles[f.key].length} file${lineFiles[f.key].length > 1 ? "s" : ""}` : "Attach"}</Button>
+                        </Tooltip>
+                      </Upload>
+                      <Button type="text" danger icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} />
+                      </div>
+                      <div className="mr-line-detail" style={{ display: lines[f.name]?.itemId ? undefined : "none" }}>
                       <Form.Item name={[f.name, "wbsId"]} label="WBS" rules={[{ required: true, message: "Select WBS" }]}>
                         <Select placeholder="Select WBS" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
                       </Form.Item>
@@ -217,20 +225,17 @@ export default function MrForm() {
                         <InputNumber min={0.000001} style={{ width: "100%" }} placeholder="e.g. 50" addonAfter={base?.code} />
                       </Form.Item>}
                       </div>
+                      <Form.Item label="Size L × W × T (mm)">
                       <Space.Compact className="mr-size">
                         {(["length", "width", "thickness"] as const).map((k) => (
                           <Form.Item key={k} name={[f.name, k]} noStyle><InputNumber min={0} precision={2} controls={false} placeholder={k[0].toUpperCase()} style={{ width: "33.4%" }} /></Form.Item>))}
                       </Space.Compact>
+                      </Form.Item>
                       <Form.Item name={[f.name, "grade"]} label="Grade">
                         <AutoComplete allowClear placeholder="e.g. M30" options={GRADES.map((g) => ({ value: g }))} filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
                       </Form.Item>
                       <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={200} placeholder="Optional" /></Form.Item>
-                      <Upload multiple showUploadList={false} beforeUpload={(file) => { setLineFiles((m) => ({ ...m, [f.key]: [...(m[f.key] ?? []), file] })); return false; }}>
-                        <Tooltip title={(lineFiles[f.key] ?? []).map((x) => x.name).join(", ") || "Attach photo / drawing / spec"}>
-                          <Button type="text" icon={<PaperClipOutlined />} style={{ marginTop: 3 }}>{lineFiles[f.key]?.length || ""}</Button>
-                        </Tooltip>
-                      </Upload>
-                      <Button type="text" danger icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} style={{ marginTop: 3 }} />
+                      </div>
                     </div>
                   );
                 })}

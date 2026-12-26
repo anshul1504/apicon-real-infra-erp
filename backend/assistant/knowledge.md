@@ -1164,3 +1164,4 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - Chef / mess in-charge: Mess & kitchen → meal, people served, cost, menu; per-head cost and the last 7 days.
 - Facility manager (Admin, HR & tendering head) / admin: Facilities & lifts setup (name, type, ticket rate, lifts) and "Verify" of each closed cash shift (the collector cannot verify own cash).
 - Designations: Lift operator, Ticket collector / clerk / cashier, Ticket checker, Maintenance / electrician / technician, Chef / cook / mess / canteen get these profiles automatically.
+- Material request lines: pick the Item first; WBS, quantity + unit, size, grade and remarks then open below it (Attach button sits next to the item).

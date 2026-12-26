@@ -17,6 +17,7 @@ app.conf.beat_schedule = {
     "hr-attendance-exceptions": {"task": "hr.tasks.close_attendance_exceptions", "schedule": 3600.0},
     "hr-insurance-expiry": {"task": "hr.tasks.flag_expired_insurance", "schedule": 21600.0},
     "hr-parking-expiry": {"task": "hr.tasks.expire_parking_allocations", "schedule": 21600.0},
+    "policy-renewal-reminders": {"task": "assets.tasks.policy_renewal_reminders", "schedule": 21600.0},
     "hr-greetings": {"task": "hr.tasks.send_greetings", "schedule": 3600.0},
     "hr-offer-lapse": {"task": "hr.tasks.lapse_unanswered_offers", "schedule": 3600.0},
     "accounting-ledger-sync": {"task": "accounting.tasks.sync_ledger", "schedule": 900.0},

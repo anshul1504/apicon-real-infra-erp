@@ -48,3 +48,33 @@ def test_policy_register_roles_state_renew(seeded, client_for):
     assert cust.delete(f'{A}/{pid}').status_code == 403
     csv = pm.get(f'{A}?state=all&export=csv')
     assert csv.status_code == 200 and b'HYD-2' in b''.join(csv.streaming_content if hasattr(csv, 'streaming_content') else [csv.content])
+
+
+def test_policy_reminders_go_to_responsible_roles_once_and_show_on_calendar(seeded, client_for):
+    """POL-02: milestone reminders (custodian / accounts / admin; HR for employee policies; plant for vehicles), once per milestone; calendar item."""
+    from assets.policy_alerts import send_reminders
+    from notify.models import Notification
+    from iam.models import User
+    cust, pm = client_for('asset.sky'), client_for('pm.sky')
+    today = timezone.localdate()
+    mk = lambda kind, title, days: cust.post(A, {'kind': kind, 'title': title, 'policyNo': title, 'insurer': 'ICICI Lombard', 'startDate': str(today - timedelta(days=300)),
+                                                'endDate': str(today + timedelta(days=days))}, format='json', HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4())).data
+    wc = mk('employees_compensation', 'WC-7', 7)
+    car = mk('motor', 'CAR-30', 30)
+    mk('fire_burglary', 'FIRE-20', 20)  # not a milestone day → nothing today
+    assert send_reminders(today) > 0
+    def who(p): return set(Notification.objects.filter(source_key__startswith=f"policy:{p['id']}:").values_list('user__username', flat=True))
+    asset_user = User.objects.get(username='asset.sky')
+    assert asset_user.username in who(wc) and asset_user.username in who(car)
+    assert 'hr.admin' in who(wc) and 'hr.admin' not in who(car)
+    assert 'emp.sky' not in who(wc) | who(car)
+    assert not Notification.objects.filter(source_key__contains=':FIRE').exists() and not Notification.objects.filter(title__contains='FIRE-20').exists()
+    n = Notification.objects.filter(source_key__startswith=f"policy:{wc['id']}:", user=asset_user).get()
+    assert n.title.startswith('Policy expires in 7 days') and n.link == f"/assets/policies?open={wc['id']}" and n.severity == 'warning'
+    assert send_reminders(today) == 0  # once per milestone
+    # calendar: register viewers see the expiry, employees do not
+    s, e = (timezone.now() - timedelta(days=1)).isoformat(), (timezone.now() + timedelta(days=40)).isoformat()
+    items = pm.get('/api/v1/calendar/events', {'start': s, 'end': e}).data['items']
+    assert any(i['kind'] == 'policy' and i['id'] == car['id'] for i in items)
+    mine = client_for('emp.sky').get('/api/v1/calendar/events', {'start': s, 'end': e})
+    assert mine.status_code != 200 or not any(i['kind'] == 'policy' for i in mine.data['items'])

@@ -112,6 +112,9 @@ def events(request):
     if request.query_params.get("occasions", "1") == "1":  # HR-19 birthdays & work anniversaries of active colleagues
         from hr.occasions import calendar_items
         items += calendar_items(u.org_id, svc.ist(start).date(), svc.ist(end).date() + dt.timedelta(days=1))
+    if request.query_params.get("policies", "1") == "1":  # POL-02 insurance policy expiry for people who see the register
+        from assets.policy_alerts import calendar_items as policy_items
+        items += policy_items(u, svc.ist(start).date(), svc.ist(end).date() + dt.timedelta(days=1))
     items.sort(key=lambda x: (str(x["start"]) if isinstance(x["start"], str) else x["start"].isoformat()))
     return Response({"items": items})
 

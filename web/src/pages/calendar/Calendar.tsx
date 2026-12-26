@@ -12,7 +12,7 @@ import { api, errorText } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/title";
 import UserAvatar from "../../components/UserAvatar";
 
-type Item = { id: string; kind: "event" | "task" | "todo" | "occasion"; occasion?: string; designation?: string; key: string; title: string; start: string; end: string; allDay: boolean; online?: boolean; location?: string;
+type Item = { id: string; kind: "event" | "task" | "todo" | "occasion" | "policy"; occasion?: string; designation?: string; key: string; title: string; start: string; end: string; allDay: boolean; online?: boolean; location?: string;
   repeat?: string; color?: string; organizer?: string; mine?: string | null; people?: number; occurrence?: string; link?: string; overdue?: boolean; important?: boolean };
 type Person = { id: string; name: string; jobTitle?: string; hasAvatar?: boolean; version?: number };
 type Detail = { id: string; title: string; description: string; location: string; start: string; end: string; allDay: boolean; online: boolean; joinUrl: string; shareUrl?: string;
@@ -35,8 +35,8 @@ function range(view: View, d: Dayjs): [Dayjs, Dayjs] {
   const first = d.startOf("month"); const s = first.subtract((first.day() + 6) % 7, "day");
   return [s, s.add(42, "day")];
 }
-const dateOnly = (i: Item) => i.kind === "todo" || i.kind === "occasion";
-const color = (i: Item) => i.kind === "occasion" ? (i.occasion === "birthday" ? "#E64980" : "#FFB539") : i.kind === "task" ? (i.overdue ? "#DC3545" : "#8E5BD0") : i.kind === "todo" ? "#D4A017" : i.color || (i.online ? "#465AA3" : "#1E8E4E");
+const dateOnly = (i: Item) => i.kind === "todo" || i.kind === "occasion" || i.kind === "policy";
+const color = (i: Item) => i.kind === "policy" ? "#DC3545" : i.kind === "occasion" ? (i.occasion === "birthday" ? "#E64980" : "#FFB539") : i.kind === "task" ? (i.overdue ? "#DC3545" : "#8E5BD0") : i.kind === "todo" ? "#D4A017" : i.color || (i.online ? "#465AA3" : "#1E8E4E");
 
 /** Calendar and meetings: personal calendar, invitations with answers, repeats, reminders, Jitsi online meetings; work tasks and to-dos shown too. */
 export default function CalendarPage() {
@@ -233,7 +233,7 @@ function Agenda({ from, items, onOpen, loading }: { from: Dayjs; items: Item[]; 
                   <i className="bar" />
                   <span className="tm">{i.allDay || dateOnly(i) ? "All day" : i.kind === "task" ? `Due ${tfmt(dayjs(i.start))}` : span(dayjs(i.start), dayjs(i.end))}</span>
                   <span className="ti">{i.kind === "task" ? <CheckSquareOutlined /> : i.kind === "todo" ? <CheckCircleFilled /> : i.online ? <VideoCameraOutlined /> : null} {i.title}</span>
-                  <span className="mt">{i.kind === "event" ? [i.mine === "pending" ? "Not answered" : i.mine === "maybe" ? "Maybe" : "", i.location, (i.people || 0) > 1 ? `${i.people} people` : ""].filter(Boolean).join(" · ") : i.kind === "task" ? "Work task" : i.kind === "occasion" ? (i.designation || (i.occasion === "birthday" ? "Birthday" : "Work anniversary")) : "To-do"}</span>
+                  <span className="mt">{i.kind === "event" ? [i.mine === "pending" ? "Not answered" : i.mine === "maybe" ? "Maybe" : "", i.location, (i.people || 0) > 1 ? `${i.people} people` : ""].filter(Boolean).join(" · ") : i.kind === "task" ? "Work task" : i.kind === "policy" ? "Insurance renewal" : i.kind === "occasion" ? (i.designation || (i.occasion === "birthday" ? "Birthday" : "Work anniversary")) : "To-do"}</span>
                 </button>
               ))}
             </div>

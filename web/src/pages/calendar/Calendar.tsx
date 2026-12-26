@@ -12,7 +12,7 @@ import { api, errorText } from "../../lib/api";
 import { useDocumentTitle } from "../../lib/title";
 import UserAvatar from "../../components/UserAvatar";
 
-type Item = { id: string; kind: "event" | "task" | "todo" | "occasion" | "policy"; occasion?: string; designation?: string; key: string; title: string; start: string; end: string; allDay: boolean; online?: boolean; location?: string;
+type Item = { id: string; kind: "event" | "task" | "todo" | "occasion" | "policy" | "due"; group?: string; label?: string; occasion?: string; designation?: string; key: string; title: string; start: string; end: string; allDay: boolean; online?: boolean; location?: string;
   repeat?: string; color?: string; organizer?: string; mine?: string | null; people?: number; occurrence?: string; link?: string; overdue?: boolean; important?: boolean };
 type Person = { id: string; name: string; jobTitle?: string; hasAvatar?: boolean; version?: number };
 type Detail = { id: string; title: string; description: string; location: string; start: string; end: string; allDay: boolean; online: boolean; joinUrl: string; shareUrl?: string;
@@ -35,8 +35,9 @@ function range(view: View, d: Dayjs): [Dayjs, Dayjs] {
   const first = d.startOf("month"); const s = first.subtract((first.day() + 6) % 7, "day");
   return [s, s.add(42, "day")];
 }
-const dateOnly = (i: Item) => i.kind === "todo" || i.kind === "occasion" || i.kind === "policy";
-const color = (i: Item) => i.kind === "policy" ? "#DC3545" : i.kind === "occasion" ? (i.occasion === "birthday" ? "#E64980" : "#FFB539") : i.kind === "task" ? (i.overdue ? "#DC3545" : "#8E5BD0") : i.kind === "todo" ? "#D4A017" : i.color || (i.online ? "#465AA3" : "#1E8E4E");
+const dateOnly = (i: Item) => i.kind === "todo" || i.kind === "occasion" || i.kind === "policy" || i.kind === "due";
+const DUE: Record<string, string> = { contract: "#465AA3", purchase: "#0B7BC1", asset: "#367A3F", plant: "#E8590C", people: "#C2255C", finance: "#7048E8" };
+const color = (i: Item) => i.kind === "due" ? (i.overdue ? "#DC3545" : DUE[i.group ?? ""] ?? "#4D5765") : i.kind === "policy" ? "#DC3545" : i.kind === "occasion" ? (i.occasion === "birthday" ? "#E64980" : "#FFB539") : i.kind === "task" ? (i.overdue ? "#DC3545" : "#8E5BD0") : i.kind === "todo" ? "#D4A017" : i.color || (i.online ? "#465AA3" : "#1E8E4E");
 
 /** Calendar and meetings: personal calendar, invitations with answers, repeats, reminders, Jitsi online meetings; work tasks and to-dos shown too. */
 export default function CalendarPage() {
@@ -50,10 +51,11 @@ export default function CalendarPage() {
   const [edit, setEdit] = useState<Partial<Detail> & { startAt?: Dayjs } | null>(null);
   const [meetNow, setMeetNow] = useState(false);
   const [showTasks, setShowTasks] = useState(() => localStorage.getItem("bs.calTasks") !== "0");
+  const [showDue, setShowDue] = useState(() => localStorage.getItem("bs.calDue") !== "0");
   const set = (ch: Record<string, string | null>) => { const p = new URLSearchParams(params); Object.entries(ch).forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k))); setParams(p); };
   const [from, to] = range(view, date);
-  const q = useQuery({ queryKey: ["cal", from.toISOString(), to.toISOString(), showTasks], placeholderData: (p) => p, refetchInterval: 120_000,
-    queryFn: () => api<{ items: Item[] }>(`/calendar/events?${new URLSearchParams({ start: from.toISOString(), end: to.toISOString(), tasks: showTasks ? "1" : "0" })}`) });
+  const q = useQuery({ queryKey: ["cal", from.toISOString(), to.toISOString(), showTasks, showDue], placeholderData: (p) => p, refetchInterval: 120_000,
+    queryFn: () => api<{ items: Item[] }>(`/calendar/events?${new URLSearchParams({ start: from.toISOString(), end: to.toISOString(), tasks: showTasks ? "1" : "0", due: showDue ? "1" : "0", policies: showDue ? "1" : "0" })}`) });
   const items = q.data?.items ?? [];
   useDocumentTitle("Calendar");
   const refresh = () => qc.invalidateQueries({ queryKey: ["cal"] });
@@ -74,6 +76,7 @@ export default function CalendarPage() {
         {q.isFetching && <Spin size="small" />}
         <span className="cal-grow" />
         <Checkbox checked={showTasks} onChange={e => { setShowTasks(e.target.checked); localStorage.setItem("bs.calTasks", e.target.checked ? "1" : "0"); }} className="cal-taskbox">Tasks</Checkbox>
+        <Checkbox checked={showDue} onChange={e => { setShowDue(e.target.checked); localStorage.setItem("bs.calDue", e.target.checked ? "1" : "0"); }} className="cal-taskbox">Due dates</Checkbox>
         <Segmented value={view} onChange={v => set({ v: String(v) })} options={[{ label: "Day", value: "day" }, { label: "Week", value: "week" }, { label: "Month", value: "month" }, { label: "List", value: "list" }]} />
         <Button icon={<VideoCameraOutlined />} onClick={() => setMeetNow(true)}>Meet now</Button>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => newAt(nextSlot(date))}>New</Button>
@@ -233,7 +236,7 @@ function Agenda({ from, items, onOpen, loading }: { from: Dayjs; items: Item[]; 
                   <i className="bar" />
                   <span className="tm">{i.allDay || dateOnly(i) ? "All day" : i.kind === "task" ? `Due ${tfmt(dayjs(i.start))}` : span(dayjs(i.start), dayjs(i.end))}</span>
                   <span className="ti">{i.kind === "task" ? <CheckSquareOutlined /> : i.kind === "todo" ? <CheckCircleFilled /> : i.online ? <VideoCameraOutlined /> : null} {i.title}</span>
-                  <span className="mt">{i.kind === "event" ? [i.mine === "pending" ? "Not answered" : i.mine === "maybe" ? "Maybe" : "", i.location, (i.people || 0) > 1 ? `${i.people} people` : ""].filter(Boolean).join(" · ") : i.kind === "task" ? "Work task" : i.kind === "policy" ? "Insurance renewal" : i.kind === "occasion" ? (i.designation || (i.occasion === "birthday" ? "Birthday" : "Work anniversary")) : "To-do"}</span>
+                  <span className="mt">{i.kind === "event" ? [i.mine === "pending" ? "Not answered" : i.mine === "maybe" ? "Maybe" : "", i.location, (i.people || 0) > 1 ? `${i.people} people` : ""].filter(Boolean).join(" · ") : i.kind === "task" ? "Work task" : i.kind === "policy" ? "Insurance renewal" : i.kind === "due" ? (i.label ?? "Due") : i.kind === "occasion" ? (i.designation || (i.occasion === "birthday" ? "Birthday" : "Work anniversary")) : "To-do"}</span>
                 </button>
               ))}
             </div>

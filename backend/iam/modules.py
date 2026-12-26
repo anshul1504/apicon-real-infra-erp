@@ -35,6 +35,7 @@ MODULES: dict[str, set[str]] = {
     "calendar": set(),  # calendar and online meetings (client request): every internal user, own events only
     "mail": set(),  # email inbox inside the ERP (client request): every internal user, own mailboxes only
     "search": set(),  # web search inside the ERP (client request): every internal user
+    "workreport": set(),  # ⭐ HR-20 daily work report: every internal user with an employee record writes; managers rate
     "visitors": set(),  # SEC-09 my visitors & courier: every internal user invites guests and sees own courier
     "helpdesk": set(),  # ⭐ IT helpdesk: every internal user (report issues, own tickets, access requests); see for_roles
     "settings": {"ORG_ADMIN", "HR_ADMIN"},  # HR: users + temporary passwords only (settings_api hr_only)
@@ -47,5 +48,5 @@ def for_roles(roles) -> list[str]:
     if "SUPER_ADMIN" in roles:
         return [m for m in MODULES if m != "portal"]  # includes helpdesk
     out = [m for m, allowed in MODULES.items() if roles & allowed]
-    if roles - EXTERNAL: out += ["tasks", "reports", "chat", "calendar", "mail", "search", "helpdesk", "visitors"]  # internal staff only; external parties use their own portal / contacts
+    if roles - EXTERNAL: out += ["tasks", "reports", "chat", "calendar", "mail", "search", "helpdesk", "visitors", "workreport"]  # internal staff only; external parties use their own portal / contacts
     return out

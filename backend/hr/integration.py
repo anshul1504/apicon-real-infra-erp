@@ -193,6 +193,8 @@ def register(router):
     router.register('parking', ParkingViewSet, basename='parking')
     router.register('hr-mis', HrMisViewSet, basename='hr-mis')
     router.register('hr-dashboard', HrDashboardViewSet, basename='hr-dashboard')
+    from .workreport_api import WorkReportViewSet
+    router.register('work-reports', WorkReportViewSet, basename='work-report')
 
 
 def sync():

@@ -3,7 +3,7 @@ import {
   AppstoreOutlined, AuditOutlined, CustomerServiceOutlined, BankOutlined, BuildOutlined, CarOutlined, CheckSquareOutlined, DashboardOutlined,
   DollarOutlined, FileDoneOutlined, InboxOutlined, ProjectOutlined, ShopOutlined, ShoppingCartOutlined, TeamOutlined, ToolOutlined,
   UserOutlined, LayoutOutlined, GlobalOutlined, MessageOutlined, MailOutlined, CalendarOutlined, SafetyOutlined,
-  IdcardOutlined,
+  IdcardOutlined, FormOutlined,
 } from "@ant-design/icons";
 
 export type NavLeaf = { key: string; label: string; ready?: boolean; group?: string; srs?: string };
@@ -32,6 +32,8 @@ export const NAV: NavSection[] = [
     { key: "/inbox", label: "Approvals", icon: <InboxOutlined />, ready: true, badge: "approvals" },
     { key: "/tasks", module: "tasks", label: "Work Tasks", icon: <CheckSquareOutlined />, ready: true, phase: "Live", color: "#8E5BD0",
       desc: "Assign work to your team, track progress and close it after checking" },
+    { key: "/work-report", module: "workreport", label: "Daily Work Report", icon: <FormOutlined />, ready: true, phase: "Live", color: "#C2255C",
+      desc: "Write what you did today; your reporting manager rates it — used in appraisals" },
     { key: "/chat", module: "chat", label: "Team Chat", icon: <MessageOutlined />, ready: true, phase: "Live", color: "#1E8E4E", badge: "chat",
       desc: "Message colleagues and project teams, share photos and files" },
     { key: "/calendar", module: "calendar", label: "Calendar", icon: <CalendarOutlined />, ready: true, phase: "Live", color: "#0B7BC1",
@@ -167,6 +169,7 @@ export const NAV: NavSection[] = [
       {key:"/hr/transfers",label:"Transfers",ready:true,group:"People",srs:"HR-04"},
       {key:"/hr/documents",label:"Documents & licences",ready:true,group:"People",srs:"HR-14"},
       {key:"/hr/go-live-data",label:"Data import (Excel)",ready:true,group:"People"},
+      {key:"/hr/work-reports",label:"Work reports (EOD)",ready:true,group:"People",srs:"⭐"},
       {key:"/hr/evaluation",label:"Evaluation",ready:true,group:"People",srs:"HR-09"},
       {key:"/hr/attendance/punch",label:"My attendance",ready:true,group:"Time",srs:"HR-10"},
       {key:"/hr/attendance",label:"Team attendance",ready:true,group:"Time",srs:"HR-10"},
@@ -268,7 +271,7 @@ export const isPortalOnly = (modules?: string[]) => !!modules && modules.length 
 /** A login that is only "employee self-service" sees the HR screens for their own records — not HR's admin registers. */
 const SELF_ROLES = new Set(["EMPLOYEE_SELF"]);
 const SELF_HR = new Set(["/hr/me", "/hr/dashboard", "/hr/attendance/punch", "/hr/regularizations", "/hr/leaves", "/hr/overtime", "/hr/payslips",
-  "/hr/loans", "/hr/claims", "/hr/travel", "/hr/my-cover", "/hr/documents", "/hr/changes", "/hr/exits", "/hr/parking", "/hr/time-setup"]);
+  "/hr/loans", "/hr/claims", "/hr/travel", "/hr/my-cover", "/hr/documents", "/hr/changes", "/hr/exits", "/hr/parking", "/hr/time-setup", "/hr/work-reports"]);
 export const selfServiceOnly = (roles?: string[]) => !!roles && roles.length > 0 && roles.every((r) => SELF_ROLES.has(r));
 export const leafAllowed = (key: string, roles?: string[]) => !selfServiceOnly(roles) || !key.startsWith("/hr/") || SELF_HR.has(key);
 export const navFor = (modules?: string[], roles?: string[]) => isPortalOnly(modules)
@@ -288,6 +291,9 @@ export const destinations = (modules?: string[], roles?: string[]) => navFor(mod
 export const isActive = (key: string, path: string) => (key === "/" ? path === "/" : path === key || path.startsWith(key + "/"));
 
 export const initials = (name?: string) => (name || "?").split(/\s+/).filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
+/** Most senior role first for the name chip (an admin who also has a self-service login shows as admin). */
+const SENIOR = ["SUPER_ADMIN", "ORG_ADMIN", "MANAGEMENT_VIEWER", "AUDITOR", "HR_ADMIN", "PROJECT_MANAGER", "FINANCE_CHECKER"];
+export const primaryRole = (roles?: string[]) => !roles?.length ? undefined : SENIOR.find((r) => roles.includes(r)) ?? roles.find((r) => r !== "EMPLOYEE_SELF") ?? roles[0];
 export const roleLabel = (r?: string) => r?.toLowerCase().split("_").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") ?? "";
 
 // Delivered screens share one readiness catalogue for sidebar, launcher and command search.

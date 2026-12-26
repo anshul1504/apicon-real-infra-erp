@@ -41,3 +41,10 @@ def send_greetings():
     """Hourly from 9 am IST: birthday / work-anniversary mail from HR to active employees (once per day each)."""
     from .occasions import send_due
     return send_due()
+
+
+@shared_task
+def work_report_reminders():
+    """Hourly from 6 pm IST (Mon–Sat): one reminder to write today's work report (HR-20)."""
+    from .workreport_api import send_reminders
+    return send_reminders()

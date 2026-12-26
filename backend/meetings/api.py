@@ -115,6 +115,9 @@ def events(request):
     if request.query_params.get("policies", "1") == "1":  # POL-02 insurance policy expiry for people who see the register
         from assets.policy_alerts import calendar_items as policy_items
         items += policy_items(u, svc.ist(start).date(), svc.ist(end).date() + dt.timedelta(days=1))
+    if request.query_params.get("due", "1") == "1":  # CAL-02 every due / expiry date the user's role may see
+        from core.calendar_due import items as due_items
+        items += due_items(u, svc.ist(start).date(), svc.ist(end).date() + dt.timedelta(days=1))
     items.sort(key=lambda x: (str(x["start"]) if isinstance(x["start"], str) else x["start"].isoformat()))
     return Response({"items": items})
 

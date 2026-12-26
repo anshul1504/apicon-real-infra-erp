@@ -84,6 +84,7 @@ import MrList from "./pages/MrList";
 import MrForm from "./pages/MrForm";
 import MrDetail from "./pages/MrDetail";
 import Policies from "./pages/assets/Policies";
+import WorkReports from "./pages/hr/WorkReports";
 import VendorList from "./pages/vendors/VendorList";
 import IndentList from "./pages/indents/IndentList";
 import RfqList from "./pages/rfqs/RfqList";
@@ -506,6 +507,8 @@ export default function App() {
                 <Route path="/assets/import" element={<AssetImport/>}/>
                 <Route path="/assets/verification" element={<Verifications/>}/>
                 <Route path="/assets/policies" element={<Policies/>}/>
+                <Route path="/work-report" element={<WorkReports/>}/>
+                <Route path="/hr/work-reports" element={<WorkReports/>}/>
                 <Route path="/assets/verification/new" element={<VerificationForm/>}/>
                 <Route path="/assets/verification/:id/*" element={<VerificationDetail/>}/>
                 <Route path="/assets/register/:id/edit" element={<AssetForm/>}/>

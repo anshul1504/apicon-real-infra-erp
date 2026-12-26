@@ -435,6 +435,9 @@ class EvaluationViewSet(ScopedViewSetMixin, viewsets.ViewSet):
         o['goals'] = e.goals if feedback else [{k: v for k, v in g.items() if k not in ('managerScore', 'managerComment')} for g in e.goals]
         if feedback: o.update({'scores': e.scores, 'managerComment': e.manager_comment, 'calibrationNote': e.calibration_note if (hr or e.status == 'published') else None})
         if hr: o.update({'reviewerHistory': e.reviewer_history, 'calibratedBy': user_ref(e.calibrated_by)})
+        if hr or rv:  # HR-20: the period's end-of-day work report record for the appraisal
+            from .workreport_api import summary as wr_summary
+            o['workReports'] = wr_summary([e.employee], e.cycle.period_start, e.cycle.period_end, months=True)[0]
         o['can'] = {'self': me and e.status == 'self_review' and e.cycle.status == 'approved', 'score': rv and not me and e.status in ('self_review', 'manager_review'),
                     'calibrate': hr and not me and e.scored_by_id != u.pk and e.status == 'calibration', 'acknowledge': me and e.status == 'published' and not e.acknowledged_at,
                     'reassign': hr and e.status in ('self_review', 'manager_review')}

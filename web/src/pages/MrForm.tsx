@@ -13,6 +13,7 @@ import { MissingAsk, SourceTag, TemplateMenu, VoiceCapture } from "../components
 export default function MrForm() {
   const { id } = useParams();
   const nav = useNavigate();
+  const { me } = useCtx();
   const qc = useQueryClient();
   const { message } = App.useApp();
   const { entities, project, site } = useCtx();
@@ -124,8 +125,12 @@ export default function MrForm() {
       <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} requiredMark onValuesChange={() => metrics.touched()}
         initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>
         <Card className="card" title="Request details" style={{ marginBottom: 16 }}>
-          {!id && !projects.length && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="No project is open for you"
-            description="Ask the administrator to create the project or give you access to it (Settings → Users → Projects)." />}
+          {!id && !projects.length && (me?.roles?.some((r: string) => ["SUPER_ADMIN", "ORG_ADMIN", "PMO_PLANNER"].includes(r))
+            ? <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="No project created yet"
+              description="Material requests are raised against a project. Create the project first (Projects → Project master), then come back."
+              action={<Button type="primary" size="small" onClick={() => nav("/projects/master/new")}>Create project</Button>} />
+            : <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="No project is open for you"
+              description="Ask the administrator to create the project or give you access to it (Settings → Users → Projects)." />)}
           <Row gutter={16}>
             <Col xs={24} md={12}>
               <Form.Item name={id ? undefined : "projectId"} label="Project" rules={id ? [] : [{ required: true, message: "Choose the project" }]}>

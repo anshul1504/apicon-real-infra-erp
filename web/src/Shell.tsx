@@ -15,7 +15,7 @@ import ModuleNavigation from "./components/ModuleNavigation";
 import Footer from "./components/Footer";
 import ProfileMenu from "./components/ProfileMenu";
 import { useCtx } from "./lib/context";
-import { initials, isPortalOnly, moduleOfPath, roleLabel } from "./lib/nav";
+import { initials, isPortalOnly, moduleOfPath, roleLabel, primaryRole } from "./lib/nav";
 import { routeTitle, tabTitle } from "./lib/title";
 const IN_APP = typeof navigator !== "undefined" && /BridgeLinkApp\//.test(navigator.userAgent);
 import { api, auth } from "./lib/api";
@@ -116,7 +116,7 @@ export default function Shell({ children }: { children: ReactNode }) {
           <ProfileMenu placement="bottomRight">
             <button className="hdr-user">
               <span className="av sm">{me && <UserAvatar id={me.id} name={me.name} hasAvatar={me.has_avatar} version={me.version} size={36}/>}<i className="online" /></span>
-              {screens.xl && <span className="who"><b>{me?.name}</b><small>{roleLabel(me?.roles[0])}</small></span>}
+              {screens.xl && <span className="who"><b>{me?.name}</b><small>{roleLabel(primaryRole(me?.roles))}</small></span>}
               {screens.md && <DownOutlined className="caret" />}
             </button>
           </ProfileMenu>

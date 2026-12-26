@@ -1090,3 +1090,7 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 
 ## Team chat look
 - The chat thread background shows a faint bridge line pattern (arch, cable-stayed pylon, truss, girder on piers) in the brand blue.
+
+## ⭐ First-login reminders (ORG-08)
+- When HR creates a login, the employee gets a welcome mail. If they never sign in, BridgeLink mails a reminder once a day (from 10 am IST, not on Sunday): every day for the first 14 days, then every 3rd day until day 45.
+- Reminders stop by themselves at the first sign-in or when the login is switched off. The mail never contains a password: it tells the person to use the temporary password from the invitation mail, or "Forgot password" if that has expired (7 days).

@@ -418,3 +418,28 @@ def test_roles_by_designation_override_and_apply(client_for):
     from iam import job_profiles as jp
     assert (jp.auto('Assistant Structure Design Engineer'), jp.auto('Structure Design Engineer')) == ('design_assistant', 'design')
     assert 'STRUCTURAL_DESIGN_ENGINEER' not in jp.BY_KEY['design_assistant'][4]
+
+
+def test_first_login_reminder_daily_until_sign_in(client_for, monkeypatch):
+    """ORG-08: a new login that never signed in gets one reminder a day; none on Sunday, before 10 am, or after the first sign-in."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    from django.core import mail
+    from iam.login_reminders import due_today, send_login_reminders
+    hr = client_for('hr.admin')
+    e = employee(client_for, first='Gita', designation='Store Keeper', officialEmail='gita.store@apicon.example')
+    assert hr.post(f"/api/v1/employees/{e['id']}/create-login", {'expectedVersion': e['version'], 'profile': 'stores'}, format='json').status_code == 200
+    u = User.objects.get(email='gita.store@apicon.example')
+    ist = ZoneInfo('Asia/Kolkata')
+    day = datetime(2027, 1, 6, 11, 0, tzinfo=ist)  # a Wednesday
+    User.objects.filter(pk=u.pk).update(date_joined=day - timedelta(days=2))
+    monkeypatch.setattr('notify.services.mailable_address', lambda a: True)  # test addresses are never mailed otherwise
+    mail.outbox.clear()
+    assert send_login_reminders(day.replace(hour=9)) == 0
+    assert send_login_reminders(day) >= 1 and any('gita.store@apicon.example' in m.to for m in mail.outbox)
+    n = len(mail.outbox)
+    send_login_reminders(day + timedelta(hours=2)); assert not any('gita.store@apicon.example' in m.to for m in mail.outbox[n:])  # once a day
+    send_login_reminders(datetime(2027, 1, 10, 11, 0, tzinfo=ist)); assert not any('gita.store@apicon.example' in m.to for m in mail.outbox[n:])  # Sunday
+    User.objects.filter(pk=u.pk).update(last_login=day)
+    send_login_reminders(day + timedelta(days=1)); assert not any('gita.store@apicon.example' in m.to for m in mail.outbox[n:])
+    assert [due_today(d) for d in (0, 1, 14, 15, 17, 20, 45, 46)] == [False, True, True, False, True, True, False, False]

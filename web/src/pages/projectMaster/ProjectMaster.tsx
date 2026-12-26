@@ -131,7 +131,7 @@ function Team({d}:{d:any}){
  const s=search.trim().toLowerCase();
  const rows=people.filter(r=>(show==='all'||r.onTeam||r.userId in pick)&&(!s||`${r.name} ${r.designation} ${r.username}`.toLowerCase().includes(s)));
  const save=async()=>{setBusy(true);setNote('');try{const r:any=await api(`/project-master/${d.id}/team/save`,{method:'POST',body:{add:adds.map(x=>x.userId),remove:removes.map(x=>x.userId)}});
-   const msg=[r.added?.length?`${r.added.length} added`:'',r.removed?.length?`${r.removed.length} removed`:''].filter(Boolean).join(', ');if(msg)message.success(msg);
+   const msg=[r.added?.length?`${r.added.length} added`:'',r.removed?.length?`${r.removed.length} removed`:'',r.loginsCreated?.length?`${r.loginsCreated.length} new logins (welcome mail sent)`:''].filter(Boolean).join(', ');if(msg)message.success(msg);
    if(r.skipped?.length)setNote(r.skipped.map((x:any)=>`${x.user}: ${x.reason}`).join(' · '));
    qc.invalidateQueries({queryKey:['project-master',d.id]});}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
  const count=people.filter(r=>r.onTeam).length;
@@ -143,11 +143,11 @@ function Team({d}:{d:any}){
   <Table rowKey="userId" size="small" loading={q.isLoading} dataSource={rows} pagination={{pageSize:50,hideOnSinglePage:true}} scroll={{x:640}}
    locale={{emptyText:show==='team'&&t?.manage?<span>No one yet — choose <b>Add people</b></span>:'No one found'}} columns={[
    {title:'Member',render:(_:any,r:any)=><div className="vd-name"><b>{r.name}</b><small>{r.designation||r.username}</small></div>},
-   {title:'Access',render:(_:any,r:any)=>r.companyWide?<Tag bordered={false} color="blue">All projects</Tag>:r.onTeam?<Tag bordered={false} color="green">This project</Tag>:r.hasAccess===false?<span className="muted">No access set</span>:<span className="muted">—</span>},
+   {title:'Access',render:(_:any,r:any)=>r.companyWide?<Tag bordered={false} color="blue">All projects</Tag>:r.onTeam?<Tag bordered={false} color="green">This project</Tag>:r.hasLogin===false?(r.hasEmail?<span className="muted">No login yet · made on save</span>:<span className="muted">No email in HR — add it first</span>):<span className="muted">—</span>},
    {title:'Sites',render:(_:any,r:any)=>r.onTeam?(r.sites.length?r.sites.join(', '):'All sites'):''},
    {title:'Since',render:(_:any,r:any)=>r.since||''},
    ...(t?.manage?[{title:'On project',width:120,align:'center' as const,render:(_:any,r:any)=>{
-     const locked=r.companyWide||(r.onTeam&&!r.removable)||(!r.onTeam&&r.hasAccess===false);
+     const locked=r.companyWide||(r.onTeam&&!r.removable)||(r.hasLogin===false&&!r.hasEmail);
      return <Switch size="small" checked={on(r)} disabled={locked} onChange={v=>setPick(x=>{const n={...x};if(v===r.onTeam)delete n[r.userId];else n[r.userId]=v;return n;})}/>;}}]:[]),
   ]}/>
   {changed.length>0&&<div className="pm-team-save"><span>{adds.length?`${adds.length} to add`:''}{adds.length&&removes.length?' · ':''}{removes.length?`${removes.length} to remove`:''}</span>

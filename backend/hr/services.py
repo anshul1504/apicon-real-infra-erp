@@ -1027,12 +1027,13 @@ def candidate_convert(user, authz, c):
 
 
 @transaction.atomic
-def employee_create_login(user, authz, e, version, email='', profile=''):
+def employee_create_login(user, authz, e, version, email='', profile='', _for_project=False):
     """HR gives an active employee a BridgeLink login (only people added inside the ERP can sign in; there is no sign-up).
     The account starts without a usable password: the employee sets one through Forgot password from the welcome mail."""
     e = lock(e)
-    acc.need(authz, e, 'link_user')
-    check_version(e, version)
+    if not _for_project:  # project team (PM / admin picks the person): access is added only on that project by the caller
+        acc.need(authz, e, 'link_user')
+        check_version(e, version)
     if e.status not in ('active', 'notice'): raise DomainError('Create a login only for an active employee', code='INVALID_TRANSITION', status=409)
     if e.user_id: raise DomainError('This employee already has a login', code='DUPLICATE', status=409)
     email = (email or e.official_email or e.personal_email or '').strip().lower()  # site staff often have only a personal email

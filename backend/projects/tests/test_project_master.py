@@ -220,3 +220,26 @@ def test_team_tick_and_save(seeded, client_for):
     r = c.post(f"{B}/{p['id']}/team/save", {'remove': [str(pm.pk)]}, format='json')
     assert r.data['removed'] == [people['pm.met']['name']]
     assert not {x['username']: x for x in c.get(f"{B}/{p['id']}/team").data['people']}['pm.met']['onTeam']
+
+
+def test_pm_and_superadmin_pick_any_employee_login_made_on_save(seeded, client_for):
+    """Client request: the project manager (and super admin) see every employee and choose the team; an employee without a login gets one
+    on save, with the access of their designation on this project only."""
+    from hr.tests.test_hr import employee
+    from iam.models import RoleAssignment
+    from core.models import Project
+    c = client_for('planner.sky')
+    sky = Project.objects.get(code='SKY')
+    e = employee(client_for, first='Mohan', project=sky, officialEmail='mohan.k@example.com')
+    pm = User.objects.get(username='pm.sky')
+    team = client_for('pm.sky').get(f"{B}/{sky.pk}/team").data
+    assert team['manage'], 'project manager manages own team'
+    row = next(x for x in team['people'] if x['name'].startswith('Mohan'))
+    assert row['hasLogin'] is False and row['hasEmail']
+    r = client_for('pm.sky').post(f"{B}/{sky.pk}/team/save", {'add': [row['userId']]}, format='json')
+    assert r.status_code == 200 and r.data['loginsCreated'] == ['Mohan Kumar'] and r.data['added'] == ['Mohan Kumar'], r.data
+    u = User.objects.get(email='mohan.k@example.com')
+    a = RoleAssignment.objects.filter(user=u, projects=sky, all_projects=False, is_revoked=False).first()
+    assert a and a.role_id == 'SITE_ENGINEER'
+    sa = client_for('superadmin').get(f"{B}/{sky.pk}/team").data
+    assert sa['manage'] is True

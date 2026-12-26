@@ -314,7 +314,7 @@ class ProjectMasterViewSet(Base):
             users, roles = [], []
             if manage:
                 cur = {}
-                for a in RoleAssignment.objects.filter(RoleAssignment.active_q(), entity_id=p.entity_id, role__is_privileged=False, role__is_external=False).select_related('role'):
+                for a in RoleAssignment.objects.filter(RoleAssignment.active_q(), entity_id=p.entity_id, role__is_privileged=False, role__is_external=False).exclude(role_id='EMPLOYEE_SELF').select_related('role'):
                     cur.setdefault(a.user_id, a.role.name)
                 on = set(rows.values_list('user_id', flat=True))
                 users = [{'id': str(u.pk), 'name': name_of(u), 'username': u.username, 'jobTitle': getattr(u, 'job_title', '') or '', 'designation': desig.get(u.pk) or getattr(u, 'job_title', '') or '', 'hasAccess': u.pk in cur,
@@ -338,7 +338,13 @@ class ProjectMasterViewSet(Base):
             for u in users:
                 if u['id'] not in {x['userId'] for x in people.values()}:
                     people[u['id']] = {'userId': u['id'], 'name': u['name'], 'username': u['username'], 'designation': u['designation'], 'onTeam': False,
-                                       'companyWide': False, 'sites': [], 'allSites': True, 'removable': False, 'since': None, 'hasAccess': u['hasAccess']}
+                                       'companyWide': False, 'sites': [], 'allSites': True, 'removable': False, 'since': None, 'hasAccess': u['hasAccess'], 'hasLogin': True}
+            if manage:  # employees of this company without a login: picking them creates the login
+                for e in Employee.objects.filter(org=request.user.org, entity_id=p.entity_id, status__in=['active', 'notice'], user__isnull=True).order_by('first_name'):
+                    k = f'emp:{e.pk}'
+                    people[k] = {'userId': k, 'name': e.name, 'username': e.code, 'designation': e.designation, 'onTeam': False, 'companyWide': False, 'sites': [],
+                                 'allSites': True, 'removable': False, 'since': None, 'hasAccess': False, 'hasLogin': False,
+                                 'hasEmail': bool(e.official_email or e.personal_email)}
             return Response({'people': sorted(people.values(), key=lambda r: (not r['onTeam'], (r['name'] or '').lower())),
                              'items': [{'id': str(a.pk), 'userId': str(a.user_id), 'user': name_of(a.user), 'username': a.user.username,
                                         'designation': desig.get(a.user_id) or a.user.job_title or '',
@@ -388,11 +394,24 @@ class ProjectMasterViewSet(Base):
         remove = [x for x in (request.data.get('remove') or []) if x][:200]
         out = {'added': [], 'removed': [], 'skipped': []}
         if add:
-            members = list(User.objects.filter(pk__in=add, org=request.user.org, is_active=True))
+            from hr.models import Employee
+            svc.require(self.authz, p, 'manage_team')
+            emp_ids = [x[4:] for x in add if str(x).startswith('emp:')]
+            members = list(User.objects.filter(pk__in=[x for x in add if not str(x).startswith('emp:')], org=request.user.org, is_active=True))
+            desig = dict(Employee.objects.filter(org=request.user.org, user__isnull=False).exclude(status__in=['cancelled', 'rejected']).values_list('user_id', 'designation'))
+            from hr import services as hr_svc
+            for e in Employee.objects.filter(pk__in=emp_ids, org=request.user.org, entity_id=p.entity_id, user__isnull=True):
+                try:
+                    e = hr_svc.employee_create_login(request.user, self.authz, e, e.version, _for_project=True)
+                except DomainError as x:
+                    out['skipped'].append({'user': e.name, 'reason': str(getattr(x, 'message', x))}); continue
+                desig[e.user_id] = e.designation
+                members.append(e.user)
+                out.setdefault('loginsCreated', []).append(e.name)
             for m in members:
-                r = svc.current_role(m, p)
+                r = svc.current_role(m, p) or svc.role_by_designation(desig.get(m.pk) or m.job_title, request.user.org_id)
                 if not r:
-                    out['skipped'].append({'user': name_of(m), 'reason': 'No access in this company yet — ask the admin to set it'}); continue
+                    out['skipped'].append({'user': name_of(m), 'reason': 'No role found for this designation'}); continue
                 if svc.team_q(p).filter(user=m, role=r).exists(): continue
                 svc.add_member(request.user, self.authz, p, m, r)
                 out['added'].append(name_of(m))

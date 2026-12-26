@@ -414,8 +414,16 @@ def add_member(user, authz, project, member, role, sites=(), valid_from=None, va
 def current_role(member, project):
     """The person's present (non-privileged) role in the project's company — used when adding many people at once."""
     a = (RoleAssignment.objects.filter(RoleAssignment.active_q(), user=member, entity_id=project.entity_id, role__is_privileged=False, role__is_external=False)
-         .select_related('role').order_by('-all_projects', 'created_at').first())
+         .exclude(role_id='EMPLOYEE_SELF').select_related('role').order_by('-all_projects', 'created_at').first())
     return a.role if a else None
+
+
+def role_by_designation(designation, org_id):
+    """Access for someone with no role yet: the project role of their designation's job profile (never privileged)."""
+    from iam import job_profiles as jp
+    codes = jp.BY_KEY[jp.suggest(designation, org_id)][4]
+    roles = {r.code: r for r in Role.objects.filter(code__in=list(codes) + ['EMPLOYEE_SELF'], is_privileged=False, is_external=False)}
+    return next((roles[c] for c in codes if c in roles and c != 'EMPLOYEE_SELF'), roles.get('EMPLOYEE_SELF'))
 
 
 def revocable(a, project):

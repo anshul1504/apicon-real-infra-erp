@@ -1131,8 +1131,8 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - HR admin and benefits admin open Insurance & policies from HR → People (or the calendar). They see every policy and can add / renew employee covers — Employees' Compensation, group mediclaim, group accident, gratuity. Motor, property and other policies stay with accounts / asset custodian / admin.
 
 ## Project team — add many people at once (26 Dec 2026)
-- Projects → open project → **Team**: one row per person with designation. Choose **Add people** to see everyone, switch **On project** on / off for as many people as needed, then press **Save team** once. Each person joins with the access they already have in that company; people with access to all projects stay on every project (change that in Settings); people with no access yet are shown so the admin can set it.
-- The **Project Manager** of a project can now add and remove team members of that project (before only PMO / admin could).
+- Projects → open project → **Team**: one row per person with designation. Choose **Add people** to see everyone, switch **On project** on / off for as many people as needed, then press **Save team** once. Each person joins with the access they already have in that company; people with access to all projects stay on every project (change that in Settings); people with no access yet get the access of their designation on this project only. Employees **without a login** are listed too: switching them on creates their login on save (welcome mail goes to their email) — an employee without any email in HR must get one added first.
+- The **Project Manager** of a project and the **Super admin** can add and remove team members (PMO / org admin too).
 - Everywhere in BridgeLink people are shown with their **designation**, not their system role (roles are only seen by admins in Settings › Access).
 
 ## Calendar — holidays, team leave, minutes, phone sync (CAL-03, 26 Dec 2026)

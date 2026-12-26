@@ -171,6 +171,7 @@ export const NAV: NavSection[] = [
       {key:"/hr/documents",label:"Documents & licences",ready:true,group:"People",srs:"HR-14"},
       {key:"/hr/go-live-data",label:"Data import (Excel)",ready:true,group:"People"},
       {key:"/hr/work-reports",label:"Work reports (EOD)",ready:true,group:"People",srs:"⭐"},
+      {key:"/assets/policies",label:"Insurance & policies",ready:true,group:"People",srs:"⭐"},
       {key:"/hr/evaluation",label:"Evaluation",ready:true,group:"People",srs:"HR-09"},
       {key:"/hr/attendance/punch",label:"My attendance",ready:true,group:"Time",srs:"HR-10"},
       {key:"/hr/attendance",label:"Team attendance",ready:true,group:"Time",srs:"HR-10"},
@@ -282,7 +283,13 @@ export const navFor = (modules?: string[], roles?: string[]) => isPortalOnly(mod
   .filter((s) => s.items.length);
 
 export const MODULE_ITEMS = NAV.flatMap((s) => s.items).filter((i) => i.module);
-export const moduleOfPath = (p: string) => MODULE_ITEMS.find((m) => p === m.key || p.startsWith(m.key + "/"));
+/** Pages shared beyond their module: open to any role holding the named module (e.g. HR renews employee insurance). */
+const SHARED_PAGES: NavItem[] = [{ key: "/assets/policies", module: "policies", label: "Insurance & policies", icon: null }];
+export const moduleOfPath = (p: string, modules?: string[]) => {
+  const base = MODULE_ITEMS.find((m) => p === m.key || p.startsWith(m.key + "/"));
+  if (!modules || !base?.module || modules.includes(base.module)) return base;
+  return SHARED_PAGES.find((x) => (p === x.key || p.startsWith(x.key + "/")) && !!x.module && modules.includes(x.module)) ?? base;
+};
 
 /** Flat list of navigable destinations (for search). */
 export const destinations = (modules?: string[], roles?: string[]) => navFor(modules, roles).flatMap((s) => s.items.flatMap((i) => i.children

@@ -42,14 +42,14 @@ function PolicyForm({ open, policy, renew, meta, onClose, onSaved }: { open: boo
     : p ? { kind: p.kind, title: p.title, policyNo: p.policyNo, insurer: p.insurer, agentName: p.agentName, agentPhone: p.agentPhone, covered: p.covered, projectId: p.projectId ?? undefined,
       startDate: p.startDate ? dayjs(p.startDate) : undefined, endDate: p.endDate ? dayjs(p.endDate) : undefined, premium: p.premium != null ? Number(p.premium) : undefined,
       sumInsured: p.sumInsured != null ? Number(p.sumInsured) : undefined, remarks: p.remarks }
-    : { kind: "motor", entityId: meta?.entities?.[0]?.value, startDate: dayjs(), endDate: dayjs().add(1, "year").subtract(1, "day") };
+    : { kind: meta?.onlyKinds?.[0] ?? "motor", entityId: meta?.entities?.[0]?.value, startDate: dayjs(), endDate: dayjs().add(1, "year").subtract(1, "day") };
   return <Modal open={open} title={renew ? `Renew · ${p.title}` : p ? `Edit · ${p.title}` : "Add policy"} onCancel={onClose} onOk={() => form.submit()} confirmLoading={busy} destroyOnHidden width={640}
     okText={renew ? "Renew policy" : p ? "Save changes" : "Add policy"}>
     {err && <Alert type="error" showIcon message={err} className="mb-12" />}
     {renew && <Alert type="info" showIcon className="mb-12" message="The current policy is kept as history (Renewed); the new period starts the day after it ends." />}
     <Form form={form} layout="vertical" onFinish={save} initialValues={init}>
       {!renew && <>
-        <Form.Item name="kind" label="Type" rules={[{ required: true }]}><Select options={(meta?.kinds ?? []).map((k: any) => ({ value: k.value, label: k.label }))} /></Form.Item>
+        <Form.Item name="kind" label="Type" rules={[{ required: true }]}><Select options={(meta?.kinds ?? []).filter((k: any) => !meta?.onlyKinds || meta.onlyKinds.includes(k.value)).map((k: any) => ({ value: k.value, label: k.label }))} /></Form.Item>
         <Form.Item name="title" label="Policy name" rules={[{ required: true, message: "Name the policy" }]}><Input maxLength={200} placeholder="e.g. Thar MP-04-ED-7435 / Fire & burglary – Indore office" autoFocus /></Form.Item>
       </>}
       <Space wrap align="start">
@@ -81,7 +81,7 @@ function PolicyForm({ open, policy, renew, meta, onClose, onSaved }: { open: boo
 function PolicyDetail({ id, meta, onClose, onChanged, onOpen }: { id?: string; meta: any; onClose: () => void; onChanged: () => void; onOpen: (id: string) => void }) {
   const { message } = App.useApp();
   const d = useQuery({ queryKey: ["company-policy", id], queryFn: () => api<any>(`${A}/${id}`), enabled: !!id });
-  const x = d.data, perms = x?.permissions ?? {};
+  const x = d.data, mine = !meta?.onlyKinds || meta.onlyKinds.includes(x?.kind), perms = mine ? (x?.permissions ?? {}) : {};
   const [mode, setMode] = useState<"" | "edit" | "renew">(""), [off, setOff] = useState(false), [reason, setReason] = useState("");
   const cancel = async () => { try { await api(`${A}/${id}/cancel`, { method: "POST", body: { reason, expectedVersion: x.version } }); message.success("Policy cancelled"); setOff(false); setReason(""); d.refetch(); onChanged(); } catch (e) { message.error(errorText(e)); } };
   const del = async () => { try { await api(`${A}/${id}`, { method: "DELETE" }); message.success("Policy deleted"); onChanged(); onClose(); } catch (e) { message.error(errorText(e)); } };

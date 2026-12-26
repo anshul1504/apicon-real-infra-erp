@@ -68,7 +68,8 @@ def extend_roles(roles):
     for code in ['ASSET_CUSTODIAN', 'ACCOUNTANT']: grant(code, 'company_policy', 'entity', POL)
     grant('FINANCE_CHECKER', 'company_policy', 'entity', POL + ['cancel'])
     grant('ORG_ADMIN', 'company_policy', 'entity', POL + ['cancel', 'delete'])
-    for code in ['HR_ADMIN', 'BENEFITS_ADMIN', 'PROJECT_MANAGER', 'PLANT_DISPATCHER', 'AP_AR_MAKER']: grant(code, 'company_policy', 'entity', VIEW)
+    for code in ['HR_ADMIN', 'BENEFITS_ADMIN']: grant(code, 'company_policy', 'entity', POL)  # employee covers only (EC / mediclaim / accident / gratuity) — enforced in policy_api
+    for code in ['PROJECT_MANAGER', 'PLANT_DISPATCHER', 'AP_AR_MAKER']: grant(code, 'company_policy', 'entity', VIEW)
 
 
 def register(router):

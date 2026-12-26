@@ -31,6 +31,7 @@ from .models import CompanyPolicy
 RES = 'company_policy'
 ACTS = ('create', 'edit', 'renew', 'cancel', 'delete')
 DUE_DAYS = 30
+from .policy_alerts import EMPLOYEE_KINDS  # noqa: E402
 KIND_LABEL = dict(CompanyPolicy.KINDS)
 FIELDS = {'kind': 'kind', 'title': 'title', 'policyNo': 'policy_no', 'insurer': 'insurer', 'agentName': 'agent_name', 'agentPhone': 'agent_phone',
           'covered': 'covered', 'startDate': 'start_date', 'endDate': 'end_date', 'premium': 'premium', 'sumInsured': 'sum_insured', 'remarks': 'remarks'}
@@ -74,6 +75,16 @@ class CompanyPolicyViewSet(viewsets.ViewSet):
         g = self.authz.grants
         if act in ('list', 'view'): return any(r == RES and a in ('list', 'view') for (_ro, r, a) in g)
         return any(r == RES and a == act for (_ro, r, a) in g)
+
+    def hr_only(self):
+        """Rights to change policies come only from HR roles → limited to employee covers (HR renews EC / mediclaim / accident / gratuity)."""
+        if self.request.user.is_superuser: return False
+        writers = {ro for (ro, r, a) in self.authz.grants if r == RES and a in ('create', 'edit', 'renew')}
+        return bool(writers) and writers <= {'HR_ADMIN', 'BENEFITS_ADMIN'}
+
+    def need_kind(self, kind):
+        if self.hr_only() and kind not in EMPLOYEE_KINDS:
+            raise Forbidden('HR can add or renew employee covers only (EC, mediclaim, accident, gratuity) — accounts / admin handle the rest', code='FORBIDDEN')
 
     def need(self, act):
         if not self.may(act):
@@ -144,7 +155,7 @@ class CompanyPolicyViewSet(viewsets.ViewSet):
                   'premiumFy': str(self.base().exclude(status='cancelled').filter(start_date__gte=fy0).aggregate(s=Sum('premium'))['s'] or 0)}
         kinds = [{'value': k, 'label': l, 'count': live.filter(kind=k).count()} for k, l in CompanyPolicy.KINDS]
         ents = self.entities()
-        return Response({'items': rows, 'counts': counts, 'kinds': kinds, 'permissions': {a: self.may(a) for a in ACTS},
+        return Response({'items': rows, 'counts': counts, 'kinds': kinds, 'permissions': {a: self.may(a) for a in ACTS}, 'onlyKinds': sorted(EMPLOYEE_KINDS) if self.hr_only() else None,
                          'entities': [{'value': str(e.pk), 'label': f'{e.code} · {e.name}'} for e in ents],
                          'projects': [{'value': str(x.pk), 'label': f'{x.code} · {x.name}'} for x in Project.objects.filter(org=request.user.org, entity__in=ents).order_by('code')]})
 
@@ -177,6 +188,7 @@ class CompanyPolicyViewSet(viewsets.ViewSet):
         s = PolicyIn(data=request.data); s.is_valid(raise_exception=True); v = s.validated_data
         if not (v.get('title') or '').strip(): raise DomainError('Name the policy', field_errors={'title': ['Required']})
         d = self._clean(v)
+        self.need_kind(d.get('kind') or v.get('kind'))
         e = self._entity(v)
         if d.get('policy_no') and CompanyPolicy.objects.filter(org=request.user.org, policy_no__iexact=d['policy_no'], status='active').exists():
             raise DomainError('A running policy with this number is already in the register', code='DUPLICATE', status=409, field_errors={'policyNo': ['Already in the register']})
@@ -190,7 +202,9 @@ class CompanyPolicyViewSet(viewsets.ViewSet):
         self.need('edit')
         o = self._get(pk, lock=True)
         if o.status == 'cancelled': raise DomainError('A cancelled policy cannot be edited', code='INVALID_TRANSITION', status=409)
+        self.need_kind(o.kind)
         s = PolicyIn(data=request.data); s.is_valid(raise_exception=True); v = s.validated_data
+        if v.get('kind'): self.need_kind(v['kind'])
         check_version(o, v.get('expectedVersion'))
         d = self._clean(v, o)
         if 'title' in d and not d['title']: raise DomainError('Name the policy', field_errors={'title': ['Required']})
@@ -212,6 +226,7 @@ class CompanyPolicyViewSet(viewsets.ViewSet):
         self.need('renew')
         o = self._get(pk, lock=True)
         if o.status != 'active': raise DomainError('Only a running policy can be renewed', code='INVALID_TRANSITION', status=409)
+        self.need_kind(o.kind)
         s = PolicyIn(data=request.data); s.is_valid(raise_exception=True); v = s.validated_data
         check_version(o, v.get('expectedVersion'))
         if not v.get('endDate'): raise DomainError('Give the new expiry date', field_errors={'endDate': ['Required']})

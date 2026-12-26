@@ -8,7 +8,7 @@ export default function ModuleNavigation() {
   const { pathname, search } = useLocation();
   const { me } = useCtx();
   if (pathname === "/" || pathname === "/dashboard") return null; // launcher: a lone home icon adds a wasted row
-  const mod = moduleOfPath(pathname);
+  const mod = moduleOfPath(pathname, me?.modules);
   const allowed = !mod?.module || !me?.modules || me.modules.includes(mod.module);
   const leaves = allowed && mod?.children?.length ? mod.children : [];
   let leaf = [...leaves].sort((a, b) => b.key.length - a.key.length).find(item => isActive(item.key, pathname));

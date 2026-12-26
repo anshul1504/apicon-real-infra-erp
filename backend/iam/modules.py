@@ -35,6 +35,8 @@ MODULES: dict[str, set[str]] = {
     "calendar": set(),  # calendar and online meetings (client request): every internal user, own events only
     "mail": set(),  # email inbox inside the ERP (client request): every internal user, own mailboxes only
     "search": set(),  # web search inside the ERP (client request): every internal user
+    "policies": {"ASSET_CUSTODIAN", "ACCOUNTANT", "FINANCE_CHECKER", "ORG_ADMIN", "HR_ADMIN", "BENEFITS_ADMIN", "PROJECT_MANAGER", "PLANT_DISPATCHER",
+                 "AP_AR_MAKER", *MGMT},  # ⭐ POL-01/02 insurance & policies page for every role that sees the register (HR renews employee covers)
     "workreport": set(),  # ⭐ HR-20 daily work report: every internal user with an employee record writes; managers rate
     "visitors": set(),  # SEC-09 my visitors & courier: every internal user invites guests and sees own courier
     "helpdesk": set(),  # ⭐ IT helpdesk: every internal user (report issues, own tickets, access requests); see for_roles

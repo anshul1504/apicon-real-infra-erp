@@ -1085,6 +1085,7 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - An organisation admin can change the job profile of a designation from the dropdown (the keyword suggestion is marked "suggested"; choosing it again clears the override). HR can view only.
 - When HR creates a login for an employee, the suggested profile is the one set for their designation.
 - "Give roles" on a row (or "Give roles to all") gives every employee with a login the roles of their designation's profile. It only adds roles; roles given by hand stay. Finance/HR approval roles make that person verify sign-in by email.
+- Assistant structure/structural design engineers get the **Assistant designer** profile (assistant designer role only, no design release); structure design engineers get **Design engineer**.
 - Employees without a login: click "employees without login" to open HR → Employees filtered on "No ERP login" and use bulk Create login.
 
 ## Team chat look

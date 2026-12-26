@@ -4,7 +4,7 @@ const SELF = ["/hr/attendance/punch", "/hr/leaves", "/hr/payslips", "/hr/me", "/
 
 export const PROFILE_LABEL: Record<string, string> = {
   admin: "Admin", management: "Management", hr: "HR", finance: "Finance head", accounts: "Accountant", purchase: "Purchase",
-  stores: "Store keeper", project_incharge: "Project in-charge", design: "Design engineer", billing: "Billing engineer",
+  stores: "Store keeper", project_incharge: "Project in-charge", design: "Design engineer", design_assistant: "Assistant designer", billing: "Billing engineer",
   quality: "Quality engineer", site_engineer: "Site engineer", marketing: "Marketing / BD", security: "Security", reception: "Reception", supervisor: "Supervisor", staff: "Self-service",
 };
 
@@ -28,6 +28,7 @@ const FOCUS: Record<string, string[]> = {
     "/procurement/material-requests", "/procurement/indents", "/labour/attendance", "/labour/contractor-count", "/contracts/work-orders", "/contracts/measurements",
     "/contracts/labour-report", "/contracts/completion", "/quality/snags", "/quality/ncr", "/plant/schedule", "/plant/downtime", "/plant/fuel",
     "/security/dashboard", "/security/incidents", "/security/visitors", "/hr/attendance", "/hr/leaves", "/hr/regularizations"],
+  design_assistant: ["/projects/drawings", "/projects/bbs", "/projects/structures"],
   design: ["/projects/drawings", "/projects/bbs", "/projects/structures", "/projects/prestressing", "/projects/launching", "/projects/piling", "/quality/test-plans"],
   billing: ["/sales/measurements", "/sales/running-bills", "/sales/abstract", "/sales/submitted", "/sales/certified", "/contracts/measurements",
     "/contracts/completion", "/contracts/work-orders", "/projects/boq", "/projects/rate-schedules", "/projects/agreements"],

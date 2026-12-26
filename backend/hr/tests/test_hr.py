@@ -415,3 +415,6 @@ def test_roles_by_designation_override_and_apply(client_for):
     assert a.status_code == 200 and a.data['people'] == 1 and a.data['rolesGiven'] >= 1
     assert 'STORE_KEEPER' in roles()
     assert admin.post('/api/v1/access/designation-roles', {'designation': 'Ticket Checker', 'profile': ''}, format='json').data['items']
+    from iam import job_profiles as jp
+    assert (jp.auto('Assistant Structure Design Engineer'), jp.auto('Structure Design Engineer')) == ('design_assistant', 'design')
+    assert 'STRUCTURAL_DESIGN_ENGINEER' not in jp.BY_KEY['design_assistant'][4]

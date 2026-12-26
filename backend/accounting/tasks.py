@@ -12,3 +12,11 @@ def sync_ledger():
 def compliance_reminders():
     from .compliance import send_reminders
     return send_reminders()
+
+
+@shared_task
+def apply_tally_import(imp_id, user_id, books_from=None):
+    """TL-02: post a large Tally day book / masters import in the worker."""
+    from datetime import date
+    from .tally_import import run
+    return str(run(imp_id, user_id, date.fromisoformat(books_from) if books_from else None).status)

@@ -155,6 +155,7 @@ export const NAV: NavSection[] = [
       {key:"/accounts/compliance",label:"Compliance & Payment Calendar",ready:true,group:"Compliance"},
       {key:"/accounts/gst",label:"GSTR-1 / 2 / 3B",ready:true,group:"Compliance",srs:"AC-06"},
       {key:"/accounts/tds",label:"TDS & GST-TDS",ready:true,group:"Compliance"},
+      {key:"/accounts/tally/import",label:"Import from Tally",ready:true,group:"Compliance",srs:"TL-02"},
       {key:"/accounts/tally",label:"Tally Export",ready:true,group:"Compliance",srs:"TL-01"},
     ] },
   ] },

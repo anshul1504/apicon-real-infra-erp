@@ -1094,3 +1094,9 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 ## ⭐ First-login reminders (ORG-08)
 - When HR creates a login, the employee gets a welcome mail. If they never sign in, BridgeLink mails a reminder once a day (from 10 am IST, not on Sunday): every day for the first 14 days, then every 3rd day until day 45.
 - Reminders stop by themselves at the first sign-in or when the login is switched off. The mail never contains a password: it tells the person to use the temporary password from the invitation mail, or "Forgot password" if that has expired (7 days).
+
+## ⭐ Import from Tally (TL-02)
+- Accounts & Tally → **Import from Tally** (`/accounts/tally/import`). Accountant or finance checker.
+- Step 1 — ledgers & opening: in Tally Prime, Gateway → Display More Reports → List of Accounts → Alt+E Export → XML (Data Interchange), All Masters. Upload it, check the preview (new / matched ledgers, BridgeLink group for each Tally group, opening Dr/Cr and difference), enter "Books beginning from" as shown in Tally and click **Create ledgers & post opening**. The opening voucher is dated the day before. If Tally's opening does not tally, the difference sits in "Difference in opening balances (Tally)" — clear it with a journal. Profit & Loss A/c opening goes to retained earnings. Ledgers whose Tally group is not recognised are skipped and listed.
+- Step 2 — vouchers: Gateway → Day Book → F2 period → Alt+E Export → XML. Upload; the preview shows vouchers ready, with issues (ledger not in BridgeLink, unbalanced, locked month), already imported, and skipped (cancelled, optional, inventory-only). **Post** creates posted vouchers (big files post in the background). Uploading the same file again never doubles a voucher.
+- Imported Tally ledgers keep their Tally name in the Tally ledger mapping, so a later Tally export uses the same names; vouchers that came from Tally are never exported back.

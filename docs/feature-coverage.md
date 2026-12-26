@@ -144,6 +144,7 @@ Status: `Todo` → `In progress` → `Done` (Done only with passing test evidenc
 | ID | Feature | UI route | API | Role grant | Test | Status |
 |---|---|---|---|---|---|---|
 | TL-01 | Tally Excel Export | `/accounts/tally` (+`/mappings`, `/:id`) | `tally-exports` (+transitions, `download`, `acknowledge`, `mappings` GET/POST `suggest`) | Accountant creates / maps / acknowledges; finance checker freezes; management, auditor view only (no download) | `accounting/tests/test_reports.py::test_tally_batch_dry_run_freeze_identical_reexport_and_rejected_voucher_goes_to_delta`, `web/scripts/check-accounts-reports.py` | Done |
+| TL-02 | /accounts/tally/import | GET/POST /api/v1/tally-imports, POST /api/v1/tally-imports/upload, POST /api/v1/tally-imports/{id}/apply | Accountant, Finance checker (gl_account configure) | accounting/tests/test_tally_import.py::test_tally_masters_opening_and_day_book_import | Done |
 
 ## Mobile App — Phase B–D
 

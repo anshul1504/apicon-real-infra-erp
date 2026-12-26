@@ -77,6 +77,8 @@ def register(router):
     router.register('tax-working', TaxViewSet, basename='tax-working')
     router.register('cash-forecasts', ForecastViewSet, basename='cash-forecast')
     router.register('tally-exports', TallyViewSet, basename='tally-export')
+    from .tally_import_api import TallyImportViewSet
+    router.register('tally-imports', TallyImportViewSet, basename='tally-import')
 
 
 def sync():

@@ -120,7 +120,7 @@ import ComingSoon from "./pages/ComingSoon";
 import {ReportCenter,ExportsLog,AuditTrail} from "./pages/reports/Reports";
 import {AccountsHome,ChartOfAccounts,AccountForm,AccountDetail,Groups as AccountGroups,Policies as PostingPolicies,PolicyDetail as PostingPolicyDetail,Journals,JournalForm,JournalDetail,TrialBalance,AccountLedger,Periods as FiscalPeriods,ModulePostings} from "./pages/accounts/Books";
 import {CustomerPayments,CustomerPaymentForm,VendorPayments,VendorPaymentForm,VendorPaymentDetail,BankReco,BrsDetail} from "./pages/accounts/Payments";
-import {ProfitLoss,ProjectPnl,BalanceSheet,CashFlow,Expenses,Statements as FinStatements,StatementDetail as FinStatementDetail,TaxWorking,TaxPaperDetail,Forecasts as CashForecasts,ForecastDetail as CashForecastDetail,TallyBatches,TallyMappings,TallyBatchDetail,ComplianceCalendar} from "./pages/accounts/Reports";
+import {ProfitLoss,ProjectPnl,BalanceSheet,CashFlow,Expenses,Statements as FinStatements,StatementDetail as FinStatementDetail,TaxWorking,TaxPaperDetail,Forecasts as CashForecasts,ForecastDetail as CashForecastDetail,TallyBatches,TallyMappings,TallyBatchDetail,TallyImport,ComplianceCalendar} from "./pages/accounts/Reports";
 
 function Private({ children }: { children: JSX.Element }) {
   return auth.token ? children : <Navigate to={loginUrl(location.pathname + location.search)} replace />;
@@ -451,6 +451,7 @@ export default function App() {
                 <Route path="/accounts/forecast" element={<Navigate to="/accounts/forecasts" replace/>}/>
                 <Route path="/accounts/tally" element={<TallyBatches/>}/>
                 <Route path="/accounts/tally/mappings" element={<TallyMappings/>}/>
+                <Route path="/accounts/tally/import" element={<TallyImport/>}/>
                 <Route path="/accounts/tally/:id" element={<TallyBatchDetail/>}/>
                 <Route path="/hr/recruitment" element={<Recruitment/>}/>
                 <Route path="/hr/vacancies/new" element={<VacancyForm/>}/>

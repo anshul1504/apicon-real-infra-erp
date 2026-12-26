@@ -90,7 +90,7 @@ def batch_create(user, authz, entity, start, end, note=''):
     b.document_no = next_document_no(entity, TallyBatch.DOC_TYPE, end)
     b.save()
     taken = TallyBatchItem.objects.filter(live=True, voucher__entity=entity).values_list('voucher_id', flat=True)
-    vs = Voucher.objects.filter(entity=entity, status__in=['posted', 'reversed'], voucher_date__range=(start, end)).exclude(pk__in=taken).order_by('voucher_date', 'document_no')
+    vs = Voucher.objects.filter(entity=entity, status__in=['posted', 'reversed'], voucher_date__range=(start, end)).exclude(pk__in=taken).exclude(source_type='tally').order_by('voucher_date', 'document_no')
     for v in vs:
         try:
             with transaction.atomic(): TallyBatchItem.objects.create(batch=b, voucher=v, voucher_uid=uid(v))

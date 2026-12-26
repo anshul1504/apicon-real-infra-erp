@@ -147,3 +147,24 @@ class RcmEntry(models.Model):
     class Meta:
         ordering = ['-supply_date', '-created_at']
         constraints = [models.UniqueConstraint(fields=['entity', 'self_invoice_no'], name='unique_rcm_self_invoice')]
+
+
+class TallyImport(models.Model):
+    """⭐ TL-02 one Tally XML upload (masters or day book): parsed rows kept for preview, then applied once."""
+    KINDS = ['masters', 'vouchers']
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    org = models.ForeignKey('core.Organisation', on_delete=models.PROTECT, related_name='+')
+    entity = models.ForeignKey('core.LegalEntity', on_delete=models.PROTECT, related_name='+')
+    kind = models.CharField(max_length=10)
+    file_name = models.CharField(max_length=200)
+    status = models.CharField(max_length=10, default='ready')  # ready / applying / applied / failed
+    summary = models.JSONField(default=dict)
+    data = models.JSONField(default=list)
+    result = models.JSONField(default=dict, blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    applied_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    applied_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at']

@@ -212,6 +212,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~AC-05 Bank Reconciliation~~ ✅ · ~~AC-06 GSTR-1 / 2 / 3B~~ ✅ · ~~AC-07 Profit & Loss~~ ✅ · ~~AC-08 Trial Balance~~ ✅
 - ~~AC-09 Balance Sheet~~ ✅ · ~~AC-10 Cash Flow~~ ✅ · ~~AC-11 Forecasting~~ ✅ · ~~AC-12 Expense Tracking~~ ✅ · ~~AC-13 JV Entry~~ ✅
 - ~~TL-01 Tally Excel Export~~ ✅
+- ~~TL-02 Import from Tally: masters XML (groups → Schedule III, ledgers, opening voucher) and Day Book XML (all accounting vouchers, GUID de-dup, preview before posting)~~ ✅
 - ~~⭐ Finance-signed posting policy, module postings into the ledger once with exception queue, monthly period lock~~ ✅
 - ~~⭐ TDS (194C etc.) & GST-TDS working schedules~~ ✅ · ~~⭐ Project-wise P&L~~ ✅
 - ~~⭐ Cross-module links: stores / fuel / assets / labour into the ledger, budget actuals incl. sub-contract-labour-equipment, QC hold on contractor bills, no double contractor payment~~ ✅

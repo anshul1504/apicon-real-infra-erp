@@ -412,3 +412,61 @@ function RcmRegister({entityId,month}:{entityId?:string;month:string}){
    </Form></Modal>
  </Card>;
 }
+
+// ---- ⭐ TL-02 Tally import --------------------------------------------------------------------------------------------
+const TI_STATE:Record<string,[string,string]>={ready:['blue','Preview'],applying:['gold','Posting…'],applied:['green','Imported'],failed:['red','Failed']};
+const TI_ACT:Record<string,[string,string]>={create:['blue','New ledger'],match:['green','Matched'],retained:['purple','Retained earnings'],unknown:['red','Group not recognised']};
+function TallyPreview({imp,onDone}:{imp:any;onDone:()=>void}){
+ const {message}=App.useApp(),[busy,setBusy]=useState(false),[booksFrom,setBooksFrom]=useState(dayjs(`${dayjs().month()>=3?dayjs().year():dayjs().year()-1}-04-01`)),[show,setShow]=useState('all');
+ const s=imp.summary??{},res=imp.result??{},masters=imp.kind==='masters';
+ const apply=async()=>{setBusy(true);try{const x:any=await api(`/tally-imports/${imp.id}/apply`,{method:'POST',body:masters?{booksFrom:booksFrom.format('YYYY-MM-DD')}:{}});message.success(x.status==='applying'?'Posting in the background — this page refreshes by itself':'Imported');onDone();}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const rows=(imp.rows??[]).filter((r:any)=>show==='all'||r.action===show);
+ return <Space direction="vertical" className="full-width">
+  {masters?<RegisterOverview metrics={[{label:'Ledgers',value:s.ledgers,hint:`${s.groups} Tally groups`},{label:'New ledgers',value:s.create,hint:`${s.match} already in BridgeLink`},{label:'Group not recognised',value:s.unknown,tone:s.unknown?'amber':'slate',hint:'skipped'},
+    {label:'Opening Dr / Cr',value:`₹${money(s.openingDr)}`,hint:`Cr ₹${money(s.openingCr)}`},{label:'Difference',value:`₹${money(s.difference)}`,tone:Number(s.difference)?'amber':'green',hint:Number(s.difference)?'goes to a difference ledger':'opening tallies'}]}/>
+   :<RegisterOverview metrics={[{label:'Vouchers',value:s.vouchers,hint:s.from?`${day(s.from)} – ${day(s.to)}`:''},{label:'Ready to post',value:s.ready,tone:'green',hint:`₹${money(s.amount)}`},{label:'With issues',value:s.withIssues,tone:s.withIssues?'amber':'slate',hint:'not posted'},
+    {label:'Already imported',value:s.alreadyImported,hint:'skipped'},{label:'Skipped in file',value:Object.values(s.skipped??{}).reduce((a:number,b:any)=>a+Number(b),0) as number,hint:Object.entries(s.skipped??{}).map(([k,v])=>`${v} ${k}`).join(' · ')||'—'}]}/>}
+  {imp.status==='ready'&&<Card className="card" size="small"><Space wrap>
+   {masters&&<><span>Books beginning from (Tally)</span><DatePicker value={booksFrom} onChange={v=>v&&setBooksFrom(v)} format="DD MMM YYYY" allowClear={false}/></>}
+   <Button type="primary" icon={<CheckCircleOutlined/>} loading={busy} disabled={!masters&&!s.ready} onClick={apply}>{masters?`Create ${s.create} ledgers & post opening`:`Post ${s.ready} vouchers`}</Button>
+   {masters&&<Typography.Text type="secondary">Opening is posted on {booksFrom.subtract(1,'day').format('DD MMM YYYY')}.</Typography.Text>}</Space></Card>}
+  {imp.status==='applying'&&<Alert type="info" showIcon icon={<SyncOutlined spin/>} message="Posting vouchers in the background…"/>}
+  {imp.status==='failed'&&<Alert type="error" showIcon message={res.error||'Import failed'}/>}
+  {imp.status==='applied'&&<Alert type="success" showIcon message={masters?`${res.created} ledgers created · ${res.mapped} mapped${res.opening?` · opening ${res.opening.voucher} ₹${money(res.opening.total)} on ${day(res.opening.date)}`:''}`:`${res.posted} vouchers posted${res.alreadyImported?` · ${res.alreadyImported} already imported`:''}${res.failedCount?` · ${res.failedCount} not posted`:''}`}
+   description={res.opening?.difference?'Tally opening did not tally — the difference sits in “Difference in opening balances (Tally)”. Clear it with a journal.':undefined}/>}
+  {!masters&&s.missingLedgers?.length>0&&<Alert type="warning" showIcon message={`${s.missingLedgers.length} Tally ledgers are not in BridgeLink yet`} description={<>Import the masters file first, then upload this day book again. {s.missingLedgers.slice(0,8).map((x:any)=><Tag key={x.ledger} style={{marginTop:4}}>{x.ledger} ({x.vouchers})</Tag>)}</>}/>}
+  {masters?<Card className="card register-card" size="small" title="Ledgers" extra={<Select size="small" value={show} onChange={setShow} style={{width:200}} options={[{value:'all',label:'All'},...Object.entries(TI_ACT).map(([k,[,l]])=>({value:k,label:l}))]}/>}>
+    <Table size="small" rowKey="name" dataSource={rows} pagination={{defaultPageSize:50,showSizeChanger:true,pageSizeOptions:[50,100,500]}} columns={[{title:'Tally ledger',dataIndex:'name'},{title:'Tally group',render:(_:any,r:any)=>r.chain?.length?r.chain.join(' › '):r.parent},
+     {title:'BridgeLink group',dataIndex:'groupName'},{title:'Opening',align:'right' as const,render:(_:any,r:any)=>Number(r.opening)?`${money(Math.abs(Number(r.opening)))} ${Number(r.opening)<0?'Dr':'Cr'}`:'—'},
+     {title:'Action',render:(_:any,r:any)=><Tooltip title={r.note}><Tag color={TI_ACT[r.action]?.[0]}>{TI_ACT[r.action]?.[1]??r.action}</Tag></Tooltip>}]}/></Card>
+   :<Card className="card register-card" size="small" title={`Issues (${(imp.result?.failed??s.issues??[]).length})`}>
+    <Table size="small" rowKey={(r:any)=>`${r.date}-${r.type}-${r.no}-${r.problem}`} dataSource={imp.result?.failed??s.issues??[]} pagination={{defaultPageSize:20,hideOnSinglePage:true}}
+     columns={[{title:'Date',dataIndex:'date',render:day},{title:'Type',dataIndex:'type'},{title:'No.',dataIndex:'no'},{title:'Problem',dataIndex:'problem'}]} locale={{emptyText:'No issues'}}/>
+    {s.byType?.length>0&&<div style={{marginTop:8}}>{s.byType.map((t:any)=><Tag key={t.type}>{t.type} · {t.count}</Tag>)}</div>}</Card>}
+ </Space>;
+}
+export function TallyImport(){
+ const entity=useEntity(),qc=useQueryClient(),{message}=App.useApp(),[openId,setOpenId]=useState<string>(),[busy,setBusy]=useState<string>();
+ const r=useQuery({queryKey:['tally-imports'],queryFn:()=>api<any>('/tally-imports'),refetchInterval:q=>(q.state.data as any)?.items?.some((x:any)=>x.status==='applying')?5000:false});
+ const ents=r.data?.entities??[],[ent,setEnt]=useState<string>();const eid=ent??(ents.find((e:any)=>e.id===entity)?.id||ents[0]?.id);
+ const one=useQuery({queryKey:['tally-import',openId],queryFn:()=>api<any>(`/tally-imports/${openId}`),enabled:!!openId,refetchInterval:q=>(q.state.data as any)?.status==='applying'?5000:false});
+ const send=(kind:string)=>async(file:File)=>{setBusy(kind);try{const b=new FormData();b.append('file',file);b.append('kind',kind);b.append('entityId',eid);const x:any=await api('/tally-imports/upload',{method:'POST',body:b});setOpenId(x.id);qc.invalidateQueries({queryKey:['tally-imports']});}catch(e){message.error(errorText(e));}finally{setBusy(undefined);}return false;};
+ const done=()=>{qc.invalidateQueries({queryKey:['tally-imports']});qc.invalidateQueries({queryKey:['tally-import',openId]});};
+ const step=(n:number,kind:string,title:string,how:ReactNode)=><Card className="card" size="small" title={<Space><Tag color="blue">{n}</Tag>{title}</Space>} extra={<Upload accept=".xml" showUploadList={false} beforeUpload={send(kind)} disabled={!eid}><Button type="primary" icon={<UploadOutlined/>} loading={busy===kind}>Upload XML</Button></Upload>}>
+  <div className="muted" style={{fontSize:13}}>{how}</div></Card>;
+ return <Shell title="Import from Tally" crumb="Tally Export" sub="Bring Tally's ledgers, opening balances and this year's vouchers into BridgeLink. Each file is previewed first; nothing posts until you confirm. The same voucher is never imported twice."
+  actions={ents.length>1&&<Select value={eid} onChange={setEnt} style={{minWidth:200}} options={ents.map((e:any)=>({value:e.id,label:`${e.code} · ${e.name}`}))}/>}>
+  <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(320px,1fr))',gap:16}}>
+   {step(1,'masters','Ledgers & opening balances',<>Tally Prime: <b>Gateway → Display More Reports → List of Accounts → Alt+E Export</b> → File format <b>XML (Data Interchange)</b>, Type of masters <b>All Masters</b>. Note the <b>“Books beginning from”</b> date (Company → Alter).</>)}
+   {step(2,'vouchers','Vouchers (Day Book)',<>Tally Prime: <b>Gateway → Day Book → F2 period</b> (books beginning to today) <b>→ Alt+E Export</b> → <b>XML (Data Interchange)</b>. Large books: export quarter-wise and upload each file.</>)}
+  </div>
+  {openId&&(one.data?<Card className="card" title={<Space>{one.data.kind==='masters'?'Ledgers & opening':'Day Book'} · {one.data.fileName}<Tag color={TI_STATE[one.data.status]?.[0]}>{TI_STATE[one.data.status]?.[1]}</Tag></Space>} extra={<Button size="small" onClick={()=>setOpenId(undefined)}>Close</Button>}>
+   <TallyPreview imp={one.data} onDone={done}/></Card>:<Card loading/>)}
+  <Card className="card register-card" size="small" title="Uploads">
+   <Table size="small" rowKey="id" loading={r.isLoading} dataSource={r.data?.items??[]} pagination={{defaultPageSize:20,hideOnSinglePage:true}} locale={{emptyText:'No Tally file uploaded yet'}} columns={[
+    {title:'File',render:(_:any,x:any)=><a onClick={()=>setOpenId(x.id)}>{x.fileName}</a>},{title:'Company',dataIndex:'entity'},{title:'Type',dataIndex:'kind',render:(v:string)=>v==='masters'?'Ledgers & opening':'Day Book'},
+    {title:'Rows',render:(_:any,x:any)=>x.kind==='masters'?`${x.summary?.ledgers} ledgers`:`${x.summary?.vouchers} vouchers`},
+    {title:'Result',render:(_:any,x:any)=>x.status==='applied'?(x.kind==='masters'?`${x.result?.created} created`:`${x.result?.posted} posted`):'—'},
+    {title:'By',render:(_:any,x:any)=><>{x.createdBy}<br/><small className="muted">{dt(x.createdAt)}</small></>},{title:'State',dataIndex:'status',render:(v:string)=><Tag color={TI_STATE[v]?.[0]}>{TI_STATE[v]?.[1]??v}</Tag>}]}/></Card>
+ </Shell>;
+}

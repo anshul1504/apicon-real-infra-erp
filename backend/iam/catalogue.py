@@ -519,6 +519,9 @@ _helpdesk_roles(ROLES)
 # incidents for their projects; guards log the gate; PM closes incidents; store keeper reads vehicles; management reads all.
 from security.integration import extend_roles as _security_roles
 _security_roles(ROLES)
+# ⭐ FAC-01..06 Facility O&M (FOB / skywalk lifts, ticket counter, mess) — client request 2026-12-26
+from facility.integration import extend_roles as _facility_roles
+_facility_roles(ROLES)
 
 # AUTO-05 data-entry metrics (completion time, prefill, corrections): company admin and management read.
 from autofill.integration import extend_roles as _autofill_roles

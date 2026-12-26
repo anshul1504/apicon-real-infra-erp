@@ -16,8 +16,19 @@ PROFILES = [
      ['MANAGEMENT_VIEWER', 'FINANCE_CHECKER', 'PROCUREMENT_APPROVER', 'PAYROLL_CHECKER', 'EMPLOYEE_SELF'],
      'Sees every module and report; gives final approval for purchases, payments, salary and big decisions'),
     ('admin_hr_tender', 'Admin, HR & tendering head', 'Head of administration, HR and govt tendering (not management)', ['head - marketing', 'admin & hr', 'admin and hr', 'tender'],
-     ['HR_ADMIN', 'BENEFITS_ADMIN', 'SECURITY_OFFICER', 'PMO_PLANNER', 'EMPLOYEE_SELF'],
+     ['HR_ADMIN', 'BENEFITS_ADMIN', 'SECURITY_OFFICER', 'PMO_PLANNER', 'FACILITY_MANAGER', 'EMPLOYEE_SELF'],
      'Runs office admin and HR, and prepares govt tenders and bids'),
+    ('lift_operator', 'Lift operator', 'Lift operator / liftman on FOB, skywalk or building', ['lift operator', 'liftman', 'lift man'],
+     ['LIFT_OPERATOR', 'EMPLOYEE_SELF'], 'Lift logbook: shift checklist, trips, closes the shift; reports breakdowns'),
+    ('ticket_collector', 'Ticket collector', 'Ticket counter on the facility', ['ticket collector', 'ticket clerk', 'booking clerk', 'cashier'],
+     ['TICKET_COLLECTOR', 'EMPLOYEE_SELF'], 'Opens the counter with the first ticket no., closes with cash and UPI'),
+    ('ticket_checker', 'Ticket checker', 'Checks tickets on the facility', ['ticket checker', 'ticket examiner', 'tte'],
+     ['TICKET_CHECKER', 'EMPLOYEE_SELF'], 'Checks tickets, records passengers without ticket and fines'),
+    ('maintenance', 'Maintenance engineer / technician', 'Lift, DG, electrical and facility maintenance',
+     ['maintenance', 'electrician', 'technician', 'mechanic'],
+     ['MAINTENANCE_TECH', 'MAINTENANCE_CHECKER', 'ASSET_CUSTODIAN', 'EMPLOYEE_SELF'], 'Attends breakdowns, keeps the lifts and machines running'),
+    ('chef', 'Chef / mess in-charge', 'Chef, cook, mess or canteen in-charge', ['chef', 'cook', 'mess', 'canteen', 'kitchen'],
+     ['MESS_INCHARGE', 'EMPLOYEE_SELF'], 'Daily menu, headcount and kitchen cost'),
     ('hr', 'HR manager', 'HR manager, HR executive, admin officer', ['hr manager', 'hr executive', 'human resource', 'admin officer', 'hr '],
      ['HR_ADMIN', 'PAYROLL_MAKER', 'BENEFITS_ADMIN', 'EMPLOYEE_SELF'],
      'Adds and updates employees, documents, attendance, leave and salary sheets; creates logins'),
@@ -73,6 +84,7 @@ ALL_PROJECT_PROFILES = {'management'}  # client rule: only management (and admin
 ALL_PROJECT_ROLES = {'SUPER_ADMIN', 'ORG_ADMIN', 'MANAGEMENT_VIEWER', 'AUDITOR'}
 
 MODULE = [  # resource prefix → module name (first match wins)
+    (('facility', 'lift_log', 'lift_breakdown', 'ticket_shift', 'ticket_check', 'mess_entry'), 'Facility O&M'),
     (('employee', 'attendance', 'leave', 'overtime', 'payroll', 'salary', 'hr', 'vacancy', 'candidate', 'separation', 'transfer', 'expense', 'loan', 'insurance', 'tax', 'benefit', 'comp_off', 'holiday', 'shift'), 'HR & payroll'),
     (('labour',), 'Labour'), (('machine', 'plant', 'fuel'), 'Plant & machinery'), (('asset',), 'Assets'),
     (('material_issue', 'stock', 'grn', 'warehouse', 'item', 'uom', 'store'), 'Stores'),
@@ -89,7 +101,9 @@ MODULE = [  # resource prefix → module name (first match wins)
 PROFILE_MODULES = {
     'management': None,
     'hr': {'hr', 'labour', 'policies', 'settings'},
-    'admin_hr_tender': {'projects', 'sales', 'hr', 'policies', 'settings', 'security'},
+    'admin_hr_tender': {'projects', 'sales', 'hr', 'policies', 'settings', 'security', 'facility'},
+    'lift_operator': {'facility', 'hr'}, 'ticket_collector': {'facility', 'hr'}, 'ticket_checker': {'facility', 'hr'},
+    'maintenance': {'facility', 'plant', 'assets', 'hr'}, 'chef': {'facility', 'hr'},
     'finance': {'accounts', 'procurement', 'vendors', 'sales', 'assets', 'policies', 'hr'},
     'accounts': {'accounts', 'procurement', 'vendors', 'sales', 'hr'},
     'purchase': {'procurement', 'vendors', 'hr'},
@@ -108,7 +122,7 @@ PROFILE_MODULES = {
 }
 # nav module → resource groups (module_of) blocked in the API when the nav module is not allowed. Projects / HR stay open in the API
 # (project lists feed every screen; HR carries self-service) — they are hidden from the menu only.
-NAV_RESOURCES = {'labour': {'Labour'}, 'plant': {'Plant & machinery'}, 'assets': {'Assets'}, 'procurement': {'Stores', 'Purchase'},
+NAV_RESOURCES = {'facility': {'Facility O&M'}, 'labour': {'Labour'}, 'plant': {'Plant & machinery'}, 'assets': {'Assets'}, 'procurement': {'Stores', 'Purchase'},
                  'vendors': {'Vendors'}, 'contracts': {'Work & contractors'}, 'quality': {'Quality'}, 'security': {'Security & reception'},
                  'sales': {'Sales & billing'}, 'accounts': {'Accounts'}}
 UNLIMITED_ROLES = {'SUPER_ADMIN', 'ORG_ADMIN', 'MANAGEMENT_VIEWER', 'AUDITOR'}

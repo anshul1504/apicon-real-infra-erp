@@ -115,6 +115,7 @@ import {SecurityDashboard,Visitors as SecVisitors,Vehicles as SecVehicles,Roster
 import ItemMaster from "./pages/procurement/ItemMaster";
 import VendorPrices from "./pages/procurement/VendorPrices";
 import {Reception as SecReception,Courier as SecCourier,MyVisitors} from "./pages/security/Reception";
+import Facility from "./pages/facility/Facility";
 import {Tickets as ItTickets,TicketDetail as ItTicketDetail,AccessRequests,AccessRequestDetail,SystemHealth,SlaSettings} from "./pages/helpdesk/Helpdesk";
 import ComingSoon from "./pages/ComingSoon";
 import {ReportCenter,ExportsLog,AuditTrail} from "./pages/reports/Reports";
@@ -717,6 +718,8 @@ export default function App() {
                 <Route path="/chat" element={<Chat/>}/>
                 <Route path="/mail" element={<Mail/>}/>
                 <Route path="/calendar" element={<CalendarPage/>}/>
+                <Route path="/facility" element={<Facility/>}/>
+                <Route path="/facility/:tab" element={<Facility/>}/>
                 <Route path="/security/dashboard" element={<SecurityDashboard/>}/>
                 <Route path="/security/visitors" element={<SecVisitors/>}/>
                 <Route path="/procurement/items" element={<ItemMaster/>}/>

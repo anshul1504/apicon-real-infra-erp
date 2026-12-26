@@ -53,6 +53,8 @@ from helpdesk.integration import register as register_helpdesk
 register_helpdesk(router)
 from security.integration import register as register_security
 register_security(router)
+from facility.integration import register as register_facility
+register_facility(router)
 from autofill.integration import register as register_autofill
 register_autofill(router)
 from core.audit_api import AuditViewSet, ExportLogViewSet

@@ -1154,3 +1154,13 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - Each material line also has optional Size (Length × Width × Thickness, mm), Grade (pick M30, Fe 500D, E250, OPC 53 … or type any) and a 📎 attach button (photo / drawing / spec). Files picked on a line are saved to the request's Attachments as "L<line no> · <file name>".
 - Extra access on request: an organisation admin opens Settings › Users › the person › "Extra modules" and ticks the module (e.g. Plant). It adds to the designation's modules; the person also needs a role for that module. HR cannot give extra modules.
 - "Admin, HR & tendering head" job profile (e.g. Head - Marketing & Business Development, Ramesh ji): not management. Sees Projects (tenders), Sales & billing (tender data), HR, Insurance & policies, Security & reception, Settings (users). Roles: HR admin, benefits admin, security officer, PMO planner.
+
+## Facility O&M (FAC-01..06, 26 Dec 2026)
+- Menu: Facility O&M (/facility). For FOB / skywalk / subway / building facilities Apicon runs.
+- Lift operator: Lift logbook → "Start lift shift" (pick lift, safety checklist OK / Not OK — any Not OK goes to maintenance as a breakdown), "Close shift" with trips. Report breakdown (tick "People stuck" for an emergency alert).
+- Ticket collector: Ticket counter → open with the first ticket no. (suggested from the last shift), close with the next unused ticket no., cash and UPI; the system shows tickets, expected amount and short / excess. Ticket numbers cannot be reused.
+- Ticket checker: Ticket checking → passengers checked, without ticket, fine collected.
+- Maintenance engineer / technician: Breakdowns → Attend → Fixed (write what was done); downtime is counted. Also sees Plant and Assets.
+- Chef / mess in-charge: Mess & kitchen → meal, people served, cost, menu; per-head cost and the last 7 days.
+- Facility manager (Admin, HR & tendering head) / admin: Facilities & lifts setup (name, type, ticket rate, lifts) and "Verify" of each closed cash shift (the collector cannot verify own cash).
+- Designations: Lift operator, Ticket collector / clerk / cashier, Ticket checker, Maintenance / electrician / technician, Chef / cook / mess / canteen get these profiles automatically.

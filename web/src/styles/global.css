@@ -2879,3 +2879,10 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .pm-bulk b{color:#465AA3}
 .pm-bulk-sites{min-width:200px;max-width:320px}
 @media (max-width:640px){.pm-bulk-sites{flex:1 1 100%;max-width:none}}
+/* FAC Facility O&M */
+.fac-stats { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.fac-stat span { display: block; font-size: 12px; color: var(--bs-gray); }
+.fac-stat b { font-size: 20px; font-weight: 600; color: var(--bs-ink, #0E121D); }
+.fac-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+.fac-actions .ant-btn { min-width: 200px; height: 52px; }
+.fac-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 0 16px; margin-bottom: 8px; }

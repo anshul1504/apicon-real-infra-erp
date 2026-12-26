@@ -244,6 +244,16 @@ export const NAV: NavSection[] = [
       {key:"/security/posts",label:"Posts & checkpoints",ready:true,group:"Setup"},
       {key:"/security/guards",label:"Guards",ready:true,group:"Setup"},
     ] },
+    { key: "/facility", module: "facility", label: "Facility O&M", icon: <ShopOutlined />, phase: "Live", color: "#0B7285",
+      desc: "FOB / skywalk lifts, ticket counter and checking, breakdowns and the mess", children: [
+      {key:"/facility/today",label:"Today",ready:true,group:"Daily"},
+      {key:"/facility/lift",label:"Lift logbook",ready:true,group:"Daily"},
+      {key:"/facility/counter",label:"Ticket counter",ready:true,group:"Daily"},
+      {key:"/facility/checks",label:"Ticket checking",ready:true,group:"Daily"},
+      {key:"/facility/breakdowns",label:"Breakdowns",ready:true,group:"Maintenance"},
+      {key:"/facility/mess",label:"Mess & kitchen",ready:true,group:"Mess"},
+      {key:"/facility/setup",label:"Facilities & lifts",ready:true,group:"Setup"},
+    ] },
   ] },
   { title: "System", items: [
     { key: "/reports", module: "reports", label: "Reports", icon: <AuditOutlined />, phase: "Live", color: "#495057",

@@ -29,6 +29,7 @@ MODULES: dict[str, set[str]] = {
     "plant": {"PLANT_DISPATCHER", "MACHINE_OPERATOR", "MAINTENANCE_CHECKER", "PROJECT_MANAGER", "SITE_ENGINEER", "STORE_KEEPER", "STORE_CHECKER",
               "FINANCE_CHECKER", "ACCOUNTANT", "AP_AR_MAKER", *MGMT},
     "security": {"SECURITY_OFFICER", "SECURITY_GUARD", "RECEPTIONIST", "PROJECT_MANAGER", "STORE_KEEPER", "ORG_ADMIN", *MGMT},  # ⭐ SEC-01..08 guards & gate
+    "facility": {"LIFT_OPERATOR", "TICKET_COLLECTOR", "TICKET_CHECKER", "MAINTENANCE_TECH", "MESS_INCHARGE", "FACILITY_MANAGER", "ORG_ADMIN", *MGMT},  # ⭐ FAC-01..06
     "reports": set(),  # every internal user: Report Center lists only their modules; exports are personal; audit trail needs a grant
     "tasks": set(),  # work tasks: every internal user receives work; managers / admins also assign (worktasks.services)
     "chat": set(),  # team chat (client request): every internal user

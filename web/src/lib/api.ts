@@ -18,14 +18,24 @@ export const auth = {
   },
 };
 
-async function refresh(): Promise<boolean> {
-  const r = localStorage.getItem(REFRESH);
-  if (!r) return false;
-  const res = await fetch("/api/v1/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh: r }) });
-  if (!res.ok) return false;
-  const d = await res.json();
-  auth.set(d.access, d.refresh, d.sessionExpiresAt);
-  return true;
+// One refresh at a time: refresh tokens rotate, so parallel 401s (chat / bell / calendar polling) must share one call —
+// otherwise the second call uses the already-rotated token and the person is signed out for nothing.
+let refreshing: Promise<boolean | "retry"> | null = null;
+async function refresh(): Promise<boolean | "retry"> {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    const r = localStorage.getItem(REFRESH);
+    if (!r) return false;
+    try {
+      const res = await fetch("/api/v1/auth/refresh", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ refresh: r }) });
+      if (res.status >= 500 || res.status === 429) return "retry";  // server restarting (deploy) / busy: keep the session
+      if (!res.ok) return localStorage.getItem(REFRESH) !== r;  // another tab already rotated it: use the new token
+      const d = await res.json();
+      auth.set(d.access, d.refresh, d.sessionExpiresAt);
+      return true;
+    } catch { return "retry"; }  // offline
+  })();
+  try { return await refreshing; } finally { setTimeout(() => { refreshing = null; }, 0); }
 }
 
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown; idempotencyKey?: string; anon?: boolean; responseType?: "blob" } = {}, retry = true): Promise<T> {
@@ -34,13 +44,14 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   if (!opts.anon && auth.token) headers.Authorization = `Bearer ${auth.token}`;
   if (opts.idempotencyKey) headers["Idempotency-Key"] = opts.idempotencyKey;
   const res = await fetch(`/api/v1${path}`, { method: opts.method ?? "GET", headers, body: multipart ? opts.body as FormData : opts.body ? JSON.stringify(opts.body) : undefined });
-  if (res.status === 401 && retry && !opts.anon && (await refresh())) return api(path, opts, false);
+  let refreshed: boolean | "retry" = false;
+  if (res.status === 401 && retry && !opts.anon) { refreshed = await refresh(); if (refreshed === true) return api(path, opts, false); }
   const data = res.status === 204 ? null : res.ok && opts.responseType === "blob" ? await res.blob() : await res.json().catch(() => null);
   if (!res.ok) {
     const err: ApiError = { code: "ERROR", message: res.statusText, fieldErrors: {}, traceId: "", retryable: false, ...(data || {}), status: res.status };
     // IT-01: the last failed request is offered to "Report issue" so IT gets the server trace id without asking the user
     if (res.status >= 500 || res.status === 403 || (err.traceId && ![400, 401, 404, 409, 422].includes(res.status))) try { sessionStorage.setItem("bs.lastError", JSON.stringify({ traceId: err.traceId || res.headers.get("X-Trace-Id") || "", path, status: res.status, message: err.message, at: Date.now() })); } catch { /* storage full / private mode */ }
-    if (res.status === 401 && !opts.anon) { auth.clear(); location.href = loginUrl(location.pathname + location.search, 'expired=1'); }
+    if (res.status === 401 && !opts.anon && refreshed !== "retry") { auth.clear(); location.href = loginUrl(location.pathname + location.search, 'expired=1'); }
     throw err;
   }
   // Paged lists ({items, nextCursor}, 50 per page on the server): a plain GET without its own cursor gets every page,

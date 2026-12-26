@@ -28,7 +28,7 @@ export default function Dashboard(){
  const shown=view==='all'?sections:view==='focus'?sections.filter(s=>s.focus).concat(sections.some(s=>s.focus)?[]:sections):sections.filter(s=>s.module===view);
  const hour=Number(new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',hour12:false}).format(new Date()));
  const date=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(new Date());
- const roleNames=(ctx.me?.roles??[]).map(r=>String(r).toLowerCase().replace(/_/g,' ').replace(/\b\w/g,c=>c.toUpperCase()));
+ const roleNames=ctx.me?.designation?[ctx.me.designation]:[];
  const refresh=()=>{q.refetch();ws.refetch();inbox.refetch();};
  return <Space direction="vertical" size="middle" className="workspace-page role-dashboard">
   <PageHeader title={`${hour<12?'Good morning':hour<17?'Good afternoon':'Good evening'}, ${ctx.me?.name.split(' ')[0]??''}`} sub={`${date} · ${ctx.project?.code??'All projects'} · ${ctx.entity?.name??'Your workspace'}${roleNames.length?` · ${roleNames.slice(0,2).join(', ')}`:''}`}

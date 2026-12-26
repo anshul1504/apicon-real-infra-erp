@@ -411,6 +411,13 @@ def add_member(user, authz, project, member, role, sites=(), valid_from=None, va
     return a
 
 
+def current_role(member, project):
+    """The person's present (non-privileged) role in the project's company — used when adding many people at once."""
+    a = (RoleAssignment.objects.filter(RoleAssignment.active_q(), user=member, entity_id=project.entity_id, role__is_privileged=False, role__is_external=False)
+         .select_related('role').order_by('-all_projects', 'created_at').first())
+    return a.role if a else None
+
+
 def revocable(a, project):
     return (not a.all_projects and not a.role.is_privileged and [p.pk for p in a.projects.all()] == [project.pk])
 

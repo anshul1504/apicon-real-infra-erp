@@ -1129,3 +1129,13 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 
 ## Insurance & policies for HR
 - HR admin and benefits admin open Insurance & policies from HR → People (or the calendar). They see every policy and can add / renew employee covers — Employees' Compensation, group mediclaim, group accident, gratuity. Motor, property and other policies stay with accounts / asset custodian / admin.
+
+## Project team — add many people at once (26 Dec 2026)
+- Projects → open project → Team → **Add member**: pick many people in one go (search by name or designation). Each person joins with the access they already have in that company; people with no access yet are listed so the admin can set it.
+- The **Project Manager** of a project can now add and remove team members of that project (before only PMO / admin could).
+- Everywhere in BridgeLink people are shown with their **designation**, not their system role (roles are only seen by admins in Settings › Access).
+
+## Calendar — holidays, team leave, minutes, phone sync (CAL-03, 26 Dec 2026)
+- Company / project holidays and approved leave of you and your team (HR / management: everyone) show on the calendar.
+- Meeting minutes: the organiser or anyone in the meeting writes minutes in the event and can send them to everyone; action items are work tasks made from the meeting and are listed in it.
+- Phone sync: a private link adds BridgeLink meetings, task due dates and holidays to Google / iPhone / Outlook calendar; making a new link stops the old one.

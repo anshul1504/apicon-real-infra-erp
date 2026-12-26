@@ -34,6 +34,10 @@ class Event(models.Model):
     reminder = models.PositiveIntegerField(default=15)  # minutes before; 0 = none
     color = models.CharField(max_length=9, blank=True)
     cancelled_at = models.DateTimeField(null=True, blank=True)
+    # CAL-03 minutes of meeting (MoM); action items are work tasks with source "meeting"
+    minutes = models.TextField(blank=True, max_length=8000)
+    minutes_at = models.DateTimeField(null=True, blank=True)
+    minutes_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     version = models.PositiveIntegerField(default=1)
@@ -57,3 +61,11 @@ class Attendee(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["event", "user"], name="meetings_one_invite_per_person")]
+
+
+class FeedToken(models.Model):
+    """CAL-03 private calendar feed for phone / Google / Outlook subscription. Only the SHA-256 of the token is stored."""
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="calendar_feed")
+    token_hash = models.CharField(max_length=64, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)

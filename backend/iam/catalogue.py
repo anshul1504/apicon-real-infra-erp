@@ -286,7 +286,7 @@ ROLES['ORG_ADMIN'][4]['project_master'] = ('entity', PM_ADMIN)
 ROLES['ORG_ADMIN'][4]['project_correction'] = ('entity', VIEW + ['approve'])
 ROLES['PMO_PLANNER'][4]['project_master'] = ('entity', PM_ADMIN)
 ROLES['PMO_PLANNER'][4]['project_correction'] = ('project', VIEW)
-ROLES['PROJECT_MANAGER'][4]['project_master'] = ('project', VIEW + ['export'])
+ROLES['PROJECT_MANAGER'][4]['project_master'] = ('project', VIEW + ['export', 'manage_team'])  # PM builds the team of own project
 ROLES['PROJECT_MANAGER'][4]['project_correction'] = ('project', DRAFT)
 for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
     ROLES[code][4]['project_master'] = ('entity', VIEW + ['export'])

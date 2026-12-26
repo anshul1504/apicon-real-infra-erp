@@ -6,7 +6,7 @@ import { useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
 import { auth, authApi } from "../lib/api";
 import { useCtx } from "../lib/context";
-import { initials, roleLabel } from "../lib/nav";
+import { initials } from "../lib/nav";
 
 /** Account menu (identity, roles, session end, sign out) — used by the sidebar footer and the header avatar. */
 export default function ProfileMenu({ children, placement = "bottomRight" }: { children: ReactElement; placement?: DropdownProps["placement"] }) {
@@ -17,7 +17,7 @@ export default function ProfileMenu({ children, placement = "bottomRight" }: { c
     <div className="pm-head">
       <span className="av lg">{me && <UserAvatar id={me.id} name={me.name} hasAvatar={me.has_avatar} version={me.version} size={44}/>}<i className="online" /></span>
       <div className="who"><b>{me?.name}</b><span>{me?.email || me?.username}</span></div>
-      {!!me?.roles.length && <div className="pm-roles">{me.roles.slice(0, 3).map((r) => <span key={r}>{roleLabel(r)}</span>)}{me.roles.length > 3 && <span>+{me.roles.length - 3}</span>}</div>}
+      {!!me?.designation && <div className="pm-roles"><span>{me.designation}</span></div>}
       {end && <div className="pm-session"><FieldTimeOutlined /> Signed in until {dayjs(end).format(dayjs(end).isSame(dayjs(), "day") ? "h:mm A" : "DD MMM, h:mm A")}</div>}
     </div>
   );

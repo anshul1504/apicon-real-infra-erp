@@ -4,7 +4,7 @@ import { Popover, Tooltip } from "antd";
 import { DownOutlined, PushpinFilled, PushpinOutlined, RightOutlined, UpOutlined } from "@ant-design/icons";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useCtx } from "../lib/context";
-import { destinations, isActive, navFor, roleLabel, primaryRole, screenOf, type NavItem } from "../lib/nav";
+import { destinations, isActive, navFor, screenOf, type NavItem } from "../lib/nav";
 import { togglePin, usePins, visitScreen } from "../lib/pins";
 import ProfileMenu from "./ProfileMenu";
 
@@ -148,7 +148,7 @@ export default function Sidebar({ collapsed, onNavigate, pending, chat = 0, mail
         <button className="sb-profile">
           <span className="av">{me && <UserAvatar id={me.id} name={me.name} hasAvatar={me.has_avatar} version={me.version} size={36}/>}<i className="online" /></span>
           {!collapsed && <>
-            <span className="who"><b>{me?.name ?? "…"}</b><small>{roleLabel(primaryRole(me?.roles))}{(me?.roles.length ?? 0) > 1 ? ` +${me!.roles.length - 1}` : ""}</small></span>
+            <span className="who"><b>{me?.name ?? "…"}</b><small>{me?.designation}</small></span>
             <span className="updown"><UpOutlined /><DownOutlined /></span>
           </>}
         </button>

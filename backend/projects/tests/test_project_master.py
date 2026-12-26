@@ -186,3 +186,22 @@ def test_project_location_map_link(seeded, client_for):
     assert new(c, code='MAP0', mapLink='javascript:alert(1)').status_code == 422
     r = new(c, code='MAP1', mapLink='https://maps.app.goo.gl/abc123')
     assert r.status_code == 201 and r.data['mapLink'] == 'https://maps.app.goo.gl/abc123'
+
+
+def test_team_bulk_add_with_present_role_and_pm_builds_own_team(seeded, client_for):
+    """Client request: pick many people at once; role defaults to each person's present role; the project manager adds people."""
+    c = client_for('planner.sky')
+    p = new(c).data
+    pm, eng, store = (User.objects.get(username=u) for u in ('pm.met', 'eng.sky', 'store.sky'))
+    t = c.get(f"{B}/{p['id']}/team").data
+    assert t['manage'] and any(u['hasAccess'] for u in t['users']) and 'designation' in t['users'][0]
+    r = c.post(f"{B}/{p['id']}/team", {'userIds': [str(pm.pk), str(eng.pk)], 'role': 'PROJECT_MANAGER'}, format='json', **key())
+    assert r.status_code == 201 and len(r.data['added']) == 2 and r.data['skipped'] == []
+    again = c.post(f"{B}/{p['id']}/team", {'userIds': [str(pm.pk), str(store.pk)]}, format='json', **key())
+    assert again.status_code == 201, again.data
+    assert [x['user'] for x in again.data['skipped']] and len(again.data['added']) == 1  # store keeper joins with present role
+    users = {u['username']: u for u in c.get(f"{B}/{p['id']}/team").data['users']}
+    assert users['pm.met']['onTeam'] and users['store.sky']['onTeam']
+    # the project manager now manages the team of this project
+    pmc = client_for('pm.met')
+    assert pmc.get(f"{B}/{p['id']}/team").data['manage'] is True

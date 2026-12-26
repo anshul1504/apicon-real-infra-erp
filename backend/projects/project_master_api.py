@@ -83,8 +83,9 @@ class StoreIn(serializers.Serializer):
 
 
 class MemberIn(serializers.Serializer):
-    userId = serializers.UUIDField()
-    role = serializers.CharField(max_length=40)
+    userId = serializers.UUIDField(required=False, allow_null=True)
+    userIds = serializers.ListField(child=serializers.UUIDField(), required=False, default=list, max_length=100)
+    role = serializers.CharField(max_length=40, required=False, allow_blank=True, default='')  # blank = each person's current role in the company
     siteIds = serializers.ListField(child=serializers.UUIDField(), required=False, default=list)
     validFrom = serializers.DateField(required=False, allow_null=True)
     validTo = serializers.DateField(required=False, allow_null=True)
@@ -306,14 +307,22 @@ class ProjectMasterViewSet(Base):
     def team(self, request, pk=None):
         p = self.project(pk)
         if request.method == 'GET':
+            from hr.models import Employee
+            desig = dict(Employee.objects.filter(org=request.user.org, user__isnull=False).exclude(status__in=['cancelled', 'rejected']).values_list('user_id', 'designation'))
             rows = svc.team_q(p).select_related('user', 'role').prefetch_related('sites', 'projects').order_by('role_id', 'user__first_name')
             manage = p.status != 'closed' and self.can(p, 'manage_team')
             users, roles = [], []
             if manage:
-                users = [{'id': str(u.pk), 'name': name_of(u), 'username': u.username} for u in
+                cur = {}
+                for a in RoleAssignment.objects.filter(RoleAssignment.active_q(), entity_id=p.entity_id, role__is_privileged=False, role__is_external=False).select_related('role'):
+                    cur.setdefault(a.user_id, a.role.name)
+                on = set(rows.values_list('user_id', flat=True))
+                users = [{'id': str(u.pk), 'name': name_of(u), 'username': u.username, 'jobTitle': getattr(u, 'job_title', '') or '', 'designation': desig.get(u.pk) or getattr(u, 'job_title', '') or '', 'hasAccess': u.pk in cur,
+                          'onTeam': u.pk in on} for u in
                          User.objects.filter(org=request.user.org, is_active=True, party_id__isnull=True).exclude(pk=request.user.pk).order_by('first_name')]
                 roles = [{'code': r.code, 'name': r.name} for r in Role.objects.filter(is_privileged=False, is_external=False).order_by('name')]
             return Response({'items': [{'id': str(a.pk), 'userId': str(a.user_id), 'user': name_of(a.user), 'username': a.user.username,
+                                        'designation': desig.get(a.user_id) or a.user.job_title or '',
                                         'role': a.role_id, 'roleName': a.role.name, 'scope': 'All projects in entity' if a.all_projects else (
                                             'This project' if [x.pk for x in a.projects.all()] == [p.pk] else f'{a.projects.count()} projects'),
                                         'sites': [s.code for s in a.sites.all()], 'validFrom': a.valid_from, 'validTo': a.valid_to,
@@ -327,15 +336,30 @@ class ProjectMasterViewSet(Base):
         s.is_valid(raise_exception=True)
         d = s.validated_data
         p = self.project(pk)
-        member = User.objects.filter(pk=d['userId'], org=request.user.org).first()
-        role = Role.objects.filter(code=d['role']).first()
-        if not member or not role:
-            raise DomainError('Choose a valid user and role', field_errors={'userId': ['Invalid'], 'role': ['Invalid']})
+        ids = list(dict.fromkeys([*d['userIds'], *([d['userId']] if d.get('userId') else [])]))
+        if not ids: raise DomainError('Choose at least one person', field_errors={'userIds': ['Required']})
+        members = list(User.objects.filter(pk__in=ids, org=request.user.org))
+        if len(members) != len(ids): raise DomainError('Choose valid users', field_errors={'userIds': ['Invalid']})
+        role = None
+        if d.get('role'):
+            role = Role.objects.filter(code=d['role']).first()
+            if not role: raise DomainError('Choose a valid role', field_errors={'role': ['Invalid']})
         sites = list(Site.objects.filter(pk__in=d['siteIds'], project=p))
         if len(sites) != len(set(d['siteIds'])):
             raise DomainError('Choose sites of this project', field_errors={'siteIds': ['Other project']})
-        a = svc.add_member(request.user, self.authz, p, member, role, sites, d.get('validFrom'), d.get('validTo'))
-        return Response({'id': str(a.pk)}, status=201)
+        added, skipped = [], []
+        for m in members:
+            r = role or svc.current_role(m, p)
+            if not r:
+                skipped.append({'user': name_of(m), 'reason': 'No access in this company yet — ask the admin to set it'}); continue
+            if svc.team_q(p).filter(user=m, role=r).exists():
+                skipped.append({'user': name_of(m), 'reason': 'Already on the team'}); continue
+            a = svc.add_member(request.user, self.authz, p, m, r, sites, d.get('validFrom'), d.get('validTo'))
+            added.append({'id': str(a.pk), 'user': name_of(m), 'role': r.name})
+        if not added and len(members) == 1 and skipped:
+            raise DomainError(skipped[0]['reason'], code='TEAM_DUPLICATE' if skipped[0]['reason'].startswith('Already') else 'VALIDATION', status=409 if skipped[0]['reason'].startswith('Already') else 422,
+                              field_errors={'role': [skipped[0]['reason']]} if not skipped[0]['reason'].startswith('Already') else {})
+        return Response({'id': added[0]['id'] if added else None, 'added': added, 'skipped': skipped}, status=201)
 
     @action(detail=True, methods=['post'], url_path=r'team/(?P<aid>[0-9a-f-]+)/revoke')
     def revoke(self, request, pk=None, aid=None):

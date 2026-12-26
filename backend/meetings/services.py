@@ -309,3 +309,85 @@ def send_reminders(now=None):
                         ("Online meeting — open to join" if e.online else e.location or _when(e)), f"/calendar?e={e.pk}", "warning"):
                     made += 1
     return made
+
+
+# ---------- CAL-03: holidays, team leave, minutes, feed ----------
+
+def _my_entities(user):
+    from iam.authz import Authz
+    from hr.models import Employee
+    ids = {g.entity_id for g in Authz(user).grantables if g.entity_id}
+    ids |= set(Employee.objects.filter(user=user).values_list("entity_id", flat=True))
+    return ids
+
+
+def holiday_items(user, d0, d1):
+    from hr.time_models import Holiday
+    rows = Holiday.objects.filter(org_id=user.org_id, entity_id__in=_my_entities(user), date__gte=d0, date__lt=d1).select_related("project", "entity").order_by("date")[:300]
+    seen, out = set(), []
+    for h in rows:
+        k = (h.date, h.name.strip().lower())
+        if k in seen: continue
+        seen.add(k)
+        out.append({"id": str(h.pk), "kind": "holiday", "key": f"hol:{h.pk}", "title": h.name, "start": h.date.isoformat(), "end": h.date.isoformat(), "allDay": True,
+                    "label": h.project.code if h.project_id else "Holiday"})
+    return out
+
+
+def leave_items(user, d0, d1):
+    """Approved leave of me, my team (reporting chain) and, for HR / management, everyone in their companies."""
+    from iam.authz import Authz
+    from hr.models import Employee
+    from hr.time_models import LeaveRequest
+    from hr.workreport_api import team_ids, view_entities
+    ids = team_ids(user) | set(Employee.objects.filter(user=user).values_list("pk", flat=True))
+    q = Q(employee_id__in=ids)
+    ents = view_entities(Authz(user))
+    if ents: q |= Q(employee__entity_id__in=ents)
+    rows = LeaveRequest.objects.filter(q, employee__org_id=user.org_id, status="approved", from_date__lt=d1, to_date__gte=d0).select_related("employee", "leave_type")[:400]
+    out = []
+    for r in rows:
+        last = r.to_date
+        out.append({"id": str(r.pk), "kind": "leave", "key": f"leave:{r.pk}", "title": f"{r.employee.name} · {r.leave_type.code}",
+                    "start": r.from_date.isoformat(), "end": (last + dt.timedelta(days=1)).isoformat(), "allDay": True,
+                    "label": r.leave_type.name, "mine": "self" if r.employee.user_id == user.pk else None})
+    return out
+
+
+def can_minutes(user, e):
+    return e.organizer_id == user.pk or e.attendees.filter(user=user).exclude(response="no").exists()
+
+
+@transaction.atomic
+def save_minutes(user, e, text, send=False):
+    if e.cancelled_at: raise DomainError("This meeting was cancelled.")
+    if not can_minutes(user, e): raise Forbidden("Only the organiser and people in the meeting write minutes.")
+    e.minutes = (text or "").strip()[:8000]
+    e.minutes_at, e.minutes_by = timezone.now(), user
+    e.save(update_fields=["minutes", "minutes_at", "minutes_by", "updated_at"])
+    if send and e.minutes:
+        people = [e.organizer] + [a.user for a in e.attendees.select_related("user") if a.response != "no"]
+        _notify([p for p in people if p.pk != user.pk], e, f"mom:{e.minutes_at:%Y%m%d%H%M}", f"Minutes: {e.title}", f"{name(user)} shared the minutes of {_when(e)}")
+    return e
+
+
+def action_items(e):
+    from worktasks.models import WorkTask
+    return list(WorkTask.objects.filter(org_id=e.org_id, source="meeting", source_ref=str(e.pk)).select_related("assignee").order_by("created_at")[:100])
+
+
+def feed_rotate(user):
+    import hashlib
+    from .models import FeedToken
+    tok = secrets.token_urlsafe(32)
+    FeedToken.objects.update_or_create(user=user, defaults={"token_hash": hashlib.sha256(tok.encode()).hexdigest(), "last_used_at": None})
+    return tok
+
+
+def feed_user(tok):
+    import hashlib
+    from .models import FeedToken
+    f = FeedToken.objects.select_related("user").filter(token_hash=hashlib.sha256((tok or "").encode()).hexdigest()).first()
+    if not f or not f.user.is_active: return None
+    FeedToken.objects.filter(pk=f.pk).update(last_used_at=timezone.now())
+    return f.user

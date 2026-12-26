@@ -123,24 +123,28 @@ function Team({d}:{d:any}){
  const qc=useQueryClient();const {message}=App.useApp();const q=useQuery({queryKey:['project-master',d.id,'team'],queryFn:()=>api(`/project-master/${d.id}/team`)});
  const [open,setOpen]=useState(false),[revoke,setRevoke]=useState<any>(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[form]=Form.useForm();const [op,setOp]=useState(newKey);
  const refresh=()=>{qc.invalidateQueries({queryKey:['project-master',d.id]});};
- const add=async(v:any)=>{setBusy(true);setError('');try{await api(`/project-master/${d.id}/team`,{method:'POST',body:v,idempotencyKey:op});setOpen(false);setOp(newKey());message.success('Member added');refresh();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ const add=async(v:any)=>{setBusy(true);setError('');try{const r:any=await api(`/project-master/${d.id}/team`,{method:'POST',body:{...v,role:v.role||''},idempotencyKey:op});setOp(newKey());
+   if(r.added?.length)message.success(`${r.added.length} added to the team`);
+   if(r.skipped?.length){setError(r.skipped.map((x:any)=>`${x.user}: ${x.reason}`).join(' · '));form.setFieldsValue({userIds:[]});}else setOpen(false);refresh();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const remove=async(v:any)=>{setBusy(true);setError('');try{await api(`/project-master/${d.id}/team/${revoke.id}/revoke`,{method:'POST',body:v});setRevoke(null);message.success('Member removed');refresh();}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  const t=q.data;
  return <Card className="card" title="Project team & scope roles" extra={t?.manage&&<Button icon={<PlusOutlined/>} onClick={()=>{form.resetFields();setError('');setOpen(true);}}>Add member</Button>}>
   {q.isError&&<Alert type="error" message={errorText(q.error)}/>}
   <Table rowKey="id" size="small" loading={q.isLoading} dataSource={t?.items} pagination={{pageSize:15,hideOnSinglePage:true}} scroll={{x:800}} columns={[
    {title:'Member',render:(_,r:any)=><div className="vd-name"><b>{r.user}</b><small>{r.username}</small></div>},
-   {title:'Role',dataIndex:'roleName'},{title:'Scope',dataIndex:'scope'},{title:'Sites',render:(_,r:any)=>r.sites.length?r.sites.join(', '):'All sites'},
+   {title:'Designation',dataIndex:'designation'},{title:'Scope',dataIndex:'scope'},{title:'Sites',render:(_,r:any)=>r.sites.length?r.sites.join(', '):'All sites'},
    {title:'Valid',render:(_,r:any)=>`${r.validFrom} → ${r.validTo||'open'}`},
    {title:'',width:90,render:(_,r:any)=>r.revocable&&<Button size="small" danger onClick={()=>{setError('');setRevoke(r);}}>Remove</Button>},
   ]}/>
   <p className="muted" style={{marginTop:8}}>Organisation-wide and privileged assignments are managed in Settings › Role assignments.</p>
   <Modal title="Add project member" open={open} onCancel={()=>setOpen(false)} footer={null} destroyOnHidden>{error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}<Form form={form} layout="vertical" onFinish={add}>
-   <Form.Item name="userId" label="User" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={t?.users.map((u:any)=>({value:u.id,label:`${u.name} (${u.username})`}))}/></Form.Item>
-   <Form.Item name="role" label="Role" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={t?.roles.map((r:any)=>({value:r.code,label:r.name}))}/></Form.Item>
+   <Form.Item name="userIds" label="People" rules={[{required:true,message:'Choose people'}]}><Select mode="multiple" showSearch optionFilterProp="label" placeholder="Search name or designation — pick many" maxTagCount="responsive"
+     options={t?.users.map((u:any)=>({value:u.id,disabled:u.onTeam,label:`${u.name} ${u.designation||''} ${u.username}`,
+       title:u.name,name:u.name,sub:[u.designation,u.onTeam?'already on team':!u.hasAccess?'no access yet':''].filter(Boolean).join(' · ')}))}
+     optionRender={(o:any)=><div className="pm-pick"><b>{o.data.name}</b><small>{o.data.sub}</small></div>} labelRender={(o:any)=>t?.users.find((u:any)=>u.id===o.value)?.name||o.label}/></Form.Item>
    <Form.Item name="siteIds" label="Limit to sites"><Select mode="multiple" allowClear placeholder="All sites" options={d.sites.map((s:any)=>({value:s.id,label:s.code}))}/></Form.Item>
    <div className="receiving-fields"><Form.Item name="validFrom" label="Valid from"><Input type="date"/></Form.Item><Form.Item name="validTo" label="Valid to"><Input type="date"/></Form.Item></div>
-   <Button type="primary" htmlType="submit" loading={busy}>Add member</Button></Form></Modal>
+   <Button type="primary" htmlType="submit" loading={busy}>Add to team</Button></Form></Modal>
   <Modal title={`Remove ${revoke?.user||''}`} open={!!revoke} onCancel={()=>setRevoke(null)} footer={null} destroyOnHidden>{error&&<Alert type="error" message={error} style={{marginBottom:12}}/>}<Form layout="vertical" onFinish={remove}><Form.Item name="reason" label="Reason" rules={[{required:true}]}><Input.TextArea rows={2} maxLength={1000}/></Form.Item><Button danger htmlType="submit" loading={busy}>Remove from project</Button></Form></Modal>
  </Card>;
 }

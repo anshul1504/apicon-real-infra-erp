@@ -9,7 +9,7 @@ import dayjs from "dayjs";
 import { api, auth } from "../lib/api";
 import { useCtx } from "../lib/context";
 import { useWorkspace } from "../lib/workspace";
-import { isPortalOnly, navFor, roleLabel, type NavItem } from "../lib/nav";
+import { isPortalOnly, navFor, type NavItem } from "../lib/nav";
 
 /** Post-login home: slim welcome strip + full-width, role-wise module grid that fills the screen. */
 export default function Launcher() {
@@ -56,7 +56,7 @@ export default function Launcher() {
           <span className="date">{dayjs().format("dddd, DD MMM YYYY")}</span>
           <h1>{greet}, {me?.name?.split(" ")[0] ?? ""}</h1>
           <div className="meta">
-            <span><SafetyCertificateOutlined /> {me?.roles.map(roleLabel).join(", ")}</span>
+            {me?.designation && <span><SafetyCertificateOutlined /> {me.designation}</span>}
             {project && <span><EnvironmentOutlined /> {project.code} · {site?.name ?? project.name}</span>}
             {end && <span><FieldTimeOutlined /> Session until {dayjs(end).format(dayjs(end).isSame(dayjs(), "day") ? "h:mm A" : "DD MMM, h:mm A")}</span>}
           </div>

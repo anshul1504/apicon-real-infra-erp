@@ -12,9 +12,12 @@ from core.services import DomainError, audit, business_date
 # key: (label, who it is for, designation keywords, roles, what they do in plain words)
 PROFILES = [
     ('management', 'Director / MD / GM', 'Managing director, directors, general managers',
-     ['managing director', 'director', 'general manager', 'gm ', 'ceo', 'head - marketing'],
+     ['managing director', 'director', 'general manager', 'gm ', 'ceo'],
      ['MANAGEMENT_VIEWER', 'FINANCE_CHECKER', 'PROCUREMENT_APPROVER', 'PAYROLL_CHECKER', 'EMPLOYEE_SELF'],
      'Sees every module and report; gives final approval for purchases, payments, salary and big decisions'),
+    ('admin_hr_tender', 'Admin, HR & tendering head', 'Head of administration, HR and govt tendering (not management)', ['head - marketing', 'admin & hr', 'admin and hr', 'tender'],
+     ['HR_ADMIN', 'BENEFITS_ADMIN', 'SECURITY_OFFICER', 'PMO_PLANNER', 'EMPLOYEE_SELF'],
+     'Runs office admin and HR, and prepares govt tenders and bids'),
     ('hr', 'HR manager', 'HR manager, HR executive, admin officer', ['hr manager', 'hr executive', 'human resource', 'admin officer', 'hr '],
      ['HR_ADMIN', 'PAYROLL_MAKER', 'BENEFITS_ADMIN', 'EMPLOYEE_SELF'],
      'Adds and updates employees, documents, attendance, leave and salary sheets; creates logins'),
@@ -86,6 +89,7 @@ MODULE = [  # resource prefix → module name (first match wins)
 PROFILE_MODULES = {
     'management': None,
     'hr': {'hr', 'labour', 'policies', 'settings'},
+    'admin_hr_tender': {'projects', 'sales', 'hr', 'policies', 'settings', 'security'},
     'finance': {'accounts', 'procurement', 'vendors', 'sales', 'assets', 'policies', 'hr'},
     'accounts': {'accounts', 'procurement', 'vendors', 'sales', 'hr'},
     'purchase': {'procurement', 'vendors', 'hr'},

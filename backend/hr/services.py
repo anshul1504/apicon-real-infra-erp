@@ -1035,8 +1035,8 @@ def employee_create_login(user, authz, e, version, email='', profile=''):
     check_version(e, version)
     if e.status not in ('active', 'notice'): raise DomainError('Create a login only for an active employee', code='INVALID_TRANSITION', status=409)
     if e.user_id: raise DomainError('This employee already has a login', code='DUPLICATE', status=409)
-    email = (email or e.official_email or '').strip().lower()
-    if not email or '@' not in email: raise bad('Add the official email first (the login uses it)', 'email')
+    email = (email or e.official_email or e.personal_email or '').strip().lower()  # site staff often have only a personal email
+    if not email or '@' not in email: raise bad('Add the official or personal email first (the login uses it)', 'email')
     if User.objects.filter(email__iexact=email).exists(): raise bad('A login with this email already exists — use Link login', 'email', 'DUPLICATE', 409)
     base = email.split('@')[0][:120] or e.code.lower()
     username, n = base, 1

@@ -71,7 +71,7 @@ If a user asks for something not live yet, say which phase it is planned for.
   - Item master: Set category / Set unit / Set HSN (store keeper, buyer), Deactivate with reason / Reactivate (store checker, procurement approver), Delete unused items (admin).
   - Vendor price list: Set valid till, Set GST % (buyer, vendor admin), Deactivate / Reactivate (procurement approver), Delete.
   - Vendor database: Add category, Submit drafts for review (vendor admin), Approve in-review vendors (procurement approver), Block / Unblock with reason (vendor admin, procurement approver).
-  - Employees (HR → Employees): **Create login** for many employees at once (HR admin) — uses each employee's official email, gives employee self-service, and shows every temporary password once with a **Download list** to share privately; Delete wrong / duplicate records with a reason.
+  - Employees (HR → Employees): **Create login** for many employees at once (HR admin) — uses the official email (personal email when there is none), gives employee self-service, and shows every temporary password once with a **Download list** to share privately; Delete wrong / duplicate records with a reason.
 
 ## Who sees what (privacy)
 - An employee's login (employee self-service) shows only their own record, attendance, leave, claims, loans, payslips and documents. A line manager sees their team; HR sees everyone.

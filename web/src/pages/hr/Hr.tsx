@@ -103,9 +103,9 @@ export function Employees(){
  // bulk "Create login": one temporary password per employee, listed once at the end (download for HR to share privately)
  const made=useRef<any[]>([]),[logins,setLogins]=useState<any[]>();
  const bulk:BulkAction<any>[]=[{key:'login',label:'Create login',icon:<UserAddOutlined/>,when:(x:any)=>x.canLinkUser&&!x.user,
-  form:<><Alert type="info" showIcon style={{marginBottom:12}} message="Each login uses the employee's official email and gets employee self-service (own attendance, leave, claims, payslips). Employees without an official email are reported and skipped."/>
+  form:<><Alert type="info" showIcon style={{marginBottom:12}} message="Each login uses the employee's official email (or personal email when there is none) and gets employee self-service: own attendance, leave, claims, payslips. Employees with no email are reported and skipped."/>
    <Form.Item name="profile" label="Job profile" initialValue="suggested"><Select options={[{value:'suggested',label:'Suggested by designation'},{value:'staff',label:'Self-service only'}]}/></Form.Item></>,
-  run:async(x:any,v:any)=>{const res:any=await api(`/employees/${x.id}/create-login`,{method:'POST',body:{expectedVersion:x.version,email:x.officialEmail??'',profile:v.profile==='staff'?'staff':(x.suggestedProfile||'staff')}});
+  run:async(x:any,v:any)=>{const res:any=await api(`/employees/${x.id}/create-login`,{method:'POST',body:{expectedVersion:x.version,email:x.officialEmail||x.personalEmail||'',profile:v.profile==='staff'?'staff':(x.suggestedProfile||'staff')}});
    made.current.push({code:x.code,name:x.name,login:res.login??res.user?.email,temporaryPassword:res.temporaryPassword,validTill:res.expiresAt?dayjs(res.expiresAt).format('DD MMM YYYY'):''});}}];
  const doneLogins=()=>{if(made.current.length){setLogins(made.current);made.current=[];}};
  const csv=(xs:any[])=>{const q=(t:any)=>`"${String(t??'').replace(/"/g,'""')}"`;const body='\ufeffCode,Name,Login,Temporary password,Valid till,URL\n'+xs.map(x=>[x.code,x.name,x.login,x.temporaryPassword,x.validTill,`${location.origin}/login`].map(q).join(',')).join('\n');
@@ -202,7 +202,7 @@ function LinkUserModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
 }
 
 function CreateLoginModal({d,open,onClose}:{d:any;open:boolean;onClose:()=>void}){
- const qc=useQueryClient(),[email,setEmail]=useState<string>(d.officialEmail??''),[profile,setProfile]=useState<string>(d.suggestedProfile??'staff'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[temp,setTemp]=useState<any>();
+ const qc=useQueryClient(),[email,setEmail]=useState<string>(d.officialEmail||d.personalEmail||''),[profile,setProfile]=useState<string>(d.suggestedProfile??'staff'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[temp,setTemp]=useState<any>();
  const profiles=useQuery({queryKey:['access-profiles'],queryFn:()=>api('/access/job-profiles')}),p=(profiles.data?.items??[]).find((x:any)=>x.key===profile);
  const go=async()=>{setError('');setBusy(true);try{const r:any=await api(`/employees/${d.id}/create-login`,{method:'POST',body:{expectedVersion:d.version,email,profile}});setTemp(r);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  if(temp)return <TempPasswordModal temp={temp} name={d.name} onClose={()=>{qc.invalidateQueries();onClose();}} note={temp.access?.pending?.length?'Finance / HR approval rights need an organisation admin: Settings → Roadmap & access → Who does what.':undefined}/>;

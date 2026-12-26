@@ -243,3 +243,16 @@ def test_pm_and_superadmin_pick_any_employee_login_made_on_save(seeded, client_f
     assert a and a.role_id == 'SITE_ENGINEER'
     sa = client_for('superadmin').get(f"{B}/{sky.pk}/team").data
     assert sa['manage'] is True
+
+
+def test_team_bulk_sites(seeded, client_for):
+    c = client_for('planner.sky')
+    p = new(c).data
+    s1 = c.post(f"{B}/{p['id']}/sites", {'code': 'P1', 'name': 'Pier P1'}, format='json', **key()).data
+    pm, store = User.objects.get(username='pm.met'), User.objects.get(username='store.sky')
+    r = c.post(f"{B}/{p['id']}/team/save", {'add': [str(pm.pk), str(store.pk)], 'siteIds': [s1['id']]}, format='json').data
+    assert len(r['added']) == 2
+    people = {x['username']: x for x in c.get(f"{B}/{p['id']}/team").data['people']}
+    assert people['pm.met']['sites'] == ['P1']
+    r = c.post(f"{B}/{p['id']}/team/save", {'setSites': [str(pm.pk)], 'siteIds': []}, format='json').data
+    assert r['sitesSet'] and {x['username']: x for x in c.get(f"{B}/{p['id']}/team").data['people']}['pm.met']['sites'] == []

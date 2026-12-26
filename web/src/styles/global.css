@@ -2872,3 +2872,7 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .pm-person small{color:#6b7280;font-size:12px}
 .pm-av{width:32px;height:32px;border-radius:50%;background:#E8ECF8;color:#465AA3;font-weight:600;font-size:12px;display:inline-flex;align-items:center;justify-content:center;flex:none}
 @media (max-width:640px){.pm-team-search{max-width:none;flex:1 1 100%}.pm-grow{display:none}}
+.pm-bulk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:10px;background:#EEF1FA;border:1px solid #D5DCF0;border-radius:8px}
+.pm-bulk b{color:#465AA3}
+.pm-bulk-sites{min-width:200px;max-width:320px}
+@media (max-width:640px){.pm-bulk-sites{flex:1 1 100%;max-width:none}}

@@ -123,7 +123,7 @@ function SitesStores({d,refresh}:{d:any;refresh:()=>void}){
 function Team({d}:{d:any}){
  const qc=useQueryClient();const {message,modal}=App.useApp();
  const q=useQuery({queryKey:['project-master',d.id,'team'],queryFn:()=>api<any>(`/project-master/${d.id}/team`)});
- const [sel,setSel]=useState<React.Key[]>([]),[search,setSearch]=useState(''),[tab,setTab]=useState<'team'|'add'>('team'),[busy,setBusy]=useState(false),[note,setNote]=useState('');
+ const [siteIds,setSiteIds]=useState<string[]>([]);const [sel,setSel]=useState<React.Key[]>([]),[search,setSearch]=useState(''),[tab,setTab]=useState<'team'|'add'>('team'),[busy,setBusy]=useState(false),[note,setNote]=useState('');
  const t=q.data;const people:any[]=t?.people??[];const manage=!!t?.manage;
  useEffect(()=>{setSel([]);},[tab,q.dataUpdatedAt]);
  const s=search.trim().toLowerCase();
@@ -132,10 +132,13 @@ function Team({d}:{d:any}){
  const rows=(tab==='team'?team:others).filter(match);
  const canPick=(r:any)=>tab==='team'?r.removable&&!r.companyWide:!(r.hasLogin===false&&!r.hasEmail);
  const run=async(body:any)=>{setBusy(true);setNote('');try{const r:any=await api(`/project-master/${d.id}/team/save`,{method:'POST',body});
-   const msg=[r.added?.length?`${r.added.length} added to the team`:'',r.removed?.length?`${r.removed.length} removed`:'',r.loginsCreated?.length?`${r.loginsCreated.length} new logins made`:''].filter(Boolean).join(' · ');if(msg)message.success(msg);
+   const msg=[r.added?.length?`${r.added.length} added to the team`:'',r.removed?.length?`${r.removed.length} removed`:'',r.sitesSet?.length?`Sites set for ${r.sitesSet.length}`:'',r.loginsCreated?.length?`${r.loginsCreated.length} new logins made`:''].filter(Boolean).join(' · ');if(msg)message.success(msg);
    if(r.skipped?.length)setNote(r.skipped.map((x:any)=>`${x.user}: ${x.reason}`).join(' · '));
-   setSel([]);if(body.add?.length)setTab('team');qc.invalidateQueries({queryKey:['project-master',d.id]});}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
- const add=()=>run({add:sel});
+   setSel([]);setSiteIds([]);if(body.add?.length)setTab('team');qc.invalidateQueries({queryKey:['project-master',d.id]});}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const add=()=>run({add:sel,siteIds});
+ const setSites=()=>run({setSites:sel,siteIds});
+ const pickable=rows.filter(canPick);
+ const siteOpts=(d.sites||[]).map((x:any)=>({value:x.id,label:`${x.code} · ${x.name}`}));
  const remove=()=>modal.confirm({title:`Remove ${sel.length} from this project?`,content:'They keep their company access; only this project is taken away.',okText:'Remove',okButtonProps:{danger:true},onOk:()=>run({remove:sel})});
  const mgmt=team.filter(r=>r.companyWide).length;
  const initials=(n:string)=>n.split(' ').filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase();
@@ -144,9 +147,15 @@ function Team({d}:{d:any}){
    <Segmented value={tab} onChange={v=>setTab(v as any)} options={[{label:`Team (${team.length})`,value:'team'},...(manage?[{label:<span><PlusOutlined/> Add people</span>,value:'add'}]:[])]}/>
    <Input allowClear prefix={<SearchOutlined/>} placeholder="Search name or designation" value={search} onChange={e=>setSearch(e.target.value)} className="pm-team-search"/>
    <span className="pm-grow"/>
-   {manage&&tab==='add'&&<Button type="primary" icon={<PlusOutlined/>} disabled={!sel.length} loading={busy} onClick={add}>Add{sel.length?` ${sel.length}`:''} to team</Button>}
-   {manage&&tab==='team'&&sel.length>0&&<Button danger loading={busy} onClick={remove}>Remove {sel.length}</Button>}
+   {manage&&pickable.length>0&&<Button onClick={()=>setSel(sel.length===pickable.length?[]:pickable.map(r=>r.userId))}>{sel.length===pickable.length?'Clear all':`Select all (${pickable.length})`}</Button>}
   </div>
+  {manage&&sel.length>0&&<div className="pm-bulk">
+   <b>{sel.length} selected</b><Button type="link" size="small" onClick={()=>setSel([])}>Clear</Button>
+   <span className="pm-grow"/>
+   {siteOpts.length>0&&<Select mode="multiple" allowClear size="middle" placeholder="All sites" value={siteIds} onChange={setSiteIds} options={siteOpts} maxTagCount="responsive" className="pm-bulk-sites"/>}
+   {tab==='add'?<Button type="primary" icon={<PlusOutlined/>} loading={busy} onClick={add}>Add {sel.length} to team</Button>
+    :<>{siteOpts.length>0&&<Button loading={busy} onClick={setSites}>Set sites</Button>}<Button danger loading={busy} onClick={remove}>Remove {sel.length}</Button></>}
+  </div>}
   {q.isError&&<Alert type="error" message={errorText(q.error)}/>}
   {note&&<Alert type="warning" showIcon closable message={note} style={{marginBottom:10}} onClose={()=>setNote('')}/>}
   <Table rowKey="userId" size="middle" loading={q.isLoading} dataSource={rows} pagination={{pageSize:50,hideOnSinglePage:true}} scroll={{x:640}}

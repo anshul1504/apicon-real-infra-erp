@@ -395,7 +395,19 @@ class ProjectMasterViewSet(Base):
         p = self.project(pk)
         add = [x for x in (request.data.get('add') or []) if x][:200]
         remove = [x for x in (request.data.get('remove') or []) if x][:200]
-        out = {'added': [], 'removed': [], 'skipped': []}
+        site_users = [x for x in (request.data.get('setSites') or []) if x][:200]
+        site_ids = [x for x in (request.data.get('siteIds') or []) if x]
+        sites = list(Site.objects.filter(pk__in=site_ids, project=p))
+        if len(sites) != len(set(site_ids)): raise DomainError('Choose sites of this project', field_errors={'siteIds': ['Other project']})
+        out = {'added': [], 'removed': [], 'skipped': [], 'sitesSet': []}
+        if site_users:  # bulk: limit the chosen members to these sites (none = all sites)
+            svc.require(self.authz, p, 'manage_team')
+            for a in svc.team_q(p).filter(user_id__in=site_users).select_related('user').prefetch_related('projects'):
+                if not svc.revocable(a, p):
+                    out['skipped'].append({'user': name_of(a.user), 'reason': 'Management · all projects — sites set in Settings'}); continue
+                a.sites.set(sites)
+                svc.log(p, request.user, 'team_added', 'Sites changed', {'user': a.user.username, 'role': a.role_id, 'sites': [x.code for x in sites]})
+                if name_of(a.user) not in out['sitesSet']: out['sitesSet'].append(name_of(a.user))
         if add:
             from hr.models import Employee
             svc.require(self.authz, p, 'manage_team')
@@ -416,7 +428,7 @@ class ProjectMasterViewSet(Base):
                 if not r:
                     out['skipped'].append({'user': name_of(m), 'reason': 'No role found for this designation'}); continue
                 if svc.team_q(p).filter(user=m, role=r).exists(): continue
-                svc.add_member(request.user, self.authz, p, m, r)
+                svc.add_member(request.user, self.authz, p, m, r, sites)
                 out['added'].append(name_of(m))
         if remove:
             for a in svc.team_q(p).filter(user_id__in=remove).select_related('user', 'role').prefetch_related('projects'):

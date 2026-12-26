@@ -1,15 +1,16 @@
 """Explicit Asset Management integration points (roles, routes, approval templates, attachments)."""
-from .models import Asset, AssetIssue, AssetDisposal, MaintenanceJob, AssetVerification
+from .models import Asset, AssetIssue, AssetDisposal, MaintenanceJob, AssetVerification, CompanyPolicy
 
 EDIT = {'draft', 'returned', 'rejected'}
 # Attachments: purchase invoice / warranty / calibration certificate / photos; signed issue slip; committee / auction evidence; job card.
 OWNERS = {'assets.asset': (Asset, EDIT | {'approved', 'active'}), 'assets.assetissue': (AssetIssue, EDIT | {'approved', 'issued'}),
           'assets.assetdisposal': (AssetDisposal, EDIT), 'assets.maintenancejob': (MaintenanceJob, EDIT),
-          'assets.assetverification': (AssetVerification, EDIT)}
+          'assets.assetverification': (AssetVerification, EDIT),
+          'assets.companypolicy': (CompanyPolicy, {'active', 'renewed'})}  # ⭐ POL-01 policy copy, endorsements, vehicle RC
 PATHS = {'asset': '/assets/register/{}', 'asset_issue': '/assets/issue/{}', 'asset_disposal': '/assets/disposal/{}',
          'asset_depreciation': '/assets/depreciation/{}', 'asset_maintenance': '/assets/maintenance/{}',
-         'asset_verification': '/assets/verification/{}'}
-RESOURCES = {'asset', 'asset_issue', 'asset_disposal', 'asset_depreciation', 'asset_maintenance', 'asset_verification'}
+         'asset_verification': '/assets/verification/{}', 'company_policy': '/assets/policies?open={}'}
+RESOURCES = {'asset', 'asset_issue', 'asset_disposal', 'asset_depreciation', 'asset_maintenance', 'asset_verification', 'company_policy'}
 TEMPLATES = {'AST': ('Asset cost & acquisition verification', ['FINANCE_CHECKER'], 'approve'),
              'AIS': ('Asset custody approval', ['PROJECT_MANAGER'], 'approve'),
              'ADS': ('Asset disposal approval', ['FINANCE_CHECKER'], 'approve'),
@@ -61,6 +62,13 @@ def extend_roles(roles):
     grant('FINANCE_CHECKER', 'asset_verification', 'entity', VIEW + ['approve'])
     for code in ['MANAGEMENT_VIEWER', 'AUDITOR']:
         for r in RESOURCES: grant(code, r, 'entity', VIEW)
+    # ⭐ POL-01 insurance & policies: custodian / accounts keep the register (edit_draft = attach the policy copy); finance also cancels;
+    # HR (EC / mediclaim), PMs and plant see it; admin does everything incl. delete of a wrong entry.
+    POL = VIEW + ['create', 'edit', 'renew', 'edit_draft']
+    for code in ['ASSET_CUSTODIAN', 'ACCOUNTANT']: grant(code, 'company_policy', 'entity', POL)
+    grant('FINANCE_CHECKER', 'company_policy', 'entity', POL + ['cancel'])
+    grant('ORG_ADMIN', 'company_policy', 'entity', POL + ['cancel', 'delete'])
+    for code in ['HR_ADMIN', 'BENEFITS_ADMIN', 'PROJECT_MANAGER', 'PLANT_DISPATCHER', 'AP_AR_MAKER']: grant(code, 'company_policy', 'entity', VIEW)
 
 
 def register(router):
@@ -71,6 +79,8 @@ def register(router):
     router.register('asset-depreciation', DepreciationViewSet, basename='asset-depreciation')
     router.register('asset-maintenance', MaintenanceViewSet, basename='asset-maintenance')
     router.register('asset-verifications', VerificationViewSet, basename='asset-verification')
+    from .policy_api import CompanyPolicyViewSet
+    router.register('company-policies', CompanyPolicyViewSet, basename='company-policy')
 
 
 def sync():

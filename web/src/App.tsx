@@ -83,6 +83,7 @@ import {NotificationsPage,NotificationSettings} from "./pages/notify/Notificatio
 import MrList from "./pages/MrList";
 import MrForm from "./pages/MrForm";
 import MrDetail from "./pages/MrDetail";
+import Policies from "./pages/assets/Policies";
 import VendorList from "./pages/vendors/VendorList";
 import IndentList from "./pages/indents/IndentList";
 import RfqList from "./pages/rfqs/RfqList";
@@ -504,6 +505,7 @@ export default function App() {
                 <Route path="/assets/register/new" element={<AssetForm/>}/>
                 <Route path="/assets/import" element={<AssetImport/>}/>
                 <Route path="/assets/verification" element={<Verifications/>}/>
+                <Route path="/assets/policies" element={<Policies/>}/>
                 <Route path="/assets/verification/new" element={<VerificationForm/>}/>
                 <Route path="/assets/verification/:id/*" element={<VerificationDetail/>}/>
                 <Route path="/assets/register/:id/edit" element={<AssetForm/>}/>

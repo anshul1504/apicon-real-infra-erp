@@ -19,6 +19,7 @@ export const ACCEPT_HINT = "PDF, photo, Excel, Word, PowerPoint, AutoCAD .dwg, v
 export const docTypeLabel = (v?: string) => DOC_TYPES.find((d) => d.value === v)?.label ?? "Other";
 /** Sensible default classification for the record an upload belongs to. */
 export const DEFAULT_DOC_TYPE: Record<string, string> = {
+  "assets.companypolicy":"insurance",
   "projects.projectcorrection":"approval_note", "projects.dpr":"photo", "projects.drawingrevision":"other", "projects.workitem":"approval_note", "projects.scheduleofrates":"contract", "projects.billofquantities":"contract",
   "projects.contractsecurity":"contract", "projects.securityaction":"contract",
   "projects.tender":"contract", "projects.clientagreement":"contract",

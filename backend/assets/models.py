@@ -247,3 +247,32 @@ class VerificationLine(models.Model):
     class Meta:
         ordering = ['asset__tag']
         constraints = [models.UniqueConstraint(fields=['verification', 'asset'], name='one_line_per_asset_per_verification')]
+
+
+class CompanyPolicy(Envelope):
+    """⭐ POL-01 company insurance register: every policy the company holds — employees' compensation, group mediclaim /
+    accident, gratuity, fire & burglary, marine cargo, contractor's all risk, public liability and vehicle / machine motor
+    insurance — with insurer, agent, period, premium, sum insured, the policy copy and renewal chain.
+    status: active | renewed (a newer policy replaced it) | cancelled. Expiry is derived from end_date (days left)."""
+    DOC_TYPE = 'POL'
+    RESOURCE = 'company_policy'
+    KINDS = [('employees_compensation', "Employees' compensation"), ('group_mediclaim', 'Group mediclaim'), ('group_accident', 'Group accidental'),
+             ('gratuity', 'Gratuity (LIC)'), ('fire_burglary', 'Fire & burglary'), ('marine', 'Marine cargo'), ('car', "Contractor's all risk (CAR)"),
+             ('public_liability', 'Public liability'), ('motor', 'Vehicle / machine (motor)'), ('other', 'Other')]
+    kind = models.CharField(max_length=30, choices=KINDS, default='other')
+    title = models.CharField(max_length=200)
+    policy_no = models.CharField(max_length=80, blank=True)
+    insurer = models.CharField(max_length=160, blank=True)
+    agent_name = models.CharField(max_length=120, blank=True)
+    agent_phone = models.CharField(max_length=60, blank=True)
+    covered = models.CharField(max_length=160, blank=True)  # vehicle no. / site / what the policy covers
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    premium = models.DecimalField(max_digits=14, decimal_places=2, null=True, blank=True)
+    sum_insured = models.DecimalField(max_digits=16, decimal_places=2, null=True, blank=True)
+    remarks = models.CharField(max_length=500, blank=True)
+    renewal_of = models.ForeignKey('self', on_delete=models.PROTECT, null=True, blank=True, related_name='renewals')
+
+    class Meta(Envelope.Meta):
+        ordering = ['end_date', 'title']
+        constraints = [models.CheckConstraint(condition=Q(end_date__isnull=True) | Q(start_date__isnull=True) | Q(end_date__gte=models.F('start_date')), name='policy_end_after_start')]

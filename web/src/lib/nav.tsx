@@ -207,6 +207,7 @@ export const NAV: NavSection[] = [
       {key:"/assets/return",label:"Asset Return",ready:true,group:"Custody",srs:"AS-03"},
       {key:"/assets/maintenance",label:"Maintenance",ready:true,group:"Upkeep",srs:"AS-06"},
       {key:"/assets/verification",label:"Physical Verification",ready:true,group:"Upkeep",srs:"⭐"},
+      {key:"/assets/policies",label:"Insurance & policies",ready:true,group:"Insurance",srs:"⭐"},
       {key:"/assets/depreciation",label:"Depreciation",ready:true,group:"Finance",srs:"AS-05"},
       {key:"/assets/disposal",label:"Sale / Scrap",ready:true,group:"Finance",srs:"AS-04"},
     ] },

@@ -268,6 +268,8 @@ def test_approved_request_goes_straight_to_quotation(client_for, settings):
     assert ind and ind.status == "approved" and ind.document_no and ind.lines.get().qty == 7
     from procurement.indent_api import buyer_label
     assert buyer_label(ind) == "Auto · from approved request"  # not the approver's name in the indent register
+    from procurement.indent_api import decided_by, raised_by
+    assert decided_by(ind)["action"] == "Approved" and decided_by(ind)["auto"] and raised_by(ind)
     from django.core.management import call_command
     call_command("sync_roles")
     assert {"MANAGEMENT_VIEWER", "SUPER_ADMIN"} <= set(ApprovalStage.objects.filter(template__doc_type="AWD").first().roles)

@@ -40,11 +40,12 @@ export default function IndentList() {
           locale={{ emptyText: `No indents for ${project?.code ?? ""} · ${project?.name ?? ""} — switch project in the header to see others` }}
           columns={[
             { title: "Indent", dataIndex: "documentNo", width: 200, render: (v) => v || <i>Draft</i> },
-            { title: "Status", dataIndex: "status", width: 120, render: (v) => <Tag color={statusColor[v]}>{v.replace("_", " ")}</Tag> },
+            { title: "Status", dataIndex: "status", width: 190, render: (v, r: any) => <><Tag color={statusColor[v]}>{v.replace("_", " ")}</Tag>{r.decision && <div><small className="text-muted">{r.decision.action} by {r.decision.by}{r.decision.auto ? " (request)" : ""}</small></div>}</> },
             { title: "Items", dataIndex: "items", render: (l: string[]) => l.join(", ") },
             { title: "From requests", dataIndex: "requests", render: (l: string[]) => l.map((x) => <Tag key={x}>{x}</Tag>) },
             { title: "Deliver to", dataIndex: "site", width: 170 },
             { title: "Required by", dataIndex: "requiredBy", width: 130, render: (v) => dayjs(v).format("DD MMM YYYY") },
+            { title: "Raised by", dataIndex: "raisedBy", width: 150, render: (l: string[]) => l?.join(", ") || "—" },
             { title: "Buyer", dataIndex: "createdBy", width: 140 },
           ]} />
       </Card>

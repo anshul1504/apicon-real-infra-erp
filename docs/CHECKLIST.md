@@ -316,3 +316,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Direct PO: purchase manager seedha vendor ka PO bana sake (request / quotation / comparison skip, reason zaroori)~~ ✅
 - ~~MR approve karte waqt: stock kahan kitna, same machines kis site pe, last purchase kab / kisse / kitne me~~ ✅
 - ~~Indent register me auto indent ka buyer "Auto · from approved request" (approver ka naam nahi)~~ ✅
+- ~~Indent register: status ke neeche "Approved / Rejected by naam", aur "Raised by" (MR kisne banayi)~~ ✅

@@ -15,6 +15,30 @@ from . import indents as svc
 from .models import Indent, MaterialRequestLine
 
 
+DECIDED = {"workflow.approve": "Approved", "workflow.reject": "Rejected", "workflow.return": "Returned",
+           "indent.auto_from_request": "Approved", "indent.cancel": "Cancelled"}
+
+
+def decided_by(o):
+    """Who last approved / rejected / returned / cancelled the indent — the request approver for auto-made indents."""
+    e = (AuditEvent.objects.filter(object_type=o._meta.label_lower, object_id=str(o.pk), action__in=list(DECIDED))
+         .exclude(actor=None).select_related("actor").order_by("-at").first())
+    if not e:
+        return None
+    return {"action": DECIDED[e.action], "by": e.actor.get_full_name() or e.actor.username, "at": e.at.isoformat(),
+            "auto": e.action == "indent.auto_from_request"}
+
+
+def raised_by(o):
+    """Who raised the material requests behind this indent (site requesters)."""
+    names = {}
+    for ln in o.lines.all():
+        for a in ln.allocations.all():
+            u = a.mr_line.request.created_by
+            names[u.pk] = u.get_full_name() or u.username
+    return sorted(names.values())
+
+
 def buyer_label(o):
     """Indents made automatically on request approval have no buyer yet — show that, not the approver's name."""
     if (o.notes or "").startswith("From ") and o.notes.endswith("(approved request)"):
@@ -72,13 +96,21 @@ class IndentOut(serializers.ModelSerializer):
     totals = serializers.SerializerMethodField()
     createdBy = serializers.SerializerMethodField()
     createdAt = serializers.DateTimeField(source="created_at")
+    decision = serializers.SerializerMethodField()
+    raisedBy = serializers.SerializerMethodField()
     permittedTransitions = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
 
     class Meta:
         model = Indent
         fields = ["id", "entityId", "documentNo", "status", "version", "requiredBy", "budgetCode", "notes", "project",
-                  "site", "lines", "totals", "createdBy", "createdAt", "permittedTransitions", "permissions"]
+                  "site", "lines", "totals", "createdBy", "createdAt", "decision", "raisedBy", "permittedTransitions", "permissions"]
+
+    def get_decision(self, o):
+        return decided_by(o) if o.status in ("approved", "rejected", "returned", "cancelled", "closed") else None
+
+    def get_raisedBy(self, o):
+        return raised_by(o)
 
     def get_project(self, o):
         return {"id": str(o.project_id), "code": o.project.code, "name": o.project.name}
@@ -126,13 +158,20 @@ class IndentListOut(serializers.ModelSerializer):
     items = serializers.SerializerMethodField()
     requests = serializers.SerializerMethodField()
     createdBy = serializers.SerializerMethodField()
+    decision = serializers.SerializerMethodField()
 
     class Meta:
         model = Indent
-        fields = ["id", "documentNo", "status", "requiredBy", "site", "items", "requests", "createdBy"]
+        fields = ["id", "documentNo", "status", "requiredBy", "site", "items", "requests", "createdBy", "decision", "raisedBy"]
+
+    def get_raisedBy(self, o):
+        return raised_by(o)
 
     def get_items(self, o):
         return [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in o.lines.all()]
+
+    def get_decision(self, o):
+        return decided_by(o) if o.status in ("approved", "rejected", "returned", "cancelled", "closed") else None
 
     def get_requests(self, o):
         return sorted({a.mr_line.request.document_no for ln in o.lines.all() for a in ln.allocations.all()})
@@ -141,7 +180,7 @@ class IndentListOut(serializers.ModelSerializer):
         return buyer_label(o)
 
 
-PREFETCH = ("lines__item", "lines__uom", "lines__allocations__mr_line__request__site", "lines__allocations__mr_line__wbs")
+PREFETCH = ("lines__item", "lines__uom", "lines__allocations__mr_line__request__site", "lines__allocations__mr_line__request__created_by", "lines__allocations__mr_line__wbs")
 
 
 class IndentViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericViewSet):

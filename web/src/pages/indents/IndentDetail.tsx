@@ -63,7 +63,7 @@ export default function IndentDetail() {
           <Descriptions.Item label="Deliver to">{d.site?.name ?? "Project store"}</Descriptions.Item>
           <Descriptions.Item label="Required by">{dayjs(d.requiredBy).format("DD MMM YYYY")}</Descriptions.Item>
           <Descriptions.Item label="Budget code">{d.budgetCode || "—"}</Descriptions.Item>
-          <Descriptions.Item label="Buyer">{d.createdBy}</Descriptions.Item>
+          <Descriptions.Item label="Raised by">{d.raisedBy?.join(", ") || "—"}</Descriptions.Item><Descriptions.Item label="Buyer">{d.createdBy}</Descriptions.Item>{d.decision && <Descriptions.Item label={d.decision.action}>{d.decision.by}{d.decision.auto ? " (on request approval)" : ""} · {dayjs(d.decision.at).format("DD MMM, h:mm A")}</Descriptions.Item>}
           <Descriptions.Item label="Notes" span={2}>{d.notes || "—"}</Descriptions.Item>
         </Descriptions>
       </Card>

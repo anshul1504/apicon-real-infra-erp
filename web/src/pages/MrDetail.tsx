@@ -86,7 +86,7 @@ export default function MrDetail() {
         </Descriptions>
       </Card>
       <Card className="card" title="Lines">
-        <Table rowKey="id" pagination={false} dataSource={d.lines} scroll={{ x: 700 }} columns={[
+        <Table rowKey="id" noSelect pagination={false} dataSource={d.lines} scroll={{ x: 700 }} columns={[
           { title: "#", dataIndex: "lineNo", width: 40 },
           { title: "Item", render: (_, l: any) => <>{l.item.code} — {l.item.name}{l.item.approval === "pending" && <Tag color="gold" style={{ marginLeft: 6, cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); nav(`/procurement/items?tab=requests&id=${l.item.id}`); }}>New item · awaiting stores — review</Tag>}{l.item.approval === "rejected" && <Tag color="red" style={{ marginLeft: 6 }}>Item rejected — change it</Tag>}</> },
           { title: "Type", dataIndex: "usage", render: (v: string) => v === "consumable" ? "Consumable" : v === "non_consumable" ? "Non-consumable" : "" },
@@ -96,7 +96,7 @@ export default function MrDetail() {
           { title: "Grade", dataIndex: "grade" },
           { title: "Decision", width: 170, render: (_, l: any) => {
             const dec = l.decision || (d.status === "approved" && Number(l.approvedQty) > 0 ? "approved" : "");
-            if (!dec) return <span className="text-muted">—</span>;
+            if (!dec) return d.status === "in_review" ? <Tag color="blue">Awaiting approval</Tag> : <span className="text-muted">—</span>;
             return <Space direction="vertical" size={2}>
               <Tag color={dec === "approved" ? "green" : dec === "waiting" ? "gold" : "red"}>{dec === "approved" ? "Approved" : dec === "waiting" ? "Waiting approval" : "Rejected"}</Tag>
               {l.decidedBy && dec !== "waiting" && <small className="text-muted">{dec === "approved" ? "Approved" : "Rejected"} by {l.decidedBy}</small>}

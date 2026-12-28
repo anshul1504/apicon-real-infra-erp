@@ -35,7 +35,24 @@ def contexts(request):
 @api_view(["GET"])
 def my_approvals(request):
     items = [approval_item(task, doc) for task, doc in engine.inbox(request.user)]
+    items += item_request_approvals(request.user)
     return Response({"items": items, "nextCursor": None})
+
+
+def item_request_approvals(user):
+    """New items asked from a material request wait for stores: they show in Approvals as their own register."""
+    from masters.models import Item
+    from masters.item_api import may_decide_items
+    if not may_decide_items(user): return []
+    out = []
+    for o in Item.objects.filter(org=user.org, approval="pending").exclude(requested_by__isnull=True).select_related("requested_by", "base_uom").order_by("created_at")[:200]:
+        if o.requested_by_id == user.pk and not user.is_superuser: continue
+        out.append({"taskId": f"item:{o.pk}", "stage": "Stores review", "dueAt": None, "resource": "item_request", "recordId": str(o.pk),
+                    "documentNo": o.code, "link": f"/procurement/items?tab=requests&id={o.pk}", "title": f"{o.name} ({o.base_uom.code})",
+                    "status": "pending", "version": 1, "projectId": "", "projectIds": [],
+                    "submittedBy": o.requested_by.get_full_name() or o.requested_by.username, "submittedAt": o.created_at,
+                    "register": "New item request", "amount": None, "decideApi": None, "noteRequired": [], "stageRoles": [], "project": ""})
+    return out
 
 
 def approval_item(task, doc):

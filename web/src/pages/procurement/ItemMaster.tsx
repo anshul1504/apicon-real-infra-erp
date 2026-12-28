@@ -1,6 +1,6 @@
 /** ⭐ ITM-01 Item master — add, edit, deactivate / reactivate, delete (unused only), import, export, usage and change history.
  *  Buttons follow the role: store keeper / buyer add & edit; store checker / procurement approver deactivate; org admin deletes. */
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import dayjs from "dayjs";
 import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Segmented, Select, Space, Switch, Tag, Timeline } from "antd";
 import { Table, type BulkAction } from "../../components/DataTable";
@@ -116,6 +116,14 @@ function ItemRequests({ meta, onChanged }: { meta: any; onChanged: () => void })
   const [st, setSt] = useState("pending"), [deciding, setDeciding] = useState<{ x: any; act: "approve" | "reject" }>(), [busy, setBusy] = useState(false);
   const [form] = Form.useForm();
   const q = useQuery({ queryKey: ["item-requests", st], queryFn: () => api<any>(`${A}/requests?status=${st}`) });
+  const [params, setParams] = useSearchParams(), wanted = params.get("id");
+  const one = useQuery({ queryKey: ["item-requests", "one", wanted], enabled: !!wanted, queryFn: () => api<any>(`${A}/requests?status=pending&id=${wanted}`) });
+  useEffect(() => {
+    const x = one.data?.items?.[0];
+    if (x && one.data?.canDecide) open(x, "approve");
+    else if (one.data && !x) message.info("This item request is already decided");
+  }, [one.data]);
+  const close = () => { setDeciding(undefined); if (wanted) { params.delete("id"); setParams(params, { replace: true }); } };
   const open = (x: any, act: "approve" | "reject") => { setDeciding({ x, act }); form.setFieldsValue({ name: x.name, code: "", categoryId: x.categoryId ?? undefined, baseUomId: x.baseUomId, hsn: x.hsn, note: "" }); };
   const decide = async () => {
     if (!deciding) return;
@@ -123,7 +131,7 @@ function ItemRequests({ meta, onChanged }: { meta: any; onChanged: () => void })
     try {
       await api(`${A}/${deciding.x.id}/${deciding.act}`, { method: "POST", body: deciding.act === "approve" ? { name: v.name, code: v.code || "", categoryId: v.categoryId ?? null, baseUomId: v.baseUomId, hsn: v.hsn || "" } : { note: v.note } });
       message.success(deciding.act === "approve" ? "Item approved and added to the item master" : "Item request rejected");
-      setDeciding(undefined); qc.invalidateQueries({ queryKey: ["item-requests"] }); onChanged();
+      close(); qc.invalidateQueries({ queryKey: ["item-requests"] }); qc.invalidateQueries({ queryKey: ["approvals"] }); onChanged();
     } catch (e) { fieldErrors(e, form); message.error(errorText(e)); } finally { setBusy(false); }
   };
   const can = q.data?.canDecide && st === "pending";
@@ -138,14 +146,37 @@ function ItemRequests({ meta, onChanged }: { meta: any; onChanged: () => void })
         { title: "Used in", dataIndex: "usedIn", width: 170, render: (v: string[]) => v?.length ? v.join(", ") : "—" },
         ...(st !== "pending" ? [{ title: "Decided", dataIndex: "decidedBy", width: 170, render: (v: string, x: any) => <span>{v}<br /><small className="text-muted">{x.decidedAt ? dayjs(x.decidedAt).format("DD MMM") : ""}{x.approval === "rejected" && x.note ? ` · ${x.note}` : ""}</small></span> }] : []),
         ...(can ? [{ title: "", width: 190, render: (_: any, x: any) => <Space>
-          <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => open(x, "approve")}>Approve</Button>
+          <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => open(x, "approve")}>Review</Button>
           <Button size="small" danger icon={<CloseOutlined />} onClick={() => open(x, "reject")}>Reject</Button></Space> }] : []),
       ]} />
-    <Modal open={!!deciding} title={deciding?.act === "approve" ? `Approve item — ${deciding?.x.name}` : `Reject item — ${deciding?.x.name}`} onCancel={() => setDeciding(undefined)}
-      onOk={decide} confirmLoading={busy} okText={deciding?.act === "approve" ? "Approve & add to master" : "Reject"} okButtonProps={{ danger: deciding?.act === "reject" }} destroyOnClose>
+    <Modal open={!!deciding} width={deciding?.act === "approve" ? 760 : 520} title={deciding?.act === "approve" ? `Review new item — ${deciding?.x.name}` : `Reject item — ${deciding?.x.name}`} onCancel={close}
+      destroyOnClose footer={deciding?.act === "approve" ? <Space>
+        <Button onClick={close}>Close</Button>
+        <Button danger icon={<CloseOutlined />} onClick={() => setDeciding({ x: deciding.x, act: "reject" })}>Reject</Button>
+        <Button type="primary" icon={<CheckOutlined />} loading={busy} onClick={decide}>Approve & add to item master</Button></Space>
+        : <Space><Button onClick={() => setDeciding({ x: deciding!.x, act: "approve" })}>Back</Button><Button danger type="primary" loading={busy} onClick={decide}>Reject</Button></Space>}>
+      {deciding && <div className="ireq-detail">
+        <div className="ireq-meta">
+          <div><small>Asked by</small><b>{deciding.x.requestedBy}</b><span>{dayjs(deciding.x.requestedAt).format("DD MMM YYYY, HH:mm")}</span></div>
+          <div><small>Unit asked</small><b>{deciding.x.uom}</b></div>
+          <div><small>Code now</small><b>{deciding.x.code}</b></div>
+          {deciding.x.note && <div className="wide"><small>Note</small><span>{deciding.x.note}</span></div>}
+        </div>
+        <Table size="small" rowKey={(l: any) => l.mrId + l.qty + l.spec} pagination={false} dataSource={deciding.x.lines ?? []} scroll={{ x: 640 }}
+          locale={{ emptyText: "Not on any request yet" }}
+          columns={[
+            { title: "Request", render: (_: any, l: any) => <a href={`/procurement/material-requests/${l.mrId}`} target="_blank" rel="noreferrer">{l.documentNo}</a> },
+            { title: "Project / site", render: (_: any, l: any) => <span>{l.project}{l.site ? ` · ${l.site}` : ""}</span> },
+            { title: "Qty", align: "right" as const, render: (_: any, l: any) => `${l.qty} ${l.uom}` },
+            { title: "Size / grade", render: (_: any, l: any) => [l.grade, l.spec, l.dims].filter(Boolean).join(" · ") || "—" },
+            { title: "Type", dataIndex: "usage", render: (v: string) => v === "non_consumable" ? "Non-consumable" : v === "consumable" ? "Consumable" : "—" },
+            { title: "Need by", dataIndex: "needBy", render: (v: string) => v ? dayjs(v).format("DD MMM") : "—" },
+          ]} />
+        {(deciding.x.lines ?? []).some((l: any) => l.remarks) && <div className="ireq-remarks">{deciding.x.lines.filter((l: any) => l.remarks).map((l: any) => <div key={l.mrId + l.remarks}><small>{l.documentNo}:</small> {l.remarks}</div>)}</div>}
+      </div>}
       <Form form={form} layout="vertical">
         {deciding?.act === "approve" ? <>
-          <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Check the name first — if this item already exists, reject it and say which item to use." />
+          <Alert type="info" showIcon style={{ margin: "12px 0" }} message="Correct the name, unit, category or HSN if needed. If it already exists in the master, reject and say which item to use." />
           <Form.Item name="name" label="Item name" rules={[{ required: true, message: "Required" }]}><Input maxLength={200} /></Form.Item>
           <Space.Compact block>
             <Form.Item name="categoryId" label="Category" style={{ width: "50%" }}><Select allowClear options={(meta?.categories ?? []).map((c: any) => ({ value: c.value, label: c.label }))} /></Form.Item>
@@ -165,8 +196,8 @@ function ItemRequests({ meta, onChanged }: { meta: any; onChanged: () => void })
 export default function ItemMaster() {
   const { message } = App.useApp(), qc = useQueryClient();
   const [status, setStatus] = useState("active"), [cat, setCat] = useState<string>(), [uom, setUom] = useState<string>(), [hsn, setHsn] = useState<string>(), [text, setText] = useState("");
-  const [adding, setAdding] = useState(false), [open, setOpen] = useState<string>();
-  const [params] = useSearchParams(), showReq = params.get("tab") === "requests";
+  const [adding, setAdding] = useState(false), [open, setOpen] = useState<string>(), [editing, setEditing] = useState<any>();
+  const [params] = useSearchParams(), showReq = params.get("tab") === "requests" || !!params.get("id");
   const qs = new URLSearchParams({ status, ...(cat ? { category: cat } : {}), ...(uom ? { uom } : {}), ...(hsn ? { hsn } : {}), ...(text.trim() ? { search: text.trim() } : {}) }).toString();
   const r = useQuery({ queryKey: ["item-master-list", qs], queryFn: () => api<any>(`${A}?${qs}`), placeholderData: (p) => p });
   const meta = r.data, perms = meta?.permissions ?? {};
@@ -245,9 +276,10 @@ export default function ItemMaster() {
           { title: "Category", dataIndex: "category", width: 130, render: (v: string) => v ? <Tag color={CAT_COLOR[v]}>{v}</Tag> : "—" },
           { title: "Unit", dataIndex: "uom", width: 80 },
           { title: "HSN", dataIndex: "hsn", width: 110, render: (v: string) => v || <span className="text-danger">—</span> },
-          ...(perms.edit ? [{ title: "", width: 60, render: (_: any, x: any) => <Button type="text" size="small" icon={<EditOutlined />} aria-label={`Edit ${x.code}`} onClick={(e) => { e.stopPropagation(); setOpen(x.id); }} /> }] : []),
+          ...(perms.edit ? [{ title: "", width: 90, fixed: "right" as const, render: (_: any, x: any) => <Button size="small" icon={<EditOutlined />} aria-label={`Edit ${x.code}`} onClick={(e) => { e.stopPropagation(); setEditing(x); }}>Edit</Button> }] : []),
         ]} />
     </Card>
+    <ItemForm open={!!editing} item={editing} meta={meta} onClose={() => setEditing(undefined)} onSaved={(x) => { setEditing(undefined); message.success(`${x.code} saved`); refresh(); }} />
     <ItemForm open={adding} meta={meta} onClose={() => setAdding(false)} onSaved={(x) => { setAdding(false); message.success(`${x.code} added`); refresh(); }} />
     <ItemDetail id={open} perms={perms} meta={meta} onClose={() => setOpen(undefined)} onChanged={refresh} />
   </Space>;

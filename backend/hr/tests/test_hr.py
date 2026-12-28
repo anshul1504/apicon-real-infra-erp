@@ -94,7 +94,7 @@ def test_employee_activation_and_field_sections_by_role(client_for):
     assert me['id'] == e['id'] and me['isSelf'] and set(me['sections']) == {'roster', 'personal', 'pay'}
     other = employee(client_for, first='Meena', pan='ABCPM1234F', aadhaar=aadhaar('34567890123'), mobile='9876500001')
     assert client_for('emp.sky').get(f"/api/v1/employees/{other['id']}").status_code == 404
-    assert e['code'].isdigit() and len(e['code']) == 5 and int(other['code']) == int(e['code']) + 1  # org-wide 5-digit employee ID
+    assert e['code'].isdigit() and len(e['code']) == 5 and int(other['code']) == int(boss['code']) + 1 == int(e['code']) + 2  # org-wide 5-digit employee ID
     assert [x['id'] for x in client_for('emp.sky').get('/api/v1/employees').data['items']] == [e['id']]
     # duplicate Aadhaar / invalid Aadhaar rejected
     dup = employee(client_for, first='Copy', pan='ABCPX1234F', expect=409, activate=False)
@@ -277,8 +277,12 @@ def test_assistant_search_hr_respects_sections_and_self_scope(client_for):
     employee(client_for, first='Meena', pan='ABCPM1234F', aadhaar=aadhaar('34567890123'), mobile='9876500001')
     me = run(User.objects.get(username='emp.sky'), 'search_hr', {'kind': 'employees'})
     assert [r['code'] for r in me] == [mine['code']] and me[0]['grossMonthlyINR'] == '55000.00' and me[0]['self']
+    assert run(User.objects.get(username='line.sky'), 'search_hr', {'kind': 'employees'}) == []  # roster grant alone: not the company list
+    boss = employee(client_for, login='line.sky', first='Ravi', pan='ABCPR1234F', aadhaar=aadhaar('45678901234'), mobile='9876500002', project=met())
+    Employee.objects.filter(pk=mine['id']).update(supervisor_id=boss['id'])
     roster = run(User.objects.get(username='line.sky'), 'search_hr', {'kind': 'employees'})
-    assert len(roster) == 2 and all('grossMonthlyINR' not in r for r in roster)
+    assert {r['code'] for r in roster} == {mine['code'], boss['code']} and all('grossMonthlyINR' not in r for r in roster if not r['self'])
+    assert all('joined' not in r and 'grade' not in r for r in roster if not r['self'])
     assert run(User.objects.get(username='line.met'), 'search_hr', {'kind': 'employees'}) == []
 
 

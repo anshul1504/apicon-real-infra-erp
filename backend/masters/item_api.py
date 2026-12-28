@@ -11,6 +11,7 @@ on hand cannot be deactivated, delete only when nothing refers to it; every chan
 import re
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
@@ -133,7 +134,7 @@ class ItemMasterViewSet(viewsets.ViewSet):
     def retrieve(self, request, pk=None): return Response(self.out(self._get(pk), full=True))
 
     # ---- new item requests (asked from a material request; not in the catalogue until approved) -------------------
-    def may_decide(self): return self.may('create') or self.may('deactivate')
+    def may_decide(self): return may_decide_items(self.request.user)
 
     @action(detail=False, methods=['get'], url_path='requests')
     def requests(self, request):
@@ -142,12 +143,21 @@ class ItemMasterViewSet(viewsets.ViewSet):
         st = request.query_params.get('status', 'pending')
         qs = (Item.objects.filter(org=request.user.org, approval=st if st in ('pending', 'approved', 'rejected') else 'pending')
               .exclude(requested_by__isnull=True).select_related('base_uom', 'category', 'requested_by', 'decided_by').order_by('-created_at')[:500])
-        used = {}
-        for ln in MaterialRequestLine.objects.filter(item__in=list(qs)).select_related('request'):
+        if request.query_params.get('id'):
+            try: qs = [o for o in qs if str(o.pk) == request.query_params['id']] or list(Item.objects.filter(org=request.user.org, pk=request.query_params['id'])
+                                                                                        .exclude(requested_by__isnull=True).select_related('base_uom', 'category', 'requested_by', 'decided_by'))
+            except (ValueError, DjangoValidationError): qs = []
+        used, lines = {}, {}
+        for ln in MaterialRequestLine.objects.filter(item__in=list(qs)).select_related('request__project', 'request__site', 'request__created_by', 'uom'):
             used.setdefault(ln.item_id, set()).add(ln.request.document_no or 'Draft')
+            dims = ' × '.join(f'{k} {v.normalize()}' for k, v in (('L', ln.length), ('W', ln.width), ('T', ln.thickness)) if v is not None)
+            lines.setdefault(ln.item_id, []).append({'mrId': str(ln.request_id), 'documentNo': ln.request.document_no or 'Draft', 'status': ln.request.status,
+                                                     'project': ln.request.project.code, 'site': ln.request.site.code if ln.request.site_id else '',
+                                                     'qty': str(ln.qty.normalize()), 'uom': ln.uom.code if ln.uom_id else '', 'grade': ln.grade, 'spec': ln.spec, 'dims': dims,
+                                                     'usage': ln.usage, 'remarks': ln.remarks, 'needBy': ln.request.need_by, 'by': _who(ln.request.created_by)})
         return Response({'canDecide': self.may_decide(), 'items': [{
             **self.out(o), 'approval': o.approval, 'note': o.request_note, 'requestedBy': _who(o.requested_by), 'requestedById': str(o.requested_by_id),
-            'requestedAt': o.created_at, 'decidedBy': _who(o.decided_by), 'decidedAt': o.decided_at, 'usedIn': sorted(used.get(o.pk, []))} for o in qs]})
+            'requestedAt': o.created_at, 'decidedBy': _who(o.decided_by), 'decidedAt': o.decided_at, 'usedIn': sorted(used.get(o.pk, [])), 'lines': lines.get(o.pk, [])} for o in qs]})
 
     def _pending(self, pk):
         if not self.may_decide(): raise Forbidden('Your role cannot approve item requests')
@@ -295,3 +305,10 @@ class ItemMasterViewSet(viewsets.ViewSet):
         audit('item.delete', None, actor=request.user, org_id=o.org_id, object_type='masters.item', object_id=str(o.pk), data={'code': o.code, 'name': o.name})
         o.delete()
         return Response(status=204)
+
+
+def may_decide_items(user):
+    """Stores / purchase / admin who keep the item master decide new item requests (same rule as the item master view)."""
+    from iam.authz import Authz
+    g = Authz(user).grants
+    return user.is_superuser or any(r == 'item' and a in ('create', 'deactivate', 'administer') for (_ro, r, a) in g)

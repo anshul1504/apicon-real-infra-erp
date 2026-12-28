@@ -33,6 +33,12 @@ def test_new_item_waits_for_stores_approval(client_for):
     assert mr.status_code == 201, mr.data
     reqs = store.get("/api/v1/item-master/requests").data
     assert reqs["canDecide"] and any(x["id"] == r.data["id"] for x in reqs["items"])
+    # its own row in Approvals for stores (not for the requester), and the review shows which request needs it and how much
+    inbox = store.get("/api/v1/me/approvals").data["items"]
+    assert any(x["resource"] == "item_request" and x["recordId"] == r.data["id"] and "id=" + r.data["id"] in x["link"] for x in inbox)
+    assert not any(x["resource"] == "item_request" for x in eng.get("/api/v1/me/approvals").data["items"])
+    one = store.get(f"/api/v1/item-master/requests?status=pending&id={r.data['id']}").data["items"]
+    assert len(one) == 1 and one[0]["lines"] and one[0]["lines"][0]["project"] and one[0]["lines"][0]["qty"]
     assert eng.post(f"/api/v1/item-master/{r.data['id']}/approve", {}, format="json").status_code == 403  # requester cannot approve
     ok = store.post(f"/api/v1/item-master/{r.data['id']}/approve", {"name": "MS Chequered Plate 6 mm", "hsn": "7208"}, format="json")
     assert ok.status_code == 200, ok.data

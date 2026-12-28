@@ -1186,4 +1186,6 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 Rule: an employee applies leave only for themself (the Employee picker is not shown); only HR with leave manage rights can apply for someone else.
 
 ## Size / grade from request to purchase
-The size, grade and L×W×T typed on a material request line travel to the indent (lines of one item with different sizes stay separate lines, shown under the item name), then pre-fill the RFQ "Specification" and from there the purchase order line.
+The size, grade and L×W×T typed on a material request line travel to the indent (lines of one item with different sizes stay separate lines, shown under the item name), then pre-fill the RFQ "Specification" and from there the purchase order line. The GRN schedule picker also shows that PO size / spec.
+
+Returnable material at site: a material request line marked Non-consumable (tools, shuttering, slings, equipment) is tracked after issue. Stock → Material issues shows "Returnable out" — what is still with whom, at which site, issued / returned / outstanding and days out (gold after 14 days, red after 30 = overdue). It clears when the site posts a return against that issue.

@@ -49,7 +49,7 @@ export function ReceiptForm(){
  const nav=useNavigate();const {message}=App.useApp();const [form]=Form.useForm();const gate=Form.useWatch('gateId',form);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [ocr,setOcr]=useState<any>();const key=useRef(newKey());
  const q=useQuery({queryKey:['receipt-sources'],queryFn:()=>api('/goods-receipts/sources')});
  const src=useQuery({queryKey:['arrival-sources',gate],enabled:!!gate,queryFn:()=>api(`/goods-receipts/${gate}/arrival-sources`)});
- const opts=(src.data?.schedules??[]).map((s:any)=>({value:s.id,label:`${s.item} · ${s.date} · scheduled ${s.qty}`}));
+ const opts=(src.data?.schedules??[]).map((s:any)=>({value:s.id,label:`${s.item}${s.spec?` (${s.spec})`:''} · ${s.date} · scheduled ${s.qty}`}));
  return <><PageHeader title="Count delivery · new GRN" sub="Select schedule lines and record each batch / heat separately. Posted goods remain quarantined until QA."/><Card className="card">{error&&<Alert type="error" message={error} style={{marginBottom:16}}/>}
  <Form form={form} layout="vertical" initialValues={{lines:[{}]}} onFinish={async v=>{setBusy(true);try{const r=await api('/goods-receipts',{method:'POST',idempotencyKey:key.current,body:v});message.success('GRN saved; review flags before submission');nav(`${BASE}/${r.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>
  <Form.Item label="Gate arrival" name="gateId" rules={[{required:true}]}><Select onChange={()=>form.setFieldValue('lines',[{}])} options={q.data?.gates.map((g:any)=>({value:g.id,label:`${g.documentNo} · ${g.vehicle} · ${g.challanNo}`}))}/></Form.Item>

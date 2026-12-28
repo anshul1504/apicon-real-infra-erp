@@ -127,3 +127,14 @@ def test_assistant_store_records_respect_scope(seeded,client_for):
     rows=run(User.objects.get(username='store.sky'),'search_store_records',{'kind':'stock'})
     assert rows[0]['available']=='100' and rows[0]['link'].endswith(str(lot.pk))
     assert run(User.objects.get(username='vendor.western'),'search_store_records',{'kind':'stock'})==[]
+
+
+def test_returnable_material_out_register(seeded,client_for):
+    lot=opening(client_for);m,line=demand(client_for)
+    MaterialRequestLine.objects.filter(pk=line.pk).update(usage='non_consumable')
+    i=reserve(client_for,lot,line,qty='5').data
+    s=client_for('store.sky')
+    assert s.get('/api/v1/material-issues/returnable').data['count']==0  # reserved only: not out yet
+    assert it(client_for('eng.sky'),i,'confirm').status_code==200
+    out=s.get('/api/v1/material-issues/returnable').data
+    assert out['count']==1 and out['items'][0]['outstanding']=='5' and out['items'][0]['holder']

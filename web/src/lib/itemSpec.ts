@@ -59,7 +59,7 @@ const steel = (shape: string, len: number | undefined, grades: string[]): Kind =
 export const MACHINE_DIMS: (Dim & { choices?: string[]; span?: number })[] = [
   { key: "cap", label: "Capacity e.g. 125 kVA / 20 T / 30 m³/h", span: 6 },
   { key: "power", label: "Power e.g. 75 HP / 55 kW", span: 3 },
-  { key: "fuel", label: "Fuel / power source", choices: ["Diesel", "Electric", "Petrol", "Hydraulic", "Manual"], span: 3 },
+  { key: "fuel", label: "Fuel / power source", choices: ["Diesel", "Electric — single phase", "Electric — 3 phase", "Petrol", "Hydraulic", "Manual"], span: 3 },
   { key: "make", label: "Make / model (preferred)", span: 4 },
   { key: "mode", label: "Hire or buy", choices: ["Hire", "Buy"], span: 2 },
   { key: "days", label: "Needed for (days)", span: 2 },
@@ -67,8 +67,22 @@ export const MACHINE_DIMS: (Dim & { choices?: string[]; span?: number })[] = [
   { key: "work", label: "Work / use e.g. pier P3 concreting", span: 12 },
 ];
 const MACHINE: Kind = { key: "machine", dims: MACHINE_DIMS, grades: [] };
+/** What "capacity" means for this machine — shown as the hint. */
+export function machineHint(name = "") {
+  const n = name.toLowerCase();
+  if (/bend|cutt|bar|tmt|rebar/.test(n)) return "e.g. up to 32 mm TMT bar";
+  if (/dg|generator|genset/.test(n)) return "e.g. 125 kVA";
+  if (/crane|hydra|hoist|winch|gantry/.test(n)) return "e.g. 20 T at 10 m radius";
+  if (/compressor/.test(n)) return "e.g. 300 CFM";
+  if (/pump/.test(n)) return "e.g. 30 m³/h, 40 m head";
+  if (/mixer|batching/.test(n)) return "e.g. 0.5 m³ / 30 m³/h";
+  if (/vibrator/.test(n)) return "e.g. 40 mm needle";
+  if (/excavator|jcb|backhoe|loader|poclain/.test(n)) return "e.g. 0.9 m³ bucket";
+  if (/roller/.test(n)) return "e.g. 10 T vibratory";
+  return "e.g. 125 kVA / 20 T / 30 m³/h";
+}
 const RULES: [RegExp, Kind][] = [
-  [/\b(machiner\w*|machine|dg set|d\.g\.? set|genset|generator|crane|hydra|excavator|poclain|jcb|backhoe|loader|dozer|roller|compressor|pump|mixer|batching|vibrator|winch|hoist|piling rig|rig|tipper|dumper|trailer|boom placer|grader|paver|drilling|breaker|gantry|launching girder|crusher|welding set|light tower|tower light)\b/i, MACHINE],
+  [/\b(machiner\w*|machine|bar bender|rebar bender|bar cutter|rebar cutter|dg set|d\.g\.? set|genset|generator|crane|hydra|excavator|poclain|jcb|backhoe|loader|dozer|roller|compressor|pump|mixer|batching|vibrator|winch|hoist|piling rig|rig|tipper|dumper|trailer|boom placer|grader|paver|drilling|breaker|gantry|launching girder|crusher|welding set|light tower|tower light)\b/i, MACHINE],
   [/\b(welding rod|electrode|mig wire)/i, { key: "consumable", dims: [{ key: "size", label: "Size e.g. 3.15 mm" }], grades: ["6013", "7018"], gradeLabel: "Class" }],
   [/\b(tmt|rebar|sariya|saria|reinforc)/i, steel("rebar", 12, STEEL_GR)],
   [/\bshs|square (hollow|pipe|tube)/i, steel("shs", 6, HOLLOW_GR)],

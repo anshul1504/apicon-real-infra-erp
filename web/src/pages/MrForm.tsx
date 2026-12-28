@@ -10,7 +10,7 @@ import { useCtx } from "../lib/context";
 import { saveProvenance, useFormMetrics, useProvenance, useRecent, withRecent } from "../lib/autofill";
 import { MissingAsk, SourceTag, TemplateMenu, VoiceCapture } from "../components/Autofill";
 import WeightCalc, { CalcResult } from "../components/WeightCalc";
-import { MACHINE_DIMS, autoWeight, itemKind, shapeOf, sizeFromName, specText } from "../lib/itemSpec";
+import { MACHINE_DIMS, autoWeight, machineHint, itemKind, shapeOf, sizeFromName, specText } from "../lib/itemSpec";
 
 const BOARD = ["plate", "ply"]; // L×W×T kept in the length / width / thickness columns
 const TEXT_DIM = ["size", "pack", "g"];
@@ -357,7 +357,7 @@ export default function MrForm() {
                           <Form.Item key={d.key} name={[f.name, "dims", d.key]} label={d.label.replace(/ e\.g\..*/, "")} className={`c${d.span ?? 4}`}
                             rules={d.key === "cap" ? [{ required: true, message: "Capacity / size of the machine" }] : undefined}>
                             {d.choices ? <Select allowClear placeholder="Choose" options={d.choices.map((c) => ({ value: c, label: c }))} />
-                              : <Input maxLength={d.key === "work" ? 120 : 60} placeholder={d.label.includes("e.g.") ? d.label.replace(/^.* e\.g\. /, "e.g. ") : ""} />}
+                              : <Input maxLength={d.key === "work" ? 120 : 60} placeholder={d.key === "cap" ? machineHint(it?.name) : d.label.includes("e.g.") ? d.label.replace(/^.* e\.g\. /, "e.g. ") : ""} />}
                           </Form.Item>))}
                       </>}
                       {!sh && kind.key !== "machine" && kind.dims.length > 0 && <Form.Item label="Size" className="c4" extra={ln.spec && !ln.calcNote && !kind.dims.some((d) => ln.dims?.[d.key] != null) ? `Saved: ${ln.spec}` : undefined}>

@@ -69,6 +69,7 @@ export default function MrDetail() {
         actions={<Space wrap><PrintButton to={`/print/material-request/${id}`} label="PDF"/>
           {d.permissions.reserve && <Button type="primary" onClick={() => nav("/procurement/issues/new")}>Reserve / issue stock</Button>}
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
+          {!d.permissions.edit && d.permittedTransitions.includes("approve") && <Button onClick={openApprove}>Edit qty / spec</Button>}
           {d.permittedTransitions.map((t: string) => (
             <Button key={t} type={t === "approve" || t === "submit" ? "primary" : "default"} danger={t === "reject"}
               onClick={() => (t === "approve" ? openApprove() : ["return", "reject", "cancel"].includes(t) && d.status !== "draft" ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>))}
@@ -123,7 +124,7 @@ export default function MrDetail() {
           children: <><b>{e.action.replace("workflow.", "")}</b> by {e.actor} {e.role && <Tag>{e.role}</Tag>} · {dayjs(e.at).format("DD MMM YYYY HH:mm")} {e.reason && <div><i>“{e.reason}”</i></div>}</>,
         }))} />
       </Card>
-      <Modal open={!!appr} width={720} title="Approve lines" okText={`Approve ${d.lines.filter((l: any) => appr?.[l.id]?.on).length} line(s)`}
+      <Modal open={!!appr} width={760} title="Review lines — edit quantity / specification, then approve" okText={`Approve ${d.lines.filter((l: any) => appr?.[l.id]?.on).length} line(s)`}
         okButtonProps={{ disabled: !d.lines.some((l: any) => appr?.[l.id]?.on) }} onCancel={() => setAppr(null)} onOk={approveLines}>
         <Alert type="info" showIcon style={{ marginBottom: 10 }} message="Tick what you approve. For the rest choose Later (stays waiting — decide next time) or Reject, with a remark the requester sees." />
         <Table rowKey="id" size="small" pagination={false} dataSource={d.lines} columns={[

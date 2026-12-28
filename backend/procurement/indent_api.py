@@ -159,6 +159,7 @@ class IndentListOut(serializers.ModelSerializer):
     requests = serializers.SerializerMethodField()
     createdBy = serializers.SerializerMethodField()
     decision = serializers.SerializerMethodField()
+    raisedBy = serializers.SerializerMethodField()
 
     class Meta:
         model = Indent

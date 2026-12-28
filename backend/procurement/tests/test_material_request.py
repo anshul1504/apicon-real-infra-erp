@@ -171,3 +171,15 @@ def test_unit_picked_on_request_with_its_size_becomes_item_conversion(client_for
     assert UomConversion.objects.filter(item=item, from_uom=mt, to_uom=item.base_uom, factor=20).exists()
     units = {u["code"]: u["factor"] for u in next(i for i in eng.get("/api/v1/items").data if i["code"] == "CEM-OPC53")["units"]}
     assert units["MT"] == "20" and units[item.base_uom.code] == "1"
+
+
+def test_wbs_is_optional_and_books_to_general(client_for):
+    from procurement.models import MaterialRequestLine
+    eng = client_for("eng.sky")
+    p = Project.objects.get(code="SKY")
+    it = Item.objects.filter(org=p.org, is_active=True).first()
+    r = eng.post(f"/api/v1/projects/{p.pk}/material-requests", {"needBy": "2030-01-10", "lines": [{"itemId": str(it.pk), "uomId": str(it.base_uom_id), "qty": "5.000"}]},
+                 format="json", HTTP_IDEMPOTENCY_KEY="wbs-optional-1")
+    assert r.status_code == 201, r.data
+    ln = MaterialRequestLine.objects.get(request_id=r.data["id"])
+    assert ln.wbs.code == "GEN" and ln.wbs.project_id == p.pk

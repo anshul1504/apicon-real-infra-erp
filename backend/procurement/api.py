@@ -19,7 +19,7 @@ from .models import MaterialRequest
 class LineIn(serializers.Serializer):
     itemId = serializers.PrimaryKeyRelatedField(queryset=Item.objects.all(), source="item")
     uomId = serializers.PrimaryKeyRelatedField(queryset=Uom.objects.all(), source="uom")
-    wbsId = serializers.PrimaryKeyRelatedField(queryset=WbsNode.objects.all(), source="wbs")
+    wbsId = serializers.PrimaryKeyRelatedField(queryset=WbsNode.objects.all(), source="wbs", required=False, allow_null=True)  # optional: General WBS
     qty = serializers.DecimalField(max_digits=18, decimal_places=3)
     factor = serializers.DecimalField(max_digits=18, decimal_places=6, required=False, allow_null=True)  # 1 uom = factor × base unit
     length = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)

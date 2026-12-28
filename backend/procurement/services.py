@@ -11,8 +11,18 @@ from .models import MaterialRequest, MaterialRequestLine
 EDITABLE = {MaterialRequest.Status.DRAFT, MaterialRequest.Status.RETURNED}
 
 
+def general_wbs(project):
+    """WBS is optional on a request line: lines without one book to the project's "General (not allocated)" node."""
+    from projects.models import WbsNode
+    node, _ = WbsNode.objects.get_or_create(project=project, code="GEN", defaults={"name": "General (not allocated)"})
+    return node
+
+
 def _validate_lines(project, lines):
     errors = {}
+    for ln in lines:
+        if not ln.get("wbs"):
+            ln["wbs"] = general_wbs(project)
     for i, ln in enumerate(lines):
         e = []
         if ln["qty"] <= 0:

@@ -186,7 +186,7 @@ export default function MrForm() {
         const it = itemMap[l.itemId], base = it.baseUom, uomId = l.uomId || base.id, wt = weightOf(l);
         const known = uomId === base.id || (it.units ?? []).some((u: any) => u.id === uomId);
         const baseQty = !known && wt?.pieces ? inUnit(fam(String(base.code).toUpperCase()), wt) : null; // e.g. asked in NOS, stocked in KG
-        return { itemId: l.itemId, uomId: baseQty != null ? base.id : uomId, wbsId: l.wbsId,
+        return { itemId: l.itemId, uomId: baseQty != null ? base.id : uomId, wbsId: l.wbsId || null,
           ...(l.factor && baseQty == null ? { factor: Number(l.factor).toFixed(6) } : {}), ...lineSize(l),
           qty: Number(baseQty ?? l.qty).toFixed(3), remarks: l.remarks || "" };
       }),
@@ -340,8 +340,8 @@ export default function MrForm() {
                         <InputNumber min={0.000001} style={{ width: "100%" }} placeholder="e.g. 50" addonAfter={base?.code} />
                       </Form.Item>}
                       </div>
-                      <Form.Item name={[f.name, "wbsId"]} label="WBS" className="c4" rules={[{ required: true, message: "Select WBS" }]}>
-                        <Select showSearch optionFilterProp="label" placeholder="Select WBS" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
+                      <Form.Item name={[f.name, "wbsId"]} label="WBS (optional)" className="c4">
+                        <Select showSearch allowClear optionFilterProp="label" placeholder="General (not allocated)" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
                       </Form.Item>
                       {!sh && kind.dims.length > 0 && <Form.Item label="Size" className="c4" extra={ln.spec && !ln.calcNote && !kind.dims.some((d) => ln.dims?.[d.key] != null) ? `Saved: ${ln.spec}` : undefined}>
                       <Space.Compact className="mr-size">

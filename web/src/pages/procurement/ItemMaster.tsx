@@ -2,9 +2,10 @@
  *  Buttons follow the role: store keeper / buyer add & edit; store checker / procurement approver deactivate; org admin deletes. */
 import { useState } from "react";
 import dayjs from "dayjs";
-import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Select, Space, Switch, Tag, Timeline } from "antd";
+import { Alert, App, Button, Card, Descriptions, Drawer, Empty, Form, Input, Modal, Popconfirm, Radio, Segmented, Select, Space, Switch, Tag, Timeline } from "antd";
 import { Table, type BulkAction } from "../../components/DataTable";
-import { DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined } from "@ant-design/icons";
+import { CheckOutlined, CloseOutlined, DeleteOutlined, DownloadOutlined, EditOutlined, PlusOutlined, StopOutlined, UndoOutlined } from "@ant-design/icons";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, newKey } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
@@ -109,10 +110,63 @@ function ItemDetail({ id, perms, meta, onClose, onChanged }: { id?: string; perm
   </Drawer>;
 }
 
+/** New items asked from material requests: not in the catalogue until stores approve (fix name, code, category, HSN) or reject. */
+function ItemRequests({ meta, onChanged }: { meta: any; onChanged: () => void }) {
+  const { message } = App.useApp(), qc = useQueryClient();
+  const [st, setSt] = useState("pending"), [deciding, setDeciding] = useState<{ x: any; act: "approve" | "reject" }>(), [busy, setBusy] = useState(false);
+  const [form] = Form.useForm();
+  const q = useQuery({ queryKey: ["item-requests", st], queryFn: () => api<any>(`${A}/requests?status=${st}`) });
+  const open = (x: any, act: "approve" | "reject") => { setDeciding({ x, act }); form.setFieldsValue({ name: x.name, code: "", categoryId: x.categoryId ?? undefined, baseUomId: x.baseUomId, hsn: x.hsn, note: "" }); };
+  const decide = async () => {
+    if (!deciding) return;
+    const v = await form.validateFields(); setBusy(true);
+    try {
+      await api(`${A}/${deciding.x.id}/${deciding.act}`, { method: "POST", body: deciding.act === "approve" ? { name: v.name, code: v.code || "", categoryId: v.categoryId ?? null, baseUomId: v.baseUomId, hsn: v.hsn || "" } : { note: v.note } });
+      message.success(deciding.act === "approve" ? "Item approved and added to the item master" : "Item request rejected");
+      setDeciding(undefined); qc.invalidateQueries({ queryKey: ["item-requests"] }); onChanged();
+    } catch (e) { fieldErrors(e, form); message.error(errorText(e)); } finally { setBusy(false); }
+  };
+  const can = q.data?.canDecide && st === "pending";
+  return <Card className="card" title={<>New item requests {meta?.counts?.requests ? <Tag color="gold" style={{ marginLeft: 6 }}>{meta.counts.requests} waiting</Tag> : null}</>}
+    extra={<Segmented size="small" value={st} onChange={(v) => setSt(String(v))} options={[{ value: "pending", label: "Waiting" }, { value: "approved", label: "Approved" }, { value: "rejected", label: "Rejected" }]} />}>
+    <Table rowKey="id" size="small" loading={q.isLoading} dataSource={q.data?.items ?? []} pagination={{ pageSize: 10, hideOnSinglePage: true }} scroll={{ x: 760 }}
+      locale={{ emptyText: <Empty description={st === "pending" ? "No new item is waiting" : "Nothing here"} /> }}
+      columns={[
+        { title: "Item asked", dataIndex: "name", render: (v: string, x: any) => <span>{v}{st !== "pending" && <span className="text-muted"> · {x.code}</span>}</span> },
+        { title: "Unit", dataIndex: "uom", width: 70 },
+        { title: "Asked by", dataIndex: "requestedBy", width: 150, render: (v: string, x: any) => <span>{v}<br /><small className="text-muted">{dayjs(x.requestedAt).format("DD MMM, HH:mm")}</small></span> },
+        { title: "Used in", dataIndex: "usedIn", width: 170, render: (v: string[]) => v?.length ? v.join(", ") : "—" },
+        ...(st !== "pending" ? [{ title: "Decided", dataIndex: "decidedBy", width: 170, render: (v: string, x: any) => <span>{v}<br /><small className="text-muted">{x.decidedAt ? dayjs(x.decidedAt).format("DD MMM") : ""}{x.approval === "rejected" && x.note ? ` · ${x.note}` : ""}</small></span> }] : []),
+        ...(can ? [{ title: "", width: 190, render: (_: any, x: any) => <Space>
+          <Button size="small" type="primary" icon={<CheckOutlined />} onClick={() => open(x, "approve")}>Approve</Button>
+          <Button size="small" danger icon={<CloseOutlined />} onClick={() => open(x, "reject")}>Reject</Button></Space> }] : []),
+      ]} />
+    <Modal open={!!deciding} title={deciding?.act === "approve" ? `Approve item — ${deciding?.x.name}` : `Reject item — ${deciding?.x.name}`} onCancel={() => setDeciding(undefined)}
+      onOk={decide} confirmLoading={busy} okText={deciding?.act === "approve" ? "Approve & add to master" : "Reject"} okButtonProps={{ danger: deciding?.act === "reject" }} destroyOnClose>
+      <Form form={form} layout="vertical">
+        {deciding?.act === "approve" ? <>
+          <Alert type="info" showIcon style={{ marginBottom: 12 }} message="Check the name first — if this item already exists, reject it and say which item to use." />
+          <Form.Item name="name" label="Item name" rules={[{ required: true, message: "Required" }]}><Input maxLength={200} /></Form.Item>
+          <Space.Compact block>
+            <Form.Item name="categoryId" label="Category" style={{ width: "50%" }}><Select allowClear options={(meta?.categories ?? []).map((c: any) => ({ value: c.value, label: c.label }))} /></Form.Item>
+            <Form.Item name="baseUomId" label="Unit" style={{ width: "50%" }} rules={[{ required: true, message: "Choose" }]}><Select showSearch optionFilterProp="label" options={meta?.uoms ?? []} /></Form.Item>
+          </Space.Compact>
+          <Space.Compact block>
+            <Form.Item name="hsn" label="HSN" style={{ width: "50%" }} rules={[{ pattern: /^\s*(\d\s*){4,8}$/, message: "4–8 digits" }]}><Input inputMode="numeric" maxLength={10} /></Form.Item>
+            <Form.Item name="code" label="Code" style={{ width: "50%" }} extra="Blank = next code of the category"><Input maxLength={30} placeholder="Auto" /></Form.Item>
+          </Space.Compact>
+        </> : <Form.Item name="note" label="Reason (the requester sees it)" rules={[{ required: true, message: "Write why" }]}>
+          <Input.TextArea rows={3} maxLength={300} placeholder="e.g. Already in the master as ISA 50X50X6 — use that" /></Form.Item>}
+      </Form>
+    </Modal>
+  </Card>;
+}
+
 export default function ItemMaster() {
   const { message } = App.useApp(), qc = useQueryClient();
   const [status, setStatus] = useState("active"), [cat, setCat] = useState<string>(), [uom, setUom] = useState<string>(), [hsn, setHsn] = useState<string>(), [text, setText] = useState("");
   const [adding, setAdding] = useState(false), [open, setOpen] = useState<string>();
+  const [params] = useSearchParams(), showReq = params.get("tab") === "requests";
   const qs = new URLSearchParams({ status, ...(cat ? { category: cat } : {}), ...(uom ? { uom } : {}), ...(hsn ? { hsn } : {}), ...(text.trim() ? { search: text.trim() } : {}) }).toString();
   const r = useQuery({ queryKey: ["item-master-list", qs], queryFn: () => api<any>(`${A}?${qs}`), placeholderData: (p) => p });
   const meta = r.data, perms = meta?.permissions ?? {};
@@ -160,7 +214,9 @@ export default function ItemMaster() {
       ...(meta?.categories ?? []).slice(0, 4).map((c: any) => ({ label: c.label, value: c.count, hint: "active items", tone: c.label === "Civil" ? "amber" as const : "green" as const, onClick: () => setCat(c.value) })),
       { label: "HSN missing", value: meta?.counts.noHsn ?? 0, hint: "needed on GST invoices", tone: meta?.counts.noHsn ? "amber" as const : "slate" as const, onClick: () => { setStatus("active"); setHsn("missing"); } },
       { label: "Inactive", value: meta?.counts.inactive ?? 0, hint: "kept for old records", tone: "slate", onClick: () => setStatus("inactive") },
+      ...(meta?.counts.requests ? [{ label: "New item requests", value: meta.counts.requests, hint: "waiting for approval", tone: "amber" as const }] : []),
     ]} />
+    {(showReq || (meta?.counts?.requests ?? 0) > 0) && <ItemRequests meta={meta} onChanged={refresh} />}
     <Card className="card register-card">
       <RegisterToolbar title="Items" count={meta?.items.length ?? 0} text={text} onSearch={setText} onRefresh={() => r.refetch()} loading={r.isFetching}>
         <div className="filter-bar">

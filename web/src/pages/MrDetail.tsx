@@ -63,7 +63,8 @@ export default function MrDetail() {
       <Card className="card" title="Lines">
         <Table rowKey="id" pagination={false} dataSource={d.lines} scroll={{ x: 700 }} columns={[
           { title: "#", dataIndex: "lineNo", width: 40 },
-          { title: "Item", render: (_, l: any) => `${l.item.code} — ${l.item.name}` },
+          { title: "Item", render: (_, l: any) => <>{l.item.code} — {l.item.name}{l.item.approval === "pending" && <Tag color="gold" style={{ marginLeft: 6 }}>New item · awaiting stores</Tag>}{l.item.approval === "rejected" && <Tag color="red" style={{ marginLeft: 6 }}>Item rejected — change it</Tag>}</> },
+          { title: "Type", dataIndex: "usage", render: (v: string) => v === "consumable" ? "Consumable" : v === "non_consumable" ? "Non-consumable" : "" },
           { title: "WBS", render: (_, l: any) => `${l.wbs.code} ${l.wbs.name}` },
           { title: "Requested", render: (_, l: any) => `${Number(l.qty)} ${l.uom}` },
           { title: "Size", render: (_, l: any) => l.spec || ([l.length, l.width, l.thickness].some((x) => x != null) ? `${[l.length, l.width, l.thickness].map((x) => x != null ? Number(x) : "–").join(" × ")} mm` : "") },

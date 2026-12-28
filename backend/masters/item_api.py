@@ -14,6 +14,7 @@ from decimal import Decimal
 from django.db import transaction
 from django.db.models import Count, Q
 from django.http import Http404
+from django.utils import timezone
 from django.utils.functional import cached_property
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
@@ -105,7 +106,7 @@ class ItemMasterViewSet(viewsets.ViewSet):
     def list(self, request):
         self.need('list')
         q = request.query_params
-        qs = Item.objects.filter(org=request.user.org).select_related('category', 'base_uom')
+        qs = Item.objects.filter(org=request.user.org, approval='approved').select_related('category', 'base_uom')
         st = q.get('status', 'active')
         if st == 'active': qs = qs.filter(is_active=True)
         elif st == 'inactive': qs = qs.filter(is_active=False)
@@ -120,15 +121,80 @@ class ItemMasterViewSet(viewsets.ViewSet):
             return csv_response('item-master', ['Code', 'Name', 'Category', 'Unit', 'HSN', 'Lot tracked', 'Active'],
                                 [[o.code, o.name, o.category.name if o.category_id else '', o.base_uom.code, o.hsn_code, 'Yes' if o.lot_tracked else 'No',
                                   'Yes' if o.is_active else 'No'] for o in qs])
-        base = Item.objects.filter(org=request.user.org)
+        base = Item.objects.filter(org=request.user.org, approval='approved')
         cats = ItemCategory.objects.filter(org=request.user.org, is_active=True).annotate(n=Count('item', filter=Q(item__is_active=True))).order_by('name')
         return Response({'items': [self.out(o) for o in qs[:3000]], 'permissions': self.perms(),
                          'counts': {'active': base.filter(is_active=True).count(), 'inactive': base.filter(is_active=False).count(),
-                                    'noHsn': base.filter(is_active=True, hsn_code='').count()},
+                                    'noHsn': base.filter(is_active=True, hsn_code='').count(),
+                                    'requests': Item.objects.filter(org=request.user.org, approval='pending').count()},
                          'categories': [{'value': str(c.pk), 'label': c.name, 'code': c.code, 'count': c.n} for c in cats],
                          'uoms': [{'value': str(u.pk), 'label': f'{u.code} — {u.name}', 'code': u.code} for u in Uom.objects.filter(org=request.user.org, is_active=True).order_by('code')]})
 
     def retrieve(self, request, pk=None): return Response(self.out(self._get(pk), full=True))
+
+    # ---- new item requests (asked from a material request; not in the catalogue until approved) -------------------
+    def may_decide(self): return self.may('create') or self.may('deactivate')
+
+    @action(detail=False, methods=['get'], url_path='requests')
+    def requests(self, request):
+        self.need('list')
+        from procurement.models import MaterialRequestLine
+        st = request.query_params.get('status', 'pending')
+        qs = (Item.objects.filter(org=request.user.org, approval=st if st in ('pending', 'approved', 'rejected') else 'pending')
+              .exclude(requested_by__isnull=True).select_related('base_uom', 'category', 'requested_by', 'decided_by').order_by('-created_at')[:500])
+        used = {}
+        for ln in MaterialRequestLine.objects.filter(item__in=list(qs)).select_related('request'):
+            used.setdefault(ln.item_id, set()).add(ln.request.document_no or 'Draft')
+        return Response({'canDecide': self.may_decide(), 'items': [{
+            **self.out(o), 'approval': o.approval, 'note': o.request_note, 'requestedBy': _who(o.requested_by), 'requestedById': str(o.requested_by_id),
+            'requestedAt': o.created_at, 'decidedBy': _who(o.decided_by), 'decidedAt': o.decided_at, 'usedIn': sorted(used.get(o.pk, []))} for o in qs]})
+
+    def _pending(self, pk):
+        if not self.may_decide(): raise Forbidden('Your role cannot approve item requests')
+        o = Item.objects.select_for_update(of=('self',)).select_related('base_uom').filter(org=self.request.user.org, pk=pk, approval='pending').first()
+        if not o: raise DomainError('This item request is already decided', code='INVALID_TRANSITION', status=409)
+        if o.requested_by_id == self.request.user.pk and not self.may('administer'):
+            raise Forbidden('You cannot approve your own item request')
+        return o
+
+    def _tell(self, o, title, body):
+        from notify.services import _add
+        if o.requested_by_id:
+            _add(o.requested_by, f'item-req-done:{o.pk}', 'approval', title, body, '/procurement/material-requests', 'info')
+
+    @action(detail=True, methods=['post'], url_path='approve')
+    @transaction.atomic
+    def approve(self, request, pk=None):
+        """Stores check / correct name, unit, category, HSN and code, then the item joins the catalogue."""
+        o = self._pending(pk)
+        v = request.data
+        s = ItemIn(data={'name': v.get('name', o.name), 'categoryId': v.get('categoryId', str(o.category_id) if o.category_id else None),
+                         'baseUomId': v.get('baseUomId', str(o.base_uom_id)), 'hsn': v.get('hsn', o.hsn_code), 'code': v.get('code', '')})
+        s.is_valid(raise_exception=True)
+        d = self._clean(s.validated_data, o)
+        if d['base_uom'].pk != o.base_uom_id and self.usage(o):
+            raise DomainError('The unit cannot change: a request already uses this item in its unit', field_errors={'baseUomId': ['Keep the requested unit']})
+        d['code'] = d['code'] or (o.code if not o.code.startswith('NEW-') else self._next_code(d['category']))
+        before = {'code': o.code, 'name': o.name}
+        for k, x in d.items(): setattr(o, k, x)
+        o.approval, o.is_active, o.decided_by, o.decided_at = 'approved', True, request.user, timezone.now()
+        o.save()
+        audit('item.request_approved', o, actor=request.user, org_id=o.org_id, object_type='masters.item', object_id=str(o.pk),
+              data={'before': before, 'code': o.code, 'name': o.name})
+        self._tell(o, f'Item approved — {o.code}', f'{o.name} is now in the item master as {o.code}.')
+        return Response(self.out(o))
+
+    @action(detail=True, methods=['post'], url_path='reject')
+    @transaction.atomic
+    def reject(self, request, pk=None):
+        o = self._pending(pk)
+        note = str(request.data.get('note', '')).strip()
+        if not note: raise DomainError('Say why it is rejected (e.g. use existing item ISA 50X50X6)', field_errors={'note': ['Required']})
+        o.approval, o.is_active, o.decided_by, o.decided_at, o.request_note = 'rejected', False, request.user, timezone.now(), note[:300]
+        o.save()
+        audit('item.request_rejected', o, actor=request.user, org_id=o.org_id, object_type='masters.item', object_id=str(o.pk), reason=note)
+        self._tell(o, f'Item request rejected — {o.name}', f'{note}. Change the item on your material request.')
+        return Response({'ok': True})
 
     # ---- create / edit -------------------------------------------------------------------------------------------
     def _clean(self, v, o=None):

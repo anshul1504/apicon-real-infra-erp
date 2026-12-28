@@ -27,7 +27,12 @@ class ItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Item
-        fields = ["id", "code", "name", "category", "baseUom", "units", "hsn_code", "is_active"]
+        fields = ["id", "code", "name", "category", "baseUom", "units", "hsn_code", "is_active", "approval", "requestedBy"]
+
+    requestedBy = serializers.SerializerMethodField()
+
+    def get_requestedBy(self, obj):
+        return str(obj.requested_by_id) if obj.requested_by_id else None
 
     def get_units(self, obj):
         """Units this item can be requested in: base (factor 1) + active conversions to the base unit."""
@@ -102,8 +107,9 @@ class ItemViewSet(_org_scoped(Item, "item")):
 
     @action(detail=False, methods=["post"], url_path="quick")
     def quick(self, request):
-        """Add a missing item while raising a material request: anyone who can draft a request (or add items) may do it.
-        Code is given by the server (NEW-00001…); a same-name item is returned instead of a duplicate."""
+        """Ask for a missing item while raising a material request. It is NOT added to the catalogue: it waits as a pending
+        item (code NEW-00001…) that only the requester can use, until stores approve it in Item master → New item requests.
+        A same-name catalogue or pending item is returned instead of a duplicate."""
         g = self.authz.grants
         if not (self.authz.has_any_role("SUPER_ADMIN") or any(r == "item" and a in ("create", "administer") for (_ro, r, a) in g)
                 or any(r == "material_request" and a == "create_draft" for (_ro, r, a) in g)):
@@ -118,16 +124,35 @@ class ItemViewSet(_org_scoped(Item, "item")):
         if request.data.get("category"):
             cat = ItemCategory.objects.filter(org_id=org, name__iexact=str(request.data["category"]).strip()).first()
         if errs: raise DomainError("Check the item", field_errors=errs)
-        same = Item.objects.filter(org_id=org, name__iexact=name).select_related("base_uom", "category").first()
+        same = Item.objects.filter(org_id=org, name__iexact=name).exclude(approval="rejected").select_related("base_uom", "category").first()
+        if same and same.approval == "pending" and same.requested_by_id != request.user.pk:
+            raise DomainError(f"{same.name} is already asked for and waits for stores approval.")
         if same:
             return Response({**ItemSerializer(same, context={"request": request}).data, "existing": True})
         with transaction.atomic():
             last = (Item.objects.select_for_update().filter(org_id=org, code__regex=r"^NEW-[0-9]+$")
                     .values_list("code", flat=True))
             n = max([int(c[4:]) for c in last] or [0]) + 1
-            it = Item.objects.create(org_id=org, code=f"NEW-{n:05d}", name=name, base_uom=uom, category=cat)
-            audit("item.quick_add", it, actor=request.user, data={"name": name, "uom": uom.code})
+            it = Item.objects.create(org_id=org, code=f"NEW-{n:05d}", name=name, base_uom=uom, category=cat, is_active=False,
+                                     approval="pending", requested_by=request.user, request_note=str(request.data.get("note", ""))[:300])
+            audit("item.requested", it, actor=request.user, data={"name": name, "uom": uom.code})
+            notify_item_approvers(it, request.user)
         return Response({**ItemSerializer(it, context={"request": request}).data, "existing": False}, status=201)
+
+
+ITEM_APPROVER_ROLES = ("STORE_KEEPER", "PROCUREMENT_BUYER", "STORE_CHECKER", "PROCUREMENT_APPROVER", "ORG_ADMIN")
+
+
+def notify_item_approvers(it, requester):
+    """Stores / procurement people who keep the item master get a bell notice for the new item request."""
+    from iam.models import RoleAssignment
+    from notify.services import _add
+    users = {ra.user for ra in RoleAssignment.objects.filter(RoleAssignment.active_q(), org_id=it.org_id, role_id__in=ITEM_APPROVER_ROLES, user__is_active=True)
+             .select_related("user") if ra.user_id != requester.pk}
+    who = requester.get_full_name() or requester.username
+    for u in users:
+        _add(u, f"item-req:{it.pk}:{u.pk}", "approval", f"New item request — {it.name}", f"{who} asked for {it.name} ({it.base_uom.code}). Approve or reject it.",
+             "/procurement/items?tab=requests", "warning")
 
 
 class UomViewSet(_org_scoped(Uom, "uom")):

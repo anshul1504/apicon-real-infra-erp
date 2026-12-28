@@ -110,8 +110,15 @@ Path: Procurement & Stores → [Material Requests](/procurement/material-request
    Steel weight auto-calculates from the size typed (mild steel 7850 kg/m³) and fills the quantity in the item's unit
    (kg, MT, nos or m). The **Calc** button opens a weight calculator (round, square, flat, hex, pipe, tube, angle, channel,
    beam, plate; MS/SS/aluminium/copper/brass) → "Use in request".
-   Item not in the list? In the item search choose **Add "…" as new item** → name + unit → it gets code NEW-00001…
-   (same name already there is reused). Stores fix category/HSN later in Item master.
+   Item not in the list? In the item search choose **Add "…" as new item** → name + unit → **Send for approval**. It does NOT go
+   into the item master: it waits as a new item request (code NEW-00001…) that only you can use on your request (tag
+   "Awaiting stores approval"). Store keeper / buyer / store checker / procurement approver get a bell notice and decide in
+   [Item master](/procurement/items?tab=requests) → New item requests: Approve (fix name, unit, category, HSN, code — it then
+   joins the master with a proper code) or Reject with a reason (you must change that line). The material request cannot be
+   approved until its new items are approved. Nobody approves their own item request.
+   WBS on a line is optional — left blank it books to the project's "General (not allocated)" WBS.
+   "Consumable?" on each line: Consumable (used up) or Non-consumable (returnable); steel, cement and other materials default
+   to Consumable.
 4. Save draft → open it → Submit. The request number (e.g. MR/APC/2026-27/00001) is given on save.
 Who can raise: Site engineers (and roles with material_request create rights) on their assigned projects.
 

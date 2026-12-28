@@ -357,6 +357,7 @@ kbd { font-family: inherit; font-size: 10.5px; font-weight: 500; color: var(--bs
 .mr-item .ant-form-item-extra { min-height: 0; }
 .mr-acts { flex: none; display: flex; gap: 4px; }
 .mr-meta { display: flex; flex-wrap: wrap; gap: 4px 14px; padding: 0 12px 8px 48px; font-size: 12px; color: #888C97; margin-top: -4px; }
+.mr-meta .tag.warn { color: #8A5A00; background: #FFF4DB; }
 .mr-meta .tag { color: #465AA3; background: #EEF1F9; border-radius: 4px; padding: 0 6px; text-transform: capitalize; }
 .mr-line-body { border-top: 1px dashed var(--bs-border, #E9EDF5); padding: 12px 12px 0 48px; }
 .mr-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 0 12px; }

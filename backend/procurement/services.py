@@ -30,7 +30,9 @@ def _validate_lines(project, lines):
         item = ln["item"]
         if item.org_id != project.org_id or ln["uom"].org_id != project.org_id:
             e.append("Item and UOM must belong to the project organisation")
-        if not item.is_active:
+        if item.approval == "rejected":
+            e.append(f"Item request {item.name} was rejected by stores — choose another item")
+        elif not item.is_active and item.approval != "pending":  # a pending new item may be used until stores decide
             e.append("Item is inactive")
         wbs = ln["wbs"]
         if wbs.project_id != project.pk or not wbs.is_active:
@@ -56,7 +58,7 @@ def _write_lines(mr, lines):
     mr.lines.all().delete()
     for i, ln in enumerate(lines, start=1):
         MaterialRequestLine.objects.create(request=mr, line_no=i, item=ln["item"], uom=ln["uom"], wbs=ln["wbs"],
-                                           qty=ln["qty"], remarks=ln.get("remarks", ""), grade=ln.get("grade", ""), spec=ln.get("spec", ""),
+                                           qty=ln["qty"], remarks=ln.get("remarks", ""), grade=ln.get("grade", ""), spec=ln.get("spec", ""), usage=ln.get("usage", ""),
                                            length=ln.get("length"), width=ln.get("width"), thickness=ln.get("thickness"))
 
 
@@ -111,6 +113,10 @@ def transition(user, mr, action, expected_version, note="", authz=None):
     elif action in ("approve", "return", "reject"):
         if mr.status != S.IN_REVIEW:
             raise DomainError("Request is not in review", code="INVALID_TRANSITION", status=409)
+        waiting = [ln.item for ln in mr.lines.select_related("item") if ln.item.approval != "approved"]
+        if action == "approve" and waiting:
+            raise DomainError("New item waits for stores approval: " + ", ".join(sorted({i.name for i in waiting}))
+                              + " (Item master → New item requests). Approve after that, or return the request.", code="ITEM_NOT_APPROVED", status=409)
         outcome = engine.decide(mr, user, action, note, authz=authz)
         if outcome == "approved":
             mr.status = S.APPROVED

@@ -27,6 +27,7 @@ class LineIn(serializers.Serializer):
     thickness = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     grade = serializers.CharField(max_length=60, required=False, allow_blank=True)
     spec = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    usage = serializers.ChoiceField(choices=["consumable", "non_consumable", ""], required=False, allow_blank=True)
     remarks = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 
@@ -71,10 +72,11 @@ class LineOut(serializers.Serializer):
     thickness = serializers.DecimalField(max_digits=12, decimal_places=2)
     grade = serializers.CharField()
     spec = serializers.CharField()
+    usage = serializers.CharField()
     remarks = serializers.CharField()
 
     def get_item(self, o):
-        return {"id": str(o.item_id), "code": o.item.code, "name": o.item.name}
+        return {"id": str(o.item_id), "code": o.item.code, "name": o.item.name, "approval": o.item.approval}
 
     def get_wbs(self, o):
         return {"id": str(o.wbs_id), "code": o.wbs.code, "name": o.wbs.name}

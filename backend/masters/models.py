@@ -54,6 +54,12 @@ class Item(MasterBase):
     hsn_code = models.CharField(max_length=10, blank=True)
     lot_tracked = models.BooleanField(default=False)
     is_active = models.BooleanField(default=True)
+    # New item asked from a material request: stays out of the catalogue until stores approve it.
+    approval = models.CharField(max_length=10, default="approved", choices=[("approved", "Approved"), ("pending", "Pending"), ("rejected", "Rejected")])
+    requested_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    request_note = models.CharField(max_length=300, blank=True)
+    decided_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = [("org", "code")]

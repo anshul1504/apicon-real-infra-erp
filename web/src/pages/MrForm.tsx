@@ -64,7 +64,8 @@ export default function MrForm() {
       lines: (form.getFieldValue("lines") ?? [{}]).map((l: any) => ({ ...l, wbsId: undefined })) }); // WBS belongs to the project
   };
   const wbs = useQuery({ queryKey: ["wbs", recordProject?.id], enabled: !!recordProject, queryFn: () => api<any[]>(`/wbs?project=${recordProject!.id}`) });
-  const itemMap = useMemo(() => Object.fromEntries((items.data ?? []).filter(i => i.is_active).map((i) => [i.id, i])), [items.data]);
+  const usable = (i: any) => i.is_active || (i.approval === "pending" && i.requestedBy === me?.id); // my new item waits for stores but can be used
+  const itemMap = useMemo(() => Object.fromEntries((items.data ?? []).filter(usable).map((i) => [i.id, i])), [items.data, me?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const lines = Form.useWatch("lines", form) ?? [];
   const needBy = Form.useWatch("needBy", form), purpose = Form.useWatch("purpose", form);
   const prov = useProvenance(); // AUTO-01 where each value came from
@@ -89,7 +90,7 @@ export default function MrForm() {
   useEffect(() => {
     const d = existing.data;
     if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
-      lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, grade: l.grade || undefined, spec: l.spec || "",
+      lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, grade: l.grade || undefined, spec: l.spec || "", usage: l.usage || undefined,
         dims: { l: l.length != null ? Number(l.length) : undefined, w: l.width != null ? Number(l.width) : undefined, t: l.thickness != null ? Number(l.thickness) : undefined },
         wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
   }, [existing.data]);
@@ -151,6 +152,7 @@ export default function MrForm() {
     const it = itemMap[itemId] ?? (qc.getQueryData<any[]>(["items"]) ?? []).find((x) => x.id === itemId), k = itemKind(it);
     const l = form.getFieldValue(["lines", name]) ?? {};
     form.setFieldValue(["lines", name], { ...l, itemId, uomId: it?.baseUom?.id, factor: undefined, grade: undefined, calcNote: undefined, spec: "", qty: undefined,
+      usage: k.key !== "general" ? "consumable" : undefined,
       dims: k.shape ? { ...sizeFromName(k, it?.name), ...(k.len ? { len: k.len } : {}) } : {} });
   };
 
@@ -162,7 +164,7 @@ export default function MrForm() {
       qc.setQueryData(["items"], (old: any[] | undefined) => (old ?? []).some((x) => x.id === it.id) ? old : [...(old ?? []), it]);
       const l = form.getFieldValue(["lines", newItem.line]) ?? {};
       itemMap[it.id] = it; void l; pickItem(newItem.line, it.id);
-      message.success(it.existing ? `Already in the list: ${it.code} — ${it.name}` : `Item added: ${it.code} — ${it.name}`);
+      message.success(it.existing ? `Already there: ${it.code} — ${it.name}` : `Sent to stores for approval: ${it.name}. You can use it on this request now.`);
       setNewItem(null);
     } catch (e) { message.error(errorText(e)); } finally { setAddingItem(false); }
   };
@@ -188,7 +190,7 @@ export default function MrForm() {
         const baseQty = !known && wt?.pieces ? inUnit(fam(String(base.code).toUpperCase()), wt) : null; // e.g. asked in NOS, stocked in KG
         return { itemId: l.itemId, uomId: baseQty != null ? base.id : uomId, wbsId: l.wbsId || null,
           ...(l.factor && baseQty == null ? { factor: Number(l.factor).toFixed(6) } : {}), ...lineSize(l),
-          qty: Number(baseQty ?? l.qty).toFixed(3), remarks: l.remarks || "" };
+          qty: Number(baseQty ?? l.qty).toFixed(3), usage: l.usage || "", remarks: l.remarks || "" };
       }),
     };
     try {
@@ -278,7 +280,7 @@ export default function MrForm() {
                   const kind = itemKind(it), ln = lines[f.name] ?? {}, sh = shapeOf(kind.shape), w = sh ? autoWeight(kind, ln.dims) : null;
                   const steelConv = !!(sh && fam(uomCode(unitId)) && fam((base?.code ?? "").toUpperCase())); // steel: weight converts units itself
                   const files = lineFiles[f.key] ?? [];
-                  const used = 8 + (!sh && kind.dims.length ? 4 : 0) + (kind.grades.length || kind.gradeLabel ? 4 : 0), remarkSpan = used % 12 ? 12 - (used % 12) : 12;
+                  const used = 12 + (!sh && kind.dims.length ? 4 : 0) + (kind.grades.length || kind.gradeLabel ? 4 : 0), remarkSpan = used % 12 ? 12 - (used % 12) : 12;
                   return (
                     <div className={`mr-line${it ? " on" : ""}`} key={f.key}>
                       <div className="mr-line-head">
@@ -292,7 +294,7 @@ export default function MrForm() {
                               onClick={() => setNewItem({ line: f.name, name: itemSearch.trim() })}>
                               {itemSearch.trim() ? `Add "${itemSearch.trim()}" as new item` : "Item not in list? Add new item"}</Button></>)}
                           onChange={(v: string) => pickItem(f.name, v)}
-                          options={withRecent((items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` })), recentItems.items)} />
+                          options={withRecent((items.data ?? []).filter(usable).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}${i.is_active ? "" : " · awaiting stores approval"}` })), recentItems.items)} />
                         </Form.Item>
                         <div className="mr-acts">
                           {sh && <Tooltip title="Weight calculator"><Button icon={<CalculatorOutlined />} onClick={() => setCalcFor(f.name)} /></Tooltip>}
@@ -305,7 +307,7 @@ export default function MrForm() {
                         </div>
                       </div>
                       {it && <div className="mr-meta">
-                        <span>{it.code}</span><span>Stock unit {base?.code}</span>{sh && <span className="tag">{sh.label}</span>}{!sh && kind.key !== "general" && <span className="tag">{kind.key}</span>}
+                        <span>{it.code}</span><span>Stock unit {base?.code}</span>{!it.is_active && <span className="tag warn">Awaiting stores approval</span>}{sh && <span className="tag">{sh.label}</span>}{!sh && kind.key !== "general" && <span className="tag">{kind.key}</span>}
                         {files.length > 0 && <span><PaperClipOutlined /> {files.map((x) => x.name).join(", ")}</span>}
                       </div>}
                       <div className="mr-line-body" style={{ display: it ? undefined : "none" }}>
@@ -356,6 +358,9 @@ export default function MrForm() {
                       {(kind.grades.length > 0 || kind.gradeLabel) && <Form.Item name={[f.name, "grade"]} label={kind.gradeLabel ?? "Grade"} className="c4">
                         <AutoComplete allowClear placeholder={kind.grades[0] ? `e.g. ${kind.grades[0]}` : "Type"} options={kind.grades.map((g) => ({ value: g }))} filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
                       </Form.Item>}
+                      <Form.Item name={[f.name, "usage"]} label="Consumable?" className="c4">
+                        <Select allowClear placeholder="Choose" options={[{ value: "consumable", label: "Consumable (used up)" }, { value: "non_consumable", label: "Non-consumable (returnable)" }]} />
+                      </Form.Item>
                       <Form.Item name={[f.name, "remarks"]} label="Remarks" className={`c${remarkSpan}`}><Input maxLength={200} placeholder="Optional" /></Form.Item>
                       <Form.Item name={[f.name, "calcNote"]} hidden><Input /></Form.Item>
                       <Form.Item name={[f.name, "spec"]} hidden><Input /></Form.Item>
@@ -394,14 +399,14 @@ export default function MrForm() {
         </aside>
         </div>
 
-        <Modal open={!!newItem} title="Add new item" okText="Add item" onOk={addItem} confirmLoading={addingItem} onCancel={() => setNewItem(null)}
+        <Modal open={!!newItem} title="Request a new item" okText="Send for approval" onOk={addItem} confirmLoading={addingItem} onCancel={() => setNewItem(null)}
           okButtonProps={{ disabled: !newItem?.name?.trim() || !newItem?.uomId }} destroyOnClose>
           <Form layout="vertical" component="div">
             <Form.Item label="Item name" required><Input autoFocus value={newItem?.name} maxLength={200} placeholder="e.g. MS chequered plate 6 mm"
               onChange={(e) => setNewItem((n) => n && { ...n, name: e.target.value })} /></Form.Item>
             <Form.Item label="Unit" required style={{ marginBottom: 4 }}><Select showSearch optionFilterProp="label" placeholder="Choose unit" value={newItem?.uomId}
               onChange={(v) => setNewItem((n) => n && { ...n, uomId: v })} options={(uoms.data ?? []).map((u) => ({ value: u.id, label: `${u.code} — ${u.name}` }))} /></Form.Item>
-            <div style={{ color: "#888C97", fontSize: 12 }}>Code is given automatically (NEW-…). Stores can fix the category and HSN later in Item master.</div>
+            <div style={{ color: "#888C97", fontSize: 12 }}>It goes to stores for approval; it joins the item master only after they approve it (they set the code, category and HSN). You can use it on this request now — the request is approved after the item.</div>
           </Form>
         </Modal>
         <WeightCalc open={calcFor != null} shape={calcFor != null ? itemKind(itemMap[lines[calcFor]?.itemId]).shape : undefined}

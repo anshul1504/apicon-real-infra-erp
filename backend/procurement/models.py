@@ -49,6 +49,7 @@ class MaterialRequestLine(models.Model):
     width = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     thickness = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     grade = models.CharField(max_length=60, blank=True)
+    usage = models.CharField(max_length=16, blank=True, choices=[("consumable", "Consumable"), ("non_consumable", "Non-consumable / returnable")])
     spec = models.CharField(max_length=300, blank=True)  # item-based size text, e.g. "Ø16 mm × 12 m · 20 pcs ≈ 379 kg"
     remarks = models.CharField(max_length=200, blank=True)
 

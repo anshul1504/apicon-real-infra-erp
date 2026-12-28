@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, AutoComplete, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Tooltip, Upload } from "antd";
-import { DeleteOutlined, PaperClipOutlined, PlusOutlined } from "@ant-design/icons";
+import { CalculatorOutlined, DeleteOutlined, PaperClipOutlined, PlusOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -9,10 +9,12 @@ import { api, errorText, newKey } from "../lib/api";
 import { useCtx } from "../lib/context";
 import { saveProvenance, useFormMetrics, useProvenance, useRecent, withRecent } from "../lib/autofill";
 import { MissingAsk, SourceTag, TemplateMenu, VoiceCapture } from "../components/Autofill";
+import WeightCalc, { CalcResult } from "../components/WeightCalc";
+import { itemKind, specText } from "../lib/itemSpec";
 
-// Common grades on bridge work: concrete (IS 456), rebar (IS 1786), structural steel (IS 2062), cement (IS 269).
-const GRADES = ["M15", "M20", "M25", "M30", "M35", "M40", "M45", "M50", "M60", "Fe 415", "Fe 500", "Fe 500D", "Fe 550D", "Fe 600",
-  "E250 (IS 2062)", "E350 (IS 2062)", "OPC 43", "OPC 53", "PPC", "PSC", "Grade I", "Grade II"];
+const BOARD = ["plate", "ply"]; // L×W×T kept in the length / width / thickness columns
+const TEXT_DIM = ["size", "pack", "g"]; // free-text sizes (ISMB 300, M20×100, 20 L)
+
 
 export default function MrForm() {
   const { id } = useParams();
@@ -38,6 +40,7 @@ export default function MrForm() {
   const projects = useMemo(() => entities.flatMap((e) => e.projects.map((p) => ({ ...p, entityCode: e.code }))), [entities]);
   const fieldsKeys = useRef<number[]>([]);
   const [triedSave, setTriedSave] = useState(false);
+  const [calcFor, setCalcFor] = useState<number | null>(null); // line whose weight calculator is open
   const [lineFiles, setLineFiles] = useState<Record<number, File[]>>({}); // per item line, uploaded to the request on save
   const pid = Form.useWatch("projectId", form), sid = Form.useWatch("siteId", form);
   const picked = projects.find((p) => p.id === (id ? existing.data?.project?.id : pid));
@@ -82,14 +85,42 @@ export default function MrForm() {
   useEffect(() => {
     const d = existing.data;
     if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
-      lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, grade: l.grade || undefined,
-        length: l.length != null ? Number(l.length) : undefined, width: l.width != null ? Number(l.width) : undefined, thickness: l.thickness != null ? Number(l.thickness) : undefined, wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
+      lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, grade: l.grade || undefined, spec: l.spec || "",
+        dims: { l: l.length != null ? Number(l.length) : undefined, w: l.width != null ? Number(l.width) : undefined, t: l.thickness != null ? Number(l.thickness) : undefined },
+        wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
   }, [existing.data]);
   useEffect(() => {
     const f = draft.data?.fields;
     if (f && !initialized.current) { initialized.current = true; const v = { needBy: f.needBy ? dayjs(f.needBy) : dayjs().add(3, "day"), purpose: f.purpose,
       lines: (f.lines ?? []).map((l: any) => ({ itemId: l.itemId, wbsId: l.wbsId, qty: Number(l.qty), remarks: l.remarks })) }; form.setFieldsValue(v); prov.mark(v, "assistant", draft.data?.id); }
   }, [draft.data]);
+
+  // Only the size fields that fit the item are sent; the readable size text is saved with the line.
+  const lineSize = (l: any) => {
+    const k = itemKind(itemMap[l.itemId]), d = l.dims ?? {};
+    const board = BOARD.includes(k.key) ? Object.fromEntries([["length", d.l], ["width", d.w], ["thickness", d.t]]
+      .filter(([, x]) => x != null && x !== "").map(([n, x]) => [n, Number(x).toFixed(2)])) : {};
+    const typed = k.dims.some((x) => d[x.key] != null && d[x.key] !== "");
+    return { ...board, grade: k.grades.length || k.gradeLabel ? l.grade || "" : "", spec: typed || l.calcNote ? specText(k, d, l.calcNote) : (l.spec || "") };
+  };
+  // Calculator result → size fields + quantity in the item's unit (kg / MT / nos / m).
+  const applyCalc = (name: number, r: CalcResult) => {
+    const l = form.getFieldValue(["lines", name]) ?? {}, it = itemMap[l.itemId], k = itemKind(it);
+    const dims: any = { ...(l.dims ?? {}) };
+    for (const d of k.dims) {
+      if (d.key === "len") dims.len = r.lengthM; else if (d.key in r.dims) dims[d.key] = r.dims[d.key];
+      else if (d.key === "size") dims.size = Object.values(r.dims).join("×");
+    }
+    const unit = (it?.baseUom?.code ?? "").toUpperCase().replace(/[^A-Z]/g, "");
+    const kgUnit = (it?.units ?? []).find((u: any) => /^KGS?$/i.test(u.code)) ?? (uoms.data ?? []).find((u) => /^KGS?$/i.test(u.code));
+    let qty = r.kg, uomId: string | undefined = it?.baseUom?.id;
+    if (["MT", "T", "TON", "TONNE", "TONS"].includes(unit)) qty = r.kg / 1000;
+    else if (["NOS", "NO", "PCS", "PC", "EA", "EACH"].includes(unit)) qty = r.pieces;
+    else if (["M", "MTR", "RMT", "RM", "METER", "METRE"].includes(unit)) qty = r.lengthM * r.pieces;
+    else if (!["KG", "KGS"].includes(unit)) uomId = kgUnit?.id;
+    form.setFieldValue(["lines", name], { ...l, dims, calcNote: r.text, qty: Math.round(qty * 1000) / 1000, uomId, factor: undefined });
+    setCalcFor(null);
+  };
 
   const save = async (v: any) => {
     if (!recordProject || saving) return;
@@ -101,8 +132,7 @@ export default function MrForm() {
     const body = {
       siteId: recordSite?.id, needBy: v.needBy.format("YYYY-MM-DD"), purpose: v.purpose || "", notes: v.notes || "",
       lines: v.lines.map((l: any) => ({ itemId: l.itemId, uomId: l.uomId || itemMap[l.itemId].baseUom.id, wbsId: l.wbsId,
-        ...(l.factor ? { factor: Number(l.factor).toFixed(6) } : {}), grade: l.grade || "",
-        ...Object.fromEntries(["length", "width", "thickness"].filter((k) => l[k] != null && l[k] !== "").map((k) => [k, Number(l[k]).toFixed(2)])),
+        ...(l.factor ? { factor: Number(l.factor).toFixed(6) } : {}), ...lineSize(l),
         qty: Number(l.qty).toFixed(3), remarks: l.remarks || "" })),
     };
     try {
@@ -189,15 +219,17 @@ export default function MrForm() {
                   const unitId = lines[f.name]?.uomId || base?.id;
                   const known = !base || unitId === base.id || (it.units ?? []).some((u: any) => u.id === unitId);
                   const unitCode = (uoms.data ?? []).find((u) => u.id === unitId)?.code;
+                  const kind = itemKind(it), ln = lines[f.name] ?? {};
                   return (
                     <div className="mr-line" key={f.key}>
                       <div className="mr-line-top">
                       <span className="no">{idx + 1}</span>
                       <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]} extra={<SourceTag p={prov} field={`lines[${f.name}].itemId`} value={lines[f.name]?.itemId} />}>
                         <Select showSearch placeholder="Search item" optionFilterProp="label" loading={items.isLoading}
-                          onChange={() => { form.setFieldValue(["lines", f.name, "uomId"], undefined); form.setFieldValue(["lines", f.name, "factor"], undefined); }}
+                          onChange={() => { const l = form.getFieldValue(["lines", f.name]) ?? {}; form.setFieldValue(["lines", f.name], { ...l, uomId: undefined, factor: undefined, dims: {}, grade: undefined, calcNote: undefined, spec: "" }); }}
                           options={withRecent((items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` })), recentItems.items)} />
                       </Form.Item>
+                      {kind.shape ? <Tooltip title="Weight calculator"><Button icon={<CalculatorOutlined />} onClick={() => setCalcFor(f.name)}>Calc</Button></Tooltip> : null}
                       <Upload multiple showUploadList={false} beforeUpload={(file) => { setLineFiles((m) => ({ ...m, [f.key]: [...(m[f.key] ?? []), file] })); return false; }}>
                         <Tooltip title={(lineFiles[f.key] ?? []).map((x) => x.name).join(", ") || "Attach photo / drawing / spec"}>
                           <Button icon={<PaperClipOutlined />}>{lineFiles[f.key]?.length ? `${lineFiles[f.key].length} file${lineFiles[f.key].length > 1 ? "s" : ""}` : "Attach"}</Button>
@@ -225,16 +257,23 @@ export default function MrForm() {
                         <InputNumber min={0.000001} style={{ width: "100%" }} placeholder="e.g. 50" addonAfter={base?.code} />
                       </Form.Item>}
                       </div>
-                      <Form.Item label="Size L × W × T (mm)">
+                      {kind.dims.length > 0 && <Form.Item label="Size" className="wide" extra={ln.spec && !ln.calcNote && !kind.dims.some((d) => ln.dims?.[d.key] != null) ? `Saved: ${ln.spec}` : undefined}>
                       <Space.Compact className="mr-size">
-                        {(["length", "width", "thickness"] as const).map((k) => (
-                          <Form.Item key={k} name={[f.name, k]} noStyle><InputNumber min={0} precision={2} controls={false} placeholder={k[0].toUpperCase()} style={{ width: "33.4%" }} /></Form.Item>))}
+                        {kind.dims.map((d) => (
+                          <Form.Item key={d.key} name={[f.name, "dims", d.key]} noStyle>
+                            {TEXT_DIM.includes(d.key)
+                              ? <Input placeholder={d.label} style={{ width: `${100 / kind.dims.length}%` }} />
+                              : <InputNumber min={0} controls={false} placeholder={d.label} style={{ width: `${100 / kind.dims.length}%` }} />}
+                          </Form.Item>))}
                       </Space.Compact>
-                      </Form.Item>
-                      <Form.Item name={[f.name, "grade"]} label="Grade">
-                        <AutoComplete allowClear placeholder="e.g. M30" options={GRADES.map((g) => ({ value: g }))} filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
-                      </Form.Item>
+                      </Form.Item>}
+                      {(kind.grades.length > 0 || kind.gradeLabel) && <Form.Item name={[f.name, "grade"]} label={kind.gradeLabel ?? "Grade"}>
+                        <AutoComplete allowClear placeholder={kind.grades[0] ? `e.g. ${kind.grades[0]}` : "Type"} options={kind.grades.map((g) => ({ value: g }))} filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
+                      </Form.Item>}
                       <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={200} placeholder="Optional" /></Form.Item>
+                      <Form.Item name={[f.name, "calcNote"]} hidden><Input /></Form.Item>
+                      <Form.Item name={[f.name, "spec"]} hidden><Input /></Form.Item>
+                      {ln.calcNote && <div className="full mr-calc-note"><CalculatorOutlined /> {ln.calcNote}</div>}
                       </div>
                     </div>
                   );
@@ -245,6 +284,8 @@ export default function MrForm() {
           </Form.List>
         </Card>
 
+        <WeightCalc open={calcFor != null} shape={calcFor != null ? itemKind(itemMap[lines[calcFor]?.itemId]).shape : undefined}
+          onClose={() => setCalcFor(null)} onUse={(r) => calcFor != null && applyCalc(calcFor, r)} />
         <Card className="card" title="Notes">
           <Form.Item name="notes" style={{ marginBottom: 0 }}><Input.TextArea rows={3} placeholder="Delivery instructions or any other details for the approver" /></Form.Item>
           <div className="form-actions">

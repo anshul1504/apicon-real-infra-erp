@@ -340,11 +340,22 @@ kbd { font-family: inherit; font-size: 10.5px; font-weight: 500; color: var(--bs
 .mr-line-top { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 36px; gap: 10px; align-items: start; }
 .mr-line-top .no { color: var(--bs-gray); font-size: 13px; padding-top: 34px; text-align: center; }
 .mr-line-top > .ant-upload-wrapper, .mr-line-top > .ant-btn { margin-top: 30px; }
-.mr-line-detail { display: grid; grid-template-columns: minmax(160px, 1.3fr) minmax(200px, 1.3fr) 190px 140px minmax(140px, 1fr); gap: 0 12px; margin-left: 38px;
+.mr-line-detail { display: flex; flex-wrap: wrap; gap: 0 12px; margin-left: 38px;
   padding: 10px 12px 0; background: var(--bs-smoke, #F3F4F6); border-radius: 8px; margin-bottom: 12px; }
 .mr-line .ant-form-item { margin-bottom: 12px; }
 .mr-lines .mr-size { display: flex; }
-@media (max-width: 900px) { .mr-line-detail { grid-template-columns: 1fr 1fr; margin-left: 0; } .mr-line-top { grid-template-columns: 22px minmax(0,1fr) auto 32px; } }
+.mr-line-detail > * { flex: 1 1 170px; min-width: 0; }
+.mr-line-detail > .wide { flex: 2 1 280px; }
+.mr-line-detail > .full { flex: 1 1 100%; }
+.mr-calc-note { font-size: 12px; color: var(--bs-primary, #465AA3); margin: -6px 0 10px; }
+.wcalc { display: flex; flex-direction: column; gap: 12px; }
+.wcalc-dims { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.wcalc-dims label span { display: block; font-size: 12px; color: var(--bs-gray, #888C97); margin-bottom: 4px; }
+.wcalc-out { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.wcalc-out > div { background: #F3F4F6; border-radius: 8px; padding: 8px 12px; display: flex; flex-direction: column; }
+.wcalc-out span { font-size: 12px; color: #888C97; } .wcalc-out b { font-size: 16px; color: #0E121D; }
+.wcalc-out .tot { background: #465AA3; } .wcalc-out .tot span, .wcalc-out .tot em { color: #dfe4f5; font-style: normal; font-size: 12px; } .wcalc-out .tot b { color: #fff; font-size: 18px; }
+@media (max-width: 900px) { .mr-line-detail { margin-left: 0; } .mr-line-top { grid-template-columns: 22px minmax(0,1fr) auto 32px; } }
 .lines-row .ant-form-item { margin-bottom: 12px; }
 .lines-row .no { color: var(--bs-gray); font-size: 13px; padding-top: 9px; text-align: center; }
 .lines-foot { padding: 12px 14px; background: #fff; }

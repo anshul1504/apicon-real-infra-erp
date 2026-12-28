@@ -46,7 +46,7 @@ def _write_lines(mr, lines):
     mr.lines.all().delete()
     for i, ln in enumerate(lines, start=1):
         MaterialRequestLine.objects.create(request=mr, line_no=i, item=ln["item"], uom=ln["uom"], wbs=ln["wbs"],
-                                           qty=ln["qty"], remarks=ln.get("remarks", ""), grade=ln.get("grade", ""),
+                                           qty=ln["qty"], remarks=ln.get("remarks", ""), grade=ln.get("grade", ""), spec=ln.get("spec", ""),
                                            length=ln.get("length"), width=ln.get("width"), thickness=ln.get("thickness"))
 
 

@@ -26,6 +26,7 @@ class LineIn(serializers.Serializer):
     width = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     thickness = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
     grade = serializers.CharField(max_length=60, required=False, allow_blank=True)
+    spec = serializers.CharField(max_length=300, required=False, allow_blank=True)
     remarks = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 
@@ -69,6 +70,7 @@ class LineOut(serializers.Serializer):
     width = serializers.DecimalField(max_digits=12, decimal_places=2)
     thickness = serializers.DecimalField(max_digits=12, decimal_places=2)
     grade = serializers.CharField()
+    spec = serializers.CharField()
     remarks = serializers.CharField()
 
     def get_item(self, o):

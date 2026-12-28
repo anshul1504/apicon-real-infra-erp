@@ -199,13 +199,19 @@ def test_line_wise_approval_keeps_unticked_lines_waiting(client_for):
     # approver ticks only line 1, and cuts it to 6
     bad = pm.post(f"/api/v1/material-requests/{mr['id']}/transitions", {"action": "approve", "expectedVersion": mr["version"], "lines": []}, format="json")
     assert bad.status_code == 422  # nothing ticked
+    less = pm.post(f"/api/v1/material-requests/{mr['id']}/transitions", {"action": "approve", "expectedVersion": mr["version"],
+                                                                         "lines": [{"id": l1["id"], "approvedQty": "6"}]}, format="json")
+    assert less.status_code == 422  # less than asked needs a reason
     ok = pm.post(f"/api/v1/material-requests/{mr['id']}/transitions", {"action": "approve", "expectedVersion": mr["version"],
-                                                                        "lines": [{"id": l1["id"], "approvedQty": "6"}, {"id": l2["id"], "action": "hold", "note": "Next month"}]}, format="json")
+                                                                        "lines": [{"id": l1["id"], "approvedQty": "6", "note": "Only 6 needed this week"}, {"id": l2["id"], "action": "hold", "note": "Next month"}]}, format="json")
     assert ok.status_code == 200, ok.data
     got = {x["id"]: x for x in ok.data["lines"]}
     assert got[l1["id"]]["decision"] == "approved" and float(got[l1["id"]]["approvedQty"]) == 6
     assert got[l2["id"]]["decision"] == "waiting" and float(got[l2["id"]]["approvedQty"]) == 0 and got[l2["id"]]["decisionNote"] == "Next month"
     assert ok.data["status"] == "approved" and ok.data["permissions"]["decideLines"]
+    from notify.models import Notification
+    n = Notification.objects.filter(user__username="eng.sky", source_key__startswith=f"mr-dec:{mr['id']}").first()
+    assert n and "Only 6 needed this week" in n.body and "later" in n.body
     # the waiting line stays in the approver's Approvals
     assert any(x["taskId"] == f"mrl:{mr['id']}" for x in pm.get("/api/v1/me/approvals").data["items"])
     assert eng.post(f"/api/v1/material-requests/{mr['id']}/decide-lines", {"expectedVersion": ok.data["version"], "lines": [{"id": l2["id"], "action": "approve"}]}, format="json").status_code in (403, 404)
@@ -228,7 +234,7 @@ def test_purchase_asks_change_and_approver_decides(client_for):
     l1 = mr["lines"][0]
     # project in-charge edits spec and qty while approving
     ok = pm.post(f"/api/v1/material-requests/{mr['id']}/transitions", {"action": "approve", "expectedVersion": mr["version"],
-                                                                        "lines": [{"id": l1["id"], "approvedQty": "8", "spec": "6 m"}]}, format="json").data
+                                                                        "lines": [{"id": l1["id"], "approvedQty": "8", "spec": "6 m", "note": "8 enough for pier P3"}]}, format="json").data
     assert ok["lines"][0]["approvedSpec"] == "6 m" and float(ok["lines"][0]["approvedQty"]) == 8 and ok["lines"][0]["decidedBy"]
     assert not eng.get(f"/api/v1/material-requests/{mr['id']}").data["permissions"]["proposeChange"]
     b = buyer.get(f"/api/v1/material-requests/{mr['id']}").data

@@ -124,6 +124,8 @@ def transition(user, mr, action, expected_version, note="", authz=None, lines=No
         elif outcome in ("returned", "rejected"):
             mr.status = outcome
         mr.save(update_fields=["status"])
+        if outcome in ("approved", "returned", "rejected") and mr.created_by_id != user.pk:
+            tell_requester(mr, user, outcome, note)
     elif action == "cancel":
         if mr.status not in (S.DRAFT, S.RETURNED, S.IN_REVIEW):
             raise DomainError("Only unexecuted requests can be cancelled", code="INVALID_TRANSITION", status=409)
@@ -155,7 +157,7 @@ def approval_plan(mr, lines=None):
             try: q = Decimal(str(x.get("approvedQty"))) if x.get("approvedQty") not in (None, "") else None
             except InvalidOperation: raise DomainError("Approved quantity must be a number", field_errors={"lines": ["Invalid quantity"]})
             if q is not None and q <= 0: raise DomainError("Approved quantity must be more than 0 — untick the line to keep it waiting", field_errors={"lines": ["Quantity > 0"]})
-            pick[str(x.get("id"))] = (q, str(x.get("spec") or "").strip()[:300])
+            pick[str(x.get("id"))] = (q, str(x.get("spec") or "").strip()[:300], str(x.get("note") or "").strip()[:200])
     plan, held_items = [], set()
     for ln in mr.lines.select_related("item"):
         act, n = other.get(str(ln.pk), (None, ""))
@@ -164,8 +166,10 @@ def approval_plan(mr, lines=None):
         if ln.item.approval != "approved":
             held_items.add(ln.item.name); plan.append((ln, Decimal("0"), "waiting", n or "New item waits for stores approval", "")); continue
         if pick is None or str(ln.pk) in pick:
-            q, sp = pick.get(str(ln.pk)) if pick else (None, "")
-            plan.append((ln, q if q is not None else ln.qty, "approved", "", sp if sp and sp != ln.spec else ""))
+            q, sp, rmk = pick.get(str(ln.pk)) if pick else (None, "", "")
+            if q is not None and q < ln.qty and not rmk:
+                raise DomainError(f"Line {ln.line_no}: say why only {q.normalize()} of {ln.qty.normalize()} is approved", field_errors={"lines": ["Reason for less quantity"]})
+            plan.append((ln, q if q is not None else ln.qty, "approved", rmk, sp if sp and sp != ln.spec else ""))
         else:
             plan.append((ln, Decimal("0"), "waiting", n, ""))
     if not any(p[2] == "approved" for p in plan):
@@ -197,10 +201,12 @@ def decide_lines(user, mr, expected_version, decisions, authz):
             try: q = Decimal(str(x.get("approvedQty"))) if x.get("approvedQty") not in (None, "") else (ln.proposed_qty or ln.qty)
             except InvalidOperation: raise DomainError("Approved quantity must be a number", field_errors={"lines": ["Invalid quantity"]})
             if q <= 0 or q > cap: raise DomainError(f"Line {ln.line_no}: approve between 0 and {cap.normalize()}", field_errors={"lines": ["Quantity"]})
+            if q < (ln.proposed_qty or ln.qty) and not str(x.get("note") or "").strip():
+                raise DomainError(f"Line {ln.line_no}: say why less than {(ln.proposed_qty or ln.qty).normalize()} is approved", field_errors={"note": ["Reason for less quantity"]})
             sp = str(x.get("spec") or "").strip()[:300] or ln.proposed_spec or ln.approved_spec
             if ln.proposed_by_id and ln.proposed_by_id != user.pk:
                 _tell(ln.proposed_by, f"mr-chg-ok:{ln.pk}:{mr.version}", f"{mr.document_no} L{ln.line_no}: change approved", f"{ln.item.name}: {q.normalize()} {sp}".strip(), mr)
-            ln.approved_qty, ln.decision, ln.decision_note, ln.approved_spec = q, "approved", "", ("" if sp == ln.spec else sp)
+            ln.approved_qty, ln.decision, ln.decision_note, ln.approved_spec = q, "approved", str(x.get("note") or "").strip()[:200], ("" if sp == ln.spec else sp)
         elif act == "reject":
             n = str(x.get("note") or "").strip()
             if not n: raise DomainError("Say why the line is rejected", field_errors={"note": ["required"]})
@@ -211,7 +217,7 @@ def decide_lines(user, mr, expected_version, decisions, authz):
             raise DomainError("Choose approve or reject")
         ln.decided_by, ln.proposed_qty, ln.proposed_spec, ln.proposed_note, ln.proposed_by = user, None, "", "", None
         ln.save(update_fields=["approved_qty", "decision", "decision_note", "approved_spec", "decided_by", "proposed_qty", "proposed_spec", "proposed_note", "proposed_by"])
-        done.append(f"L{ln.line_no} {act}")
+        done.append(f"L{ln.line_no} {ln.item.name}: {'approved ' + str(ln.approved_qty.normalize()) if act == 'approve' else 'rejected'}" + (f" — {ln.decision_note}" if ln.decision_note else ""))
     if not done: raise DomainError("Choose a line")
     bump(mr, user)
     audit("lines_decided", mr, actor=user, reason=", ".join(done))
@@ -219,10 +225,27 @@ def decide_lines(user, mr, expected_version, decisions, authz):
     try:
         from notify.services import _add
         if mr.created_by_id != user.pk:
-            _add(mr.created_by, f"mr-lines:{mr.pk}:{mr.version}", "approval", f"{mr.document_no}: lines decided", ", ".join(done), f"/procurement/material-requests/{mr.pk}", "info")
+            _add(mr.created_by, f"mr-lines:{mr.pk}:{mr.version}", "approval", f"{mr.document_no}: lines decided", "; ".join(done)[:500], f"/procurement/material-requests/{mr.pk}", "info")
     except Exception:  # notice is best effort
         pass
     return mr
+
+
+def tell_requester(mr, user, outcome, note=""):
+    """The person who raised the request sees the decision line by line, with every remark."""
+    who = user.get_full_name() or user.username
+    if outcome == "approved":
+        parts = []
+        for ln in mr.lines.select_related("item", "uom"):
+            q = f"{ln.approved_qty.normalize()}/{ln.qty.normalize()} {ln.uom.code}"
+            tag = {"approved": f"approved {q}", "waiting": "later", "rejected": "rejected"}.get(ln.decision, f"approved {q}")
+            parts.append(f"L{ln.line_no} {ln.item.name}: {tag}" + (f" — {ln.decision_note}" if ln.decision_note else "")
+                         + (f" (spec: {ln.approved_spec})" if ln.approved_spec else ""))
+        body = "; ".join(parts) + (f". Remark: {note}" if note else "")
+        title = f"{mr.document_no} approved by {who}"
+    else:
+        body, title = note or "", f"{mr.document_no} {outcome} by {who}"
+    _tell(mr.created_by, f"mr-dec:{mr.pk}:{mr.version}", title[:200], body[:500], mr)
 
 
 def _tell(u, key, title, body, mr):

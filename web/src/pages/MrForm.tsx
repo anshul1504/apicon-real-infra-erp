@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Alert, App, AutoComplete, Button, Card, Col, DatePicker, Form, Input, InputNumber, Row, Select, Space, Tooltip, Upload } from "antd";
+import { Alert, App, AutoComplete, Button, Card, Col, DatePicker, Divider, Form, Input, InputNumber, Modal, Row, Select, Space, Tooltip, Upload } from "antd";
 import { CalculatorOutlined, DeleteOutlined, PaperClipOutlined, PlusOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -10,10 +10,11 @@ import { useCtx } from "../lib/context";
 import { saveProvenance, useFormMetrics, useProvenance, useRecent, withRecent } from "../lib/autofill";
 import { MissingAsk, SourceTag, TemplateMenu, VoiceCapture } from "../components/Autofill";
 import WeightCalc, { CalcResult } from "../components/WeightCalc";
-import { itemKind, specText } from "../lib/itemSpec";
+import { autoWeight, itemKind, specText } from "../lib/itemSpec";
 
 const BOARD = ["plate", "ply"]; // L×W×T kept in the length / width / thickness columns
-const TEXT_DIM = ["size", "pack", "g"]; // free-text sizes (ISMB 300, M20×100, 20 L)
+const TEXT_DIM = ["size", "pack", "g"];
+const kgFmt = (n: number) => n.toLocaleString("en-IN", { maximumFractionDigits: 2 }); // free-text sizes (ISMB 300, M20×100, 20 L)
 
 
 export default function MrForm() {
@@ -40,6 +41,9 @@ export default function MrForm() {
   const projects = useMemo(() => entities.flatMap((e) => e.projects.map((p) => ({ ...p, entityCode: e.code }))), [entities]);
   const fieldsKeys = useRef<number[]>([]);
   const [triedSave, setTriedSave] = useState(false);
+  const [itemSearch, setItemSearch] = useState("");
+  const [newItem, setNewItem] = useState<{ line: number; name: string; uomId?: string } | null>(null); // item not in the catalogue
+  const [addingItem, setAddingItem] = useState(false);
   const [calcFor, setCalcFor] = useState<number | null>(null); // line whose weight calculator is open
   const [lineFiles, setLineFiles] = useState<Record<number, File[]>>({}); // per item line, uploaded to the request on save
   const pid = Form.useWatch("projectId", form), sid = Form.useWatch("siteId", form);
@@ -103,23 +107,49 @@ export default function MrForm() {
     const typed = k.dims.some((x) => d[x.key] != null && d[x.key] !== "");
     return { ...board, grade: k.grades.length || k.gradeLabel ? l.grade || "" : "", spec: typed || l.calcNote ? specText(k, d, l.calcNote) : (l.spec || "") };
   };
+  // kg → quantity in the item's own unit (kg / MT / nos / m); other units switch the line to kg.
+  const qtyFor = (it: any, kg: number, pieces: number, lengthM: number) => {
+    const unit = (it?.baseUom?.code ?? "").toUpperCase().replace(/[^A-Z]/g, "");
+    const kgUnit = (it?.units ?? []).find((u: any) => /^KGS?$/i.test(u.code)) ?? (uoms.data ?? []).find((u) => /^KGS?$/i.test(u.code));
+    let qty = kg, uomId: string | undefined = it?.baseUom?.id;
+    if (["MT", "T", "TON", "TONNE", "TONS"].includes(unit)) qty = kg / 1000;
+    else if (["NOS", "NO", "PCS", "PC", "EA", "EACH"].includes(unit)) qty = pieces;
+    else if (["M", "MTR", "RMT", "RM", "METER", "METRE"].includes(unit)) qty = lengthM * pieces;
+    else if (!["KG", "KGS"].includes(unit)) uomId = kgUnit?.id;
+    return { qty: Math.round(qty * 1000) / 1000, uomId, factor: undefined };
+  };
+  // Size typed on a steel line → weight and quantity fill themselves.
+  const autoCalc = (changed: any) => {
+    (changed?.lines ?? []).forEach((c: any, i: number) => {
+      if (!c?.dims) return;
+      const l = form.getFieldValue(["lines", i]) ?? {}, it = itemMap[l.itemId], k = itemKind(it), w = autoWeight(k, l.dims);
+      if (!w) { if (l.calcNote?.startsWith("Auto")) form.setFieldValue(["lines", i, "calcNote"], undefined); return; }
+      form.setFieldValue(["lines", i], { ...l, calcNote: `Auto: ${w.pieces} pcs ≈ ${kgFmt(w.kg)} kg (${kgFmt(w.kg / 1000)} MT, MS 7850)`, ...qtyFor(it, w.kg, w.pieces, w.lengthM) });
+    });
+  };
   // Calculator result → size fields + quantity in the item's unit (kg / MT / nos / m).
   const applyCalc = (name: number, r: CalcResult) => {
     const l = form.getFieldValue(["lines", name]) ?? {}, it = itemMap[l.itemId], k = itemKind(it);
     const dims: any = { ...(l.dims ?? {}) };
     for (const d of k.dims) {
-      if (d.key === "len") dims.len = r.lengthM; else if (d.key in r.dims) dims[d.key] = r.dims[d.key];
+      if (d.key === "len") dims.len = r.lengthM; else if (d.key === "nos") dims.nos = r.pieces; else if (d.key in r.dims) dims[d.key] = r.dims[d.key];
       else if (d.key === "size") dims.size = Object.values(r.dims).join("×");
     }
-    const unit = (it?.baseUom?.code ?? "").toUpperCase().replace(/[^A-Z]/g, "");
-    const kgUnit = (it?.units ?? []).find((u: any) => /^KGS?$/i.test(u.code)) ?? (uoms.data ?? []).find((u) => /^KGS?$/i.test(u.code));
-    let qty = r.kg, uomId: string | undefined = it?.baseUom?.id;
-    if (["MT", "T", "TON", "TONNE", "TONS"].includes(unit)) qty = r.kg / 1000;
-    else if (["NOS", "NO", "PCS", "PC", "EA", "EACH"].includes(unit)) qty = r.pieces;
-    else if (["M", "MTR", "RMT", "RM", "METER", "METRE"].includes(unit)) qty = r.lengthM * r.pieces;
-    else if (!["KG", "KGS"].includes(unit)) uomId = kgUnit?.id;
-    form.setFieldValue(["lines", name], { ...l, dims, calcNote: r.text, qty: Math.round(qty * 1000) / 1000, uomId, factor: undefined });
+    form.setFieldValue(["lines", name], { ...l, dims, calcNote: r.text, ...qtyFor(it, r.kg, r.pieces, r.lengthM) });
     setCalcFor(null);
+  };
+
+  const addItem = async () => {
+    if (!newItem || addingItem) return;
+    setAddingItem(true);
+    try {
+      const it = await api<any>("/items/quick", { method: "POST", body: { name: newItem.name, uomId: newItem.uomId } });
+      qc.setQueryData(["items"], (old: any[] | undefined) => (old ?? []).some((x) => x.id === it.id) ? old : [...(old ?? []), it]);
+      const l = form.getFieldValue(["lines", newItem.line]) ?? {};
+      form.setFieldValue(["lines", newItem.line], { ...l, itemId: it.id, uomId: undefined, factor: undefined, dims: {}, grade: undefined, calcNote: undefined, spec: "" });
+      message.success(it.existing ? `Already in the list: ${it.code} — ${it.name}` : `Item added: ${it.code} — ${it.name}`);
+      setNewItem(null);
+    } catch (e) { message.error(errorText(e)); } finally { setAddingItem(false); }
   };
 
   const save = async (v: any) => {
@@ -173,7 +203,7 @@ export default function MrForm() {
         description="Check every field (material, quantity, WBS, date) before saving. You can still change anything." />}
       {draft.isError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={errorText(draft.error)} />}
       {existing.isError && <Alert type="error" message={errorText(existing.error)} style={{ marginBottom: 16 }} />}
-      <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} onFinishFailed={() => setTriedSave(true)} requiredMark onValuesChange={() => metrics.touched()}
+      <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} onFinishFailed={() => setTriedSave(true)} requiredMark onValuesChange={(ch) => { metrics.touched(); autoCalc(ch); }}
         initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>
         <Card className="card" title="Request details" style={{ marginBottom: 16 }}>
           {!id && !projects.length && (me?.roles?.some((r: string) => ["SUPER_ADMIN", "ORG_ADMIN", "PMO_PLANNER"].includes(r))
@@ -226,6 +256,12 @@ export default function MrForm() {
                       <span className="no">{idx + 1}</span>
                       <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]} extra={<SourceTag p={prov} field={`lines[${f.name}].itemId`} value={lines[f.name]?.itemId} />}>
                         <Select showSearch placeholder="Search item" optionFilterProp="label" loading={items.isLoading}
+                          onSearch={setItemSearch} onDropdownVisibleChange={(o) => { if (!o) setItemSearch(""); }}
+                          dropdownRender={(menu) => (<>{menu}<Divider style={{ margin: "4px 0" }} />
+                            <Button type="link" icon={<PlusOutlined />} block style={{ textAlign: "left" }}
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => setNewItem({ line: f.name, name: itemSearch.trim() })}>
+                              {itemSearch.trim() ? `Add "${itemSearch.trim()}" as new item` : "Item not in list? Add new item"}</Button></>)}
                           onChange={() => { const l = form.getFieldValue(["lines", f.name]) ?? {}; form.setFieldValue(["lines", f.name], { ...l, uomId: undefined, factor: undefined, dims: {}, grade: undefined, calcNote: undefined, spec: "" }); }}
                           options={withRecent((items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` })), recentItems.items)} />
                       </Form.Item>
@@ -284,6 +320,16 @@ export default function MrForm() {
           </Form.List>
         </Card>
 
+        <Modal open={!!newItem} title="Add new item" okText="Add item" onOk={addItem} confirmLoading={addingItem} onCancel={() => setNewItem(null)}
+          okButtonProps={{ disabled: !newItem?.name?.trim() || !newItem?.uomId }} destroyOnClose>
+          <Form layout="vertical" component="div">
+            <Form.Item label="Item name" required><Input autoFocus value={newItem?.name} maxLength={200} placeholder="e.g. MS chequered plate 6 mm"
+              onChange={(e) => setNewItem((n) => n && { ...n, name: e.target.value })} /></Form.Item>
+            <Form.Item label="Unit" required style={{ marginBottom: 4 }}><Select showSearch optionFilterProp="label" placeholder="Choose unit" value={newItem?.uomId}
+              onChange={(v) => setNewItem((n) => n && { ...n, uomId: v })} options={(uoms.data ?? []).map((u) => ({ value: u.id, label: `${u.code} — ${u.name}` }))} /></Form.Item>
+            <div style={{ color: "#888C97", fontSize: 12 }}>Code is given automatically (NEW-…). Stores can fix the category and HSN later in Item master.</div>
+          </Form>
+        </Modal>
         <WeightCalc open={calcFor != null} shape={calcFor != null ? itemKind(itemMap[lines[calcFor]?.itemId]).shape : undefined}
           onClose={() => setCalcFor(null)} onUse={(r) => calcFor != null && applyCalc(calcFor, r)} />
         <Card className="card" title="Notes">

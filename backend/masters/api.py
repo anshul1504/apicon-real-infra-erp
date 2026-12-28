@@ -1,10 +1,17 @@
+import re
+
+from django.db import transaction
 from rest_framework import serializers
+from rest_framework.decorators import action
+from rest_framework.response import Response
+
+from core.services import DomainError, Forbidden, audit
 
 from core.api.scoped import ScopedReadOnlyViewSet
 from core.models import Project, Site
 from projects.models import WbsNode
 
-from .models import Item, Uom, UomConversion, Warehouse
+from .models import Item, ItemCategory, Uom, UomConversion, Warehouse
 
 
 class UomSerializer(serializers.ModelSerializer):
@@ -92,6 +99,35 @@ class ItemViewSet(_org_scoped(Item, "item")):
 
     def get_queryset(self):  # speed: unit and category in the same query (was 2 queries per item → 2 s for 1,100 items)
         return super().get_queryset().select_related("base_uom", "category")
+
+    @action(detail=False, methods=["post"], url_path="quick")
+    def quick(self, request):
+        """Add a missing item while raising a material request: anyone who can draft a request (or add items) may do it.
+        Code is given by the server (NEW-00001…); a same-name item is returned instead of a duplicate."""
+        g = self.authz.grants
+        if not (self.authz.has_any_role("SUPER_ADMIN") or any(r == "item" and a in ("create", "administer") for (_ro, r, a) in g)
+                or any(r == "material_request" and a == "create_draft" for (_ro, r, a) in g)):
+            raise Forbidden("You cannot add items.")
+        org = request.user.org_id
+        name = re.sub(r"\s+", " ", str(request.data.get("name", ""))).strip()[:200]
+        errs = {}
+        if len(name) < 2: errs["name"] = ["Enter the item name"]
+        uom = Uom.objects.filter(org_id=org, id=request.data.get("uomId"), is_active=True).first() if request.data.get("uomId") else None
+        if not uom: errs["uomId"] = ["Choose the unit"]
+        cat = None
+        if request.data.get("category"):
+            cat = ItemCategory.objects.filter(org_id=org, name__iexact=str(request.data["category"]).strip()).first()
+        if errs: raise DomainError("Check the item", field_errors=errs)
+        same = Item.objects.filter(org_id=org, name__iexact=name).select_related("base_uom", "category").first()
+        if same:
+            return Response({**ItemSerializer(same, context={"request": request}).data, "existing": True})
+        with transaction.atomic():
+            last = (Item.objects.select_for_update().filter(org_id=org, code__regex=r"^NEW-[0-9]+$")
+                    .values_list("code", flat=True))
+            n = max([int(c[4:]) for c in last] or [0]) + 1
+            it = Item.objects.create(org_id=org, code=f"NEW-{n:05d}", name=name, base_uom=uom, category=cat)
+            audit("item.quick_add", it, actor=request.user, data={"name": name, "uom": uom.code})
+        return Response({**ItemSerializer(it, context={"request": request}).data, "existing": False}, status=201)
 
 
 class UomViewSet(_org_scoped(Uom, "uom")):

@@ -10,6 +10,12 @@ from rest_framework.test import APIClient
 from iam.models import User
 
 
+@pytest.fixture(autouse=True)
+def _manual_indents(settings):
+    """Most procurement tests raise indents by hand; the live auto-indent on request approval is tested on its own."""
+    settings.AUTO_INDENT_ON_MR_APPROVAL = False
+
+
 @pytest.fixture
 def seeded(db):
     call_command("seed_demo", no_demo_transactions=True)

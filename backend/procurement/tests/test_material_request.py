@@ -249,3 +249,23 @@ def test_purchase_asks_change_and_approver_decides(client_for):
     assert done.status_code == 200, done.data
     x = MaterialRequestLine.objects.get(pk=l1["id"])
     assert x.approved_qty == 9 and x.approved_spec == "5.5 m" and x.decision == "approved" and x.proposed_qty is None
+
+
+def test_approved_request_goes_straight_to_quotation(client_for, settings):
+    """Client flow: request approved → indent made and approved by itself → buyer sees it as an RFQ source; award goes to management too."""
+    from procurement.models import Indent
+    from workflow.models import ApprovalStage
+    settings.AUTO_INDENT_ON_MR_APPROVAL = True
+    eng, pm = client_for("eng.sky"), client_for("pm.sky")
+    p = Project.objects.get(code="SKY")
+    a = Item.objects.filter(org=p.org, is_active=True, approval="approved").order_by("code").first()
+    r = eng.post(f"/api/v1/projects/{p.pk}/material-requests", {"needBy": "2030-01-10", "lines": [
+        {"itemId": str(a.pk), "uomId": str(a.base_uom_id), "qty": "7.000"}]}, format="json", HTTP_IDEMPOTENCY_KEY="auto-ind-1")
+    mr = _t(eng, r.data["id"], "submit", 1).data
+    ok = _t(pm, mr["id"], "approve", mr["version"])
+    assert ok.status_code == 200, ok.data
+    ind = Indent.objects.filter(project=p, notes__contains=mr["documentNo"]).first()
+    assert ind and ind.status == "approved" and ind.document_no and ind.lines.get().qty == 7
+    from django.core.management import call_command
+    call_command("sync_roles")
+    assert {"MANAGEMENT_VIEWER", "SUPER_ADMIN"} <= set(ApprovalStage.objects.filter(template__doc_type="AWD").first().roles)

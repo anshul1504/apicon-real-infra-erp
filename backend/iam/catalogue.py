@@ -87,6 +87,9 @@ ROLES = {
 # ⭐ Material request approval (client 2026-12-28): purchase, admin and super admin may also approve, besides the project manager
 for _code in ('PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'ORG_ADMIN'):
     ROLES[_code][4]['material_request'] = ('entity', sorted(set(ROLES[_code][4].get('material_request', ('entity', []))[1]) | {'list', 'view', 'review', 'approve'}))
+# ⭐ Quotation comparison (award) — client 2026-12-28: management / super admin decide the vendor, besides the procurement approver
+ROLES['MANAGEMENT_VIEWER'][4]['award'] = ('entity', sorted(set(ROLES['MANAGEMENT_VIEWER'][4].get('award', ('entity', []))[1]) | {'list', 'view', 'approve'}))
+AWARD_APPROVER_ROLES = ['PROCUREMENT_APPROVER', 'MANAGEMENT_VIEWER', 'SUPER_ADMIN']
 MR_APPROVER_ROLES = ['PROJECT_MANAGER', 'PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'ORG_ADMIN', 'SUPER_ADMIN']
 assert len(ROLES) == 40, len(ROLES)  # 38 SRS roles + SUPER_ADMIN + ⭐ IT_SUPPORT (client-requested helpdesk)
 

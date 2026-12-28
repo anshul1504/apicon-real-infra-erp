@@ -127,6 +127,7 @@ def transition(user, mr, action, expected_version, note="", authz=None, lines=No
         if outcome in ("approved", "returned", "rejected") and mr.created_by_id != user.pk:
             tell_requester(mr, user, outcome, note)
         if outcome == "approved":
+            _auto_indent(mr, user)
             tell_followers(mr, user)
     elif action == "cancel":
         if mr.status not in (S.DRAFT, S.RETURNED, S.IN_REVIEW):
@@ -223,7 +224,9 @@ def decide_lines(user, mr, expected_version, decisions, authz):
     if not done: raise DomainError("Choose a line")
     bump(mr, user)
     audit("lines_decided", mr, actor=user, reason=", ".join(done)[:400])
-    if any("approved" in x for x in done): tell_followers(mr, user)
+    if any("approved" in x for x in done):
+        _auto_indent(mr, user)
+        tell_followers(mr, user)
     emit("material_request.approved", f"mr:{mr.pk}:lines:{mr.version}", {"id": str(mr.pk)})
     try:
         from notify.services import _add
@@ -251,6 +254,15 @@ def tell_requester(mr, user, outcome, note=""):
     _tell(mr.created_by, f"mr-dec:{mr.pk}:{mr.version}", title[:200], body[:500], mr)
 
 
+def _auto_indent(mr, user):
+    import logging
+    from .indents import auto_indent
+    try:
+        auto_indent(mr, user)
+    except Exception:  # the request stays approved; purchase can still raise the indent by hand
+        logging.getLogger(__name__).exception("auto indent failed for %s", mr.pk)
+
+
 FOLLOW_ROLES = ["PROCUREMENT_BUYER", "PROCUREMENT_APPROVER", "STORE_KEEPER", "STORE_CHECKER", "PROJECT_MANAGER", "ORG_ADMIN", "SUPER_ADMIN"]
 
 
@@ -268,7 +280,7 @@ def tell_followers(mr, user):
         except Exception:
             continue
         _tell(u, f"mr-ok:{mr.pk}:{mr.version}:{u.pk}", f"{mr.document_no} approved — {n} line{'s' if n != 1 else ''} to fulfil"[:200],
-              f"{mr.project.code} · approved by {who}. Issue from stock or raise indent / RFQ.", mr)
+              f"{mr.project.code} · approved by {who}. Indent made — start the quotation (RFQ), or issue from stock.", mr)
 
 
 def _tell(u, key, title, body, mr):

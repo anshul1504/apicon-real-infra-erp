@@ -305,6 +305,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~MR: approver approve karte waqt qty + specification edit; purchase ko spec / qty na mile to "Not available — ask change" se wapas approver; approve → wapas purchase, reject → "Rejected by …" remark ke saath~~ ✅
 - ~~MR me machine maange to machine ki technical specification (capacity, power, fuel, make/model, hire/buy + din, operator, kaam) — size/weight nahi; TMT bar bending / cutting machine bhi (capacity = max bar dia, 1/3 phase)~~ ✅
 - ~~MR approve: har line + poori MR par remark; kam qty approve kare to reason zaroori; requester ko notification me har line ka faisla + remark; Edit qty / spec button~~ ✅
+- ~~Flow: MR approve → seedha quotation (indent apne-aap) → comparison → management / superadmin vendor chune → PO → GRN → stock; approve par purchase, store, PM, admin ko notification~~ ✅
 - ~~Designation se zyada access alag se: Settings › User › Extra modules (sirf admin)~~ ✅
 - ~~Admin + HR + Tendering head ka alag profile (management nahi)~~ ✅
 - ~~FAC-01..06 Facility O&M: lift logbook, breakdowns, ticket counter + cash verify, ticket checking, mess & kitchen, facilities & lifts setup; lift operator / ticket staff / chef / maintenance ke apne modules~~ ✅

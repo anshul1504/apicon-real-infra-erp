@@ -163,3 +163,23 @@ def permitted_transitions(user, ind, authz):
             and not ind.lines.filter(sourced_qty__gt=0).exists():
         out.append("cancel")
     return out
+
+
+def auto_indent(mr, user):
+    """Approved material request → its approved lines go straight to purchase as an approved indent (the request approval is
+    the demand approval), so the buyer starts the quotation (RFQ) at once. Lines already indented are skipped."""
+    from django.conf import settings
+    if not getattr(settings, "AUTO_INDENT_ON_MR_APPROVAL", True): return None
+    lines = [ln for ln in mr.lines.select_related("item", "uom").all() if ln.decision in ("approved", "") and ln.open_to_indent > 0]
+    if not lines: return None
+    with transaction.atomic():
+        ind = Indent.objects.create(org_id=mr.org_id, entity_id=mr.entity_id, project_id=mr.project_id, site_id=mr.site_id,
+                                    required_by=mr.need_by, notes=f"From {mr.document_no} (approved request)"[:400],
+                                    created_by=user, updated_by=user)
+        _allocate(ind, [{"mr_line": ln, "qty": ln.open_to_indent, "remarks": ""} for ln in lines])
+        ind.document_no = next_document_no(ind.entity, ind.DOC_TYPE)
+        ind.status = S.APPROVED
+        ind.save(update_fields=["document_no", "status"])
+        audit("indent.auto_from_request", ind, actor=user, reason=mr.document_no)
+        emit("indent.approved", f"indent:{ind.pk}:approved:{ind.version}", {"id": str(ind.pk)})
+    return ind

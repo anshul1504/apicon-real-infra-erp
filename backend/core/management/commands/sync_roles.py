@@ -29,6 +29,13 @@ class Command(BaseCommand):
         for st in ApprovalStage.objects.filter(template__doc_type="MR"):
             if set(MR_APPROVER_ROLES) - set(st.roles or []):
                 st.roles = sorted(set(st.roles or []) | set(MR_APPROVER_ROLES)); st.save(update_fields=["roles"])
+        from iam.catalogue import AWARD_APPROVER_ROLES
+        for st in ApprovalStage.objects.filter(template__doc_type="AWD"):
+            if set(AWARD_APPROVER_ROLES) - set(st.roles or []):
+                st.roles = sorted(set(st.roles or []) | set(AWARD_APPROVER_ROLES)); st.save(update_fields=["roles"])
+        for t in WorkflowTask.objects.filter(instance__resource="award", status__in=["pending", "waiting"]):
+            if set(AWARD_APPROVER_ROLES) - set(t.roles or []):
+                t.roles = sorted(set(t.roles or []) | set(AWARD_APPROVER_ROLES)); t.save(update_fields=["roles"])
         for t in WorkflowTask.objects.filter(instance__resource="material_request", status__in=["pending", "waiting"]):
             if set(MR_APPROVER_ROLES) - set(t.roles or []):
                 t.roles = sorted(set(t.roles or []) | set(MR_APPROVER_ROLES)); t.save(update_fields=["roles"])

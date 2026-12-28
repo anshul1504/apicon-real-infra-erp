@@ -167,6 +167,12 @@ export default function MrForm() {
     } catch (e) { message.error(errorText(e)); } finally { setAddingItem(false); }
   };
 
+  const summary = {
+    items: lines.filter((l: any) => l?.itemId).length,
+    kg: lines.reduce((t: number, l: any) => { const w = l?.itemId ? weightOf(l) : null; return t + (w?.pieces ? w.kg : 0); }, 0),
+    files: Object.values(lineFiles).reduce((t, x) => t + x.length, 0),
+  };
+
   const save = async (v: any) => {
     if (!recordProject || saving) return;
     setError("");
@@ -225,7 +231,9 @@ export default function MrForm() {
       {existing.isError && <Alert type="error" message={errorText(existing.error)} style={{ marginBottom: 16 }} />}
       <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} onFinishFailed={() => setTriedSave(true)} requiredMark onValuesChange={(ch) => { metrics.touched(); autoCalc(ch); }}
         initialValues={{ needBy: dayjs().add(3, "day"), lines: [{}] }}>
-        <Card className="card" title="Request details" style={{ marginBottom: 16 }}>
+        <div className="mr-page">
+        <div className="mr-main">
+        <Card className="card mr-head-card">
           {!id && !projects.length && (me?.roles?.some((r: string) => ["SUPER_ADMIN", "ORG_ADMIN", "PMO_PLANNER"].includes(r))
             ? <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="No project created yet"
               description="Material requests are raised against a project. Create the project first (Projects → Project master), then come back."
@@ -233,7 +241,7 @@ export default function MrForm() {
             : <Alert type="warning" showIcon style={{ marginBottom: 16 }} message="No project is open for you"
               description="Ask the administrator to create the project or give you access to it (Settings → Users → Projects)." />)}
           <Row gutter={16}>
-            <Col xs={24} md={12}>
+            <Col xs={24} md={10}>
               {/* Only the site is asked; the project comes from the site picked. */}
               <Form.Item name={id ? undefined : "projectId"} hidden rules={id ? [] : [{ required: true, message: "Choose the site" }]}><Input /></Form.Item>
               <Form.Item name="siteId" hidden><Input /></Form.Item>
@@ -246,20 +254,18 @@ export default function MrForm() {
                     p.sites.length ? p.sites.map((x) => ({ value: `${p.id}|${x.id}`, label: `${x.name} · ${p.code}` })) : [{ value: `${p.id}|`, label: `${p.name} · ${p.code}` }])} />
               </Form.Item>
             </Col>
-          </Row>
-          <Row gutter={16}>
-            <Col xs={24} md={8}>
+            <Col xs={24} sm={12} md={6}>
               <Form.Item name="needBy" label={<>Required by<SourceTag p={prov} field="needBy" value={needBy} /></>} rules={[{ required: true, message: "Select a date" }]}>
                 <DatePicker format="DD MMM YYYY" style={{ width: "100%" }} disabledDate={(d) => d.isBefore(dayjs(), "day")} />
               </Form.Item>
             </Col>
-            <Col xs={24} md={16}>
-              <Form.Item name="purpose" label={<>Purpose<SourceTag p={prov} field="purpose" value={purpose} /></>}><Input maxLength={200} placeholder="e.g. Slab casting, 3rd floor" /></Form.Item>
+            <Col xs={24} sm={12} md={8}>
+              <Form.Item name="purpose" label={<>Purpose<SourceTag p={prov} field="purpose" value={purpose} /></>}><Input maxLength={200} placeholder="e.g. Pier P3 pile cap" /></Form.Item>
             </Col>
           </Row>
         </Card>
 
-        <Card className="card" title="Materials" extra={<span style={{ color: "#888C97", fontSize: 13 }}>{lines.length} line{lines.length === 1 ? "" : "s"}</span>} style={{ marginBottom: 16 }}>
+        <Card className="card mr-mat" title={<>Materials <span className="mr-count">{lines.length}</span></>}>
           <Form.List name="lines">
             {(fields, { add, remove }) => (
               <div className="mr-lines">
@@ -271,11 +277,13 @@ export default function MrForm() {
                   const unitCode = (uoms.data ?? []).find((u) => u.id === unitId)?.code;
                   const kind = itemKind(it), ln = lines[f.name] ?? {}, sh = shapeOf(kind.shape), w = sh ? autoWeight(kind, ln.dims) : null;
                   const steelConv = !!(sh && fam(uomCode(unitId)) && fam((base?.code ?? "").toUpperCase())); // steel: weight converts units itself
+                  const files = lineFiles[f.key] ?? [];
+                  const used = 8 + (!sh && kind.dims.length ? 4 : 0) + (kind.grades.length || kind.gradeLabel ? 4 : 0), remarkSpan = used % 12 ? 12 - (used % 12) : 12;
                   return (
-                    <div className="mr-line" key={f.key}>
-                      <div className="mr-line-top">
-                      <span className="no">{idx + 1}</span>
-                      <Form.Item name={[f.name, "itemId"]} label="Item" rules={[{ required: true, message: "Select item" }]} extra={<SourceTag p={prov} field={`lines[${f.name}].itemId`} value={lines[f.name]?.itemId} />}>
+                    <div className={`mr-line${it ? " on" : ""}`} key={f.key}>
+                      <div className="mr-line-head">
+                        <span className="mr-no">{idx + 1}</span>
+                        <Form.Item name={[f.name, "itemId"]} className="mr-item" rules={[{ required: true, message: "Select item" }]} extra={<SourceTag p={prov} field={`lines[${f.name}].itemId`} value={lines[f.name]?.itemId} />}>
                         <Select showSearch placeholder="Search item" optionFilterProp="label" loading={items.isLoading}
                           onSearch={setItemSearch} onDropdownVisibleChange={(o) => { if (!o) setItemSearch(""); }}
                           dropdownRender={(menu) => (<>{menu}<Divider style={{ margin: "4px 0" }} />
@@ -285,35 +293,39 @@ export default function MrForm() {
                               {itemSearch.trim() ? `Add "${itemSearch.trim()}" as new item` : "Item not in list? Add new item"}</Button></>)}
                           onChange={(v: string) => pickItem(f.name, v)}
                           options={withRecent((items.data ?? []).filter(i => i.is_active).map((i) => ({ value: i.id, label: `${i.code} — ${i.name}` })), recentItems.items)} />
-                      </Form.Item>
-                      {kind.shape ? <Tooltip title="Weight calculator"><Button icon={<CalculatorOutlined />} onClick={() => setCalcFor(f.name)}>Calc</Button></Tooltip> : null}
-                      <Upload multiple showUploadList={false} beforeUpload={(file) => { setLineFiles((m) => ({ ...m, [f.key]: [...(m[f.key] ?? []), file] })); return false; }}>
-                        <Tooltip title={(lineFiles[f.key] ?? []).map((x) => x.name).join(", ") || "Attach photo / drawing / spec"}>
-                          <Button icon={<PaperClipOutlined />}>{lineFiles[f.key]?.length ? `${lineFiles[f.key].length} file${lineFiles[f.key].length > 1 ? "s" : ""}` : "Attach"}</Button>
-                        </Tooltip>
-                      </Upload>
-                      <Button type="text" danger icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} />
+                        </Form.Item>
+                        <div className="mr-acts">
+                          {sh && <Tooltip title="Weight calculator"><Button icon={<CalculatorOutlined />} onClick={() => setCalcFor(f.name)} /></Tooltip>}
+                          <Upload multiple showUploadList={false} beforeUpload={(file) => { setLineFiles((m) => ({ ...m, [f.key]: [...(m[f.key] ?? []), file] })); return false; }}>
+                            <Tooltip title={files.map((x) => x.name).join(", ") || "Attach photo / drawing / spec"}>
+                              <Button icon={<PaperClipOutlined />}>{files.length ? files.length : null}</Button>
+                            </Tooltip>
+                          </Upload>
+                          <Tooltip title="Remove line"><Button type="text" danger icon={<DeleteOutlined />} disabled={fields.length === 1} onClick={() => remove(f.name)} /></Tooltip>
+                        </div>
                       </div>
-                      <div className="mr-line-detail" style={{ display: lines[f.name]?.itemId ? undefined : "none" }}>
-                      <Form.Item name={[f.name, "wbsId"]} label="WBS" rules={[{ required: true, message: "Select WBS" }]}>
-                        <Select placeholder="Select WBS" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
-                      </Form.Item>
+                      {it && <div className="mr-meta">
+                        <span>{it.code}</span><span>Stock unit {base?.code}</span>{sh && <span className="tag">{sh.label}</span>}{!sh && kind.key !== "general" && <span className="tag">{kind.key}</span>}
+                        {files.length > 0 && <span><PaperClipOutlined /> {files.map((x) => x.name).join(", ")}</span>}
+                      </div>}
+                      <div className="mr-line-body" style={{ display: it ? undefined : "none" }}>
+                      <div className="mr-grid">
                       {sh && <>
-                        <Form.Item label={sh.label} className={sh.dims.length > 1 ? "wide" : undefined}>
+                        <Form.Item label={sh.dims.length > 1 ? `Size (${sh.dims.map((d) => d.label.replace(/ mm$/, "")).join(" × ")} mm)` : sh.dims[0].label} className={sh.dims.length > 1 ? "c6" : "c4"}>
                           <Space.Compact className="mr-size">
                             {sh.dims.map((d) => (
                               <Form.Item key={d.key} name={[f.name, "dims", d.key]} noStyle>
                                 {d.options
                                   ? <Select showSearch placeholder={d.label} style={{ width: `${100 / sh.dims.length}%` }} options={d.options.map((o) => ({ value: o, label: `${o}` }))} />
-                                  : <InputNumber min={0} controls={false} placeholder={d.label} style={{ width: `${100 / sh.dims.length}%` }} />}
+                                  : <InputNumber min={0} controls={false} placeholder={d.label.replace(/ mm$/, "")} style={{ width: `${100 / sh.dims.length}%` }} />}
                               </Form.Item>))}
                           </Space.Compact>
                         </Form.Item>
-                        {!sh.plate && <Form.Item name={[f.name, "dims", "len"]} label="Length / pc (m)"><InputNumber min={0} controls={false} style={{ width: "100%" }} placeholder="e.g. 6" /></Form.Item>}
-                        <Form.Item name={[f.name, "dims", "nos"]} label="Pieces"><InputNumber min={0} precision={0} style={{ width: "100%" }} placeholder="0" /></Form.Item>
+                        {!sh.plate && <Form.Item name={[f.name, "dims", "len"]} label="Length / pc" className={sh.dims.length > 1 ? "c3" : "c4"}><InputNumber min={0} controls={false} style={{ width: "100%" }} placeholder="6" addonAfter="m" /></Form.Item>}
+                        <Form.Item name={[f.name, "dims", "nos"]} label="Pieces" className={sh.plate ? "c6" : sh.dims.length > 1 ? "c3" : "c4"}><InputNumber min={0} precision={0} style={{ width: "100%" }} placeholder="0" addonAfter="pcs" /></Form.Item>
                       </>}
-                      <div>
-                      <Form.Item name={[f.name, "qty"]} label="Quantity" extra={<SourceTag p={prov} field={`lines[${f.name}].qty`} value={lines[f.name]?.qty} />} rules={[{ required: true, message: "Enter qty" }, { type: "number", min: 0.001, message: "Must be > 0" }]}>
+                      <div className="c4">
+                      <Form.Item name={[f.name, "qty"]} label={sh ? "Quantity (auto)" : "Quantity"} extra={<SourceTag p={prov} field={`lines[${f.name}].qty`} value={lines[f.name]?.qty} />} rules={[{ required: true, message: "Enter qty" }, { type: "number", min: 0.001, message: "Must be > 0" }]}>
                         <InputNumber placeholder="0" min={0.001} precision={3} style={{ width: "100%" }}
                           addonAfter={<Form.Item name={[f.name, "uomId"]} noStyle>
                             <Select showSearch optionFilterProp="label" variant="borderless" style={{ width: 96 }} disabled={!base} placeholder={base?.code ?? "Unit"}
@@ -328,7 +340,10 @@ export default function MrForm() {
                         <InputNumber min={0.000001} style={{ width: "100%" }} placeholder="e.g. 50" addonAfter={base?.code} />
                       </Form.Item>}
                       </div>
-                      {!sh && kind.dims.length > 0 && <Form.Item label="Size" className="wide" extra={ln.spec && !ln.calcNote && !kind.dims.some((d) => ln.dims?.[d.key] != null) ? `Saved: ${ln.spec}` : undefined}>
+                      <Form.Item name={[f.name, "wbsId"]} label="WBS" className="c4" rules={[{ required: true, message: "Select WBS" }]}>
+                        <Select showSearch optionFilterProp="label" placeholder="Select WBS" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
+                      </Form.Item>
+                      {!sh && kind.dims.length > 0 && <Form.Item label="Size" className="c4" extra={ln.spec && !ln.calcNote && !kind.dims.some((d) => ln.dims?.[d.key] != null) ? `Saved: ${ln.spec}` : undefined}>
                       <Space.Compact className="mr-size">
                         {kind.dims.map((d) => (
                           <Form.Item key={d.key} name={[f.name, "dims", d.key]} noStyle>
@@ -338,28 +353,46 @@ export default function MrForm() {
                           </Form.Item>))}
                       </Space.Compact>
                       </Form.Item>}
-                      {(kind.grades.length > 0 || kind.gradeLabel) && <Form.Item name={[f.name, "grade"]} label={kind.gradeLabel ?? "Grade"}>
+                      {(kind.grades.length > 0 || kind.gradeLabel) && <Form.Item name={[f.name, "grade"]} label={kind.gradeLabel ?? "Grade"} className="c4">
                         <AutoComplete allowClear placeholder={kind.grades[0] ? `e.g. ${kind.grades[0]}` : "Type"} options={kind.grades.map((g) => ({ value: g }))} filterOption={(i, o) => String(o?.value).toLowerCase().includes(i.toLowerCase())} />
                       </Form.Item>}
-                      <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={200} placeholder="Optional" /></Form.Item>
+                      <Form.Item name={[f.name, "remarks"]} label="Remarks" className={`c${remarkSpan}`}><Input maxLength={200} placeholder="Optional" /></Form.Item>
                       <Form.Item name={[f.name, "calcNote"]} hidden><Input /></Form.Item>
                       <Form.Item name={[f.name, "spec"]} hidden><Input /></Form.Item>
-                      {sh && <div className="full mr-weight">
+                      </div>
+                      {sh && <div className="mr-weight">
                         {w ? <><span>{sh.plate ? "Per piece" : "Per metre"} <b>{kgFmt(w.unit)} kg</b></span>
                           {!sh.plate && <span>Per piece <b>{kgFmt(w.perPiece)} kg</b></span>}
-                          <span className="tot">Total {w.pieces ? <><b>{kgFmt(w.kg)} kg</b> · {kgFmt(w.kg / 1000)} MT · {w.pieces} pcs</> : <em>enter pieces</em>}</span></>
+                          <span className="tot">{w.pieces ? <>Total <b>{kgFmt(w.kg)} kg</b> · {kgFmt(w.kg / 1000)} MT · {w.pieces} pcs</> : <em>Enter pieces to get the total</em>}</span></>
                           : <span>Fill {sh.dims.map((d) => d.label.replace(/ mm$/, "")).join(", ")}{sh.plate ? "" : ", length"} to get the weight</span>}
                       </div>}
-                      {ln.calcNote && !sh && <div className="full mr-calc-note"><CalculatorOutlined /> {ln.calcNote}</div>}
+                      {ln.calcNote && !sh && <div className="mr-calc-note"><CalculatorOutlined /> {ln.calcNote}</div>}
                       </div>
                     </div>
                   );
                 })}
-                <div className="lines-foot"><Button type="dashed" icon={<PlusOutlined />} onClick={() => add()}>Add material</Button></div>
+                <Button type="dashed" block icon={<PlusOutlined />} className="mr-add" onClick={() => add()}>Add material</Button>
               </div>
             )}
           </Form.List>
         </Card>
+        </div>
+
+        <aside className="mr-side">
+          <Card className="card mr-summary" title="Summary">
+            <dl>
+              <dt>Site</dt><dd>{recordSite?.name ?? recordProject?.name ?? "—"}{recordProject && <small>{recordProject.code}</small>}</dd>
+              <dt>Required by</dt><dd>{needBy ? <>{dayjs(needBy).format("DD MMM YYYY")}<small>{dayjs(needBy).startOf("day").diff(dayjs().startOf("day"), "day") === 0 ? "today" : `in ${dayjs(needBy).startOf("day").diff(dayjs().startOf("day"), "day")} days`}</small></> : "—"}</dd>
+              <dt>Materials</dt><dd>{summary.items} of {lines.length} line{lines.length === 1 ? "" : "s"} filled</dd>
+              {summary.kg > 0 && <><dt>Steel weight</dt><dd className="big">{kgFmt(summary.kg)} kg<small>{kgFmt(summary.kg / 1000)} MT</small></dd></>}
+              {summary.files > 0 && <><dt>Attachments</dt><dd>{summary.files}</dd></>}
+            </dl>
+            <Form.Item name="notes" label="Note for approver" style={{ marginBottom: 16 }}><Input.TextArea rows={3} placeholder="Delivery instructions or anything the approver should know" /></Form.Item>
+            <Button type="primary" htmlType="submit" block size="large" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}>Save draft</Button>
+            <Button block type="text" onClick={() => nav(-1)} style={{ marginTop: 6 }}>Cancel</Button>
+          </Card>
+        </aside>
+        </div>
 
         <Modal open={!!newItem} title="Add new item" okText="Add item" onOk={addItem} confirmLoading={addingItem} onCancel={() => setNewItem(null)}
           okButtonProps={{ disabled: !newItem?.name?.trim() || !newItem?.uomId }} destroyOnClose>
@@ -374,13 +407,6 @@ export default function MrForm() {
         <WeightCalc open={calcFor != null} shape={calcFor != null ? itemKind(itemMap[lines[calcFor]?.itemId]).shape : undefined}
           init={calcFor != null ? lines[calcFor]?.dims : undefined}
           onClose={() => setCalcFor(null)} onUse={(r) => calcFor != null && applyCalc(calcFor, r)} />
-        <Card className="card" title="Notes">
-          <Form.Item name="notes" style={{ marginBottom: 0 }}><Input.TextArea rows={3} placeholder="Delivery instructions or any other details for the approver" /></Form.Item>
-          <div className="form-actions">
-            <Button onClick={() => nav(-1)}>Cancel</Button>
-            <Button type="primary" htmlType="submit" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}>Save draft</Button>
-          </div>
-        </Card>
       </Form>
     </>
   );

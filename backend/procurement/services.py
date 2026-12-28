@@ -126,6 +126,8 @@ def transition(user, mr, action, expected_version, note="", authz=None, lines=No
         mr.save(update_fields=["status"])
         if outcome in ("approved", "returned", "rejected") and mr.created_by_id != user.pk:
             tell_requester(mr, user, outcome, note)
+        if outcome == "approved":
+            tell_followers(mr, user)
     elif action == "cancel":
         if mr.status not in (S.DRAFT, S.RETURNED, S.IN_REVIEW):
             raise DomainError("Only unexecuted requests can be cancelled", code="INVALID_TRANSITION", status=409)
@@ -220,7 +222,8 @@ def decide_lines(user, mr, expected_version, decisions, authz):
         done.append(f"L{ln.line_no} {ln.item.name}: {'approved ' + str(ln.approved_qty.normalize()) if act == 'approve' else 'rejected'}" + (f" — {ln.decision_note}" if ln.decision_note else ""))
     if not done: raise DomainError("Choose a line")
     bump(mr, user)
-    audit("lines_decided", mr, actor=user, reason=", ".join(done))
+    audit("lines_decided", mr, actor=user, reason=", ".join(done)[:400])
+    if any("approved" in x for x in done): tell_followers(mr, user)
     emit("material_request.approved", f"mr:{mr.pk}:lines:{mr.version}", {"id": str(mr.pk)})
     try:
         from notify.services import _add
@@ -246,6 +249,26 @@ def tell_requester(mr, user, outcome, note=""):
     else:
         body, title = note or "", f"{mr.document_no} {outcome} by {who}"
     _tell(mr.created_by, f"mr-dec:{mr.pk}:{mr.version}", title[:200], body[:500], mr)
+
+
+FOLLOW_ROLES = ["PROCUREMENT_BUYER", "PROCUREMENT_APPROVER", "STORE_KEEPER", "STORE_CHECKER", "PROJECT_MANAGER", "ORG_ADMIN", "SUPER_ADMIN"]
+
+
+def tell_followers(mr, user):
+    """Approved request: purchase (indent / RFQ / PO), stores (issue from stock), the project manager, admin and super admin
+    who can see this request get a notice — each only if the request is within their access."""
+    from iam.authz import Authz
+    from iam.models import RoleAssignment, User
+    ids = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), role_id__in=FOLLOW_ROLES).values_list("user_id", flat=True)) - {user.pk, mr.created_by_id}
+    n = mr.lines.filter(approved_qty__gt=0).count()
+    who = user.get_full_name() or user.username
+    for u in User.objects.filter(pk__in=ids, is_active=True, party_id__isnull=True):
+        try:
+            if not Authz(u).can(mr.RESOURCE, "view", mr).allowed: continue
+        except Exception:
+            continue
+        _tell(u, f"mr-ok:{mr.pk}:{mr.version}:{u.pk}", f"{mr.document_no} approved — {n} line{'s' if n != 1 else ''} to fulfil"[:200],
+              f"{mr.project.code} · approved by {who}. Issue from stock or raise indent / RFQ.", mr)
 
 
 def _tell(u, key, title, body, mr):

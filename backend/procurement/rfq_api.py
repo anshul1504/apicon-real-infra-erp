@@ -16,7 +16,7 @@ from core.services import DomainError, Forbidden, audit
 from vendors.models import Vendor
 
 from . import rfqs as svc
-from masters.models import Uom
+from masters.models import ItemCategory, Uom
 
 from .models import IndentLine, Quotation, Rfq, RfqLine
 
@@ -298,6 +298,18 @@ class RfqViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericView
                                     "role": e.effective_role} for e in events]})
 
 
+class QuickVendorIn(serializers.Serializer):
+    name = serializers.CharField(max_length=200)
+    vendorType = serializers.ChoiceField(choices=Vendor.Type.choices, required=False)
+    city = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    phone = serializers.RegexField(r"^[0-9+\- ]{7,15}$", required=False, allow_blank=True,
+                                   error_messages={"invalid": "Enter a valid phone number"})
+    email = serializers.EmailField(required=False, allow_blank=True)
+    gstin = serializers.CharField(max_length=15, required=False, allow_blank=True)
+    contact = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    categoryIds = serializers.PrimaryKeyRelatedField(queryset=ItemCategory.objects.all(), many=True, required=False)
+
+
 class ProjectRfqs(ScopedViewSetMixin, viewsets.GenericViewSet):
     """GET /projects/{id}/rfq-sources (approved indent balance) and POST /projects/{id}/rfqs."""
     resource = "rfq"
@@ -319,6 +331,24 @@ class ProjectRfqs(ScopedViewSetMixin, viewsets.GenericViewSet):
                     "categoryIds": [str(c.pk) for c in v.categories.all()]}
                    for v in Vendor.objects.filter(org_id=p.org_id, status=Vendor.Status.ACTIVE).prefetch_related("categories")]
         return Response({"lines": lines, "vendors": vendors})
+
+    @extend_schema(request=QuickVendorIn, responses=serializers.DictField())
+    def add_vendor(self, request, project_pk=None):
+        """POST /projects/{id}/rfq-vendors — buyer adds a vendor while sourcing; active at once, KYC later."""
+        from vendors import services as vsvc
+        p = Project.objects.filter(pk=project_pk, org_id=request.user.org_id).first()
+        ok = p and (request.user.is_superuser or any(self.authz.check(r, a, entity_id=p.entity_id, project_id=p.pk).allowed
+                                                     for r, a in (("rfq", "create_draft"), ("award", "approve"), ("vendor", "create_draft"))))
+        if not ok:
+            raise Http404
+        s = QuickVendorIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        v = vsvc.quick_add(request.user, entity=p.entity, name=d["name"], vendor_type=d.get("vendorType") or Vendor.Type.SUPPLIER,
+                           city=d.get("city", ""), phone=d.get("phone", ""), email=d.get("email", ""), gstin=d.get("gstin", ""),
+                           contact=d.get("contact", ""), categories=d.get("categoryIds") or None)
+        return Response({"id": str(v.pk), "name": v.legal_name, "type": v.get_vendor_type_display(), "city": v.city,
+                         "categoryIds": [str(c.pk) for c in v.categories.all()]}, status=status.HTTP_201_CREATED)
 
     @extend_schema(request=RfqIn, responses={201: RfqOut})
     @idempotent

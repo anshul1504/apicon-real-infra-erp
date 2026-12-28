@@ -1213,6 +1213,10 @@ Vendor quotation link: the vendor sees each line's qty, size and grade separatel
 
 Direct PO: Purchase Orders → "Direct PO" (purchase manager / procurement approver, management, super admin). Pick vendor, items, qty, rate, GST, delivery date and write why it is direct; the PO draft is made at once without request, quotation or comparison. Release it as usual; GRN and stock work the same. Every direct PO is audited with its reason.
 
+Vendor search & quick add: on New RFQ, "Invite more vendors" and Direct PO, search vendors by name / city; if missing, click "Add vendor" (name, phone, email, city, GSTIN). The vendor is active at once and selected; vendor admin / procurement approver get a task to complete PAN, GST and bank details. Same name or GSTIN picks the existing vendor.
+
+Make RFQ from indent: an approved indent with balance to source shows "Make RFQ" — it opens New RFQ with that indent's open lines and full balance picked; add vendors, terms and save.
+
 Approving a material request: in "Review lines" (and the single-line approve box) each line shows In stock (total and per store / site), for machines the Same machines already in the plant register (code, make, site, availability, hired or owned), and Last bought (date, vendor, rate per unit, qty, PO number) for the last 3 purchases — so the approver can issue from stock or move a machine instead of buying. Indents made automatically on approval show buyer "Auto · from approved request".
 
 Indent register: under each status it shows who decided it ("Approved by …", "Rejected by …", "Returned by …"; "(request)" when the indent was made automatically on request approval). "Raised by" shows who raised the material requests behind the indent; "Buyer" is the purchase person who made it ("Auto · from approved request" for automatic ones).

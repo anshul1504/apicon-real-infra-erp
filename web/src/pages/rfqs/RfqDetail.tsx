@@ -3,7 +3,7 @@ import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
 import { Table } from "../../components/DataTable";
-import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, EyeOutlined, LockOutlined, MailOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -11,6 +11,7 @@ import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
 import DocSteps from "../../components/DocSteps";
 import Countdown from "../../components/Countdown";
+import QuickVendor, { type QuickVen } from "../../components/QuickVendor";
 import { PrintButton } from '../../components/PrintDoc';
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "published", label: "Bidding (sealed)" }, { key: "opened", label: "Bids opened" }, { key: "awarded", label: "Awarded" }];
@@ -23,6 +24,8 @@ export default function RfqDetail() {
   const qc = useQueryClient();
   const { message } = App.useApp();
   const [modal, setModal] = useState<Modal_>(null);
+  const [addV, setAddV] = useState(false);
+  const [addedV, setAddedV] = useState<QuickVen[]>([]);
   const [late, setLate] = useState<{ id: string; accept: boolean } | null>(null);
   const [form] = Form.useForm();
   const q = useQuery({ queryKey: ["rfq", id], queryFn: () => api<any>(`/rfqs/${id}`) });
@@ -181,9 +184,13 @@ export default function RfqDetail() {
           <Form.Item name="note" label="What changed" rules={[{ required: true, message: "Describe the amendment" }]}><Input.TextArea rows={3} placeholder="e.g. Spec clarified — mill test certificate required per lot; deadline extended by 2 days" /></Form.Item>
         </Form>
       </Modal>
+      <QuickVendor open={addV} projectId={d.project.id} onClose={() => setAddV(false)}
+        onAdded={(v) => { setAddedV((x) => [v, ...x]); form.setFieldValue("vendorIds", [...(form.getFieldValue("vendorIds") ?? []), v.id]); }} />
       <Modal open={modal === "invite"} title="Invite more vendors" okText="Invite" onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => act("invite", { vendorIds: v.vendorIds })}>
-          <Form.Item name="vendorIds" label="Active vendors" rules={[{ required: true }]}><Select mode="multiple" loading={vend.isLoading} options={(vend.data?.vendors ?? []).filter((v: any) => !d.invites.some((i: any) => i.vendor.id === v.id)).map((v: any) => ({ value: v.id, label: `${v.name} · ${v.city}` }))} /></Form.Item>
+          <Form.Item name="vendorIds" label="Active vendors" rules={[{ required: true }]}><Select mode="multiple" showSearch optionFilterProp="label" placeholder="Search vendor" loading={vend.isLoading}
+            options={[...addedV, ...(vend.data?.vendors ?? []).filter((v: any) => !addedV.some((x) => x.id === v.id))].filter((v: any) => !d.invites.some((i: any) => i.vendor.id === v.id)).map((v: any) => ({ value: v.id, label: v.city ? `${v.name} · ${v.city}` : v.name }))}
+            popupRender={(menu) => <>{menu}<Button type="link" icon={<PlusOutlined />} onClick={() => setAddV(true)}>Add new vendor</Button></>} /></Form.Item>
         </Form>
       </Modal>
       <Modal open={modal === "record"} title="Record offline quotation" okText="Record sealed quote" width={760} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>

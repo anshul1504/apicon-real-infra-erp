@@ -209,3 +209,43 @@ def permitted_transitions(user, v, authz):
     if v.pending_bank and v.pending_bank_by_id != user.pk and authz.can(v.RESOURCE, "approve_bank", v).allowed:
         out += ["approve_bank", "reject_bank"]
     return out
+
+
+@transaction.atomic
+def quick_add(user, *, entity, name, vendor_type=Vendor.Type.SUPPLIER, city="", phone="", email="", gstin="",
+              contact="", categories=None):
+    """Buyer adds a vendor while making an RFQ / PO: active at once so it can be invited; KYC (PAN, bank) is
+    completed later by the vendor team, who get a notice. Same name or GSTIN returns / blocks the existing one."""
+    name = (name or "").strip()
+    if not name:
+        raise DomainError("Vendor name is required", field_errors={"name": ["required"]})
+    gstin = (gstin or "").strip().upper()
+    data = {"legal_name": name[:200], "vendor_type": vendor_type, "city": (city or "").strip()[:80], "gstin": gstin}
+    if gstin and GSTIN_RE.match(gstin):
+        data["pan"] = gstin[2:12]
+    validate(data)
+    hard, soft = duplicates(entity.org_id, pan=data.get("pan", ""), gstin=gstin, name=name)
+    for v in hard + soft:
+        if v.status == S.ACTIVE:
+            return v
+        raise DomainError(f"{v.legal_name} already exists ({v.get_status_display()}) — approve it in Vendors",
+                          code="DUPLICATE_VENDOR", status=409)
+    v = Vendor.objects.create(org_id=entity.org_id, entity=entity, created_by=user, updated_by=user, status=S.ACTIVE,
+                              document_no=next_document_no(entity, Vendor.DOC_TYPE), **data)
+    if categories:
+        v.categories.set(categories)
+    if contact or phone or email:
+        VendorContact.objects.create(vendor=v, is_primary=True, name=(contact or name)[:120], phone=(phone or "")[:15],
+                                     email=(email or "")[:254])
+    audit("vendor.quick_add", v, actor=user, reason="Added from RFQ / PO — KYC pending")
+    try:
+        from iam.models import RoleAssignment, User
+        from notify.services import _add
+        ids = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), role_id__in=["VENDOR_ADMIN", "PROCUREMENT_APPROVER"])
+                  .values_list("user_id", flat=True)) - {user.pk}
+        for u in User.objects.filter(pk__in=ids, is_active=True, party_id__isnull=True):
+            _add(u, f"vendorquick:{v.pk}:{u.pk}", "task", f"New vendor {v.legal_name} added by {user.get_full_name() or user.username}"[:200],
+                 "Added while sourcing — complete PAN, GST and bank details", f"/vendors/list/{v.pk}")
+    except Exception:  # notice is best effort
+        pass
+    return v

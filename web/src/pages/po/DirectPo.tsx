@@ -8,6 +8,7 @@ import { api, errorText, newKey } from "../../lib/api";
 import { useCtx } from "../../lib/context";
 import PageHeader from "../../components/PageHeader";
 import { inr } from "./PoDocument";
+import QuickVendor, { type QuickVen } from "../../components/QuickVendor";
 
 /** Direct PO: purchase manager orders straight from a vendor — request / indent / quotation / comparison skipped, reason kept. */
 export default function DirectPo() {
@@ -17,6 +18,8 @@ export default function DirectPo() {
   const [form] = Form.useForm();
   const key = useRef(newKey());
   const [busy, setBusy] = useState(false);
+  const [addV, setAddV] = useState(false);
+  const [addedV, setAddedV] = useState<QuickVen[]>([]);
   const src = useQuery({ queryKey: ["direct-po", project?.id], enabled: !!project, queryFn: () => api<any>(`/projects/${project!.id}/direct-po`) });
   const items = useQuery({ queryKey: ["items"], queryFn: () => api<any[]>("/items") });
   const lines = Form.useWatch("lines", form) || [];
@@ -47,7 +50,8 @@ export default function DirectPo() {
           <Space wrap size={12} align="start">
             <Form.Item name="vendorId" label="Vendor" rules={[{ required: true, message: "Pick vendor" }]} style={{ width: 320 }}>
               <Select showSearch optionFilterProp="label" loading={src.isLoading} placeholder="Search vendor"
-                options={(src.data?.vendors ?? []).map((x: any) => ({ value: x.id, label: x.city ? `${x.name} · ${x.city}` : x.name }))} />
+                options={[...addedV, ...(src.data?.vendors ?? []).filter((x: any) => !addedV.some((y) => y.id === x.id))].map((x: any) => ({ value: x.id, label: x.city ? `${x.name} · ${x.city}` : x.name }))}
+                popupRender={(menu) => <>{menu}<Button type="link" icon={<PlusOutlined />} onClick={() => setAddV(true)}>Add new vendor</Button></>} />
             </Form.Item>
             <Form.Item name="deliveryDate" label="Delivery by" rules={[{ required: true }]}><DatePicker format="DD MMM YYYY" disabledDate={(d) => d.isBefore(dayjs(), "day")} /></Form.Item>
             {(src.data?.sites ?? []).length > 0 && <Form.Item name="siteId" label="Deliver to site" style={{ width: 220 }}>
@@ -86,6 +90,7 @@ export default function DirectPo() {
           <Button type="primary" htmlType="submit" icon={<ThunderboltOutlined />} loading={busy}>Make PO</Button>
         </div>
       </Form>
+      {project && <QuickVendor open={addV} projectId={project.id} onClose={() => setAddV(false)} onAdded={(v) => { setAddedV((x) => [v, ...x]); form.setFieldValue("vendorId", v.id); }} />}
     </>
   );
 }

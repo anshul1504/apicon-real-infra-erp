@@ -2,6 +2,7 @@ import RecordAttachments from "../../components/RecordAttachments";
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Tag, Timeline, Typography } from "antd";
+import { FileSearchOutlined } from "@ant-design/icons";
 import { Table } from "../../components/DataTable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -44,6 +45,7 @@ export default function IndentDetail() {
         sub={`${d.project.code} · ${d.project.name} — ${d.totals.lines} item line(s) from ${d.totals.requests} request(s)`}
         crumbs={[{ label: "Procurement" }, { label: "Indents", to: "/procurement/indents" }, { label: d.documentNo || "Draft" }]}
         actions={<Space wrap><PrintButton to={`/print/indent/${id}`} label="PDF"/>
+          {d.status === "approved" && d.lines.some((l: any) => Number(l.toSource) > 0) && <Button type="primary" icon={<FileSearchOutlined />} onClick={() => nav(`/procurement/rfqs/new?indent=${d.id}`)}>Make RFQ</Button>}
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
           {d.permittedTransitions.map((t: string) => <Button key={t} type={["approve", "submit"].includes(t) ? "primary" : "default"} danger={["reject", "cancel"].includes(t)}
             onClick={() => (needsNote(t) ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>)}

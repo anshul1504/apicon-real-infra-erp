@@ -313,6 +313,7 @@ api = [
     path("projects/<uuid:project_pk>/indent-demand", indent_api.ProjectIndents.as_view({"get": "demand"})),
     path("projects/<uuid:project_pk>/rfq-sources", rfq_api.ProjectRfqs.as_view({"get": "sources"})),
     path("projects/<uuid:project_pk>/rfqs", rfq_api.ProjectRfqs.as_view({"post": "create"})),
+    path("projects/<uuid:project_pk>/rfq-vendors", rfq_api.ProjectRfqs.as_view({"post": "add_vendor"})),
     path("projects/<uuid:project_pk>/po-sources", po_api.ProjectPos.as_view({"get": "sources"})),
     path("projects/<uuid:project_pk>/purchase-orders", po_api.ProjectPos.as_view({"post": "create"})),
     path("projects/<uuid:project_pk>/direct-po", po_api.ProjectPos.as_view({"get": "direct_check", "post": "direct"})),

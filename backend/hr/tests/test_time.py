@@ -257,3 +257,23 @@ def test_draft_hr_record_can_be_deleted_by_maker_only_until_submitted(client_for
     b = leave(c, {'leaveTypeId': lt_id(ent, 'CL'), 'fromDate': str(days[1]), 'toDate': str(days[1]), 'reason': 'Submitted'})
     go(c, 'leave-requests', b, 'submit')
     assert c.delete(f"/api/v1/leave-requests/{b['id']}").status_code == 409
+
+
+def test_leave_is_applied_only_for_yourself_unless_hr(client_for):
+    e, _ = emp_with_login(client_for)
+    c, mgr, hr = client_for('emp.sky'), client_for('line.sky'), client_for('hr.head')
+    ent = e['entityId']
+    d = str(workdays(TODAY + timedelta(days=9), 1)[0])
+    body = {'leaveTypeId': lt_id(ent, 'CL'), 'fromDate': d, 'toDate': d, 'reason': 'Personal', 'employeeId': e['id']}
+    assert not c.get('/api/v1/leave-requests/choices').data['canApplyForOthers']
+    other = Employee.objects.get(pk=e['id'])
+    other.pk, other.user, other.code = None, None, other.code + 'X'
+    for f in ('email', 'official_email', 'mobile', 'pan', 'aadhaar_last4', 'aadhaar_hash', 'pan_hash', 'uan', 'esic_no'):
+        if hasattr(other, f): setattr(other, f, '')
+    other.save()
+    rr = mgr.post('/api/v1/leave-requests', {**body, 'employeeId': str(other.pk)}, format='json', **key())
+    assert rr.status_code in (403, 404), rr.data
+    rr = c.post('/api/v1/leave-requests', {**body, 'employeeId': str(other.pk)}, format='json', **key())
+    assert rr.status_code in (403, 404, 422), rr.data  # out of scope or not self
+    assert leave(c, body)['employee']['id'] == e['id']  # own leave, own id given
+    assert hr.get('/api/v1/leave-requests/choices').data['canApplyForOthers']

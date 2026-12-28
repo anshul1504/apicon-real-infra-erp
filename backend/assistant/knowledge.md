@@ -1180,3 +1180,7 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 - Facility manager (Admin, HR & tendering head) / admin: Facilities & lifts setup (name, type, ticket rate, lifts) and "Verify" of each closed cash shift (the collector cannot verify own cash).
 - Designations: Lift operator, Ticket collector / clerk / cashier, Ticket checker, Maintenance / electrician / technician, Chef / cook / mess / canteen get these profiles automatically.
 - Material request lines: pick the Item first; WBS, quantity + unit, size, grade and remarks then open below it (Attach button sits next to the item).
+
+## Leave apply rule
+
+Rule: an employee applies leave only for themself (the Employee picker is not shown); only HR with leave manage rights can apply for someone else.

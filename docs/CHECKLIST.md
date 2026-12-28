@@ -301,3 +301,4 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Admin + HR + Tendering head ka alag profile (management nahi)~~ ✅
 - ~~FAC-01..06 Facility O&M: lift logbook, breakdowns, ticket counter + cash verify, ticket checking, mess & kitchen, facilities & lifts setup; lift operator / ticket staff / chef / maintenance ke apne modules~~ ✅
 - ~~Speed-up: pages alag-alag load (code splitting), browser cache, server safai~~ ✅
+- ~~Leave: employee sirf apne liye apply kare; dusre ke liye sirf HR (leave manage)~~ ✅

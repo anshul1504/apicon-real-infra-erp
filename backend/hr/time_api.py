@@ -380,7 +380,14 @@ class LeaveViewSet(Guarded, Base):
             if not d['leave_type']: raise DomainError('Choose the leave type', field_errors={'leaveTypeId': ['Invalid']})
         return d
 
-    def do_create(self, request, d): return ts.leave_create(request.user, self.authz, self.target(d.pop('employeeId', None)), d)
+    def own_only(self, emp):
+        """Leave is applied by the employee for themself; only HR (leave_request manage) applies for someone else."""
+        me = ts.my_employee(self.request.user)
+        if (not me or emp.pk != me.pk) and not self.authz.check('leave_request', 'manage', entity_id=emp.entity_id).allowed:
+            raise Forbidden('You can apply leave only for yourself')
+        return emp
+
+    def do_create(self, request, d): return ts.leave_create(request.user, self.authz, self.own_only(self.target(d.pop('employeeId', None))), d)
 
     def row(self, r):
         return {**super().row(r), 'leaveType': {'id': str(r.leave_type_id), 'code': r.leave_type.code, 'name': r.leave_type.name, 'hourly': r.leave_type.hourly},
@@ -400,7 +407,7 @@ class LeaveViewSet(Guarded, Base):
     def preview(self, request):
         ser = LeaveIn(data=request.data); ser.is_valid(raise_exception=True)
         d = self.resolve(dict(ser.validated_data))
-        emp = self.target(d.get('employeeId'))
+        emp = self.own_only(self.target(d.get('employeeId')))
         if not d.get('leave_type') or d['leave_type'].entity_id != emp.entity_id: raise DomainError('Choose the leave type', field_errors={'leaveTypeId': ['Required']})
         return Response(ts.leave_plan(emp, d['leave_type'], d.get('from_date'), d.get('to_date'), d.get('from_session', 'full'), d.get('to_session', 'full'),
                                       d.get('hours'), exclude=request.data.get('excludeId') or None))
@@ -411,8 +418,9 @@ class LeaveViewSet(Guarded, Base):
         ents = {e['id'] for e in self.entities()} | ({str(me.entity_id)} if me else set())
         for e in LegalEntity.objects.filter(pk__in=ents): ts.ensure_defaults(e)
         types = LeaveType.objects.filter(entity_id__in=ents, is_active=True)
+        manage = any(self.authz.check('leave_request', 'manage', entity_id=e).allowed for e in ents)
         return Response({'me': emp_ref(me), 'meEntityId': str(me.entity_id) if me else None, 'sessions': SESSIONS, 'types': [lt_out(t) for t in types],
-                         'staff': self.employees(), 'canManage': any(self.authz.check('leave_request', 'manage', entity_id=e).allowed for e in ents)})
+                         'staff': self.employees(), 'canManage': manage, 'canApplyForOthers': manage})
 
 
 class AdjustIn(serializers.Serializer):

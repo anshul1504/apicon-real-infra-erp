@@ -247,7 +247,7 @@ export function LeaveForm(){
  const submit=(x:any)=>{const b=nullify({...x,hours:x.hours!=null?String(x.hours):null},['employeeId','hours']);if(!lt?.hourly)delete b.hours;if(id)delete b.employeeId;save(b);};
  return <Space direction="vertical" className="full-width"><PageHeader title={id?`Edit ${r.data?.documentNo??''}`:'Apply leave'} sub="The preview shows working days, half days, holidays and the balance outcome before you save." crumbs={[CRUMB,{label:'Leaves',to:'/hr/leaves'}]}/>{error&&<Alert type="error" showIcon message={error}/>}
  <Card className="card"><Form form={form} layout="vertical" onFinish={submit} initialValues={{fromDate:TODAY(),toDate:TODAY(),fromSession:'full',toSession:'full'}}><div className="wo-form-grid">
- {!id&&<StaffPicker ch={c}/>}
+ {!id&&c?.canApplyForOthers&&<StaffPicker ch={c}/>}
  <Form.Item name="leaveTypeId" label="Leave type" rules={[{required:true}]}><Select options={types.map((t:any)=>({value:t.id,label:`${t.code} · ${t.name}${t.paid?'':' (unpaid)'}`}))} onChange={(x)=>{const t=types.find((y:any)=>y.id===x);if(t?.hourly)form.setFieldValue('toDate',form.getFieldValue('fromDate'));}}/></Form.Item>
  <Form.Item name="fromDate" label="From" rules={[{required:true}]}><Input type="date" onChange={e=>{if(lt?.hourly||!form.getFieldValue('toDate')||form.getFieldValue('toDate')<e.target.value)form.setFieldValue('toDate',e.target.value);}}/></Form.Item>
  {!lt?.hourly&&<Form.Item name="toDate" label="To" rules={[{required:true}]}><Input type="date" min={v?.fromDate}/></Form.Item>}

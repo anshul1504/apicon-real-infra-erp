@@ -104,7 +104,7 @@ jobs:
             -e DJANGO_DEBUG=1 -e DJANGO_SECRET_KEY=ci-only-not-a-secret \
             -e DATABASE_URL_HOST=localhost -e POSTGRES_DB=buildsmart -e POSTGRES_USER=buildsmart -e POSTGRES_PASSWORD=buildsmart \
             -e REDIS_URL=redis://localhost:6379/0 -e EMAIL_BACKEND=django.core.mail.backends.locmem.EmailBackend \
-            bridgelink-backend:ci sh -c "python manage.py check && python manage.py makemigrations --check --dry-run && pytest -q -p no:cacheprovider -n 4 iam/tests/test_auth.py iam/tests/test_role_access_audit.py core/tests/test_bootstrap_live.py core/tests/test_mail_routing.py"
+            bridgelink-backend:ci sh -c "python manage.py check && python manage.py makemigrations --check --dry-run"  # client 2026-12-28: login / access tests run in the full suite, not before deploy
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

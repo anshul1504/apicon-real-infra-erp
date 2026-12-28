@@ -1,7 +1,7 @@
 import {useRecordContext} from '../lib/context';
 import RecordAttachments from "../components/RecordAttachments";
 import { useState } from "react";
-import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Tag, Timeline, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Descriptions, Input, InputNumber, Modal, Segmented, Space, Tag, Timeline, Typography } from "antd";
 import { Table } from "../components/DataTable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
@@ -26,9 +26,25 @@ export default function MrDetail() {
   const d = q.data;
   useRecordContext(d?.id,d?.project?.id,d?.site?.id);
 
-  const run = async (action: string, n = "") => {
+  const [appr, setAppr] = useState<Record<string, { on: boolean; qty: number; act: "hold" | "reject"; note: string }> | null>(null);
+  const [lineAct, setLineAct] = useState<{ l: any; action: "approve" | "reject"; qty?: number; note: string } | null>(null);
+  const openApprove = () => setAppr(Object.fromEntries(d.lines.map((l: any) => [l.id, { on: l.item.approval === "approved", qty: Number(l.qty), act: "hold" as const, note: "" }])));
+  const approveLines = async () => {
+    if (d.lines.some((l: any) => !appr?.[l.id]?.on && appr?.[l.id]?.act === "reject" && !appr[l.id].note.trim())) { message.error("Write a remark for each rejected line"); return; }
+    await run("approve", "", d.lines.map((l: any) => appr![l.id].on ? { id: l.id, approvedQty: appr![l.id].qty } : { id: l.id, action: appr![l.id].act, note: appr![l.id].note.trim() }));
+    setAppr(null);
+  };
+  const decideLine = async () => {
+    if (!lineAct) return;
     try {
-      await api(`/material-requests/${id}/transitions`, { method: "POST", body: { action, expectedVersion: d.version, note: n } });
+      await api(`/material-requests/${id}/decide-lines`, { method: "POST", body: { expectedVersion: d.version, lines: [{ id: lineAct.l.id, action: lineAct.action, approvedQty: lineAct.qty, note: lineAct.note }] } });
+      message.success(lineAct.action === "approve" ? `Line ${lineAct.l.lineNo} approved` : `Line ${lineAct.l.lineNo} rejected`);
+      setLineAct(null); qc.invalidateQueries();
+    } catch (e: any) { message.error(errorText(e)); }
+  };
+  const run = async (action: string, n = "", lines?: any[]) => {
+    try {
+      await api(`/material-requests/${id}/transitions`, { method: "POST", body: { action, expectedVersion: d.version, note: n, ...(lines ? { lines } : {}) } });
       message.success(`${LABEL[action]} done`);
     } catch (e: any) {
       message.error(errorText(e));
@@ -47,7 +63,7 @@ export default function MrDetail() {
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
           {d.permittedTransitions.map((t: string) => (
             <Button key={t} type={t === "approve" || t === "submit" ? "primary" : "default"} danger={t === "reject"}
-              onClick={() => (["return", "reject", "cancel"].includes(t) && d.status !== "draft" ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>))}
+              onClick={() => (t === "approve" ? openApprove() : ["return", "reject", "cancel"].includes(t) && d.status !== "draft" ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>))}
         </Space>} />
       <Card className="card doc-top"><DocSteps steps={MR_STEPS} status={d.status} /><div className="doc-stats"><div><span>Material lines</span><b>{d.lines.length}</b></div><div><span>Required by</span><b>{dayjs(d.needBy).format('DD MMM YYYY')}</b></div><div><span>Lines to procure</span><b>{d.lines.filter((l:any)=>Number(l.toProcure)>0).length}</b></div><div><span>Lines with issues</span><b>{d.lines.filter((l:any)=>Number(l.issuedQty)>0).length}</b></div></div></Card>
       <Card className="card" title="Request details">
@@ -69,6 +85,16 @@ export default function MrDetail() {
           { title: "Requested", render: (_, l: any) => `${Number(l.qty)} ${l.uom}` },
           { title: "Size", width: 230, render: (_, l: any) => l.spec || ([l.length, l.width, l.thickness].some((x) => x != null) ? `${[l.length, l.width, l.thickness].map((x) => x != null ? Number(x) : "–").join(" × ")} mm` : "") },
           { title: "Grade", dataIndex: "grade" },
+          { title: "Decision", width: 170, render: (_, l: any) => {
+            const dec = l.decision || (d.status === "approved" && Number(l.approvedQty) > 0 ? "approved" : "");
+            if (!dec) return <span className="text-muted">—</span>;
+            return <Space direction="vertical" size={2}>
+              <Tag color={dec === "approved" ? "green" : dec === "waiting" ? "gold" : "red"}>{dec === "approved" ? "Approved" : dec === "waiting" ? "Waiting approval" : "Rejected"}</Tag>
+              {l.decisionNote && dec !== "approved" && <small className="text-muted">{l.decisionNote}</small>}
+              {dec === "waiting" && d.permissions.decideLines && <Space size={4}>
+                <Button size="small" type="primary" disabled={l.item.approval !== "approved"} title={l.item.approval !== "approved" ? "Approve the new item first" : ""} onClick={() => setLineAct({ l, action: "approve", qty: Number(l.qty), note: "" })}>Approve</Button>
+                <Button size="small" danger onClick={() => setLineAct({ l, action: "reject", note: "" })}>Reject</Button></Space>}
+            </Space>; } },
           { title: "Approved", dataIndex: "approvedQty", render: Number },
           { title: "Reserved", dataIndex: "reservedQty", render: Number },
           { title: "Issued", dataIndex: "issuedQty", render: Number },
@@ -84,6 +110,28 @@ export default function MrDetail() {
           children: <><b>{e.action.replace("workflow.", "")}</b> by {e.actor} {e.role && <Tag>{e.role}</Tag>} · {dayjs(e.at).format("DD MMM YYYY HH:mm")} {e.reason && <div><i>“{e.reason}”</i></div>}</>,
         }))} />
       </Card>
+      <Modal open={!!appr} width={720} title="Approve lines" okText={`Approve ${d.lines.filter((l: any) => appr?.[l.id]?.on).length} line(s)`}
+        okButtonProps={{ disabled: !d.lines.some((l: any) => appr?.[l.id]?.on) }} onCancel={() => setAppr(null)} onOk={approveLines}>
+        <Alert type="info" showIcon style={{ marginBottom: 10 }} message="Tick what you approve. For the rest choose Later (stays waiting — decide next time) or Reject, with a remark the requester sees." />
+        <Table rowKey="id" size="small" pagination={false} dataSource={d.lines} columns={[
+          { title: "", width: 40, render: (_, l: any) => <Checkbox disabled={l.item.approval !== "approved"} checked={!!appr?.[l.id]?.on} onChange={(e) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], on: e.target.checked } })} /> },
+          { title: "Item", render: (_, l: any) => <>{l.lineNo}. {l.item.name}{l.item.approval !== "approved" && <div><small className="text-muted">New item — waits for stores</small></div>}</> },
+          { title: "Asked", render: (_, l: any) => `${Number(l.qty)} ${l.uom}` },
+          { title: "Approve qty / not approved", width: 300, render: (_, l: any) => appr?.[l.id]?.on
+            ? <InputNumber size="small" min={0.001} max={Number(l.qty)} value={appr?.[l.id]?.qty} onChange={(v) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], qty: Number(v) || 0 } })} addonAfter={l.uom} />
+            : <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <Segmented size="small" value={appr?.[l.id]?.act} onChange={(v) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], act: v as any } })}
+                  options={[{ value: "hold", label: "Later" }, ...(l.item.approval === "approved" ? [{ value: "reject", label: "Reject" }] : [{ value: "reject", label: "Reject" }])]} />
+                <Input size="small" maxLength={200} placeholder={appr?.[l.id]?.act === "reject" ? "Remark (required)" : "Remark (optional)"} value={appr?.[l.id]?.note}
+                  onChange={(e) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], note: e.target.value } })} /></Space> },
+        ]} />
+      </Modal>
+      <Modal open={!!lineAct} title={lineAct ? `${lineAct.action === "approve" ? "Approve" : "Reject"} line ${lineAct.l.lineNo} — ${lineAct.l.item.name}` : ""} onCancel={() => setLineAct(null)} onOk={decideLine}
+        okText={lineAct?.action === "approve" ? "Approve" : "Reject"} okButtonProps={{ danger: lineAct?.action === "reject", disabled: lineAct?.action === "reject" && !lineAct.note.trim() }}>
+        {lineAct?.action === "approve"
+          ? <InputNumber style={{ width: "100%" }} min={0.001} max={Number(lineAct.l.qty)} value={lineAct.qty} onChange={(v) => setLineAct({ ...lineAct, qty: Number(v) || 0 })} addonAfter={lineAct.l.uom} />
+          : <Input.TextArea rows={3} placeholder="Reason (requester sees it)" value={lineAct?.note} onChange={(e) => lineAct && setLineAct({ ...lineAct, note: e.target.value })} />}
+      </Modal>
       <Modal open={!!noteFor} title={`${LABEL[noteFor ?? ""]} — note required`} onCancel={() => setNoteFor(null)}
         okButtonProps={{ disabled: !note.trim() }} onOk={() => run(noteFor!, note)}>
         <Input.TextArea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason" />

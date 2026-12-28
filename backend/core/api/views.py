@@ -35,8 +35,26 @@ def contexts(request):
 @api_view(["GET"])
 def my_approvals(request):
     items = [approval_item(task, doc) for task, doc in engine.inbox(request.user)]
-    items += item_request_approvals(request.user)
+    items += item_request_approvals(request.user) + mr_waiting_lines(request.user)
     return Response({"items": items, "nextCursor": None})
+
+
+def mr_waiting_lines(user):
+    """Approved material requests with lines left waiting (line-wise approval) stay in Approvals until each line is decided."""
+    from iam.authz import Authz
+    from procurement.models import MaterialRequest
+    a, out = Authz(user), []
+    qs = (MaterialRequest.objects.filter(org=user.org, status="approved", lines__decision="waiting", lines__item__approval="approved")
+          .distinct().select_related("project", "created_by").order_by("need_by")[:200])
+    for mr in qs:
+        if not a.can(mr.RESOURCE, "approve", mr).allowed: continue
+        n = mr.lines.filter(decision="waiting").count()
+        out.append({"taskId": f"mrl:{mr.pk}", "stage": "Lines waiting", "dueAt": None, "resource": "material_request", "recordId": str(mr.pk),
+                    "documentNo": mr.document_no, "link": f"/procurement/material-requests/{mr.pk}", "title": f"{n} line{'s' if n > 1 else ''} waiting approval",
+                    "status": mr.status, "version": mr.version, "projectId": str(mr.project_id), "projectIds": [str(mr.project_id)],
+                    "submittedBy": mr.created_by.get_full_name() or mr.created_by.username, "submittedAt": mr.updated_at,
+                    "register": "Material Request", "amount": None, "decideApi": None, "noteRequired": [], "stageRoles": [], "project": mr.project.code})
+    return out
 
 
 def item_request_approvals(user):

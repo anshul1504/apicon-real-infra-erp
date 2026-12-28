@@ -183,3 +183,35 @@ def test_wbs_is_optional_and_books_to_general(client_for):
     assert r.status_code == 201, r.data
     ln = MaterialRequestLine.objects.get(request_id=r.data["id"])
     assert ln.wbs.code == "GEN" and ln.wbs.project_id == p.pk
+
+
+def test_line_wise_approval_keeps_unticked_lines_waiting(client_for):
+    from procurement.models import MaterialRequestLine
+    eng, pm = client_for("eng.sky"), client_for("pm.sky")
+    p = Project.objects.get(code="SKY")
+    a, b = Item.objects.filter(org=p.org, is_active=True, approval="approved").order_by("code")[:2]
+    r = eng.post(f"/api/v1/projects/{p.pk}/material-requests", {"needBy": "2030-01-10", "lines": [
+        {"itemId": str(a.pk), "uomId": str(a.base_uom_id), "qty": "10.000"}, {"itemId": str(b.pk), "uomId": str(b.base_uom_id), "qty": "4.000"}]},
+        format="json", HTTP_IDEMPOTENCY_KEY="line-wise-1")
+    assert r.status_code == 201, r.data
+    mr = _t(eng, r.data["id"], "submit", 1).data
+    l1, l2 = mr["lines"]
+    # approver ticks only line 1, and cuts it to 6
+    bad = pm.post(f"/api/v1/material-requests/{mr['id']}/transitions", {"action": "approve", "expectedVersion": mr["version"], "lines": []}, format="json")
+    assert bad.status_code == 422  # nothing ticked
+    ok = pm.post(f"/api/v1/material-requests/{mr['id']}/transitions", {"action": "approve", "expectedVersion": mr["version"],
+                                                                        "lines": [{"id": l1["id"], "approvedQty": "6"}, {"id": l2["id"], "action": "hold", "note": "Next month"}]}, format="json")
+    assert ok.status_code == 200, ok.data
+    got = {x["id"]: x for x in ok.data["lines"]}
+    assert got[l1["id"]]["decision"] == "approved" and float(got[l1["id"]]["approvedQty"]) == 6
+    assert got[l2["id"]]["decision"] == "waiting" and float(got[l2["id"]]["approvedQty"]) == 0 and got[l2["id"]]["decisionNote"] == "Next month"
+    assert ok.data["status"] == "approved" and ok.data["permissions"]["decideLines"]
+    # the waiting line stays in the approver's Approvals
+    assert any(x["taskId"] == f"mrl:{mr['id']}" for x in pm.get("/api/v1/me/approvals").data["items"])
+    assert eng.post(f"/api/v1/material-requests/{mr['id']}/decide-lines", {"expectedVersion": ok.data["version"], "lines": [{"id": l2["id"], "action": "approve"}]}, format="json").status_code in (403, 404)
+    rej = pm.post(f"/api/v1/material-requests/{mr['id']}/decide-lines", {"expectedVersion": ok.data["version"], "lines": [{"id": l2["id"], "action": "reject"}]}, format="json")
+    assert rej.status_code == 422  # reason needed
+    done = pm.post(f"/api/v1/material-requests/{mr['id']}/decide-lines", {"expectedVersion": ok.data["version"], "lines": [{"id": l2["id"], "action": "approve", "approvedQty": "4"}]}, format="json")
+    assert done.status_code == 200, done.data
+    assert MaterialRequestLine.objects.get(pk=l2["id"]).approved_qty == 4 and MaterialRequestLine.objects.get(pk=l2["id"]).decision == "approved"
+    assert not any(x["taskId"] == f"mrl:{mr['id']}" for x in pm.get("/api/v1/me/approvals").data["items"])

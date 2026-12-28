@@ -52,6 +52,9 @@ class MaterialRequestLine(models.Model):
     usage = models.CharField(max_length=16, blank=True, choices=[("consumable", "Consumable"), ("non_consumable", "Non-consumable / returnable")])
     spec = models.CharField(max_length=300, blank=True)  # item-based size text, e.g. "Ø16 mm × 12 m · 20 pcs ≈ 379 kg"
     remarks = models.CharField(max_length=200, blank=True)
+    # line-wise approval: approver approves some lines; the rest wait (or are rejected with a reason)
+    decision = models.CharField(max_length=10, blank=True, choices=[("approved", "Approved"), ("waiting", "Waiting approval"), ("rejected", "Rejected")])
+    decision_note = models.CharField(max_length=200, blank=True)
 
     class Meta:
         ordering = ["line_no"]

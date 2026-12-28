@@ -7,7 +7,7 @@ from rest_framework.response import Response
 from core.api.idempotency import idempotent
 from core.api.scoped import ScopedViewSetMixin
 from core.models import Project, Site
-from core.services import Forbidden
+from core.services import DomainError, Forbidden
 from masters.models import Item, Uom
 from projects.models import WbsNode
 from workflow import engine
@@ -51,6 +51,7 @@ class TransitionIn(serializers.Serializer):
     action = serializers.ChoiceField(choices=["submit", "approve", "return", "reject", "cancel"])
     expectedVersion = serializers.IntegerField()
     note = serializers.CharField(required=False, allow_blank=True)
+    lines = serializers.ListField(child=serializers.DictField(), required=False, allow_null=True)
 
 
 class LineOut(serializers.Serializer):
@@ -66,6 +67,8 @@ class LineOut(serializers.Serializer):
     issuedQty = serializers.DecimalField(max_digits=18, decimal_places=3, source="issued_qty")
     toProcure = serializers.DecimalField(max_digits=18, decimal_places=3, source="to_procure")
     indentedQty = serializers.DecimalField(max_digits=18, decimal_places=3, source="indented_qty")
+    decision = serializers.CharField()
+    decisionNote = serializers.CharField(source="decision_note")
     openToIndent = serializers.DecimalField(max_digits=18, decimal_places=3, source="open_to_indent")
     length = serializers.DecimalField(max_digits=12, decimal_places=2)
     width = serializers.DecimalField(max_digits=12, decimal_places=2)
@@ -115,7 +118,8 @@ class MrOut(serializers.ModelSerializer):
 
     def get_permissions(self, o):
         v = self.context["view"]
-        return {"edit": o.status in services.EDITABLE and v.authz.can(o.RESOURCE, "edit_draft", o).allowed, "reserve": o.status == "approved" and v.authz.can(o.RESOURCE, "reserve", o).allowed}
+        return {"edit": o.status in services.EDITABLE and v.authz.can(o.RESOURCE, "edit_draft", o).allowed, "reserve": o.status == "approved" and v.authz.can(o.RESOURCE, "reserve", o).allowed,
+                "decideLines": o.status == "approved" and any(l.decision == "waiting" for l in o.lines.all()) and v.authz.can(o.RESOURCE, "approve", o).allowed}
 
 
 class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -158,7 +162,18 @@ class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets
         if act == "cancel" and not (mr.created_by_id == request.user.pk or self.authz.can(self.resource, "submit", mr).allowed):
             raise Forbidden("Not allowed to cancel")
         mr = services.transition(request.user, mr, act, s.validated_data["expectedVersion"],
-                                 s.validated_data.get("note", ""), authz=self.authz)
+                                 s.validated_data.get("note", ""), authz=self.authz, lines=s.validated_data.get("lines"))
+        return Response(MrOut(self._get(mr.pk), context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"], url_path="decide-lines")
+    def decide_lines(self, request, pk=None):
+        """Approve / reject lines left waiting on an approved request (line-wise approval)."""
+        mr = self._get(pk)
+        if not self.authz.can(self.resource, "approve", mr).allowed:
+            raise Forbidden("Not allowed to approve this request")
+        try: ver = int(request.data.get("expectedVersion"))
+        except (TypeError, ValueError): raise DomainError("expectedVersion required", field_errors={"expectedVersion": ["required"]})
+        mr = services.decide_lines(request.user, mr, ver, request.data.get("lines") or [], self.authz)
         return Response(MrOut(self._get(mr.pk), context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=["get"])

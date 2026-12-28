@@ -102,8 +102,16 @@ Path: Procurement & Stores → [Material Requests](/procurement/material-request
 ([New material request](/procurement/material-requests/new)).
 1. Choose the **Project** and **Site (where it is needed)** at the top of the form (prefilled from the header; changing the project clears the WBS on the lines). If the form says "No project is open for you", ask the administrator to create the project or give you access (Settings → Users → Projects).
 2. Fill "Required by" (today or later) and an optional purpose (e.g. "Pier P3 pile cap pour").
-3. Add material lines: item, WBS (e.g. "Foundations — piles & pile caps"), quantity (> 0, unit comes
-   from the item), remarks.
+3. Add material lines: pick the item first, then WBS, quantity and unit (unit dropdown; a new unit asks once "1 BOX = ? NOS"),
+   remarks and a per-line attachment. Size and grade fields follow the item:
+   plate/sheet L×W×T mm + pieces; TMT/sariya Ø mm + length m + pieces (grade Fe 500D…); angle/SHS size like 65×65×6 + length;
+   ISMB/ISMC size text; pipe OD + wall + length; bolts size + class (8.8); concrete only grade (M30); cement only grade (OPC 53);
+   ply L×W×T + grade (BWP); sand/aggregate/brick only size; other items no extra fields.
+   Steel weight auto-calculates from the size typed (mild steel 7850 kg/m³) and fills the quantity in the item's unit
+   (kg, MT, nos or m). The **Calc** button opens a weight calculator (round, square, flat, hex, pipe, tube, angle, channel,
+   beam, plate; MS/SS/aluminium/copper/brass) → "Use in request".
+   Item not in the list? In the item search choose **Add "…" as new item** → name + unit → it gets code NEW-00001…
+   (same name already there is reused). Stores fix category/HSN later in Item master.
 4. Save draft → open it → Submit. The request number (e.g. MR/APC/2026-27/00001) is given on save.
 Who can raise: Site engineers (and roles with material_request create rights) on their assigned projects.
 

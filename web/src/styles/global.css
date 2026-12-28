@@ -347,6 +347,8 @@ kbd { font-family: inherit; font-size: 10.5px; font-weight: 500; color: var(--bs
 .mr-line-detail > * { flex: 1 1 170px; min-width: 0; }
 .mr-line-detail > .wide { flex: 2 1 280px; }
 .mr-line-detail > .full { flex: 1 1 100%; }
+.mr-weight { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 12.5px; color: #4D5765; background: #fff; border: 1px solid #E9EDF5; border-radius: 8px; padding: 8px 12px; margin: -2px 0 12px; }
+.mr-weight b { color: #0E121D; } .mr-weight .tot { margin-left: auto; color: #465AA3; } .mr-weight .tot b { color: #465AA3; font-size: 14px; } .mr-weight em { color: #888C97; }
 .mr-calc-note { font-size: 12px; color: var(--bs-primary, #465AA3); margin: -6px 0 10px; }
 .wcalc { display: flex; flex-direction: column; gap: 12px; }
 .wcalc-dims { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }

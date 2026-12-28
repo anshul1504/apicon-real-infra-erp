@@ -10,7 +10,7 @@ import { useCtx } from "../lib/context";
 import { saveProvenance, useFormMetrics, useProvenance, useRecent, withRecent } from "../lib/autofill";
 import { MissingAsk, SourceTag, TemplateMenu, VoiceCapture } from "../components/Autofill";
 import WeightCalc, { CalcResult } from "../components/WeightCalc";
-import { autoWeight, itemKind, shapeOf, sizeFromName, specText } from "../lib/itemSpec";
+import { MACHINE_DIMS, autoWeight, itemKind, shapeOf, sizeFromName, specText } from "../lib/itemSpec";
 
 const BOARD = ["plate", "ply"]; // L×W×T kept in the length / width / thickness columns
 const TEXT_DIM = ["size", "pack", "g"];
@@ -118,6 +118,10 @@ export default function MrForm() {
       .filter(([, x]) => x != null && x !== "").map(([n, x]) => [n, Number(x).toFixed(2)])) : {};
     const typed = k.dims.some((x) => d[x.key] != null && d[x.key] !== "");
     const extra = w && w.kg ? `≈ ${kgFmt(w.kg)} kg` : l.calcNote;
+    if (k.key === "machine") {
+      const m = [d.cap, d.power, d.fuel, d.make, d.mode ? `${d.mode}${d.days ? ` ${d.days} days` : ""}` : d.days ? `${d.days} days` : "", d.operator, d.work ? `for ${d.work}` : ""];
+      return { grade: "", spec: typed ? m.filter(Boolean).join(" · ").slice(0, 300) : (l.spec || "") };
+    }
     return { ...board, grade: k.grades.length || k.gradeLabel ? l.grade || "" : "", spec: typed || extra ? specText(k, d, extra) : (l.spec || "") };
   };
   // Steel line: size / length / pieces ↔ quantity in whatever unit is chosen (kg, MT, nos, m) — both ways for nos and m.
@@ -154,7 +158,7 @@ export default function MrForm() {
     const it = itemMap[itemId] ?? (qc.getQueryData<any[]>(["items"]) ?? []).find((x) => x.id === itemId), k = itemKind(it);
     const l = form.getFieldValue(["lines", name]) ?? {};
     form.setFieldValue(["lines", name], { ...l, itemId, uomId: it?.baseUom?.id, factor: undefined, grade: undefined, calcNote: undefined, spec: "", qty: undefined,
-      usage: k.key !== "general" ? "consumable" : undefined,
+      usage: k.key === "machine" ? "non_consumable" : k.key !== "general" ? "consumable" : undefined,
       dims: k.shape ? { ...sizeFromName(k, it?.name), ...(k.len ? { len: k.len } : {}) } : {} });
   };
 
@@ -282,7 +286,7 @@ export default function MrForm() {
                   const kind = itemKind(it), ln = lines[f.name] ?? {}, sh = shapeOf(kind.shape), w = sh ? autoWeight(kind, ln.dims) : null;
                   const steelConv = !!(sh && fam(uomCode(unitId)) && fam((base?.code ?? "").toUpperCase())); // steel: weight converts units itself
                   const files = lineFiles[f.key] ?? [];
-                  const used = 12 + (!sh && kind.dims.length ? 4 : 0) + (kind.grades.length || kind.gradeLabel ? 4 : 0), remarkSpan = used % 12 ? 12 - (used % 12) : 12;
+                  const used = 12 + (!sh && kind.key !== "machine" && kind.dims.length ? 4 : 0) + (kind.grades.length || kind.gradeLabel ? 4 : 0), remarkSpan = used % 12 ? 12 - (used % 12) : 12;
                   return (
                     <div className={`mr-line${it ? " on" : ""}`} key={f.key}>
                       <div className="mr-line-head">
@@ -347,7 +351,16 @@ export default function MrForm() {
                       <Form.Item name={[f.name, "wbsId"]} label="WBS (optional)" className="c4">
                         <Select showSearch allowClear optionFilterProp="label" placeholder="General (not allocated)" options={(wbs.data ?? []).filter((w) => w.parent && w.is_active).map((w) => ({ value: w.id, label: `${w.code} ${w.name}` }))} />
                       </Form.Item>
-                      {!sh && kind.dims.length > 0 && <Form.Item label="Size" className="c4" extra={ln.spec && !ln.calcNote && !kind.dims.some((d) => ln.dims?.[d.key] != null) ? `Saved: ${ln.spec}` : undefined}>
+                      {kind.key === "machine" && <>
+                        <div className="c12 mr-machine-title">Machine technical specification{ln.spec && !MACHINE_DIMS.some((d) => ln.dims?.[d.key]) ? <small> · saved: {ln.spec}</small> : null}</div>
+                        {MACHINE_DIMS.map((d) => (
+                          <Form.Item key={d.key} name={[f.name, "dims", d.key]} label={d.label.replace(/ e\.g\..*/, "")} className={`c${d.span ?? 4}`}
+                            rules={d.key === "cap" ? [{ required: true, message: "Capacity / size of the machine" }] : undefined}>
+                            {d.choices ? <Select allowClear placeholder="Choose" options={d.choices.map((c) => ({ value: c, label: c }))} />
+                              : <Input maxLength={d.key === "work" ? 120 : 60} placeholder={d.label.includes("e.g.") ? d.label.replace(/^.* e\.g\. /, "e.g. ") : ""} />}
+                          </Form.Item>))}
+                      </>}
+                      {!sh && kind.key !== "machine" && kind.dims.length > 0 && <Form.Item label="Size" className="c4" extra={ln.spec && !ln.calcNote && !kind.dims.some((d) => ln.dims?.[d.key] != null) ? `Saved: ${ln.spec}` : undefined}>
                       <Space.Compact className="mr-size">
                         {kind.dims.map((d) => (
                           <Form.Item key={d.key} name={[f.name, "dims", d.key]} noStyle>

@@ -55,7 +55,20 @@ const HOLLOW_GR = ["YST 210 (IS 4923)", "YST 310 (IS 4923)", "IS 1239 Light", "I
 export type Kind = { key: string; shape?: string; len?: number; dims: Dim[]; grades: string[]; gradeLabel?: string };
 const steel = (shape: string, len: number | undefined, grades: string[]): Kind => ({ key: shape, shape, len, dims: shapeOf(shape)!.dims, grades });
 // First match wins; text = item name + code + category. Hollow sections before plain pipe; welding rod before rod.
+/** Machine / equipment asked on a material request: technical specification, not size or weight. */
+export const MACHINE_DIMS: (Dim & { choices?: string[]; span?: number })[] = [
+  { key: "cap", label: "Capacity e.g. 125 kVA / 20 T / 30 m³/h", span: 6 },
+  { key: "power", label: "Power e.g. 75 HP / 55 kW", span: 3 },
+  { key: "fuel", label: "Fuel / power source", choices: ["Diesel", "Electric", "Petrol", "Hydraulic", "Manual"], span: 3 },
+  { key: "make", label: "Make / model (preferred)", span: 4 },
+  { key: "mode", label: "Hire or buy", choices: ["Hire", "Buy"], span: 2 },
+  { key: "days", label: "Needed for (days)", span: 2 },
+  { key: "operator", label: "Operator", choices: ["With operator", "Without operator"], span: 4 },
+  { key: "work", label: "Work / use e.g. pier P3 concreting", span: 12 },
+];
+const MACHINE: Kind = { key: "machine", dims: MACHINE_DIMS, grades: [] };
 const RULES: [RegExp, Kind][] = [
+  [/\b(machiner\w*|machine|dg set|d\.g\.? set|genset|generator|crane|hydra|excavator|poclain|jcb|backhoe|loader|dozer|roller|compressor|pump|mixer|batching|vibrator|winch|hoist|piling rig|rig|tipper|dumper|trailer|boom placer|grader|paver|drilling|breaker|gantry|launching girder|crusher|welding set|light tower|tower light)\b/i, MACHINE],
   [/\b(welding rod|electrode|mig wire)/i, { key: "consumable", dims: [{ key: "size", label: "Size e.g. 3.15 mm" }], grades: ["6013", "7018"], gradeLabel: "Class" }],
   [/\b(tmt|rebar|sariya|saria|reinforc)/i, steel("rebar", 12, STEEL_GR)],
   [/\bshs|square (hollow|pipe|tube)/i, steel("shs", 6, HOLLOW_GR)],

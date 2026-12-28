@@ -69,6 +69,17 @@ class LineOut(serializers.Serializer):
     indentedQty = serializers.DecimalField(max_digits=18, decimal_places=3, source="indented_qty")
     decision = serializers.CharField()
     decisionNote = serializers.CharField(source="decision_note")
+    approvedSpec = serializers.CharField(source="approved_spec")
+    decidedBy = serializers.SerializerMethodField()
+    proposal = serializers.SerializerMethodField()
+
+    def get_decidedBy(self, o):
+        return (o.decided_by.get_full_name() or o.decided_by.username) if o.decided_by_id else None
+
+    def get_proposal(self, o):
+        if o.proposed_qty is None and not o.proposed_spec: return None
+        return {"qty": str(o.proposed_qty.normalize()) if o.proposed_qty is not None else None, "spec": o.proposed_spec, "note": o.proposed_note,
+                "by": (o.proposed_by.get_full_name() or o.proposed_by.username) if o.proposed_by_id else None}
     openToIndent = serializers.DecimalField(max_digits=18, decimal_places=3, source="open_to_indent")
     length = serializers.DecimalField(max_digits=12, decimal_places=2)
     width = serializers.DecimalField(max_digits=12, decimal_places=2)
@@ -119,6 +130,7 @@ class MrOut(serializers.ModelSerializer):
     def get_permissions(self, o):
         v = self.context["view"]
         return {"edit": o.status in services.EDITABLE and v.authz.can(o.RESOURCE, "edit_draft", o).allowed, "reserve": o.status == "approved" and v.authz.can(o.RESOURCE, "reserve", o).allowed,
+                "proposeChange": o.status == "approved" and v.authz.check("indent", "create_draft", entity_id=o.entity_id, project_id=o.project_id).allowed,
                 "decideLines": o.status == "approved" and any(l.decision == "waiting" for l in o.lines.all()) and v.authz.can(o.RESOURCE, "approve", o).allowed}
 
 
@@ -128,7 +140,7 @@ class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets
 
     def get_queryset(self):
         qs = MaterialRequest.objects.select_related("project", "site", "created_by").prefetch_related(
-            "lines__item", "lines__uom", "lines__wbs")
+            "lines__item", "lines__uom", "lines__wbs", "lines__decided_by", "lines__proposed_by")
         qs = self.scope_filter(qs)
         st = self.request.query_params.get("status")
         return qs.filter(status=st) if st else qs
@@ -163,6 +175,18 @@ class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets
             raise Forbidden("Not allowed to cancel")
         mr = services.transition(request.user, mr, act, s.validated_data["expectedVersion"],
                                  s.validated_data.get("note", ""), authz=self.authz, lines=s.validated_data.get("lines"))
+        return Response(MrOut(self._get(mr.pk), context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=["post"], url_path="propose-change")
+    def propose_change(self, request, pk=None):
+        """Purchase: the approved spec / quantity is not available — send the line back to the approver with what is."""
+        mr = self._get(pk)
+        if not self.authz.check("indent", "create_draft", entity_id=mr.entity_id, project_id=mr.project_id).allowed:
+            raise Forbidden("Only purchase can propose a change")
+        try: ver = int(request.data.get("expectedVersion"))
+        except (TypeError, ValueError): raise DomainError("expectedVersion required", field_errors={"expectedVersion": ["required"]})
+        d = request.data
+        mr = services.propose_change(request.user, mr, ver, d.get("lineId"), d.get("qty"), d.get("spec"), d.get("note"))
         return Response(MrOut(self._get(mr.pk), context=self.get_serializer_context()).data)
 
     @action(detail=True, methods=["post"], url_path="decide-lines")

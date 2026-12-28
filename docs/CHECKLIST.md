@@ -302,6 +302,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~MR approval purchase, admin, super admin ke paas bhi; submit hote hi turant notification; MR list par ⋯ menu + bulk approve / submit / return / reject / cancel; Copy as new~~ ✅
 - ~~Naya item request Approvals me alag se; review me poori detail (kisne, kis MR, qty, size, grade) + edit karke item master me approve / reject; Item master par Edit button~~ ✅
 - ~~MR line-wise approval: kuch lines approve (qty kam bhi), baaki Later (waiting) ya Reject remark ke saath; waiting lines Approvals me rehti hain~~ ✅
+- ~~MR: approver approve karte waqt qty + specification edit; purchase ko spec / qty na mile to "Not available — ask change" se wapas approver; approve → wapas purchase, reject → "Rejected by …" remark ke saath~~ ✅
 - ~~Designation se zyada access alag se: Settings › User › Extra modules (sirf admin)~~ ✅
 - ~~Admin + HR + Tendering head ka alag profile (management nahi)~~ ✅
 - ~~FAC-01..06 Facility O&M: lift logbook, breakdowns, ticket counter + cash verify, ticket checking, mess & kitchen, facilities & lifts setup; lift operator / ticket staff / chef / maintenance ke apne modules~~ ✅

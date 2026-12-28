@@ -26,12 +26,13 @@ export default function MrDetail() {
   const d = q.data;
   useRecordContext(d?.id,d?.project?.id,d?.site?.id);
 
-  const [appr, setAppr] = useState<Record<string, { on: boolean; qty: number; act: "hold" | "reject"; note: string }> | null>(null);
+  const [appr, setAppr] = useState<Record<string, { on: boolean; qty: number; spec: string; act: "hold" | "reject"; note: string }> | null>(null);
+  const [chg, setChg] = useState<{ l: any; qty?: number; spec: string; note: string } | null>(null);
   const [lineAct, setLineAct] = useState<{ l: any; action: "approve" | "reject"; qty?: number; note: string } | null>(null);
-  const openApprove = () => setAppr(Object.fromEntries(d.lines.map((l: any) => [l.id, { on: l.item.approval === "approved", qty: Number(l.qty), act: "hold" as const, note: "" }])));
+  const openApprove = () => setAppr(Object.fromEntries(d.lines.map((l: any) => [l.id, { on: l.item.approval === "approved", qty: Number(l.qty), spec: l.spec || "", act: "hold" as const, note: "" }])));
   const approveLines = async () => {
     if (d.lines.some((l: any) => !appr?.[l.id]?.on && appr?.[l.id]?.act === "reject" && !appr[l.id].note.trim())) { message.error("Write a remark for each rejected line"); return; }
-    await run("approve", "", d.lines.map((l: any) => appr![l.id].on ? { id: l.id, approvedQty: appr![l.id].qty } : { id: l.id, action: appr![l.id].act, note: appr![l.id].note.trim() }));
+    await run("approve", "", d.lines.map((l: any) => appr![l.id].on ? { id: l.id, approvedQty: appr![l.id].qty, spec: appr![l.id].spec } : { id: l.id, action: appr![l.id].act, note: appr![l.id].note.trim() }));
     setAppr(null);
   };
   const decideLine = async () => {
@@ -40,6 +41,13 @@ export default function MrDetail() {
       await api(`/material-requests/${id}/decide-lines`, { method: "POST", body: { expectedVersion: d.version, lines: [{ id: lineAct.l.id, action: lineAct.action, approvedQty: lineAct.qty, note: lineAct.note }] } });
       message.success(lineAct.action === "approve" ? `Line ${lineAct.l.lineNo} approved` : `Line ${lineAct.l.lineNo} rejected`);
       setLineAct(null); qc.invalidateQueries();
+    } catch (e: any) { message.error(errorText(e)); }
+  };
+  const proposeChange = async () => {
+    if (!chg) return;
+    try {
+      await api(`/material-requests/${id}/propose-change`, { method: "POST", body: { expectedVersion: d.version, lineId: chg.l.id, qty: chg.qty, spec: chg.spec, note: chg.note } });
+      message.success("Sent back to the approver"); setChg(null); qc.invalidateQueries();
     } catch (e: any) { message.error(errorText(e)); }
   };
   const run = async (action: string, n = "", lines?: any[]) => {
@@ -90,9 +98,14 @@ export default function MrDetail() {
             if (!dec) return <span className="text-muted">—</span>;
             return <Space direction="vertical" size={2}>
               <Tag color={dec === "approved" ? "green" : dec === "waiting" ? "gold" : "red"}>{dec === "approved" ? "Approved" : dec === "waiting" ? "Waiting approval" : "Rejected"}</Tag>
+              {l.decidedBy && dec !== "waiting" && <small className="text-muted">{dec === "approved" ? "Approved" : "Rejected"} by {l.decidedBy}</small>}
+              {l.approvedSpec && dec === "approved" && <small>Approved spec: {l.approvedSpec}</small>}
               {l.decisionNote && dec !== "approved" && <small className="text-muted">{l.decisionNote}</small>}
+              {l.proposal && <small style={{ color: "#B7791F" }}>Purchase{l.proposal.by ? ` (${l.proposal.by})` : ""} asks: {l.proposal.qty ? `${l.proposal.qty} ${l.uom}` : ""}{l.proposal.spec ? ` · ${l.proposal.spec}` : ""}</small>}
+              {dec === "approved" && d.permissions.proposeChange && Number(l.reservedQty) === 0 && Number(l.issuedQty) === 0 &&
+                <Button size="small" onClick={() => setChg({ l, qty: Number(l.approvedQty), spec: l.approvedSpec || l.spec || "", note: "" })}>Not available — ask change</Button>}
               {dec === "waiting" && d.permissions.decideLines && <Space size={4}>
-                <Button size="small" type="primary" disabled={l.item.approval !== "approved"} title={l.item.approval !== "approved" ? "Approve the new item first" : ""} onClick={() => setLineAct({ l, action: "approve", qty: Number(l.qty), note: "" })}>Approve</Button>
+                <Button size="small" type="primary" disabled={l.item.approval !== "approved"} title={l.item.approval !== "approved" ? "Approve the new item first" : ""} onClick={() => setLineAct({ l, action: "approve", qty: Number(l.proposal?.qty ?? l.qty), note: "" })}>Approve</Button>
                 <Button size="small" danger onClick={() => setLineAct({ l, action: "reject", note: "" })}>Reject</Button></Space>}
             </Space>; } },
           { title: "Approved", dataIndex: "approvedQty", render: Number },
@@ -118,7 +131,9 @@ export default function MrDetail() {
           { title: "Item", render: (_, l: any) => <>{l.lineNo}. {l.item.name}{l.item.approval !== "approved" && <div><small className="text-muted">New item — waits for stores</small></div>}</> },
           { title: "Asked", render: (_, l: any) => `${Number(l.qty)} ${l.uom}` },
           { title: "Approve qty / not approved", width: 300, render: (_, l: any) => appr?.[l.id]?.on
-            ? <InputNumber size="small" min={0.001} max={Number(l.qty)} value={appr?.[l.id]?.qty} onChange={(v) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], qty: Number(v) || 0 } })} addonAfter={l.uom} />
+            ? <Space direction="vertical" size={4} style={{ width: "100%" }}>
+                <InputNumber size="small" min={0.001} value={appr?.[l.id]?.qty} onChange={(v) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], qty: Number(v) || 0 } })} addonAfter={l.uom} />
+                <Input size="small" maxLength={300} placeholder="Specification / size" value={appr?.[l.id]?.spec} onChange={(e) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], spec: e.target.value } })} /></Space>
             : <Space direction="vertical" size={4} style={{ width: "100%" }}>
                 <Segmented size="small" value={appr?.[l.id]?.act} onChange={(v) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], act: v as any } })}
                   options={[{ value: "hold", label: "Later" }, ...(l.item.approval === "approved" ? [{ value: "reject", label: "Reject" }] : [{ value: "reject", label: "Reject" }])]} />
@@ -129,8 +144,19 @@ export default function MrDetail() {
       <Modal open={!!lineAct} title={lineAct ? `${lineAct.action === "approve" ? "Approve" : "Reject"} line ${lineAct.l.lineNo} — ${lineAct.l.item.name}` : ""} onCancel={() => setLineAct(null)} onOk={decideLine}
         okText={lineAct?.action === "approve" ? "Approve" : "Reject"} okButtonProps={{ danger: lineAct?.action === "reject", disabled: lineAct?.action === "reject" && !lineAct.note.trim() }}>
         {lineAct?.action === "approve"
-          ? <InputNumber style={{ width: "100%" }} min={0.001} max={Number(lineAct.l.qty)} value={lineAct.qty} onChange={(v) => setLineAct({ ...lineAct, qty: Number(v) || 0 })} addonAfter={lineAct.l.uom} />
+          ? <Space direction="vertical" style={{ width: "100%" }}>
+              {lineAct.l.proposal && <Alert type="warning" showIcon message={`Purchase asks: ${lineAct.l.proposal.qty ?? ""} ${lineAct.l.uom}${lineAct.l.proposal.spec ? " · " + lineAct.l.proposal.spec : ""}`} description={lineAct.l.proposal.note} />}
+              <InputNumber style={{ width: "100%" }} min={0.001} value={lineAct.qty} onChange={(v) => setLineAct({ ...lineAct, qty: Number(v) || 0 })} addonAfter={lineAct.l.uom} /></Space>
           : <Input.TextArea rows={3} placeholder="Reason (requester sees it)" value={lineAct?.note} onChange={(e) => lineAct && setLineAct({ ...lineAct, note: e.target.value })} />}
+      </Modal>
+      <Modal open={!!chg} title={chg ? `Ask change — line ${chg.l.lineNo} ${chg.l.item.name}` : ""} okText="Send to approver" onCancel={() => setChg(null)} onOk={proposeChange}
+        okButtonProps={{ disabled: !chg?.note.trim() }}>
+        {chg && <Space direction="vertical" style={{ width: "100%" }}>
+          <small className="text-muted">Approved: {Number(chg.l.approvedQty)} {chg.l.uom}{(chg.l.approvedSpec || chg.l.spec) ? ` · ${chg.l.approvedSpec || chg.l.spec}` : ""}</small>
+          <InputNumber style={{ width: "100%" }} min={0.001} value={chg.qty} onChange={(v) => setChg({ ...chg, qty: Number(v) || 0 })} addonBefore="Available qty" addonAfter={chg.l.uom} />
+          <Input maxLength={300} addonBefore="Available spec" value={chg.spec} onChange={(e) => setChg({ ...chg, spec: e.target.value })} />
+          <Input.TextArea rows={2} maxLength={200} placeholder="What is not available (required)" value={chg.note} onChange={(e) => setChg({ ...chg, note: e.target.value })} />
+        </Space>}
       </Modal>
       <Modal open={!!noteFor} title={`${LABEL[noteFor ?? ""]} — note required`} onCancel={() => setNoteFor(null)}
         okButtonProps={{ disabled: !note.trim() }} onOk={() => run(noteFor!, note)}>

@@ -35,8 +35,9 @@ def _release(indent):
 
 def mr_spec(ln):
     """Size / grade of a request line as the buyer must see it; lines of one item with different specs stay separate."""
-    parts = [f"Grade {ln.grade}" if ln.grade else "", ln.spec or ""]
-    if not ln.spec and any(x is not None for x in (ln.length, ln.width, ln.thickness)):
+    spec = getattr(ln, "approved_spec", "") or ln.spec
+    parts = [f"Grade {ln.grade}" if ln.grade else "", spec or ""]
+    if not spec and any(x is not None for x in (ln.length, ln.width, ln.thickness)):
         parts.append(" × ".join(f"{x.normalize():f}" if x is not None else "–" for x in (ln.length, ln.width, ln.thickness)) + " mm")
     return " · ".join(p for p in parts if p)[:500]
 

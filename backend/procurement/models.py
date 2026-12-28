@@ -55,6 +55,13 @@ class MaterialRequestLine(models.Model):
     # line-wise approval: approver approves some lines; the rest wait (or are rejected with a reason)
     decision = models.CharField(max_length=10, blank=True, choices=[("approved", "Approved"), ("waiting", "Waiting approval"), ("rejected", "Rejected")])
     decision_note = models.CharField(max_length=200, blank=True)
+    decided_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    approved_spec = models.CharField(max_length=300, blank=True)  # spec as the approver passed it (blank = as requested)
+    # purchase cannot get the approved spec / qty: proposes a change that goes back to the approver
+    proposed_qty = models.DecimalField(max_digits=18, decimal_places=3, null=True, blank=True)
+    proposed_spec = models.CharField(max_length=300, blank=True)
+    proposed_note = models.CharField(max_length=200, blank=True)
+    proposed_by = models.ForeignKey("iam.User", null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
 
     class Meta:
         ordering = ["line_no"]

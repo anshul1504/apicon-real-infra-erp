@@ -117,9 +117,9 @@ def transition(user, mr, action, expected_version, note="", authz=None, lines=No
         outcome = engine.decide(mr, user, action, note, authz=authz)
         if outcome == "approved":
             mr.status = S.APPROVED
-            for ln, qty, dec, n in plan:
-                ln.approved_qty, ln.decision, ln.decision_note = qty, dec, n
-                ln.save(update_fields=["approved_qty", "decision", "decision_note"])
+            for ln, qty, dec, n, sp in plan:
+                ln.approved_qty, ln.decision, ln.decision_note, ln.approved_spec, ln.decided_by = qty, dec, n, sp, user
+                ln.save(update_fields=["approved_qty", "decision", "decision_note", "approved_spec", "decided_by"])
             emit("material_request.approved", f"mr:{mr.pk}:approved:{mr.version}", {"id": str(mr.pk)})
         elif outcome in ("returned", "rejected"):
             mr.status = outcome
@@ -155,20 +155,19 @@ def approval_plan(mr, lines=None):
             try: q = Decimal(str(x.get("approvedQty"))) if x.get("approvedQty") not in (None, "") else None
             except InvalidOperation: raise DomainError("Approved quantity must be a number", field_errors={"lines": ["Invalid quantity"]})
             if q is not None and q <= 0: raise DomainError("Approved quantity must be more than 0 — untick the line to keep it waiting", field_errors={"lines": ["Quantity > 0"]})
-            pick[str(x.get("id"))] = q
+            pick[str(x.get("id"))] = (q, str(x.get("spec") or "").strip()[:300])
     plan, held_items = [], set()
     for ln in mr.lines.select_related("item"):
         act, n = other.get(str(ln.pk), (None, ""))
         if act == "reject":
-            plan.append((ln, Decimal("0"), "rejected", n)); continue
+            plan.append((ln, Decimal("0"), "rejected", n, "")); continue
         if ln.item.approval != "approved":
-            held_items.add(ln.item.name); plan.append((ln, Decimal("0"), "waiting", n or "New item waits for stores approval")); continue
+            held_items.add(ln.item.name); plan.append((ln, Decimal("0"), "waiting", n or "New item waits for stores approval", "")); continue
         if pick is None or str(ln.pk) in pick:
-            q = pick.get(str(ln.pk)) if pick else None
-            if q is not None and q > ln.qty: raise DomainError(f"Line {ln.line_no}: cannot approve more than requested ({ln.qty.normalize()})", field_errors={"lines": ["More than requested"]})
-            plan.append((ln, q if q is not None else ln.qty, "approved", ""))
+            q, sp = pick.get(str(ln.pk)) if pick else (None, "")
+            plan.append((ln, q if q is not None else ln.qty, "approved", "", sp if sp and sp != ln.spec else ""))
         else:
-            plan.append((ln, Decimal("0"), "waiting", n))
+            plan.append((ln, Decimal("0"), "waiting", n, ""))
     if not any(p[2] == "approved" for p in plan):
         if held_items:
             raise DomainError("New item waits for stores approval: " + ", ".join(sorted(held_items))
@@ -194,17 +193,24 @@ def decide_lines(user, mr, expected_version, decisions, authz):
         if act == "approve":
             if ln.item.approval != "approved":
                 raise DomainError(f"Line {ln.line_no}: {ln.item.name} still waits for stores approval", code="ITEM_NOT_APPROVED", status=409)
-            try: q = Decimal(str(x.get("approvedQty"))) if x.get("approvedQty") not in (None, "") else ln.qty
+            cap = max(ln.qty, ln.proposed_qty or 0)
+            try: q = Decimal(str(x.get("approvedQty"))) if x.get("approvedQty") not in (None, "") else (ln.proposed_qty or ln.qty)
             except InvalidOperation: raise DomainError("Approved quantity must be a number", field_errors={"lines": ["Invalid quantity"]})
-            if q <= 0 or q > ln.qty: raise DomainError(f"Line {ln.line_no}: approve between 0 and {ln.qty.normalize()}", field_errors={"lines": ["Quantity"]})
-            ln.approved_qty, ln.decision, ln.decision_note = q, "approved", ""
+            if q <= 0 or q > cap: raise DomainError(f"Line {ln.line_no}: approve between 0 and {cap.normalize()}", field_errors={"lines": ["Quantity"]})
+            sp = str(x.get("spec") or "").strip()[:300] or ln.proposed_spec or ln.approved_spec
+            if ln.proposed_by_id and ln.proposed_by_id != user.pk:
+                _tell(ln.proposed_by, f"mr-chg-ok:{ln.pk}:{mr.version}", f"{mr.document_no} L{ln.line_no}: change approved", f"{ln.item.name}: {q.normalize()} {sp}".strip(), mr)
+            ln.approved_qty, ln.decision, ln.decision_note, ln.approved_spec = q, "approved", "", ("" if sp == ln.spec else sp)
         elif act == "reject":
             n = str(x.get("note") or "").strip()
             if not n: raise DomainError("Say why the line is rejected", field_errors={"note": ["required"]})
+            if ln.proposed_by_id and ln.proposed_by_id != user.pk:
+                _tell(ln.proposed_by, f"mr-chg-no:{ln.pk}:{mr.version}", f"{mr.document_no} L{ln.line_no}: change rejected", n[:200], mr)
             ln.approved_qty, ln.decision, ln.decision_note = Decimal("0"), "rejected", n[:200]
         else:
             raise DomainError("Choose approve or reject")
-        ln.save(update_fields=["approved_qty", "decision", "decision_note"])
+        ln.decided_by, ln.proposed_qty, ln.proposed_spec, ln.proposed_note, ln.proposed_by = user, None, "", "", None
+        ln.save(update_fields=["approved_qty", "decision", "decision_note", "approved_spec", "decided_by", "proposed_qty", "proposed_spec", "proposed_note", "proposed_by"])
         done.append(f"L{ln.line_no} {act}")
     if not done: raise DomainError("Choose a line")
     bump(mr, user)
@@ -217,6 +223,55 @@ def decide_lines(user, mr, expected_version, decisions, authz):
     except Exception:  # notice is best effort
         pass
     return mr
+
+
+def _tell(u, key, title, body, mr):
+    try:
+        from notify.services import _add
+        _add(u, key, "approval", title, body, f"/procurement/material-requests/{mr.pk}", "info")
+    except Exception:  # notice is best effort
+        pass
+
+
+@transaction.atomic
+def propose_change(user, mr, expected_version, line_id, qty, spec, note):
+    """Purchase cannot get the approved spec / quantity: the line goes back to the approver with the proposal."""
+    from decimal import Decimal, InvalidOperation
+    mr = MaterialRequest.objects.select_for_update().get(pk=mr.pk)
+    check_version(mr, expected_version)
+    if mr.status != MaterialRequest.Status.APPROVED:
+        raise DomainError("Changes are proposed only on an approved request", code="INVALID_TRANSITION", status=409)
+    ln = mr.lines.filter(pk=line_id).select_related("item").first()
+    if not ln or ln.decision not in ("approved", "") or ln.approved_qty <= 0:
+        raise DomainError("Only an approved line can be sent back for a change", field_errors={"lineId": ["Not approved"]})
+    if ln.reserved_qty > 0 or ln.issued_qty > 0:
+        raise DomainError("Stock is already reserved / issued on this line", code="INVALID_TRANSITION", status=409)
+    note = (note or "").strip()
+    if not note: raise DomainError("Say what is not available", field_errors={"note": ["required"]})
+    try: q = Decimal(str(qty)) if qty not in (None, "") else ln.approved_qty
+    except InvalidOperation: raise DomainError("Quantity must be a number", field_errors={"qty": ["Invalid"]})
+    if q <= 0: raise DomainError("Quantity must be more than 0", field_errors={"qty": ["> 0"]})
+    spec = (spec or "").strip()[:300]
+    if q == ln.approved_qty and (not spec or spec == (ln.approved_spec or ln.spec)):
+        raise DomainError("Change the quantity or the specification", field_errors={"qty": ["Same as approved"]})
+    ln.proposed_qty, ln.proposed_spec, ln.proposed_note, ln.proposed_by = q, spec, note[:200], user
+    ln.decision, ln.decision_note, ln.approved_qty = "waiting", f"Purchase asks: {note[:180]}", Decimal("0")
+    ln.save(update_fields=["proposed_qty", "proposed_spec", "proposed_note", "proposed_by", "decision", "decision_note", "approved_qty"])
+    bump(mr, user)
+    audit("change_proposed", mr, actor=user, reason=f"L{ln.line_no}: {q.normalize()} {spec} — {note}"[:400])
+    notify_approvers(mr)
+    return mr
+
+
+def notify_approvers(mr):
+    """Waiting lines: the request's approvers get a bell notice now (Approvals keeps it until decided)."""
+    from iam.authz import Authz
+    from iam.models import RoleAssignment, User
+    from iam.catalogue import MR_APPROVER_ROLES
+    ids = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), role_id__in=MR_APPROVER_ROLES).values_list("user_id", flat=True))
+    for u in User.objects.filter(pk__in=ids, is_active=True, party_id__isnull=True):
+        if Authz(u).can(mr.RESOURCE, "approve", mr).allowed:
+            _tell(u, f"mr-wait:{mr.pk}:{mr.version}:{u.pk}", f"{mr.document_no}: line needs your decision", "Purchase asked to change a line — approve or reject it", mr)
 
 
 def models_F(name):

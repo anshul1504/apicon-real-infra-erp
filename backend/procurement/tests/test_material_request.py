@@ -215,3 +215,31 @@ def test_line_wise_approval_keeps_unticked_lines_waiting(client_for):
     assert done.status_code == 200, done.data
     assert MaterialRequestLine.objects.get(pk=l2["id"]).approved_qty == 4 and MaterialRequestLine.objects.get(pk=l2["id"]).decision == "approved"
     assert not any(x["taskId"] == f"mrl:{mr['id']}" for x in pm.get("/api/v1/me/approvals").data["items"])
+
+
+def test_purchase_asks_change_and_approver_decides(client_for):
+    from procurement.models import MaterialRequestLine
+    eng, pm, buyer = client_for("eng.sky"), client_for("pm.sky"), client_for("buyer")
+    p = Project.objects.get(code="SKY")
+    a = Item.objects.filter(org=p.org, is_active=True, approval="approved").order_by("code").first()
+    r = eng.post(f"/api/v1/projects/{p.pk}/material-requests", {"needBy": "2030-01-10", "lines": [
+        {"itemId": str(a.pk), "uomId": str(a.base_uom_id), "qty": "10.000", "spec": "12 m"}]}, format="json", HTTP_IDEMPOTENCY_KEY="chg-1")
+    mr = _t(eng, r.data["id"], "submit", 1).data
+    l1 = mr["lines"][0]
+    # project in-charge edits spec and qty while approving
+    ok = pm.post(f"/api/v1/material-requests/{mr['id']}/transitions", {"action": "approve", "expectedVersion": mr["version"],
+                                                                        "lines": [{"id": l1["id"], "approvedQty": "8", "spec": "6 m"}]}, format="json").data
+    assert ok["lines"][0]["approvedSpec"] == "6 m" and float(ok["lines"][0]["approvedQty"]) == 8 and ok["lines"][0]["decidedBy"]
+    assert not eng.get(f"/api/v1/material-requests/{mr['id']}").data["permissions"]["proposeChange"]
+    b = buyer.get(f"/api/v1/material-requests/{mr['id']}").data
+    assert b["permissions"]["proposeChange"], b["permissions"]
+    assert buyer.post(f"/api/v1/material-requests/{mr['id']}/propose-change", {"expectedVersion": b["version"], "lineId": l1["id"], "qty": "9", "spec": "5.5 m"}, format="json").status_code == 422  # note needed
+    ch = buyer.post(f"/api/v1/material-requests/{mr['id']}/propose-change", {"expectedVersion": b["version"], "lineId": l1["id"], "qty": "9", "spec": "5.5 m", "note": "6 m not in stock at dealer"}, format="json")
+    assert ch.status_code == 200, ch.data
+    ln = ch.data["lines"][0]
+    assert ln["decision"] == "waiting" and float(ln["approvedQty"]) == 0 and ln["proposal"]["spec"] == "5.5 m"
+    assert any(x["taskId"] == f"mrl:{mr['id']}" for x in pm.get("/api/v1/me/approvals").data["items"])
+    done = pm.post(f"/api/v1/material-requests/{mr['id']}/decide-lines", {"expectedVersion": ch.data["version"], "lines": [{"id": l1["id"], "action": "approve"}]}, format="json")
+    assert done.status_code == 200, done.data
+    x = MaterialRequestLine.objects.get(pk=l1["id"])
+    assert x.approved_qty == 9 and x.approved_spec == "5.5 m" and x.decision == "approved" and x.proposed_qty is None

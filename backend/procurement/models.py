@@ -237,6 +237,8 @@ class QuotationLine(models.Model):
     freight = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))  # total for the line
     lead_time_days = models.PositiveSmallIntegerField(default=7)
     offered_item = models.CharField(max_length=200, blank=True)  # filled when the vendor offers a substitute
+    offered_spec = models.CharField(max_length=500, blank=True)  # vendor's size / spec when it differs from the request
+    offered_grade = models.CharField(max_length=60, blank=True)  # vendor's grade when it differs (e.g. Fe500 for Fe500D)
     remarks = models.CharField(max_length=300, blank=True)
     # PR-04 UOM normalisation: vendor may quote per a different unit (e.g. per tonne when RFQ is in kg)
     quote_uom = models.ForeignKey(Uom, on_delete=models.PROTECT, null=True, blank=True, related_name="+")

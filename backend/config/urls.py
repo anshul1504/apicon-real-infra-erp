@@ -315,6 +315,7 @@ api = [
     path("projects/<uuid:project_pk>/rfqs", rfq_api.ProjectRfqs.as_view({"post": "create"})),
     path("projects/<uuid:project_pk>/po-sources", po_api.ProjectPos.as_view({"get": "sources"})),
     path("projects/<uuid:project_pk>/purchase-orders", po_api.ProjectPos.as_view({"post": "create"})),
+    path("projects/<uuid:project_pk>/direct-po", po_api.ProjectPos.as_view({"get": "direct_check", "post": "direct"})),
     path("rfqs/<uuid:pk>/send-links", rfq_api.RfqLinkViewSet.as_view({"post": "send"})),
     path("rfqs/<uuid:pk>/quote-link", rfq_api.RfqLinkViewSet.as_view({"post": "link"})),
     path("public/quote/<str:token>", rfq_api.public_quote),

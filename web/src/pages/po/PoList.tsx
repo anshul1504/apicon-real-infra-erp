@@ -2,7 +2,7 @@ import { useState } from 'react';
 import RegisterOverview, { RegisterToolbar, searchRows, titleStatus } from '../../components/RegisterOverview';
 import { Alert, Button, Card, Segmented, Tag, Tooltip } from "antd";
 import { Table } from "../../components/DataTable";
-import { CheckCircleFilled, PlusOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, PlusOutlined, ThunderboltOutlined } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -22,6 +22,7 @@ export default function PoList() {
   const status = sp.get("status") || "all";
   const q = useQuery({ queryKey: ["pos", project?.id], enabled: !!project,
     queryFn: () => api<any>(`/purchase-orders?project=${project!.id}`) });
+  const direct = useQuery({ queryKey: ["direct-po-ok", project?.id], enabled: !!project, retry: false, queryFn: () => api<any>(`/projects/${project!.id}/direct-po`) });
   const canCreate = !!me?.roles.some((r) => r === "PROCUREMENT_BUYER" || r === "SUPER_ADMIN");
   const [text,setText]=useState('');
   const rows=q.data?.items??[];
@@ -30,7 +31,7 @@ export default function PoList() {
     <>
       <PageHeader title="Purchase Orders" sub={`Orders drawn from approved awards · ${project?.code ?? ""} ${project?.name ?? ""}`}
         crumbs={[{ label: "Procurement" }, { label: "Purchase Orders" }]}
-        actions={canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav("new")}>New PO</Button>} />
+        actions={<>{direct.data?.allowed && <Button icon={<ThunderboltOutlined />} onClick={() => nav("direct")}>Direct PO</Button>}{canCreate && <Button type="primary" icon={<PlusOutlined />} onClick={() => nav("new")} style={{ marginLeft: 8 }}>New PO</Button>}</>} />
       {q.isError&&<Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={()=>q.refetch()}>Retry</Button>}/>}
       <RegisterOverview loading={q.isLoading} metrics={[{label:'Purchase orders',value:rows.length,hint:'In the selected project',tone:'blue'},{label:'Released value',value:inr(rows.filter((r:any)=>['released','closed'].includes(r.status)).reduce((s:number,r:any)=>s+Number(r.total),0),0),hint:'Signed and completed orders',tone:'green'},{label:'Awaiting release',value:rows.filter((r:any)=>r.status==='in_review').length,hint:'Pending signatory approval',tone:'amber',onClick:()=>setSp({status:'in_review'})},{label:'Awaiting acknowledgement',value:rows.filter((r:any)=>r.status==='released'&&!r.acknowledgedAt).length,hint:'Vendor confirmation pending',tone:'slate'}]}/>
       <Card className="card register-card">

@@ -65,6 +65,8 @@ class QuoteLineIn(serializers.Serializer):
     freight = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False)
     leadTimeDays = serializers.IntegerField(min_value=0, max_value=365, required=False, source="lead_time_days")
     offeredItem = serializers.CharField(max_length=200, required=False, allow_blank=True, source="offered_item")
+    offeredSpec = serializers.CharField(max_length=500, required=False, allow_blank=True, source="offered_spec")
+    offeredGrade = serializers.CharField(max_length=60, required=False, allow_blank=True, source="offered_grade")
     remarks = serializers.CharField(max_length=300, required=False, allow_blank=True)
     # PR-04 normalisation: quoted per another unit → factor = RFQ units in one quoted unit
     quoteUomId = serializers.PrimaryKeyRelatedField(queryset=Uom.objects.all(), source="quote_uom", required=False, allow_null=True)
@@ -97,6 +99,13 @@ def line_row(ln):
             "indentId": str(ln.indent_line.indent_id)}
 
 
+def split_grade(spec):
+    """RFQ spec text is "Grade Fe500D · 12 mm …" (from the request) → {grade, size} for the vendor page."""
+    parts = [p.strip() for p in (spec or "").split("·")]
+    grade = next((p[6:].strip() for p in parts if p.lower().startswith("grade ")), "")
+    return {"grade": grade, "size": " · ".join(p for p in parts if p and not p.lower().startswith("grade "))}
+
+
 def quote_row(q, rfq, *, with_rates):
     row = {"id": str(q.id), "vendor": {"id": str(q.vendor_id), "name": q.vendor.legal_name}, "revision": q.revision,
            "rfqRevision": q.rfq_revision, "submittedAt": q.submitted_at.isoformat(), "via": q.via, "isCurrent": q.is_current,
@@ -113,7 +122,8 @@ def quote_row(q, rfq, *, with_rates):
             lines.append({"rfqLineId": str(l.rfq_line_id), "rate": _q(l.rate), "unitRateInr": _q(l.unit_rate_inr.quantize(Decimal("0.01"))),
                           "quoteUom": l.quote_uom.code if l.quote_uom_id else None, "uomFactor": _q(l.uom_factor),
                           "taxPct": _q(l.tax_pct), "freight": _q(freight),
-                          "leadTimeDays": l.lead_time_days, "offeredItem": l.offered_item, "remarks": l.remarks,
+                          "leadTimeDays": l.lead_time_days, "offeredItem": l.offered_item, "offeredSpec": l.offered_spec,
+                          "offeredGrade": l.offered_grade, "remarks": l.remarks,
                           "amount": _q(base), "tax": _q(tax), "landed": _q(landed)})
         row.update({"currency": q.currency, "fxRate": _q(q.fx_rate), "lines": lines, "total": _q(total), "validityDays": q.validity_days, "deliveryTerms": q.delivery_terms,
                     "paymentTerms": q.payment_terms, "notes": q.notes})
@@ -466,7 +476,7 @@ def public_quote(request, token):
         "rfq": {"documentNo": r.document_no, "title": r.title, "status": r.status, "revision": r.revision, "bidDeadline": r.bid_deadline.isoformat(),
                 "project": r.project.name, "deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
                 "lines": [{"id": str(l.pk), "lineNo": l.line_no, "item": l.item.name, "code": l.item.code, "uom": l.uom.code,
-                           "qty": _q(l.qty), "spec": l.spec} for l in r.lines.all()]},
+                           "qty": _q(l.qty), "spec": l.spec, **split_grade(l.spec)} for l in r.lines.all()]},
         "inviteStatus": inv.status, "accepting": accepting and v.award_eligible, "late": late,
         "contactName": next((c.name for c in v.contacts.all() if c.name), ""),  # pre-fills "Your name"
         "myQuotes": [quote_row(q, r, with_rates=True) | {"submittedName": q.submitted_name} for q in mine],

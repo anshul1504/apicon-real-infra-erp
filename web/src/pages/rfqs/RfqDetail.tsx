@@ -153,7 +153,7 @@ export default function RfqDetail() {
                 if (l.id === "__total") return <b className={rank === 0 ? "best" : ""}>{inr(b.total)}</b>;
                 const x = b.lines.find((y: any) => y.rfqLineId === l.id);
                 const best = Math.min(...ranked.map((r: any) => Number(r.lines.find((y: any) => y.rfqLineId === l.id)?.landed ?? Infinity)));
-                return x ? <div className={`cmp-cell ${Number(x.landed) === best ? "best" : ""}`}><span className="rate"><b>{inr(x.rate)}</b> / {l.uom}</span><small>Tax {Number(x.taxPct)}% · freight {inr(x.freight)} · {x.leadTimeDays} days</small><small>Landed {inr(x.landed)}</small>{x.offeredItem && <Tooltip title={x.offeredItem}><Tag color="orange">Substitute</Tag></Tooltip>}</div> : "—";
+                return x ? <div className={`cmp-cell ${Number(x.landed) === best ? "best" : ""}`}><span className="rate"><b>{inr(x.rate)}</b> / {l.uom}</span><small>Tax {Number(x.taxPct)}% · freight {inr(x.freight)} · {x.leadTimeDays} days</small><small>Landed {inr(x.landed)}</small>{x.offeredItem && <Tooltip title={x.offeredItem}><Tag color="orange">Substitute</Tag></Tooltip>}{(x.offeredSpec || x.offeredGrade) && <small className="cmp-alt">Offers {[x.offeredGrade && `Grade ${x.offeredGrade}`, x.offeredSpec].filter(Boolean).join(" · ")}</small>}</div> : "—";
               },
             })),
           ]} />

@@ -376,6 +376,7 @@ const PortalPoList = lazy(() => import('./pages/portal/Portal').then((m) => ({ d
 const PortalRfq = lazy(() => import('./pages/portal/Portal').then((m) => ({ default: m.PortalRfq })));
 const PoList = lazy(() => import('./pages/po/PoList'));
 const PoForm = lazy(() => import('./pages/po/PoForm'));
+const DirectPo = lazy(() => import('./pages/po/DirectPo'));
 const PoDetail = lazy(() => import('./pages/po/PoDetail'));
 const PoPrint = lazy(() => import('./pages/po/PoPrint'));
 const IndentForm = lazy(() => import('./pages/indents/IndentForm'));
@@ -1011,6 +1012,7 @@ export default function App() {
                 <Route path="/procurement/comparison" element={<AwardList />} />
                 <Route path="/procurement/purchase-orders" element={<PoList />} />
                 <Route path="/procurement/purchase-orders/new" element={<PoForm />} />
+                <Route path="/procurement/purchase-orders/direct" element={<DirectPo />} />
                 <Route path="/procurement/purchase-orders/:id/*" element={<PoDetail />} />
                 <Route path="/procurement/purchase-orders/:id/edit" element={<PoForm />} />
                 <Route path="/portal-orders" element={<PortalPoList />} />

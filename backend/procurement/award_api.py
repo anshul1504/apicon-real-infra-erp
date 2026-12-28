@@ -64,7 +64,8 @@ def offer_row(o):
             "rate": _q(ql.rate), "quoteUom": ql.quote_uom.code if ql.quote_uom_id else None, "uomFactor": _q(ql.uom_factor),
             "unitRateInr": _q(ql.unit_rate_inr.quantize(svc.CENT)), "taxPct": _q(ql.tax_pct), "base": _q(o["base"]),
             "tax": _q(o["tax"]), "freight": _q(o["freight"]), "landed": _q(o["landed"]), "unitLanded": _q(o["unit"].quantize(svc.CENT)),
-            "leadTimeDays": ql.lead_time_days, "offeredItem": ql.offered_item, "remarks": ql.remarks, "rank": o["rank"],
+            "leadTimeDays": ql.lead_time_days, "offeredItem": ql.offered_item, "offeredSpec": ql.offered_spec, "offeredGrade": ql.offered_grade,
+            "remarks": ql.remarks, "rank": o["rank"],
             "eligible": o["eligible"], "expired": o["expired"], "substitute": o["substitute"],
             "validityDays": q.validity_days, "paymentTerms": q.payment_terms, "deliveryTerms": q.delivery_terms}
 

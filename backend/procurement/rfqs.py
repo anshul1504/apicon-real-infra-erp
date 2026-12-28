@@ -216,6 +216,7 @@ def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
         QuotationLine.objects.create(quotation=q, rfq_line=l["rfq_line"], rate=l["rate"],
                                      tax_pct=l.get("tax_pct", Decimal("18")), freight=l.get("freight", Decimal("0")),
                                      lead_time_days=l.get("lead_time_days", 7), offered_item=l.get("offered_item", ""),
+                                     offered_spec=l.get("offered_spec", ""), offered_grade=l.get("offered_grade", ""),
                                      remarks=l.get("remarks", ""), quote_uom=l.get("quote_uom"),
                                      uom_factor=l.get("uom_factor") or Decimal("1"))
     invite.status = RfqInvite.Status.QUOTED
@@ -226,7 +227,29 @@ def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
         from notify.services import _add
         _add(r.created_by, f"rfqquote:{q.pk}", "alert", f"{r.document_no} · quotation received from {vendor.legal_name}",
              f"Revision {q.revision}{' · LATE' if late else ''} · sealed until opening", f"/procurement/rfqs/{r.pk}")
+        tell_quote_followers(r, vendor, q, late)
     return q
+
+
+QUOTE_FOLLOW_ROLES = ["PROCUREMENT_BUYER", "PROCUREMENT_APPROVER", "MANAGEMENT_VIEWER", "SUPER_ADMIN"]
+
+
+def tell_quote_followers(r, vendor, q, late):
+    """Vendor quoted through the link: purchase, management and super admin who can see the RFQ get a notice (no rates)."""
+    try:
+        from iam.authz import Authz
+        from iam.models import RoleAssignment, User
+        from notify.services import _add
+        ids = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), role_id__in=QUOTE_FOLLOW_ROLES).values_list("user_id", flat=True)) - {r.created_by_id}
+        for u in User.objects.filter(pk__in=ids, is_active=True, party_id__isnull=True):
+            try:
+                if not Authz(u).can("rfq", "view", r).allowed: continue
+            except Exception:
+                continue
+            _add(u, f"rfqquote:{q.pk}:{u.pk}", "alert", f"{r.document_no} · quotation received from {vendor.legal_name}"[:200],
+                 f"Revision {q.revision}{' · LATE' if late else ''} · compare after bid opening", f"/procurement/rfqs/{r.pk}")
+    except Exception:  # notice is best effort
+        pass
 
 
 @transaction.atomic

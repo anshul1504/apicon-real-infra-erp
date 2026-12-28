@@ -52,7 +52,7 @@ def comparison(rfq):
             base, tax, freight, total = landed(ql, ln.qty)
             offers.append({"quote": q, "line": ql, "base": base, "tax": tax, "freight": freight, "landed": total,
                            "unit": total / ln.qty, "eligible": q.vendor.award_eligible and not quote_expired(q),
-                           "expired": quote_expired(q), "substitute": bool(ql.offered_item.strip())})
+                           "expired": quote_expired(q), "substitute": bool(ql.offered_item.strip() or ql.offered_spec.strip() or ql.offered_grade.strip())})
         ranked = sorted([o for o in offers if o["eligible"]], key=lambda o: (o["unit"], o["line"].lead_time_days))
         for i, o in enumerate(ranked, start=1):
             o["rank"] = i

@@ -11,6 +11,7 @@ from core.api.idempotency import idempotent
 from core.api.scoped import ScopedViewSetMixin
 from core.models import AuditEvent, Project, Site
 from core.services import Forbidden
+from masters.models import Item
 from vendors.models import Vendor
 from workflow import engine
 
@@ -51,6 +52,23 @@ class PoIn(TermsIn):
     awardId = serializers.PrimaryKeyRelatedField(queryset=Award.objects.all(), source="award")
     vendorId = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), source="vendor")
     lines = LineIn(many=True)
+
+
+class DirectLineIn(serializers.Serializer):
+    itemId = serializers.PrimaryKeyRelatedField(queryset=Item.objects.filter(is_active=True), source="item")
+    qty = serializers.DecimalField(max_digits=18, decimal_places=3, min_value=Decimal("0.001"))
+    rate = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+    taxPct = serializers.DecimalField(source="tax_pct", max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("40"), required=False)
+    spec = serializers.CharField(max_length=500, required=False, allow_blank=True)
+
+
+class DirectPoIn(TermsIn):
+    vendorId = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), source="vendor")
+    reason = serializers.CharField(max_length=400)
+    deliveryDate = serializers.DateField(source="delivery_date", required=False, allow_null=True)
+    shipTo = serializers.CharField(source="ship_to", max_length=1000, required=False, allow_blank=True)
+    placeOfSupply = serializers.CharField(source="place_of_supply", max_length=80, required=False, allow_blank=True)
+    lines = DirectLineIn(many=True)
 
 
 class PoPatch(TermsIn):
@@ -250,6 +268,46 @@ class ProjectPos(ScopedViewSetMixin, viewsets.GenericViewSet):
         if d["award"].project_id != p.pk or (d.get("site") and d["site"].project_id != p.pk):
             raise Http404
         po = svc.create(request.user, **d)
+        return Response(po_row(base_qs().get(pk=po.pk), _Ctx(self)), status=status.HTTP_201_CREATED)
+
+
+    def _direct_ok(self, p):
+        u = self.request.user
+        return u.is_superuser or self.authz.check("award", "approve", entity_id=p.entity_id, project_id=p.pk).allowed
+
+    def _direct_project(self, pk):
+        p = Project.objects.select_related("entity").filter(pk=pk).first()
+        if not p:
+            raise Http404
+        return p
+
+    @extend_schema(responses=serializers.DictField())
+    def direct_check(self, request, project_pk=None):
+        p = self._direct_project(project_pk)
+        if not self._direct_ok(p):
+            return Response({"allowed": False})
+        vendors = [{"id": str(v.pk), "name": v.legal_name, "city": v.city}
+                   for v in Vendor.objects.filter(org_id=p.org_id, status=Vendor.Status.ACTIVE).order_by("legal_name")]
+        sites = [{"id": str(x.pk), "name": x.name} for x in p.sites.filter(is_active=True)]
+        return Response({"allowed": True, "vendors": vendors, "sites": sites, "placeOfSupply": p.entity.state})
+
+    @extend_schema(request=DirectPoIn)
+    @idempotent
+    def direct(self, request, project_pk=None):
+        """Purchase manager orders directly from a vendor — request / indent / RFQ / comparison skipped, reason recorded."""
+        p = self._direct_project(project_pk)
+        if not self._direct_ok(p):
+            raise Forbidden("Only the purchase manager / approver, management or super admin can make a direct PO")
+        s = DirectPoIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = dict(s.validated_data)
+        if d.get("site") and d["site"].project_id != p.pk:
+            raise Http404
+        site = d.get("site")
+        d["ship_to"] = d.get("ship_to") or (f"{site.name}, {site.address}" if site else p.name)
+        d["place_of_supply"] = d.get("place_of_supply") or p.entity.state
+        from . import direct_po
+        po = direct_po.create(request.user, project=p, **d)
         return Response(po_row(base_qs().get(pk=po.pk), _Ctx(self)), status=status.HTTP_201_CREATED)
 
 

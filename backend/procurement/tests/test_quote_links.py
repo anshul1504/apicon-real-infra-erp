@@ -102,3 +102,31 @@ def test_link_stops_taking_bids_once_opened(seeded, client_for, inline_tasks, dj
         _act(buyer, rid, "open")
         page = APIClient().get(f"/api/v1/public/quote/{token}")
         assert page.status_code == 200 and not page.data["accepting"]
+
+
+def test_vendor_offers_different_spec_and_grade(seeded, client_for, inline_tasks, django_capture_on_commit_callbacks):
+    """Vendor sees grade apart from size, may offer another spec / grade, and purchase + management get the notice;
+    the comparison shows the offer as a different spec (justify before award)."""
+    from procurement.models import RfqLine
+    from procurement.rfq_api import split_grade
+    assert split_grade("Grade Fe500D · 12 mm · IS 1786") == {"grade": "Fe500D", "size": "12 mm · IS 1786"}
+    assert split_grade("OPC 53") == {"grade": "", "size": "OPC 53"}
+    ganesh = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders")
+    VendorContact.objects.create(vendor=ganesh, name="Sales desk", email="sales@ganeshsteel.in", is_primary=True)
+    buyer = client_for("buyer")
+    rid = _rfq(buyer, _approved_indent(client_for, key="ql9"), [ganesh]).data["id"]
+    RfqLine.objects.filter(rfq_id=rid).update(spec="Grade 53 · OPC, IS 269")
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _act(buyer, rid, "publish")
+    token = _token(mail.outbox[0])
+    anon = APIClient()
+    ln = anon.get(f"/api/v1/public/quote/{token}").data["rfq"]["lines"][0]
+    assert ln["grade"] == "53" and ln["size"] == "OPC, IS 269"
+    ok = anon.post(f"/api/v1/public/quote/{token}", {"name": "R. Agarwal", "validityDays": 30, "paymentTerms": "30 days credit", "lines": [
+        {"rfqLineId": ln["id"], "rate": "390", "leadTimeDays": 5, "offeredGrade": "43", "offeredSpec": "OPC, IS 8112"}]}, format="json")
+    assert ok.status_code == 201
+    mine = ok.data["myQuotes"][0]
+    assert mine["lines"][0]["offeredGrade"] == "43" and mine["lines"][0]["offeredSpec"] == "OPC, IS 8112" and mine["paymentTerms"] == "30 days credit"
+    q = Quotation.objects.get(rfq_id=rid, vendor=ganesh)
+    assert Notification.objects.filter(user__username="mgmt", source_key__startswith=f"rfqquote:{q.pk}").exists()

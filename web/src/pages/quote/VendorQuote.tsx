@@ -7,7 +7,7 @@ import { api, errorText } from "../../lib/api";
 import Countdown from "../../components/Countdown";
 
 const inr = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-type Line = { id: string; lineNo: number; item: string; code: string; uom: string; qty: string; spec: string };
+type Line = { id: string; lineNo: number; item: string; code: string; uom: string; qty: string; spec: string; grade?: string; size?: string };
 
 /** Public vendor quotation page — opened from the emailed RFQ link; no BridgeLink login. */
 export default function VendorQuote() {
@@ -20,17 +20,19 @@ export default function VendorQuote() {
   const [done, setDone] = useState<number | null>(null);
   const [declining, setDeclining] = useState(false);
   const [more, setMore] = useState<Record<string, boolean>>({});
-  const [editTerms, setEditTerms] = useState(false);
+  const [alt, setAlt] = useState<Record<string, boolean>>({});
   const values = Form.useWatch([], form) || {};
 
   const load = () => api<any>(`/public/quote/${encodeURIComponent(token)}`, { anon: true }).then((x) => { setD(x); prefill(x); }).catch((e) => setErr(errorText(e)));
   const prefill = (x: any) => {
     const last = x.myQuotes?.find((q: any) => q.isCurrent) || x.myQuotes?.[0];
-    const v: any = { validityDays: last?.validityDays ?? 30, deliveryTerms: last?.deliveryTerms ?? x.rfq.deliveryTerms, paymentTerms: last?.paymentTerms ?? x.rfq.paymentTerms, notes: last?.notes ?? "", name: last?.submittedName || x.contactName || "" };
+    const v: any = { deliveryDays: last?.lines?.[0]?.leadTimeDays ?? 7, validityDays: last?.validityDays ?? 30, deliveryTerms: last?.deliveryTerms ?? x.rfq.deliveryTerms, paymentTerms: last?.paymentTerms ?? x.rfq.paymentTerms, notes: last?.notes ?? "", name: last?.submittedName || x.contactName || "" };
     x.rfq.lines.forEach((l: Line) => {
       const p = last?.lines?.find((y: any) => y.rfqLineId === l.id);
       v[`rate_${l.id}`] = p ? Number(p.rate) : undefined; v[`tax_${l.id}`] = p ? Number(p.taxPct) : 18; v[`fr_${l.id}`] = p ? Number(p.freight) : 0;
       v[`lt_${l.id}`] = p ? p.leadTimeDays : 7; v[`rm_${l.id}`] = p?.remarks ?? "";
+      v[`os_${l.id}`] = p?.offeredSpec || l.size || ""; v[`og_${l.id}`] = p?.offeredGrade || l.grade || "";
+      if (p?.offeredSpec || p?.offeredGrade) setAlt((a) => ({ ...a, [l.id]: true }));
     });
     form.setFieldsValue(v);
   };
@@ -51,9 +53,19 @@ export default function VendorQuote() {
     try {
       const out = await api<any>(`/public/quote/${encodeURIComponent(token)}`, { method: "POST", anon: true, body: {
         name: v.name, validityDays: v.validityDays, deliveryTerms: v.deliveryTerms || "", paymentTerms: v.paymentTerms || "", notes: v.notes || "",
-        lines: d.rfq.lines.map((l: Line) => ({ rfqLineId: l.id, rate: v[`rate_${l.id}`], taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? 7, remarks: v[`rm_${l.id}`] || "" })) } });
+        lines: d.rfq.lines.map((l: Line) => ({ rfqLineId: l.id, rate: v[`rate_${l.id}`], taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? v.deliveryDays ?? 7, remarks: v[`rm_${l.id}`] || "",
+          ...(alt[l.id] ? diff(l, v) : {}) })) } });
       setD(out); setDone(out.myQuotes?.[0]?.revision ?? 1); window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) { message.error(errorText(e)); } finally { setBusy(false); }
+  };
+  // only what the vendor actually changed is sent — same spec / grade means "as requested"
+  const diff = (l: Line, v: any) => {
+    const os = String(v[`os_${l.id}`] ?? "").trim(), og = String(v[`og_${l.id}`] ?? "").trim();
+    return { offeredSpec: os && os !== (l.size || "") ? os : "", offeredGrade: og && og !== (l.grade || "") ? og : "" };
+  };
+  const setAllDays = (n: number | null) => {
+    if (n == null || !d) return;
+    form.setFieldsValue(Object.fromEntries(d.rfq.lines.map((l: Line) => [`lt_${l.id}`, n])));
   };
   const decline = (reason: string) => api(`/public/quote/${encodeURIComponent(token)}/decline`, { method: "POST", anon: true, body: { reason } })
     .then(() => { setDeclining(false); load(); message.success("Your response was recorded"); }).catch((e) => message.error(errorText(e)));
@@ -97,15 +109,22 @@ export default function VendorQuote() {
             const amt = (Number(values[`rate_${l.id}`]) || 0) * Number(l.qty);
             return (
               <div className="vq-line" key={l.id}>
-                <div className="vq-line-h"><span className="vq-no">{l.lineNo}</span><div><b>{l.item}</b><small>{l.code}{l.spec ? ` · ${l.spec}` : ""}</small></div><span className="vq-qty">{Number(l.qty).toLocaleString("en-IN")} {l.uom}</span></div>
+                <div className="vq-line-h"><span className="vq-no">{l.lineNo}</span><div><b>{l.item}</b><small>{l.code}{l.size ? ` · ${l.size}` : ""}</small>{l.grade && <Tag color="blue" className="vq-grade">Grade {l.grade}</Tag>}</div><span className="vq-qty">{Number(l.qty).toLocaleString("en-IN")} {l.uom}</span></div>
                 <div className="vq-quick">
                   <Form.Item name={`rate_${l.id}`} label={`Rate per ${l.uom} (₹, before GST)`} rules={[{ required: true, message: "Enter rate" }]}><InputNumber min={0.01} precision={2} size="large" style={{ width: "100%" }} placeholder="0.00" inputMode="decimal" /></Form.Item>
                   <span className="vq-amt">{amt ? inr(amt) : "—"}</span>
                 </div>
                 {/* GST / freight / lead time / remarks have defaults — shown only when the vendor wants to change them */}
                 <button type="button" className="vq-more" onClick={() => setMore((m) => ({ ...m, [l.id]: !m[l.id] }))}>
-                  {more[l.id] ? "Hide details" : `GST ${values[`tax_${l.id}`] ?? 18}% · freight ${values[`fr_${l.id}`] ? inr(Number(values[`fr_${l.id}`])) : "nil"} · ${values[`lt_${l.id}`] ?? 7} days — change`}
+                  {more[l.id] ? "Hide details" : `GST ${values[`tax_${l.id}`] ?? 18}% · freight ${values[`fr_${l.id}`] ? inr(Number(values[`fr_${l.id}`])) : "nil"} · ${values[`lt_${l.id}`] ?? 7} days · remarks — change`}
                 </button>
+                <button type="button" className="vq-more" onClick={() => setAlt((a) => ({ ...a, [l.id]: !a[l.id] }))}>
+                  {alt[l.id] ? "Supply as requested" : "Different spec / grade? Edit"}
+                </button>
+                {alt[l.id] && <div className="vq-fields vq-alt">
+                  <Form.Item name={`os_${l.id}`} label="Your size / specification"><Input maxLength={500} placeholder={l.size || "e.g. 12 mm, IS 1786"} /></Form.Item>
+                  <Form.Item name={`og_${l.id}`} label="Your grade"><Input maxLength={60} placeholder={l.grade || "e.g. Fe500D"} /></Form.Item>
+                </div>}
                 <div className="vq-fields" style={{ display: more[l.id] ? undefined : "none" }}>
                   <Form.Item name={`tax_${l.id}`} label="GST %"><InputNumber min={0} max={40} style={{ width: "100%" }} /></Form.Item>
                   <Form.Item name={`fr_${l.id}`} label="Freight (₹, line total)"><InputNumber min={0} precision={2} style={{ width: "100%" }} /></Form.Item>
@@ -115,16 +134,14 @@ export default function VendorQuote() {
               </div>
             );
           })}
-          <div className="vq-terms-h"><h3>Terms</h3>{!editTerms && <Button type="link" onClick={() => setEditTerms(true)}>Change</Button>}</div>
-          {!editTerms && <div className="vq-terms-sum">Valid {values.validityDays ?? 30} days · {values.deliveryTerms || "Delivery as per RFQ"} · {values.paymentTerms || "Payment as per RFQ"}</div>}
-          <div style={{ display: editTerms ? undefined : "none" }}>
-            <div className="vq-terms">
-              <Form.Item name="validityDays" label="Validity (days)" rules={[{ required: true }]}><InputNumber min={1} max={365} style={{ width: "100%" }} /></Form.Item>
-              <Form.Item name="deliveryTerms" label="Delivery terms"><Input maxLength={300} /></Form.Item>
-              <Form.Item name="paymentTerms" label="Payment terms"><Input maxLength={300} /></Form.Item>
-            </div>
-            <Form.Item name="notes" label="Notes to buyer (optional)"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
+          <h3>Delivery &amp; payment</h3>
+          <div className="vq-terms">
+            <Form.Item name="deliveryDays" label="Delivery time (days, all items)" rules={[{ required: true, message: "Enter days" }]}><InputNumber min={0} max={365} style={{ width: "100%" }} onChange={(n) => setAllDays(n as number | null)} /></Form.Item>
+            <Form.Item name="paymentTerms" label="Payment terms" rules={[{ required: true, message: "Enter payment terms" }]}><Input maxLength={300} placeholder="e.g. 30 days credit after delivery" /></Form.Item>
+            <Form.Item name="validityDays" label="Quote valid (days)" rules={[{ required: true }]}><InputNumber min={1} max={365} style={{ width: "100%" }} /></Form.Item>
+            <Form.Item name="deliveryTerms" label="Delivery terms"><Input maxLength={300} placeholder="e.g. Free delivery at site" /></Form.Item>
           </div>
+          <Form.Item name="notes" label="Notes to buyer (optional)"><Input.TextArea rows={2} maxLength={2000} /></Form.Item>
           {r.notes && <div className="vq-note"><FileProtectOutlined /> <span><b>Buyer notes:</b> {r.notes}</span></div>}
         </div>
 

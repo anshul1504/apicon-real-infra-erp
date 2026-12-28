@@ -64,3 +64,29 @@ def sections(authz, emp):
     return {'roster': True,
             'personal': own or authz.can('employee', 'view_personal', emp).allowed,
             'pay': own or authz.can('employee', 'view_pay', emp).allowed}
+
+
+HR_WIDE = ('view_personal', 'view_pay', 'edit_draft', 'approve')
+
+
+def hr_wide_q(authz):
+    """Employees the caller handles as HR / payroll (personal, pay, edit or approve rights) — not just a roster grant."""
+    q = Q(pk__in=[])
+    for a in HR_WIDE: q |= authz.scope_q('employee', a)
+    return q
+
+
+def is_hr_for(authz, emp):
+    return any(authz.can('employee', a, emp).allowed for a in HR_WIDE)
+
+
+def employee_q(authz):
+    """Who a caller may see in the employee master. HR / payroll: their whole scope. Everyone else (site engineer, PM,
+    line manager, management roster): own record + the people reporting to them (direct or indirect) — never the
+    whole company's HR list."""
+    from hr.models import Employee
+    from hr.workreport_api import team_ids
+    mine = Q(user=authz.user) | Q(pk__in=team_ids(authz.user))
+    projects = [p for p in Employee.objects.filter(user=authz.user, status__in=['active', 'notice'], project_id__isnull=False).values_list('project_id', flat=True)]
+    if projects: mine |= Q(project_id__in=projects, status__in=['active', 'notice'])  # colleagues on my own project
+    return visible_q(authz, 'employee') & (hr_wide_q(authz) | mine)

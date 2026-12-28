@@ -87,13 +87,15 @@ export default function MrForm() {
     form.setFieldsValue(v); if (v.lines) prov.forget("lines"); prov.mark(v, "voice", r.heard?.slice(0, 100)); metrics.touched(); setMissing(r.missing ?? []);
   };
 
+  const copyId = !id ? params.get("copy") : null;
+  const copySrc = useQuery({ queryKey: ["mr", copyId], enabled: !!copyId, queryFn: () => api(`/material-requests/${copyId}`) });
   useEffect(() => {
-    const d = existing.data;
-    if (d && !initialized.current) { initialized.current = true; baseVersion.current = d.version; form.setFieldsValue({ needBy: dayjs(d.needBy), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
+    const d = existing.data ?? copySrc.data;
+    if (d && !initialized.current) { initialized.current = true; if (id) baseVersion.current = d.version; form.setFieldsValue({ needBy: id ? dayjs(d.needBy) : dayjs().add(3, "day"), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
       lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, grade: l.grade || undefined, spec: l.spec || "", usage: l.usage || undefined,
         dims: { l: l.length != null ? Number(l.length) : undefined, w: l.width != null ? Number(l.width) : undefined, t: l.thickness != null ? Number(l.thickness) : undefined },
-        wbsId: l.wbs.id, qty: Number(l.qty), remarks: l.remarks })) }); }
-  }, [existing.data]);
+        wbsId: l.wbs?.code === "GEN" && !id ? undefined : l.wbs?.id, qty: Number(l.qty), remarks: l.remarks })) }); }
+  }, [existing.data, copySrc.data]);
   useEffect(() => {
     const f = draft.data?.fields;
     if (f && !initialized.current) { initialized.current = true; const v = { needBy: f.needBy ? dayjs(f.needBy) : dayjs().add(3, "day"), purpose: f.purpose,

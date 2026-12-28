@@ -76,8 +76,13 @@ def test_employee_activation_and_field_sections_by_role(client_for):
     stored = Employee.objects.get(pk=e['id'])
     assert len(stored.aadhaar_last4) == 4 and aadhaar() not in str(stored.__dict__.values())  # full number never stored
     assert EmployeeAssignment.objects.filter(employee=stored, valid_to__isnull=True).count() == 1
-    # site supervisor (line manager of SKY) sees roster only
+    # a manager with a roster grant does not see the company's HR list — only own record, team and own project
+    assert client_for('line.sky').get(f"/api/v1/employees/{e['id']}").status_code == 404
+    boss = employee(client_for, login='line.sky', first='Ravi', pan='ABCPR1234F', aadhaar=aadhaar('45678901234'), mobile='9876500002')
+    Employee.objects.filter(pk=e['id']).update(supervisor_id=boss['id'])
+    # site supervisor (line manager of SKY) sees their reportee's roster only — no salary, identity or employment terms
     roster = client_for('line.sky').get(f"/api/v1/employees/{e['id']}").data
+    assert 'dateOfJoining' not in roster and 'grade' not in roster
     assert roster['designation'] and 'basicMonthly' not in roster and 'pan' not in roster and roster['sections'] == ['roster']
     # payroll sees salary, not personal identity
     pay = client_for('payroll').get(f"/api/v1/employees/{e['id']}").data

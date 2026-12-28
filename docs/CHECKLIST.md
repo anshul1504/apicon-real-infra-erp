@@ -298,6 +298,8 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Material request: item ke hisaab se hi size/grade fields; steel weight auto-calculate + weight calculator; list me item na mile to wahi se naya item add~~ ✅
 - ~~Material request: naya item seedha master me nahi — stores approval ke baad hi; WBS optional; har line par Consumable / Non-consumable; naya design~~ ✅
 - ~~Returnable (non-consumable) material at site register — Material issues par "Returnable out" (kiske paas, kitne din se, >30 din overdue); GRN par PO size / spec dikhe~~ ✅
+- ~~HR data leak fix — employee master sirf HR / payroll ko poora; baaki ko sirf apna, apni team aur apne project ke log (bina joining / grade / salary)~~ ✅
+- ~~MR approval purchase, admin, super admin ke paas bhi; submit hote hi turant notification; MR list par ⋯ menu + bulk approve / submit / return / reject / cancel; Copy as new~~ ✅
 - ~~Designation se zyada access alag se: Settings › User › Extra modules (sirf admin)~~ ✅
 - ~~Admin + HR + Tendering head ka alag profile (management nahi)~~ ✅
 - ~~FAC-01..06 Facility O&M: lift logbook, breakdowns, ticket counter + cash verify, ticket checking, mess & kitchen, facilities & lifts setup; lift operator / ticket staff / chef / maintenance ke apne modules~~ ✅

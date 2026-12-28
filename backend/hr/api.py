@@ -287,6 +287,10 @@ class EmployeeViewSet(Base):
     def search_q(self, term):
         return Q(code__icontains=term) | Q(first_name__icontains=term) | Q(last_name__icontains=term) | Q(designation__icontains=term) | Q(mobile__icontains=term)
 
+    def scope_filter(self, qs, action='view'):
+        qs = super().scope_filter(qs, action)
+        return qs.filter(acc.employee_q(self.authz)).distinct() if action == 'view' else qs
+
     def filtered(self, act='view'):
         qs = super().filtered(act)
         q = self.request.query_params
@@ -326,6 +330,9 @@ class EmployeeViewSet(Base):
              'canLinkUser': e.status in ('active', 'notice') and acc.can(self.authz, 'employee', 'link_user', e),
              'canDelete': acc.can(self.authz, 'employee', 'delete', e) and e.user_id != self.request.user.pk,
              'canCorrect': svc.can_correct(self.authz, e), 'suggestedProfile': __import__('iam.job_profiles', fromlist=['suggest']).suggest(e.designation, e.org_id)}
+        if not (sec['personal'] or sec['pay'] or d['isSelf'] or acc.is_hr_for(self.authz, e)):
+            # team view for a manager: who, role, where, contact — no employment terms
+            for k in ('grade', 'employmentType', 'dateOfJoining', 'probationEnd', 'contractEnd', 'exitDate', 'exitType', 'suggestedProfile', 'canCorrect'): d.pop(k, None)
         if sec['personal']:
             d.update({'personalEmail': e.personal_email, 'dateOfBirth': e.date_of_birth, 'gender': e.gender, 'maritalStatus': e.marital_status,
                       'bloodGroup': e.blood_group, 'fatherName': e.father_name, 'address': e.address, 'emergencyName': e.emergency_name,

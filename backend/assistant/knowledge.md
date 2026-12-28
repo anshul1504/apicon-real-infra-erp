@@ -1189,3 +1189,8 @@ Rule: an employee applies leave only for themself (the Employee picker is not sh
 The size, grade and L×W×T typed on a material request line travel to the indent (lines of one item with different sizes stay separate lines, shown under the item name), then pre-fill the RFQ "Specification" and from there the purchase order line. The GRN schedule picker also shows that PO size / spec.
 
 Returnable material at site: a material request line marked Non-consumable (tools, shuttering, slings, equipment) is tracked after issue. Stock → Material issues shows "Returnable out" — what is still with whom, at which site, issued / returned / outstanding and days out (gold after 14 days, red after 30 = overdue). It clears when the site posts a return against that issue.
+
+
+Employee master privacy: HR admin and payroll see employees in their company (personal / salary sections by role). Everyone else (site engineer, project manager, line manager, management roster) sees only their own record, people reporting to them and colleagues on their own project — name, designation, department, project, supervisor, mobile and office email; never salary, PAN, Aadhaar, bank, date of birth, joining date, grade or contract dates.
+
+Material request approval: the project manager, purchase (buyer / procurement approver), organisation admin or super admin can approve — whoever acts first. Approvers get a bell notice and email within seconds of submit. On the Material requests list each row has a ⋯ menu (Open, Edit, Copy as new, PDF, Submit / Approve / Return / Reject / Cancel) and ticking several rows shows bulk buttons; Return, Reject and cancelling a submitted request ask for a reason.

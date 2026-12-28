@@ -440,6 +440,7 @@ def run(user, name: str, args: dict):
                          'transfers':(Transfer,'employee_transfer','/hr/transfers/'),'documents':(EmployeeDocument,'employee_document','/hr/documents/'),
                          'vacancies':(Vacancy,'vacancy','/hr/vacancies/'),'candidates':(Candidate,'candidate','/hr/candidates/')}[kind]
         qs=model.objects.filter(org=user.org).filter(hacc.visible_q(authz,res,'view')).select_related('project').distinct()
+        if kind=='employees':qs=qs.filter(hacc.employee_q(authz))
         if kind=='employees' and args.get('me'):qs=qs.filter(user=user)
         if args.get('projectCode'):qs=qs.filter(project__code__iexact=str(args['projectCode'])[:30])
         if args.get('status'):qs=qs.filter(status=str(args['status'])[:30])
@@ -460,8 +461,8 @@ def run(user, name: str, args: dict):
             row={'documentNo':o.document_no,'project':o.project.code if o.project_id else 'Head office','status':o.status,'link':path+str(o.pk)}
             if kind=='employees':
                 sec=hacc.sections(authz,o)
-                row.update(code=o.code,name=o.name,designation=o.designation,department=o.department,grade=o.grade,employmentType=o.employment_type,joined=str(o.date_of_joining),
-                           reportsTo=o.supervisor.name if o.supervisor_id else None,lastWorkingDay=str(o.exit_date or ''),self=hacc.is_self(authz,o))
+                row.update(code=o.code,name=o.name,designation=o.designation,department=o.department,reportsTo=o.supervisor.name if o.supervisor_id else None,self=hacc.is_self(authz,o))
+                if hacc.is_self(authz,o) or hacc.is_hr_for(authz,o):row.update(grade=o.grade,employmentType=o.employment_type,joined=str(o.date_of_joining),lastWorkingDay=str(o.exit_date or ''))
                 if sec['pay']:row.update(grossMonthlyINR=hsvc.s(o.gross_monthly),ctcAnnualINR=hsvc.s(o.ctc_annual),pf=o.pf_applicable,esi=o.esi_applicable)
             elif kind=='vacancies':row.update(title=o.title,designation=o.designation,positions=o.positions,filled=hsvc.filled(o),neededBy=str(o.required_by or ''))
             elif kind=='candidates':row.update(name=o.name,stage=o.stage,experienceYears=str(o.experience_years),vacancy=o.vacancy.title if o.vacancy_id else None,

@@ -223,3 +223,19 @@ def sweep():
         except Exception:  # one user's failure (e.g. SMTP down) must not stop everyone else's reminders
             log.exception('notify sweep failed for %s', u.pk)
     return stats
+
+
+def on_task_opened(payload, **_):
+    """Outbox `workflow.task_opened`: the approvers of the new stage get the bell notice and email within seconds,
+    not at the next 5-minute sweep (which a deploy / worker restart can push back)."""
+    from iam.models import RoleAssignment, User
+    from workflow.models import WorkflowTask
+    roles = set()
+    for t in WorkflowTask.objects.filter(instance_id=payload.get('instance'), status=WorkflowTask.Status.PENDING): roles |= set(t.roles or [])
+    if not roles: return
+    ids = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), role_id__in=roles).values_list('user_id', flat=True))
+    for u in User.objects.filter(pk__in=ids, is_active=True, party_id__isnull=True):
+        try:
+            sync(u); deliver(u)
+        except Exception:  # one approver's mail failure must not block the event
+            log.exception('approval notice failed for %s', u.pk)

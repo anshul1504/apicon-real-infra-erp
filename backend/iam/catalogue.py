@@ -84,6 +84,10 @@ ROLES = {
                  "rfq": ("entity", VIEW), "award": ("entity", VIEW), "purchase_order": ("entity", VIEW)}),
 }
 
+# ⭐ Material request approval (client 2026-12-28): purchase, admin and super admin may also approve, besides the project manager
+for _code in ('PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'ORG_ADMIN'):
+    ROLES[_code][4]['material_request'] = ('entity', sorted(set(ROLES[_code][4].get('material_request', ('entity', []))[1]) | {'list', 'view', 'review', 'approve'}))
+MR_APPROVER_ROLES = ['PROJECT_MANAGER', 'PROCUREMENT_BUYER', 'PROCUREMENT_APPROVER', 'ORG_ADMIN', 'SUPER_ADMIN']
 assert len(ROLES) == 40, len(ROLES)  # 38 SRS roles + SUPER_ADMIN + ⭐ IT_SUPPORT (client-requested helpdesk)
 
 # Receiving and quarantine permissions (PR-06/07).

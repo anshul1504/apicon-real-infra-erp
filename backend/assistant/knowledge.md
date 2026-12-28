@@ -1184,3 +1184,6 @@ On the app's home screen the Workspace row has Team Chat, Mail, Calendar, To-Do 
 ## Leave apply rule
 
 Rule: an employee applies leave only for themself (the Employee picker is not shown); only HR with leave manage rights can apply for someone else.
+
+## Size / grade from request to purchase
+The size, grade and L×W×T typed on a material request line travel to the indent (lines of one item with different sizes stay separate lines, shown under the item name), then pre-fill the RFQ "Specification" and from there the purchase order line.

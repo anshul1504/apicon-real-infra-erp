@@ -63,7 +63,7 @@ def _hold(rfq, lines):
     for n, l in enumerate(lines, start=1):
         il = locked[l["indent_line"].pk]
         RfqLine.objects.create(rfq=rfq, line_no=n, indent_line=il, item_id=il.item_id, uom_id=il.uom_id, qty=l["qty"],
-                               spec=l.get("spec", ""))
+                               spec=l.get("spec") or il.spec)
         IndentLine.objects.filter(pk=il.pk).update(sourced_qty=F("sourced_qty") + l["qty"])
 
 

@@ -51,7 +51,7 @@ def demand_row(ln):
             "item": {"id": str(ln.item_id), "code": ln.item.code, "name": ln.item.name}, "uom": ln.uom.code,
             "wbs": f"{ln.wbs.code} {ln.wbs.name}", "site": r.site.name if r.site_id else "", "siteId": str(r.site_id or ""),
             "needBy": r.need_by.isoformat(), "approved": _q(ln.approved_qty), "indented": _q(ln.indented_qty),
-            "toProcure": _q(ln.to_procure), "open": _q(ln.open_to_indent)}
+            "toProcure": _q(ln.to_procure), "open": _q(ln.open_to_indent), "spec": svc.mr_spec(ln), "usage": ln.usage}
 
 
 class IndentOut(serializers.ModelSerializer):
@@ -84,7 +84,7 @@ class IndentOut(serializers.ModelSerializer):
         for ln in o.lines.all():
             out.append({"id": str(ln.pk), "lineNo": ln.line_no, "item": {"id": str(ln.item_id), "code": ln.item.code, "name": ln.item.name},
                         "uom": ln.uom.code, "qty": _q(ln.qty), "sourced": _q(ln.sourced_qty), "toSource": _q(ln.to_source),
-                        "remarks": ln.remarks,
+                        "remarks": ln.remarks, "spec": ln.spec,
                         "allocations": [{"mrLineId": str(a.mr_line_id), "mrId": str(a.mr_line.request_id),
                                          "documentNo": a.mr_line.request.document_no, "mrLineNo": a.mr_line.line_no,
                                          "wbs": f"{a.mr_line.wbs.code} {a.mr_line.wbs.name}",

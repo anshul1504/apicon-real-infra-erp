@@ -33,6 +33,14 @@ def _release(indent):
         MaterialRequestLine.objects.filter(pk=a.mr_line_id).update(indented_qty=F("indented_qty") - a.qty)
 
 
+def mr_spec(ln):
+    """Size / grade of a request line as the buyer must see it; lines of one item with different specs stay separate."""
+    parts = [f"Grade {ln.grade}" if ln.grade else "", ln.spec or ""]
+    if not ln.spec and any(x is not None for x in (ln.length, ln.width, ln.thickness)):
+        parts.append(" × ".join(f"{x.normalize():f}" if x is not None else "–" for x in (ln.length, ln.width, ln.thickness)) + " mm")
+    return " · ".join(p for p in parts if p)[:500]
+
+
 def _allocate(indent, allocations):
     """allocations: [{"mr_line": MaterialRequestLine, "qty": Decimal, "remarks": str}] → consolidated indent lines."""
     if not allocations:
@@ -57,11 +65,11 @@ def _allocate(indent, allocations):
         if e:
             errors[f"allocations[{i}]"] = e
             continue
-        groups.setdefault((ln.item_id, ln.uom_id), []).append((ln, qty, a.get("remarks", "")))
+        groups.setdefault((ln.item_id, ln.uom_id, mr_spec(ln)), []).append((ln, qty, a.get("remarks", "")))
     if errors:
         raise DomainError("Some lines cannot be indented", field_errors=errors)
-    for n, ((item_id, uom_id), rows) in enumerate(groups.items(), start=1):
-        line = IndentLine.objects.create(indent=indent, line_no=n, item_id=item_id, uom_id=uom_id,
+    for n, ((item_id, uom_id, spec), rows) in enumerate(groups.items(), start=1):
+        line = IndentLine.objects.create(indent=indent, line_no=n, item_id=item_id, uom_id=uom_id, spec=spec,
                                          qty=sum((q for _, q, _ in rows), Decimal("0")),
                                          remarks="; ".join(r for _, _, r in rows if r)[:200])
         for ln, qty, _ in rows:

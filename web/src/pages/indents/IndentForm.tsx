@@ -9,7 +9,7 @@ import { useCtx } from "../../lib/context";
 import PageHeader from "../../components/PageHeader";
 
 type Row = { mrLineId: string; mrId: string; documentNo: string; lineNo: number; item: { id: string; code: string; name: string };
-  uom: string; wbs: string; site: string; siteId: string; needBy: string; approved: string; indented: string; open: string };
+  uom: string; wbs: string; site: string; siteId: string; needBy: string; approved: string; indented: string; open: string; spec?: string; usage?: string };
 
 /** PR-02 buyer queue: pick approved demand lines, adjust quantities, preview consolidated indent lines. */
 export default function IndentForm() {
@@ -58,10 +58,10 @@ export default function IndentForm() {
   }, [picked]);
 
   const preview = useMemo(() => {
-    const g = new Map<string, { item: Row["item"]; uom: string; qty: number; from: string[] }>();
+    const g = new Map<string, { item: Row["item"]; uom: string; spec: string; qty: number; from: string[] }>();
     rows.filter((r) => picked.includes(r.mrLineId)).forEach((r) => {
-      const k = `${r.item.id}|${r.uom}`;
-      const cur = g.get(k) ?? { item: r.item, uom: r.uom, qty: 0, from: [] };
+      const k = `${r.item.id}|${r.uom}|${r.spec ?? ""}`; // different sizes / grades stay separate lines
+      const cur = g.get(k) ?? { item: r.item, uom: r.uom, spec: r.spec ?? "", qty: 0, from: [] };
       cur.qty += qty[r.mrLineId] ?? 0; cur.from.push(r.documentNo); g.set(k, cur);
     });
     return [...g.values()];
@@ -97,7 +97,7 @@ export default function IndentForm() {
             setPicked(ks);
           } }}
           columns={[
-            { title: "Item", render: (_, r) => <div className="vd-name"><b>{r.item.name}</b><small>{r.item.code}</small></div> },
+            { title: "Item", render: (_, r) => <div className="vd-name"><b>{r.item.name}</b><small>{r.item.code}{r.spec ? ` · ${r.spec}` : ""}</small></div> },
             { title: "Request", render: (_, r) => <div className="vd-name"><a onClick={() => nav(`/procurement/material-requests/${r.mrId}`)}>{r.documentNo}</a><small>line {r.lineNo} · {r.wbs}</small></div> },
             { title: "Site", dataIndex: "site", width: 150 },
             { title: "Need by", dataIndex: "needBy", width: 110, render: (v) => <span className={dayjs(v).isBefore(dayjs(), "day") ? "late" : ""}>{dayjs(v).format("DD MMM")}</span> },
@@ -116,7 +116,7 @@ export default function IndentForm() {
             {preview.length === 0 ? <Empty description="Select demand lines above" /> : (
               <Table rowKey={(r) => r.item.id + r.uom} size="small" pagination={false} dataSource={preview} columns={[
                 { title: "#", width: 40, render: (_, __, i) => i + 1 },
-                { title: "Item", render: (_, r) => r.item.name },
+                { title: "Item", render: (_, r) => <>{r.item.name}{r.spec && <div className="text-muted" style={{ fontSize: 12 }}>{r.spec}</div>}</> },
                 { title: "Consolidated qty", align: "right", render: (_, r) => <b>{Number(r.qty.toFixed(3))} {r.uom}</b> },
                 { title: "From", render: (_, r) => r.from.map((d) => <Tag key={d}>{d}</Tag>) },
               ]} />)}

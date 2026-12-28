@@ -99,6 +99,7 @@ class IndentLine(models.Model):
     qty = models.DecimalField(max_digits=18, decimal_places=3)  # consolidated = sum of allocations
     sourced_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))  # taken by RFQ/PO
     remarks = models.CharField(max_length=200, blank=True)
+    spec = models.CharField(max_length=500, blank=True)  # size / grade from the request lines (kept apart per spec)
 
     class Meta:
         ordering = ["line_no"]

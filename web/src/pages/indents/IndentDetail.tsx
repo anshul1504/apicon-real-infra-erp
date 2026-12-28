@@ -82,7 +82,7 @@ export default function IndentDetail() {
             ]} />) }}
           columns={[
             { title: "#", dataIndex: "lineNo", width: 50 },
-            { title: "Item", render: (_, l: any) => <div className="vd-name"><b>{l.item.name}</b><small>{l.item.code}</small></div> },
+            { title: "Item", render: (_, l: any) => <div className="vd-name"><b>{l.item.name}</b><small>{l.item.code}{l.spec ? ` · ${l.spec}` : ""}</small></div> },
             { title: "Consolidated qty", align: "right", render: (_, l: any) => <b>{Number(l.qty)} {l.uom}</b> },
             { title: "Sourced", dataIndex: "sourced", align: "right", render: Number },
             { title: "To source", dataIndex: "toSource", align: "right", render: (v) => <b>{Number(v)}</b> },

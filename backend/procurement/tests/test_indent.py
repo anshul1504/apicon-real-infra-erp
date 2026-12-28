@@ -97,3 +97,17 @@ def test_scope_idempotency_and_stale_version(seeded, client_for):
     eng = client_for("eng.sky")  # no indent grant
     assert eng.get(f"/api/v1/indents/{a.data['id']}").status_code == 404
     assert _indent(eng, [{"mrLineId": ln, "qty": "1"}]).status_code == 404
+
+
+def test_different_sizes_of_one_item_stay_separate_and_reach_rfq(seeded, client_for):
+    m1, m2 = _approved_mr(client_for, "10.000", "spec-a"), _approved_mr(client_for, "20.000", "spec-b")
+    l1, l2 = m1["lines"][0]["id"], m2["lines"][0]["id"]
+    MaterialRequestLine.objects.filter(pk=l1).update(spec="Size (A × B × Thick mm) 50 × 50 × 6", grade="E250 (IS 2062)")
+    MaterialRequestLine.objects.filter(pk=l2).update(spec="Size (A × B × Thick mm) 65 × 65 × 8")
+    buyer = client_for("buyer")
+    p = Project.objects.get(code="SKY")
+    demand = {q["mrLineId"]: q for q in buyer.get(f"/api/v1/projects/{p.pk}/indent-demand").data["items"]}
+    assert demand[l1]["spec"] == "Grade E250 (IS 2062) · Size (A × B × Thick mm) 50 × 50 × 6"
+    r = _indent(buyer, [{"mrLineId": l1, "qty": "10"}, {"mrLineId": l2, "qty": "20"}], key="spec-indent")
+    assert r.status_code == 201, r.data
+    assert sorted(ln["spec"] for ln in r.data["lines"]) == ["Grade E250 (IS 2062) · Size (A × B × Thick mm) 50 × 50 × 6", "Size (A × B × Thick mm) 65 × 65 × 8"]

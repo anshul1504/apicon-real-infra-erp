@@ -8,7 +8,7 @@ import { api, errorText, newKey } from "../../lib/api";
 import { useCtx } from "../../lib/context";
 import PageHeader from "../../components/PageHeader";
 
-type Src = { indentLineId: string; indentNo: string; item: { id: string; code: string; name: string; categoryId: string }; uom: string; toSource: string; requiredBy: string };
+type Src = { indentLineId: string; indentNo: string; item: { id: string; code: string; name: string; categoryId: string }; uom: string; toSource: string; requiredBy: string; spec?: string };
 type Ven = { id: string; name: string; type: string; city: string; categoryIds: string[] };
 
 /** PR-03: pick approved indent balance + award-eligible vendors, set specs and deadline. */
@@ -38,7 +38,7 @@ export default function RfqForm() {
     try {
       const r = await api<any>(`/projects/${project!.id}/rfqs`, { method: "POST", idempotencyKey: key.current, body: {
         title: v.title, bidDeadline: v.bidDeadline.toISOString(), deliveryTerms: v.deliveryTerms || "", paymentTerms: v.paymentTerms || "", notes: v.notes || "",
-        vendorIds: vendors, lines: lines.filter((l) => picked.includes(l.indentLineId)).map((l) => ({ indentLineId: l.indentLineId, qty: Number(qty[l.indentLineId]).toFixed(3), spec: spec[l.indentLineId] || "" })) } });
+        vendorIds: vendors, lines: lines.filter((l) => picked.includes(l.indentLineId)).map((l) => ({ indentLineId: l.indentLineId, qty: Number(qty[l.indentLineId]).toFixed(3), spec: spec[l.indentLineId] ?? l.spec ?? "" })) } });
       message.success("RFQ saved as draft — review and publish");
       qc.invalidateQueries({ queryKey: ["rfqs"] });
       nav(`/procurement/rfqs/${r.id}`);
@@ -59,7 +59,7 @@ export default function RfqForm() {
             { title: "Required by", dataIndex: "requiredBy", width: 120, render: (v) => dayjs(v).format("DD MMM") },
             { title: "To source", width: 110, align: "right", render: (_, l) => <b>{Number(l.toSource)} {l.uom}</b> },
             { title: "RFQ qty", width: 150, render: (_, l) => <InputNumber size="small" min={0.001} max={Number(l.toSource)} disabled={!picked.includes(l.indentLineId)} value={picked.includes(l.indentLineId) ? qty[l.indentLineId] : undefined} addonAfter={l.uom} onChange={(v) => setQty((q) => ({ ...q, [l.indentLineId]: Number(v ?? 0) }))} style={{ width: "100%" }} /> },
-            { title: "Specification", width: 300, render: (_, l) => <Input size="small" disabled={!picked.includes(l.indentLineId)} placeholder="e.g. IS 1786 Fe500D, mill TC per lot" value={spec[l.indentLineId]} onChange={(e) => setSpec((s) => ({ ...s, [l.indentLineId]: e.target.value }))} /> },
+            { title: "Specification", width: 300, render: (_, l) => <Input size="small" disabled={!picked.includes(l.indentLineId)} placeholder="e.g. IS 1786 Fe500D, mill TC per lot" value={spec[l.indentLineId] ?? l.spec} onChange={(e) => setSpec((s) => ({ ...s, [l.indentLineId]: e.target.value }))} /> },
           ]} />
       </Card>
       <Row gutter={16}>

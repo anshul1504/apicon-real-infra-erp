@@ -304,7 +304,7 @@ class ProjectRfqs(ScopedViewSetMixin, viewsets.GenericViewSet):
         lines = [{"indentLineId": str(l.pk), "indentId": str(l.indent_id), "indentNo": l.indent.document_no,
                   "item": {"id": str(l.item_id), "code": l.item.code, "name": l.item.name, "categoryId": str(l.item.category_id or "")},
                   "uom": l.uom.code, "qty": _q(l.qty), "sourced": _q(l.sourced_qty), "toSource": _q(l.to_source),
-                  "requiredBy": l.indent.required_by.isoformat()} for l in svc.sourceable_lines(p)]
+                  "requiredBy": l.indent.required_by.isoformat(), "spec": l.spec} for l in svc.sourceable_lines(p)]
         vendors = [{"id": str(v.pk), "name": v.legal_name, "type": v.get_vendor_type_display(), "city": v.city,
                     "categoryIds": [str(c.pk) for c in v.categories.all()]}
                    for v in Vendor.objects.filter(org_id=p.org_id, status=Vendor.Status.ACTIVE).prefetch_related("categories")]

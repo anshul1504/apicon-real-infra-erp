@@ -314,3 +314,5 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Indent → RFQ → PO: request ka size / grade saath jaata hai; ek item ke alag size alag line~~ ✅
 - ~~Vendor quote link: vendor ko grade alag dikhe, apna spec / grade de sake, delivery din + payment terms; submit pe purchase / management / superadmin ko notice~~ ✅
 - ~~Direct PO: purchase manager seedha vendor ka PO bana sake (request / quotation / comparison skip, reason zaroori)~~ ✅
+- ~~MR approve karte waqt: stock kahan kitna, same machines kis site pe, last purchase kab / kisse / kitne me~~ ✅
+- ~~Indent register me auto indent ka buyer "Auto · from approved request" (approver ka naam nahi)~~ ✅

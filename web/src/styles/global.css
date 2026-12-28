@@ -2947,3 +2947,6 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .mr-machine-title small { color: #4D5765; font-weight: 400; }
 
 .cmp-alt { display: block; color: #B26A00 !important; font-size: 11.5px; }
+.mr-ins { margin-top: 4px; padding: 4px 8px; background: #F3F4F6; border-radius: 6px; font-size: 11.5px; line-height: 1.5; color: #4D5765; }
+.mr-ins b { color: #0E121D; font-weight: 500; }
+.mr-ins-po { display: block; }

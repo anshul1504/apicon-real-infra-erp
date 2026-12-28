@@ -177,6 +177,13 @@ class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets
                                  s.validated_data.get("note", ""), authz=self.authz, lines=s.validated_data.get("lines"))
         return Response(MrOut(self._get(mr.pk), context=self.get_serializer_context()).data)
 
+    @extend_schema(responses=serializers.DictField())
+    @action(detail=True, methods=["get"])
+    def insights(self, request, pk=None):
+        """Per line: stock by store / site, same machines in the plant register, last purchases (for the approver)."""
+        from .mr_insights import insights
+        return Response(insights(self._get(pk)))
+
     @action(detail=True, methods=["post"], url_path="propose-change")
     def propose_change(self, request, pk=None):
         """Purchase: the approved spec / quantity is not available — send the line back to the approver with what is."""

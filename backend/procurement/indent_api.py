@@ -15,6 +15,13 @@ from . import indents as svc
 from .models import Indent, MaterialRequestLine
 
 
+def buyer_label(o):
+    """Indents made automatically on request approval have no buyer yet — show that, not the approver's name."""
+    if (o.notes or "").startswith("From ") and o.notes.endswith("(approved request)"):
+        return "Auto · from approved request"
+    return o.created_by.get_full_name() or o.created_by.username
+
+
 class AllocIn(serializers.Serializer):
     mrLineId = serializers.PrimaryKeyRelatedField(queryset=MaterialRequestLine.objects.all(), source="mr_line")
     qty = serializers.DecimalField(max_digits=18, decimal_places=3)
@@ -101,7 +108,7 @@ class IndentOut(serializers.ModelSerializer):
                 "sourced": sum(1 for ln in lines if ln.sourced_qty > 0)}
 
     def get_createdBy(self, o):
-        return o.created_by.get_full_name() or o.created_by.username
+        return buyer_label(o)
 
     def get_permittedTransitions(self, o):
         v = self.context["view"]
@@ -131,7 +138,7 @@ class IndentListOut(serializers.ModelSerializer):
         return sorted({a.mr_line.request.document_no for ln in o.lines.all() for a in ln.allocations.all()})
 
     def get_createdBy(self, o):
-        return o.created_by.get_full_name() or o.created_by.username
+        return buyer_label(o)
 
 
 PREFETCH = ("lines__item", "lines__uom", "lines__allocations__mr_line__request__site", "lines__allocations__mr_line__wbs")

@@ -23,6 +23,7 @@ export default function MrDetail() {
   const [note, setNote] = useState("");
   const q = useQuery({ queryKey: ["mr", id], queryFn: () => api(`/material-requests/${id}`) });
   const h = useQuery({ queryKey: ["mr-h", id], queryFn: () => api(`/material-requests/${id}/history`) });
+  const ins = useQuery({ queryKey: ["mr-ins", id], staleTime: 60000, queryFn: () => api<any>(`/material-requests/${id}/insights`) });
   const d = q.data;
   useRecordContext(d?.id,d?.project?.id,d?.site?.id);
 
@@ -126,12 +127,12 @@ export default function MrDetail() {
           children: <><b>{e.action.replace("workflow.", "")}</b> by {e.actor} {e.role && <Tag>{e.role}</Tag>} · {dayjs(e.at).format("DD MMM YYYY HH:mm")} {e.reason && <div><i>“{e.reason}”</i></div>}</>,
         }))} />
       </Card>
-      <Modal open={!!appr} width={760} title="Review lines — edit quantity / specification, then approve" okText={`Approve ${d.lines.filter((l: any) => appr?.[l.id]?.on).length} line(s)`}
+      <Modal open={!!appr} width={960} title="Review lines — edit quantity / specification, then approve" okText={`Approve ${d.lines.filter((l: any) => appr?.[l.id]?.on).length} line(s)`}
         okButtonProps={{ disabled: !d.lines.some((l: any) => appr?.[l.id]?.on) }} onCancel={() => setAppr(null)} onOk={approveLines}>
         <Alert type="info" showIcon style={{ marginBottom: 10 }} message="Tick what you approve. For the rest choose Later (stays waiting — decide next time) or Reject, with a remark the requester sees." />
         <Table rowKey="id" size="small" pagination={false} dataSource={d.lines} columns={[
           { title: "", width: 40, render: (_, l: any) => <Checkbox disabled={l.item.approval !== "approved"} checked={!!appr?.[l.id]?.on} onChange={(e) => setAppr({ ...appr!, [l.id]: { ...appr![l.id], on: e.target.checked } })} /> },
-          { title: "Item", render: (_, l: any) => <>{l.lineNo}. {l.item.name}{l.item.approval !== "approved" && <div><small className="text-muted">New item — waits for stores</small></div>}</> },
+          { title: "Item", render: (_, l: any) => <>{l.lineNo}. {l.item.name}{l.item.approval !== "approved" && <div><small className="text-muted">New item — waits for stores</small></div>}<LineInsight x={ins.data?.[l.id]} loading={ins.isLoading} /></> },
           { title: "Asked", render: (_, l: any) => `${Number(l.qty)} ${l.uom}` },
           { title: "Approve qty / not approved", width: 300, render: (_, l: any) => appr?.[l.id]?.on
             ? <Space direction="vertical" size={4} style={{ width: "100%" }}>
@@ -151,6 +152,7 @@ export default function MrDetail() {
         okText={lineAct?.action === "approve" ? "Approve" : "Reject"} okButtonProps={{ danger: lineAct?.action === "reject", disabled: !!lineAct && !lineAct.note.trim() && (lineAct.action === "reject" || (lineAct.qty ?? 0) < Number(lineAct.l.proposal?.qty ?? lineAct.l.qty)) }}>
         {lineAct?.action === "approve"
           ? <Space direction="vertical" style={{ width: "100%" }}>
+              <LineInsight x={ins.data?.[lineAct.l.id]} loading={ins.isLoading} />
               {lineAct.l.proposal && <Alert type="warning" showIcon message={`Purchase asks: ${lineAct.l.proposal.qty ?? ""} ${lineAct.l.uom}${lineAct.l.proposal.spec ? " · " + lineAct.l.proposal.spec : ""}`} description={lineAct.l.proposal.note} />}
               <InputNumber style={{ width: "100%" }} min={0.001} value={lineAct.qty} onChange={(v) => setLineAct({ ...lineAct, qty: Number(v) || 0 })} addonAfter={lineAct.l.uom} />
               <Input maxLength={200} status={(lineAct.qty ?? 0) < Number(lineAct.l.proposal?.qty ?? lineAct.l.qty) && !lineAct.note.trim() ? "error" : undefined}
@@ -171,5 +173,19 @@ export default function MrDetail() {
         <Input.TextArea rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason" />
       </Modal>
     </Space>
+  );
+}
+
+/** Beside each line for the approver: stock by store / site, same machines in the plant register, last purchases. */
+function LineInsight({ x, loading }: { x?: any; loading?: boolean }) {
+  if (loading) return <div className="mr-ins"><small className="text-muted">Checking stock…</small></div>;
+  if (!x) return null;
+  const tot = (x.stock ?? []).reduce((t: number, s: any) => t + Number(s.qty), 0);
+  return (
+    <div className="mr-ins">
+      <div><b>In stock:</b> {x.stock?.length ? <>{tot.toLocaleString("en-IN")} {x.stock[0].uom} — {x.stock.map((s: any) => `${s.store}${s.site ? ` (${s.site})` : s.project ? ` (${s.project})` : ""}: ${Number(s.qty).toLocaleString("en-IN")}`).join(" · ")}</> : <span className="text-muted">none</span>}</div>
+      {x.isMachine && <div><b>Same machines:</b> {x.machines?.length ? x.machines.map((m: any) => `${m.code} ${m.name}${m.make ? ` (${m.make})` : ""} @ ${m.site || m.project || "yard"} · ${m.availability}${m.ownership !== "owned" ? " · hired" : ""}`).join(" | ") : <span className="text-muted">none in plant register</span>}</div>}
+      <div><b>Last bought:</b> {x.lastPurchases?.length ? x.lastPurchases.map((p: any) => <span key={p.poId} className="mr-ins-po">{dayjs(p.date).format("DD MMM YY")} · {p.vendor} · ₹{Number(p.rate).toLocaleString("en-IN")}/{p.uom} × {Number(p.qty)} ({p.poNo})</span>) : <span className="text-muted">never</span>}</div>
+    </div>
   );
 }

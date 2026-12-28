@@ -266,6 +266,30 @@ def test_approved_request_goes_straight_to_quotation(client_for, settings):
     assert ok.status_code == 200, ok.data
     ind = Indent.objects.filter(project=p, notes__contains=mr["documentNo"]).first()
     assert ind and ind.status == "approved" and ind.document_no and ind.lines.get().qty == 7
+    from procurement.indent_api import buyer_label
+    assert buyer_label(ind) == "Auto · from approved request"  # not the approver's name in the indent register
     from django.core.management import call_command
     call_command("sync_roles")
     assert {"MANAGEMENT_VIEWER", "SUPER_ADMIN"} <= set(ApprovalStage.objects.filter(template__doc_type="AWD").first().roles)
+
+
+def test_approver_sees_stock_machines_and_last_purchase(client_for):
+    """Insights per line: stock by store, same machines in the plant register (machine lines only), last purchases."""
+    from plant.models import Machine
+    from iam.models import User
+    eng, pm = client_for("eng.sky"), client_for("pm.sky")
+    p = Project.objects.get(code="SKY")
+    it = Item.objects.filter(org=p.org, is_active=True, approval="approved").order_by("code").first()
+    it.name = "TMT Bar Bending Machine"
+    it.save(update_fields=["name"])
+    u = User.objects.get(username="pm.sky")
+    Machine.objects.create(org=p.org, entity=p.entity, project=p, code="BBM-01", name="Bar bending machine 32mm", category="other",
+                           make="Kirloskar", availability="available", status="approved", created_by=u, updated_by=u)
+    Machine.objects.create(org=p.org, entity=p.entity, project=p, code="DG-01", name="DG set 125 kVA", category="other",
+                           created_by=u, updated_by=u, status="approved")
+    r = eng.post(f"/api/v1/projects/{p.pk}/material-requests", {"needBy": "2030-01-10", "lines": [
+        {"itemId": str(it.pk), "uomId": str(it.base_uom_id), "qty": "1.000"}]}, format="json", HTTP_IDEMPOTENCY_KEY="ins-1")
+    assert r.status_code == 201, r.data
+    x = pm.get(f"/api/v1/material-requests/{r.data['id']}/insights").data[r.data["lines"][0]["id"]]
+    assert x["isMachine"] and [m["code"] for m in x["machines"]] == ["BBM-01"] and x["machines"][0]["make"] == "Kirloskar"
+    assert x["stock"] == [] and x["lastPurchases"] == []

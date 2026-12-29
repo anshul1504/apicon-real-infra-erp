@@ -32,7 +32,7 @@ def url_for(po):
 def resolve(code):
     if not code or len(code) > 16:
         return None
-    return PurchaseOrder.objects.select_related("vendor", "entity", "project").filter(share_code=code, revisions__isnull=False).distinct().first()
+    return PurchaseOrder.objects.select_related("vendor", "entity", "project").filter(share_code=code).exclude(status__in=("rejected",)).first()
 
 
 def send(po, actor=None):
@@ -57,7 +57,10 @@ def send(po, actor=None):
     except Exception as exc:
         log.warning("PO mail failed for %s: %s", po.pk, exc)
         return {"sent": False, "sentTo": [], "reason": "Mail server error — try again later"}
-    svc.dispatch(actor or po.released_by or po.created_by, po, "email", ", ".join(e for e, _ in to), "PO link emailed")
+    if po.status in ("released", "amending"):
+        svc.dispatch(actor or po.released_by or po.created_by, po, "email", ", ".join(e for e, _ in to), "PO link emailed")
+    else:
+        audit("purchase_order.link_emailed", po, actor=actor, data={"to": [e for e, _ in to], "status": po.status})
     return {"sent": True, "sentTo": [e for e, _ in to], "reason": ""}
 
 

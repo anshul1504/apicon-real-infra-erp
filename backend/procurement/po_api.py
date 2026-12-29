@@ -215,8 +215,10 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         """Short vendor link to view / accept this PO; with {"send": true} it is emailed to the vendor now."""
         from . import po_links
         p = self._get(pk)
-        if not self.authz.can(p.RESOURCE, "view", p).allowed or not p.revisions.exists():
-            raise Forbidden("Release the PO first")
+        # client 2026-12-29: share right after the PO is made (draft too); the vendor page shows it is awaiting signature
+        if not self.authz.can(p.RESOURCE, "view", p).allowed or p.status in ("cancelled", "rejected"):
+            raise Forbidden("This PO cannot be shared")
+        po_links.code_for(p)
         from .quote_links import recipients
         contacts = list(p.vendor.contacts.all())
         phone = next((c.phone for c in contacts if c.phone), "")
@@ -378,7 +380,8 @@ class PortalPoViewSet(viewsets.GenericViewSet):
         for k in ("committed", "permittedActions", "awardOpen"):
             row.pop(k, None)
         row["receipts"] = [r for r in row["receipts"] if r["status"] == "posted"]
-        row["status"] = "cancelled" if p.status == "cancelled" else "closed" if p.status == "closed" else "released"
+        row["status"] = ("cancelled" if p.status == "cancelled" else "closed" if p.status == "closed"
+                         else "released" if snap else "awaiting_signature")  # shared before signing: view only, no accept
         row["amendmentPending"] = p.status == "amending" or (p.status == "in_review" and p.in_amendment)
         if snap:  # figures and lines exactly as signed
             sn = snap.snapshot

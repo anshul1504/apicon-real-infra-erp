@@ -29,7 +29,7 @@ export default function PoDetail() {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [dlg, setDlg] = useState<Dlg>(null);
-  const [share, setShare] = useState(false);
+  const [share, setShare] = useState(new URLSearchParams(window.location.search).get("share") === "1");
   const q = useQuery({ queryKey: ["po", id], queryFn: () => api<any>(`/purchase-orders/${id}`) });
   const h = useQuery({ queryKey: ["po-h", id], queryFn: () => api<any>(`/purchase-orders/${id}/history`) });
   const d = q.data;
@@ -71,8 +71,7 @@ export default function PoDetail() {
           {can("approve") && <Button type="primary" icon={<CheckOutlined />} onClick={() => setDlg("approve")}>Sign & release</Button>}
           {can("return") && <Button onClick={() => setDlg("return")}>Return</Button>}
           {can("reject") && <Button danger onClick={() => setDlg("reject")}>Reject</Button>}
-          {can("dispatch") ? <Button type={d.dispatches.length ? "default" : "primary"} icon={<SendOutlined />} onClick={() => setShare(true)}>Send to vendor</Button>
-            : ["draft", "in_review", "returned"].includes(d.status) && <Tooltip title="Copy link, email and WhatsApp open once the PO is signed & released"><Button icon={<SendOutlined />} disabled>Send to vendor</Button></Tooltip>}
+          {(can("dispatch") || can("share")) && <Button type={d.dispatches.length ? "default" : "primary"} icon={<SendOutlined />} onClick={() => setShare(true)}>Send to vendor</Button>}
           {can("dispatch") && <Button onClick={() => setDlg("dispatch")}>Record dispatch</Button>}
           {can("close") && <Button onClick={() => setDlg('close')}>Close delivered PO</Button>}
           {can("short_close") && <Button onClick={() => setDlg('short_close')}>Short-close</Button>}

@@ -36,7 +36,7 @@ export default function DirectPo() {
         paymentTerms: v.paymentTerms || "", deliveryTerms: v.deliveryTerms || "",
         lines: v.lines.map((l: any) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, taxPct: l.taxPct ?? 18, spec: l.spec || "" })) } });
       message.success(`${po.documentNo || "PO"} draft made — check and release`);
-      nav(`/procurement/purchase-orders/${po.id}`);
+      nav(`/procurement/purchase-orders/${po.id}?share=1`);
     } catch (e) { message.error(errorText(e)); key.current = newKey(); } finally { setBusy(false); }
   };
 

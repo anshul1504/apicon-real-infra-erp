@@ -34,7 +34,7 @@ export default function VendorPo() {
         </Space>
       </div>
       {d.amendmentPending && <Alert type="warning" showIcon message="The buyer is revising this PO — a new revision will be sent." style={{ maxWidth: 900, margin: "12px auto" }} />}
-      {!open && <Alert type="info" showIcon message={`This PO is ${d.status}.`} style={{ maxWidth: 900, margin: "12px auto" }} />}
+      {!open && <Alert type="info" showIcon message={d.status === "awaiting_signature" ? "Draft PO — awaiting Apicon's signature. You can accept it once it is signed; you will get the signed copy on this same link." : `This PO is ${d.status}.`} style={{ maxWidth: 900, margin: "12px auto" }} />}
       {open && !d.acceptedAt && <div id="po-accept" className="po-accept">
         <b>Accept this purchase order</b>
         <Input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />

@@ -389,6 +389,8 @@ def permitted_transitions(user, p, authz):
         out += ["approve", "return", "reject"]
     if p.status == S.RELEASED and can:
         out += ["amend", "dispatch"]
+    if p.status in (S.DRAFT, S.RETURNED, S.IN_REVIEW, S.AMENDING) and can:
+        out.append("share")  # link / WhatsApp / email before signing (vendor sees "awaiting signature", cannot accept)
     if p.status == S.AMENDING and can:
         out.append("discard_amendment")
     if p.status == S.CANCELLED and can:

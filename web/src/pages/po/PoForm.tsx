@@ -90,7 +90,7 @@ export default function PoForm() {
         const [awardId, vendorId] = pick.split("|");
         const r = await api<any>(`/projects/${pid}/purchase-orders`, { method: "POST", idempotencyKey: key.current, body: { awardId, vendorId, ...terms, lines: ls } });
         message.success("PO draft created — review and submit for signature");
-        qc.invalidateQueries({ queryKey: ["pos"] }); nav(`/procurement/purchase-orders/${r.id}`);
+        qc.invalidateQueries({ queryKey: ["pos"] }); nav(`/procurement/purchase-orders/${r.id}?share=1`);
       }
     } catch (e) { setErr(errorText(e)); } finally { setBusy(false); }
   };

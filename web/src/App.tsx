@@ -438,6 +438,7 @@ const ModulePostings = lazy(() => import('./pages/accounts/Books').then((m) => (
 const CustomerPayments = lazy(() => import('./pages/accounts/Payments').then((m) => ({ default: m.CustomerPayments })));
 const CustomerPaymentForm = lazy(() => import('./pages/accounts/Payments').then((m) => ({ default: m.CustomerPaymentForm })));
 const VendorPayments = lazy(() => import('./pages/accounts/Payments').then((m) => ({ default: m.VendorPayments })));
+const PaymentsDue = lazy(() => import('./pages/accounts/PaymentsDue'));
 const VendorPaymentForm = lazy(() => import('./pages/accounts/Payments').then((m) => ({ default: m.VendorPaymentForm })));
 const VendorPaymentDetail = lazy(() => import('./pages/accounts/Payments').then((m) => ({ default: m.VendorPaymentDetail })));
 const BankReco = lazy(() => import('./pages/accounts/Payments').then((m) => ({ default: m.BankReco })));
@@ -772,6 +773,7 @@ export default function App() {
                 <Route path="/accounts/postings" element={<ModulePostings/>}/>
                 <Route path="/accounts/customer-payments" element={<CustomerPayments/>}/>
                 <Route path="/accounts/customer-payments/new" element={<CustomerPaymentForm/>}/>
+                <Route path="/accounts/payments-due" element={<PaymentsDue/>}/>
                 <Route path="/accounts/vendor-payments" element={<VendorPayments/>}/>
                 <Route path="/accounts/vendor-payments/new" element={<VendorPaymentForm/>}/>
                 <Route path="/accounts/vendor-payments/:id/edit" element={<VendorPaymentForm/>}/>

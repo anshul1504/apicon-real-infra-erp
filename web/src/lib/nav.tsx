@@ -142,6 +142,7 @@ export const NAV: NavSection[] = [
       {key:"/accounts/journals",label:"JV Entry",ready:true,group:"Transactions",srs:"AC-13"},
       {key:"/accounts/postings",label:"Module Postings",ready:true,group:"Transactions"},
       {key:"/accounts/customer-payments",label:"Customer Payments",ready:true,group:"Transactions",srs:"AC-03"},
+      {key:"/accounts/payments-due",label:"Payments Due (PO)",ready:true,group:"Transactions"},
       {key:"/accounts/vendor-payments",label:"Vendor Payments",ready:true,group:"Transactions",srs:"AC-04"},
       {key:"/accounts/bank-reco",label:"Bank Reconciliation",ready:true,group:"Transactions",srs:"AC-05"},
       {key:"/accounts/expenses",label:"Expense Tracking",ready:true,group:"Transactions",srs:"AC-12"},

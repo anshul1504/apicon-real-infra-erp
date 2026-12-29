@@ -222,6 +222,7 @@ class VendorPayment(Envelope):
     posted_at = models.DateTimeField(null=True, blank=True)
     voucher = models.OneToOneField(Voucher, on_delete=models.PROTECT, null=True, blank=True, related_name='vendor_payment')
     reconciled_on = models.DateField(null=True, blank=True)
+    source_po = models.ForeignKey('procurement.PurchaseOrder', on_delete=models.SET_NULL, null=True, blank=True, related_name='vendor_payments')  # 'Send for vendor payment' (client 2026-12-29)
 
     class Meta(Envelope.Meta):
         constraints = [models.CheckConstraint(condition=Q(amount__gte=0), name='vendor_payment_non_negative')]

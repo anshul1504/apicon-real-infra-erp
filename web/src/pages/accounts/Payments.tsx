@@ -109,7 +109,7 @@ export function VendorPaymentForm(){
  const items=oi.data?.items??[],byId=useMemo(()=>Object.fromEntries(items.map((i:any)=>[i.billId,i])),[items]);
  const alloc=(lines??[]).reduce((s:number,l:any)=>s+Number(l?.amount??0),0),adjT=(adj??[]).reduce((s:number,a:any)=>s+Number(a?.amount??0),0),cash=alloc-adjT+Number(onAcc??0);
  const fillAll=()=>form.setFieldValue('lines',items.filter((i:any)=>Number(i.available)>0).map((i:any)=>({billId:i.billId,amount:Number(i.available)})));
- const save=async(v:any)=>{setBusy(true);setError('');try{const body={party:v.party,vendorId:v.vendorId,bankAccountId:v.bankAccountId,payDate:v.payDate.format('YYYY-MM-DD'),mode:v.mode,onAccount:String(v.onAccount??0),onAccountReason:v.onAccountReason??'',remarks:v.remarks??'',
+ const save=async(v:any)=>{setBusy(true);setError('');try{const body={party:v.party,vendorId:v.vendorId,bankAccountId:v.bankAccountId,payDate:v.payDate.format('YYYY-MM-DD'),mode:v.mode,onAccount:String(v.onAccount??0),onAccountReason:v.onAccountReason??'',...(!id&&sp.get('poId')?{poId:sp.get('poId')}:{}),remarks:v.remarks??'',
   lines:(v.lines??[]).filter((l:any)=>l?.billId).map((l:any)=>({billId:l.billId,amount:String(l.amount)})),adjustments:(v.adjustments??[]).filter((a:any)=>a?.accountId).map((a:any)=>({accountId:a.accountId,amount:String(a.amount),note:a.note??''}))};
   const x=await api(id?`/vendor-payments/${id}`:'/vendor-payments',{method:id?'PATCH':'POST',body:id?{...body,expectedVersion:d.version}:{...body,entityId:ent},idempotencyKey:id?undefined:key});nav(`/accounts/vendor-payments/${x.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  if(id&&!d)return <Loading r={r} what="payment"/>;

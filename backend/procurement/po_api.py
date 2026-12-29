@@ -163,7 +163,9 @@ def po_row(p, view=None, detail=True):
         row["permittedActions"] = svc.permitted_transitions(view.request.user, p, view.authz)
         # PR-15: signed copies / PO documents may be attached while the PO is live (tagged with its revision).
         row["permissions"] = {"attach": p.status in ("draft", "returned", "released", "amending")
-                              and view.authz.can(p.RESOURCE, "edit_draft", p).allowed}
+                              and view.authz.can(p.RESOURCE, "edit_draft", p).allowed,
+                              "pay": view.authz.check("vendor_payment", "create_draft", entity_id=p.entity_id).allowed,
+                              "sendForPayment": p.status == "closed" and (view.authz.can(p.RESOURCE, "submit", p).allowed or view.authz.can(p.RESOURCE, "approve", p).allowed)}
     return row
 
 
@@ -184,7 +186,9 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         return qs.filter(status=st) if st else qs
 
     def list(self, request):
-        return Response({"items": [po_row(p, detail=False) for p in self.get_queryset()[:200]]})
+        rows = list(self.get_queryset()[:200])
+        can_pay = bool(rows) and self.authz.check("vendor_payment", "create_draft", entity_id=rows[0].entity_id).allowed
+        return Response({"items": [po_row(p, detail=False) for p in rows], "canPay": can_pay})
 
     def _get(self, pk):
         return self.get_object_or_404(base_qs(), pk)
@@ -320,6 +324,24 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         except Exception:
             pass
         return self._out(pk)
+
+    @action(detail=False, methods=["get"], url_path="payments-due")
+    def payments_due(self, request):
+        """Accounts → Payments due: closed POs sent for vendor payment, with the linked payment's status."""
+        qs = self.scope_filter(base_qs()).filter(payment_requested_at__isnull=False).select_related("vendor", "project", "payment_requested_by").prefetch_related("lines", "vendor_payments")
+        if request.query_params.get("project"):
+            qs = qs.filter(project_id=request.query_params["project"])
+        items = []
+        for p in qs.order_by("-payment_requested_at")[:300]:
+            pays = [x for x in p.vendor_payments.all() if x.status not in ("cancelled", "rejected", "void", "voided")]
+            last = max(pays, key=lambda x: x.created_at) if pays else None
+            state = "pending" if not last else "paid" if last.posted_at else "in_progress"
+            items.append({"id": str(p.pk), "documentNo": p.document_no, "vendor": {"id": str(p.vendor_id), "name": p.vendor.legal_name}, "project": p.project.code,
+                          "sentAt": p.payment_requested_at.isoformat(), "sentBy": _who(p.payment_requested_by) if p.payment_requested_by_id else "",
+                          "note": p.payment_note, "advancePaid": p.payment_advance_paid, "bank": p.payment_bank, "calc": payment_calc(p), "state": state,
+                          "payment": {"id": str(last.pk), "documentNo": last.document_no, "status": last.status} if last else None})
+        can = self.authz.check("vendor_payment", "create_draft", entity_id=qs.first().entity_id).allowed if qs.exists() else False
+        return Response({"items": items, "canPay": can})
 
     @action(detail=True, methods=["get"], url_path="payment-pack")
     def payment_pack(self, request, pk=None):

@@ -17,7 +17,7 @@ import SharePo from "./SharePo";
 import { poColor } from "./PoList";
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Signatory approval" }, { key: "released", label: "Released" }, { key: "closed", label: "Delivered" }];
-type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment" | "close" | "short_close" | "reactivate";
+type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment" | "close" | "short_close" | "reactivate" | "pay";
 const TITLES: Record<string, string> = { pay: "Send for vendor payment", close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "PO sent manually", discard_amendment: "Discard amendment", reactivate: "Reactivate PO" };
 
 export default function PoDetail() {

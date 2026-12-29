@@ -112,7 +112,6 @@ def update(user, rfq, expected_version, **data):
     return r
 
 
-@transaction.atomic
 def all_responded(r):
     """Every invited vendor has quoted or declined — nobody else can bid, so sealed bids may open before the deadline."""
     inv = list(r.invites.values_list("status", flat=True))
@@ -135,6 +134,7 @@ def tell_all_responded(r):
         pass
 
 
+@transaction.atomic
 def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vendors=None, authz=None):
     r = Rfq.objects.select_for_update().get(pk=rfq.pk)
     check_version(r, expected_version)

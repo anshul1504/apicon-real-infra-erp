@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Alert, App, Button, Card, Checkbox, Descriptions, Input, InputNumber, Modal, Segmented, Space, Tag, Timeline, Typography } from "antd";
 import { Table } from "../components/DataTable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, errorText } from "../lib/api";
 import { statusColor } from "../lib/theme";
@@ -79,6 +79,7 @@ export default function MrDetail() {
               onClick={() => (t === "approve" ? openApprove() : ["return", "reject", "cancel"].includes(t) && d.status !== "draft" ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>))}
         </Space>} />
       <DocChain type="material_request" id={id} />
+      <MrPurchaseStatus id={id!} />
       <Card className="card doc-top"><DocSteps steps={MR_STEPS} status={d.status} /><div className="doc-stats"><div><span>Material lines</span><b>{d.lines.length}</b></div><div><span>Required by</span><b>{dayjs(d.needBy).format('DD MMM YYYY')}</b></div><div><span>Lines to procure</span><b>{d.lines.filter((l:any)=>Number(l.toProcure)>0).length}</b></div><div><span>Lines with issues</span><b>{d.lines.filter((l:any)=>Number(l.issuedQty)>0).length}</b></div></div></Card>
       <Card className="card" title="Request details">
         <Descriptions size="small" column={{ xs: 1, md: 3 }}>
@@ -190,4 +191,19 @@ function LineInsight({ x, loading }: { x?: any; loading?: boolean }) {
       <div><b>Last bought:</b> {x.lastPurchases?.length ? x.lastPurchases.map((p: any) => <span key={p.poId} className="mr-ins-po">{dayjs(p.date).format("DD MMM YY")} · {p.vendor} · ₹{Number(p.rate).toLocaleString("en-IN")}/{p.uom} × {Number(p.qty)} ({p.poNo})</span>) : <span className="text-muted">never</span>}</div>
     </div>
   );
+}
+
+/** Requester sees: PO placed, vendor accepted, expected delivery, received so far. */
+function MrPurchaseStatus({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ["mr-purchase", id], queryFn: () => api<{ items: any[] }>(`/material-requests/${id}/purchase-status`) });
+  if (!q.data?.items.length) return null;
+  return <Card className="card" title="Purchase status">{q.data.items.map((p) => {
+    const done = p.lines.every((l: any) => Number(l.received) >= Number(l.ordered));
+    return <div key={p.id} className="mr-po">
+      <div><Link to={`/procurement/purchase-orders/${p.id}`}><b>{p.documentNo || "PO (draft)"}</b></Link> · {p.vendor}{" "}
+        {done ? <Tag color="green">Material received</Tag> : p.acceptedAt ? <Tag color="green">Vendor accepted {dayjs(p.acceptedAt).format("DD MMM")}</Tag> : ["released", "amending"].includes(p.status) ? <Tag color="blue">PO sent to vendor</Tag> : <Tag>PO {p.status.replace("_", " ")}</Tag>}
+        {!done && p.expected && <Tag color={dayjs(p.expected).isBefore(dayjs(), "day") ? "red" : "gold"}>Expected by {dayjs(p.expected).format("DD MMM YYYY")}</Tag>}</div>
+      <div className="muted" style={{ fontSize: 12 }}>{p.lines.map((l: any) => `${l.item}: ${l.received}/${l.ordered} ${l.uom} received`).join(" · ")}</div>
+    </div>;
+  })}</Card>;
 }

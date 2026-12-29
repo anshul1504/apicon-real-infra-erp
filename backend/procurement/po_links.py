@@ -91,6 +91,19 @@ def accept(po, name, remark=""):
             users.add(p.created_by)
         _send(users, f"poack:{p.pk}:{p.revision}", f"{p.vendor.legal_name} accepted {p.document_no}", f"Rev {p.revision}" + (f" · {name}" if name else "") + (f" — “{remark[:200]}”" if remark else ""),
               f"/procurement/purchase-orders/{p.pk}", "alert")
+        # Requester of the material request and the store: purchased, expected on the PO delivery date.
+        from django.db.models import Min
+        from .handoff import STORE_ROLES, _requesters
+        from .models import PurchaseOrderSchedule
+        due = PurchaseOrderSchedule.objects.filter(line__po=p).aggregate(d=Min("due_date"))["d"]
+        items = ", ".join(l.item.name for l in p.lines.select_related("item")[:3])
+        when = f"expected by {due:%d %b %Y}" if due else "delivery date as per PO"
+        req = _requesters(dict(lines__indent_allocations__line__rfq_lines__award_lines__po_lines__po=p))
+        _send(req - users, f"poackreq:{p.pk}:{p.revision}", f"Your material is purchased · {p.document_no}",
+              f"{items} · {p.vendor.legal_name} accepted the order · {when}", f"/procurement/purchase-orders/{p.pk}", "alert")
+        store = set(_users(STORE_ROLES, "purchase_order", p)) - users
+        _send(store, f"poackstore:{p.pk}:{p.revision}", f"Material coming · {p.document_no}",
+              f"{p.vendor.legal_name} accepted · {items} · {when}", "/procurement/grn", "alert")
     except Exception:
         pass
     return p

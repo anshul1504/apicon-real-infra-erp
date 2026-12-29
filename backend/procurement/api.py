@@ -13,7 +13,7 @@ from projects.models import WbsNode
 from workflow import engine
 
 from . import services
-from .models import MaterialRequest
+from .models import MaterialRequest, PurchaseOrder, PurchaseOrderSchedule
 
 
 class LineIn(serializers.Serializer):
@@ -183,6 +183,20 @@ class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets
         """Per line: stock by store / site, same machines in the plant register, last purchases (for the approver)."""
         from .mr_insights import insights
         return Response(insights(self._get(pk)))
+
+    @action(detail=True, methods=["get"], url_path="purchase-status")
+    def purchase_status(self, request, pk=None):
+        """Requester's view: which POs carry this request, vendor accepted or not, expected delivery, received so far."""
+        from django.db.models import Min
+        mr = self._get(pk)
+        ids = MaterialRequest.objects.filter(pk=mr.pk).values_list("lines__indent_allocations__line__rfq_lines__award_lines__po_lines__po", flat=True)
+        out = []
+        for p in PurchaseOrder.objects.filter(pk__in=[i for i in ids if i]).exclude(status__in=["cancelled", "rejected"]).select_related("vendor").prefetch_related("lines__item", "lines__uom"):
+            due = PurchaseOrderSchedule.objects.filter(line__po=p).aggregate(d=Min("due_date"))["d"]
+            out.append({"id": str(p.pk), "documentNo": p.document_no, "vendor": p.vendor.legal_name, "status": p.status,
+                        "acceptedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "expected": due.isoformat() if due else None,
+                        "lines": [{"item": l.item.name, "uom": l.uom.code, "ordered": str(l.released_qty or l.qty), "received": str(l.received_qty)} for l in p.lines.all()]})
+        return Response({"items": out})
 
     @action(detail=True, methods=["post"], url_path="propose-change")
     def propose_change(self, request, pk=None):

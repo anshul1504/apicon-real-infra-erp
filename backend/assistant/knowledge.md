@@ -1221,7 +1221,7 @@ Document chain: every purchase page (request, indent, RFQ, comparison, PO, arriv
 
 Hand-off notices: when a comparison is approved the buyer gets "raise PO" and the requester hears the vendor is final; when a PO is released stores get "material expected" and the requester gets the PO; when a GRN is posted the requester hears the material arrived.
 
-Vendor quote extras: on the quote link the vendor fills make and model (machines also phase, capacity, warranty) and may add up to 3 alternatives ("if not this, take this") with their own rate and delivery; the comparison shows them under the vendor's rate. Quote links are short (…/quote/<10-char code>); older long links still work.
+Vendor quote extras: on the quote link the vendor fills make and model (machines also phase, capacity, warranty) and may add up to 3 alternatives ("if not this, take this") with their own rate and delivery; the comparison shows them under the vendor's rate. Quote links are short (…/quote/<10-char code>); older long links still work. In Comparison & award each alternative is its own row (tag "Alternative offer"); enter an award qty and a reason to award it — the PO line then reads "Alternative: …" with its rate. The vendor's make / model also go into the PO line spec.
 
 Early bid opening: once every invited vendor has quoted or declined, the buyer gets "all vendors have answered" and can open the bids at once — no need to wait for the deadline.
 

@@ -17,8 +17,17 @@ from .rfq_api import _q
 
 
 class AwardLineIn(serializers.Serializer):
-    quoteLineId = serializers.PrimaryKeyRelatedField(queryset=QuotationLine.objects.select_related("quotation", "rfq_line"),
-                                                     source="quote_line")
+    """quoteLineId is the quotation line id, or "<id>:alt<n>" for the vendor's n-th alternative offer."""
+    quoteLineId = serializers.CharField(max_length=60)
+
+    def validate(self, d):
+        raw = d.pop("quoteLineId")
+        pk, _, alt = raw.partition(":alt")
+        ql = QuotationLine.objects.select_related("quotation", "rfq_line").filter(pk=pk).first() if len(pk) == 36 else None
+        if not ql or (alt and not alt.isdigit()):
+            raise serializers.ValidationError({"quoteLineId": ["Unknown offer"]})
+        d["quote_line"], d["alt_index"] = ql, (int(alt) if alt else None)
+        return d
     qty = serializers.DecimalField(max_digits=18, decimal_places=3)
     reason = serializers.CharField(max_length=500, required=False, allow_blank=True)
 
@@ -37,7 +46,8 @@ class TransitionIn(serializers.Serializer):
 
 def award_row(a, view):
     lines = [{"id": str(l.pk), "rfqLineId": str(l.rfq_line_id), "lineNo": l.rfq_line.line_no, "item": l.rfq_line.item.name,
-              "uom": l.rfq_line.uom.code, "quoteLineId": str(l.quote_line_id), "quoteRevision": l.quote_line.quotation.revision,
+              "uom": l.rfq_line.uom.code, "quoteLineId": str(l.quote_line_id) + (f":alt{l.alt_index}" if l.alt_index is not None else ""),
+              "altIndex": l.alt_index, "offered": l.offered, "quoteRevision": l.quote_line.quotation.revision,
               "vendor": {"id": str(l.vendor_id), "name": l.vendor.legal_name}, "qty": _q(l.qty), "rate": _q(l.rate),
               "taxPct": _q(l.tax_pct), "freight": _q(l.freight), "landed": _q(l.landed), "rank": l.rank, "reason": l.reason,
               "offeredItem": l.quote_line.offered_item, "orderedQty": _q(l.ordered_qty)} for l in a.lines.all()]
@@ -58,6 +68,20 @@ AWARD_PREFETCH = ("lines__rfq_line__item", "lines__rfq_line__uom", "lines__vendo
 
 
 def offer_row(o):
+    row = _offer_row(o)
+    if o.get("alt") is not None:  # vendor alternative: its own rate / GST, no freight, not ranked
+        a = o["altData"]
+        row.update({"quoteLineId": f"{o['line'].pk}:alt{o['alt']}", "altIndex": o["alt"], "rate": _q(o["altRate"]),
+                    "unitRateInr": _q(o["altRate"].quantize(svc.CENT)), "taxPct": _q(o["altTax"]), "quoteUom": None, "uomFactor": "1",
+                    "leadTimeDays": a.get("leadTimeDays", o["line"].lead_time_days), "offeredItem": a.get("description", ""),
+                    "offeredSpec": " · ".join(str(x) for x in (a.get("make"), a.get("model"), a.get("spec")) if x),
+                    "offeredGrade": "", "offeredDetails": {}, "alternatives": [], "remarks": a.get("remarks", ""), "rank": None})
+    else:
+        row["altIndex"] = None
+    return row
+
+
+def _offer_row(o):
     ql, q = o["line"], o["quote"]
     return {"quoteId": str(q.pk), "quoteLineId": str(ql.pk), "vendor": {"id": str(q.vendor_id), "name": q.vendor.legal_name},
             "revision": q.revision, "via": q.via, "isLate": q.is_late, "currency": q.currency, "fxRate": _q(q.fx_rate),

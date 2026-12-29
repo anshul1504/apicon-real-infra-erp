@@ -71,6 +71,15 @@ def _schedule_errors(qty, schedule, check_dates=True):
     return e
 
 
+def _po_spec(al):
+    """What the vendor actually supplies: the awarded alternative, else the RFQ spec plus the vendor's make / model."""
+    if al.offered:
+        return f"Alternative: {al.offered}"[:500]
+    d = al.quote_line.offered_details or {}
+    extra = " · ".join(f"{k.title()} {d[k]}" for k in ("make", "model", "phase", "capacity", "warranty") if d.get(k))
+    return " · ".join(x for x in (al.rfq_line.spec, extra) if x)[:500]
+
+
 def _set_lines(po, lines):
     """Draft lines: award lines of this PO's award and vendor, qty within open awarded balance."""
     if not lines:
@@ -97,7 +106,7 @@ def _set_lines(po, lines):
     for n, l in enumerate(lines, start=1):
         al = l["award_line"]
         ln = PurchaseOrderLine.objects.create(po=po, line_no=n, award_line=al, item_id=al.rfq_line.item_id,
-                                              uom_id=al.rfq_line.uom_id, spec=al.rfq_line.spec, qty=l["qty"],
+                                              uom_id=al.rfq_line.uom_id, spec=_po_spec(al), qty=l["qty"],
                                               rate=al.rate, tax_pct=al.tax_pct)
         for s in l["schedule"]:
             PurchaseOrderSchedule.objects.create(line=ln, due_date=s["due_date"], qty=s["qty"])

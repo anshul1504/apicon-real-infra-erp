@@ -295,6 +295,8 @@ class AwardLine(models.Model):
     landed = models.DecimalField(max_digits=18, decimal_places=2)
     rank = models.PositiveSmallIntegerField()  # 1 = L1 on normalised landed unit cost
     reason = models.CharField(max_length=500, blank=True)  # non-lowest or substitute
+    alt_index = models.PositiveSmallIntegerField(null=True, blank=True)  # vendor's alternative offer awarded ("if not this, take this")
+    offered = models.CharField(max_length=500, blank=True)  # what is actually supplied when an alternative is awarded
     ordered_qty = models.DecimalField(max_digits=18, decimal_places=3, default=Decimal("0"))  # PR-05 PO draw-down
 
     class Meta:

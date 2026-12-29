@@ -315,6 +315,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Vendor quote link: vendor ko grade alag dikhe, apna spec / grade de sake, delivery din + payment terms; submit pe purchase / management / superadmin ko notice~~ ✅
 - ~~Direct PO: purchase manager seedha vendor ka PO bana sake (request / quotation / comparison skip, reason zaroori)~~ ✅
 - ~~Direct PO ka power purchase buyer ko bhi~~ ✅
+- ~~Vendor ka alternative offer bhi award ho sake (reason ke saath), PO me "Alternative: …" likha aaye~~ ✅
 - ~~RFQ me vendor search + "Add vendor" (naya vendor turant invite, KYC baad me)~~ ✅
 - ~~Indent page pe direct "Make RFQ" button~~ ✅
 - ~~Poora purchase interlink: har page pe document chain (MR → Indent → RFQ → Comparison → PO → Arrival → GRN → Bill → Issue) + agla step button~~ ✅

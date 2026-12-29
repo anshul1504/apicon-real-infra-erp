@@ -56,9 +56,22 @@ def comparison(rfq):
         ranked = sorted([o for o in offers if o["eligible"]], key=lambda o: (o["unit"], o["line"].lead_time_days))
         for i, o in enumerate(ranked, start=1):
             o["rank"] = i
+        for o in list(offers):  # vendor alternatives: awardable offers of their own, never ranked as L1
+            for k, a in enumerate(o["line"].alternatives or []):
+                try:
+                    unit_rate = Decimal(str(a.get("rate"))) * o["quote"].fx_rate
+                    tax_pct = Decimal(str(a.get("taxPct", o["line"].tax_pct)))
+                except Exception:
+                    continue
+                base = money(unit_rate * ln.qty)
+                tax = money(base * tax_pct / 100)
+                offers.append({"quote": o["quote"], "line": o["line"], "alt": k, "altData": a, "altRate": unit_rate, "altTax": tax_pct,
+                               "base": base, "tax": tax, "freight": Decimal("0.00"), "landed": money(base + tax),
+                               "unit": (base + tax) / ln.qty, "eligible": o["eligible"], "expired": o["expired"], "substitute": True,
+                               "rank": None, "altRank": 1 + sum(1 for r in ranked if r["unit"] < (base + tax) / ln.qty)})
         for o in offers:
             o.setdefault("rank", None)
-        out[ln.pk] = {"line": ln, "offers": sorted(offers, key=lambda o: (o["rank"] is None, o["rank"] or 0)),
+        out[ln.pk] = {"line": ln, "offers": sorted(offers, key=lambda o: (o["rank"] is None, o["rank"] or 0, o.get("alt") is not None, o["unit"])),
                       "missing": [q.vendor for q in quotes if not any(x.rfq_line_id == ln.pk for x in q.lines.all())]}
     return out
 
@@ -75,10 +88,10 @@ def _build(award, rfq, lines, justification):
     errors, rows, per_line = {}, [], {}
     for i, l in enumerate(lines):
         ql: QuotationLine = l["quote_line"]
-        qty, reason = l["qty"], (l.get("reason") or "").strip()
+        qty, reason, alt = l["qty"], (l.get("reason") or "").strip(), l.get("alt_index")
         e = []
         entry = cmp.get(ql.rfq_line_id)
-        offer = next((o for o in entry["offers"] if o["line"].pk == ql.pk), None) if entry else None
+        offer = next((o for o in entry["offers"] if o["line"].pk == ql.pk and o.get("alt") == alt), None) if entry else None
         if not offer:
             e.append("This offer is not part of the opened bid set (superseded revision or late bid not accepted)")
         elif not offer["eligible"]:
@@ -86,7 +99,10 @@ def _build(award, rfq, lines, justification):
         if qty <= 0:
             e.append("Quantity must be positive")
         if offer and offer["eligible"]:
-            if offer["rank"] != 1 and not reason:
+            if offer.get("alt") is not None:
+                if not reason:
+                    e.append("Justify accepting the vendor's alternative offer")
+            elif offer["rank"] != 1 and not reason:
                 e.append(f"Justify awarding L{offer['rank']} instead of the lowest landed offer")
             if offer["substitute"] and not reason:
                 e.append("Justify accepting the substitute item")
@@ -111,6 +127,19 @@ def _build(award, rfq, lines, justification):
     award.lines.all().delete()
     grand = Decimal("0")
     for ql, offer, qty, reason in rows:
+        if offer.get("alt") is not None:
+            a = offer["altData"]
+            base = money(offer["altRate"] * qty)
+            tax = money(base * offer["altTax"] / 100)
+            freight, total = Decimal("0.00"), money(base + tax)
+            what = " · ".join(str(x) for x in (a.get("description"), a.get("make") and f"Make {a.get('make')}",
+                                               a.get("model") and f"Model {a.get('model')}", a.get("spec")) if x)
+            AwardLine.objects.create(award=award, rfq_line_id=ql.rfq_line_id, quote_line=ql, vendor_id=ql.quotation.vendor_id,
+                                     qty=qty, rate=offer["altRate"].quantize(Decimal("0.0001")), tax_pct=offer["altTax"],
+                                     freight=freight, landed=total, rank=offer["altRank"], reason=reason[:500],
+                                     alt_index=offer["alt"], offered=what[:500])
+            grand += total
+            continue
         base, tax, freight, total = landed(ql, qty)
         AwardLine.objects.create(award=award, rfq_line_id=ql.rfq_line_id, quote_line=ql, vendor_id=ql.quotation.vendor_id,
                                  qty=qty, rate=ql.unit_rate_inr.quantize(Decimal("0.0001")), tax_pct=ql.tax_pct,

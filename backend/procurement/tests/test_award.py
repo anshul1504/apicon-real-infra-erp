@@ -131,3 +131,32 @@ def test_currency_and_uom_normalised_before_ranking(seeded, client_for):
         assert t["unitRateInr"] == "415" and t["substitute"] and t["rank"] == 2  # landed/unit: W 527 < this 531.20 < G 539.80
         sub = _award(buyer, rid, [{"quoteLineId": t["quoteLineId"], "qty": "100"}])
         assert sub.status_code == 422 and "substitute" in str(sub.data)
+
+
+def test_vendor_alternative_can_be_awarded_and_reaches_po(seeded, client_for):
+    """A vendor's alternative ("if not this, take this") is its own awardable offer; it needs a justification; the award
+    carries its rate and description and the PO line says what is actually supplied."""
+    from procurement.models import AwardLine, QuotationLine
+    from procurement.tests.test_po import _po, _pt
+    ind, pub, g, w, _ = _opened(client_for, "a9")
+    buyer, ap = client_for("buyer"), client_for("proc.approver")
+    rid = pub["id"]
+    ql = QuotationLine.objects.get(quotation__rfq_id=rid, quotation__vendor=g, quotation__is_current=True)
+    ql.alternatives = [{"description": "TMT 500D from secondary mill", "make": "Kamdhenu", "rate": "395", "taxPct": "18", "leadTimeDays": 3}]
+    ql.save(update_fields=["alternatives"])
+    with freeze_time(timezone.now() + timedelta(days=4)):
+        assert _act(ap, rid, "open").status_code == 200
+        offers = _cmp(buyer, rid).data["lines"][0]["offers"]
+        alt = next(o for o in offers if o["altIndex"] == 0)
+        assert alt["quoteLineId"] == f"{ql.pk}:alt0" and alt["rank"] is None and Decimal(alt["unitRateInr"]) == Decimal("395")
+        assert _award(buyer, rid, [{"quoteLineId": alt["quoteLineId"], "qty": "100"}]).status_code == 422  # justify
+        r = _award(buyer, rid, [{"quoteLineId": alt["quoteLineId"], "qty": "100", "reason": "Faster delivery, same grade"}])
+        assert r.status_code in (200, 201), r.data
+        al = AwardLine.objects.get(award_id=r.data["id"])
+        assert al.alt_index == 0 and al.rate == Decimal("395") and "Kamdhenu" in al.offered
+        assert r.data["lines"][0]["quoteLineId"] == f"{ql.pk}:alt0"
+        assert _t(buyer, r.data["id"], "submit").status_code == 200
+        assert _t(ap, r.data["id"], "approve").status_code == 200
+        po = _po(buyer, r.data, g, qty="100")
+        assert po.status_code == 201, po.data
+        assert po.data["lines"][0]["spec"].startswith("Alternative: TMT 500D") and Decimal(po.data["lines"][0]["rate"]) == Decimal("395")

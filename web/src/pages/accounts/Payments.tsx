@@ -5,7 +5,7 @@ import dayjs from 'dayjs';
 import { Alert, App, Button, Card, Checkbox, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tabs, Tag, Timeline, Tooltip, Typography, Upload } from 'antd';
 import { Table } from '../../components/DataTable';
 import {BankOutlined,CheckOutlined,DownloadOutlined,EditOutlined,LinkOutlined,MinusCircleOutlined,PlusOutlined,RollbackOutlined,SendOutlined,UploadOutlined,WarningOutlined} from '@ant-design/icons';
-import {Link,useNavigate,useParams} from 'react-router-dom';
+import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx} from '../../lib/context';
@@ -98,7 +98,7 @@ export function VendorPayments(){
 }
 
 export function VendorPaymentForm(){
- const {id}=useParams(),entity=useEntity(),nav=useNavigate(),[form]=Form.useForm(),[key]=useState(newKey),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const [sp]=useSearchParams();const {id}=useParams(),entity=useEntity(),nav=useNavigate(),[form]=Form.useForm(),[key]=useState(newKey),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const r=useQuery({queryKey:['vendor-payment',id],queryFn:()=>api(`/vendor-payments/${id}`),enabled:!!id}),d=r.data;
  const party=Form.useWatch('party',form)??'supplier',vendorId=Form.useWatch('vendorId',form),lines=Form.useWatch('lines',form),adj=Form.useWatch('adjustments',form),onAcc=Form.useWatch('onAccount',form);
  const ent=d?.entityId??entity;
@@ -115,7 +115,7 @@ export function VendorPaymentForm(){
  if(id&&!d)return <Loading r={r} what="payment"/>;
  return <Shell title={id?`Edit ${d.documentNo}`:'New vendor payment'} crumb="Vendor Payment" sub="Only approved bills with an open payable are offered. Amounts above a bill's available payable are refused — put a genuine advance in On-account with the reason (it needs an extra approval).">
   {ch.data&&!ch.data.booksReady&&<Alert type="warning" showIcon message="Books are not set up for this company"/>}{error&&<Alert type="error" showIcon message={error}/>}
-  <Card className="card"><Form form={form} layout="vertical" onFinish={save} initialValues={{party:'supplier',payDate:dayjs(),mode:'RTGS'}}>
+  <Card className="card"><Form form={form} layout="vertical" onFinish={save} initialValues={{party:'supplier',payDate:dayjs(),mode:'RTGS',...(!id&&sp.get('vendor')?{vendorId:sp.get('vendor'),onAccount:Number(sp.get('amount'))||undefined,onAccountReason:sp.get('po')?`Balance payable against ${sp.get('po')} (PO closed, material received)`:undefined,remarks:sp.get('po')?`PO ${sp.get('po')}`:undefined}:{})}}>
    <div className="wo-form-grid"><Form.Item name="party" label="Pay to" rules={[{required:true}]}><Select disabled={!!id} onChange={()=>form.setFieldsValue({vendorId:undefined,lines:[]})} options={[{value:'supplier',label:'Supplier (material bills)'},{value:'contractor',label:'Contractor (RA bills)'}]}/></Form.Item>
     <Form.Item name="vendorId" label="Vendor" rules={[{required:true}]}><Select showSearch optionFilterProp="label" onChange={()=>form.setFieldValue('lines',[])} options={(ch.data?.vendors??[]).map((v:any)=>({value:v.id,label:`${v.name}${v.hasOpenBills?'':' (no open bills)'}`}))}/></Form.Item>
     <Form.Item name="bankAccountId" label="Pay from bank" rules={[{required:true}]}><Select options={(ch.data?.banks??[]).map((b:any)=>({value:b.id,label:b.label}))}/></Form.Item>

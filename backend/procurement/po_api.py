@@ -311,7 +311,7 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
             p.save(update_fields=["payment_requested_at", "payment_requested_by", "payment_note", "payment_advance_paid", "payment_advance_amount", "payment_advance_ref", "payment_bank"]); bump(p, request.user)
             audit("purchase_order.sent_for_payment", p, actor=request.user, data={"note": p.payment_note, "advance": str(p.payment_advance_amount or ""), "bankGiven": bool(p.payment_bank)})
         try:
-            users = set(_users(["AP_AR_MAKER", "FINANCE_CHECKER", "ACCOUNTANT"], "material_bill", p)) - {request.user}
+            users = set(_users(["AP_AR_MAKER", "FINANCE_CHECKER", "ACCOUNTANT", "MANAGEMENT_VIEWER", "SUPER_ADMIN"], "purchase_order", p)) - {request.user}
             who = request.user.get_full_name() or request.user.username
             c = payment_calc(p)
             _send(users, f"popay:{p.pk}", f"Vendor payment due · {p.document_no}",

@@ -2,7 +2,7 @@
 from decimal import Decimal
 from django.db import transaction
 from django.db.models import Sum, F
-from core.services import DomainError, Forbidden, check_version, next_document_no
+from core.services import DomainError, Forbidden, audit, check_version, next_document_no
 from iam.authz import Authz
 from iam.models import User
 from workflow import engine
@@ -57,7 +57,10 @@ def confirm(user,issue,expected_version,authz):
     obj=MaterialIssue.objects.select_for_update().get(pk=issue.pk)
     check_version(obj,expected_version);require(authz,obj,'receive')
     if obj.recipient_id!=user.pk:raise Forbidden('Only the named recipient can confirm issue',code='WRONG_RECIPIENT')
-    if obj.created_by_id==user.pk:raise Forbidden('Storekeeper cannot confirm own issue',code='SELF_APPROVAL')
+    if obj.created_by_id==user.pk:
+        from workflow.engine import self_approval_exempt
+        if not self_approval_exempt(user,'material_issue'):raise Forbidden('Storekeeper cannot confirm own issue',code='SELF_APPROVAL')
+        audit('material_issue.self_confirmed',obj,actor=user,reason='Maker-checker exception for this person (client approved)')
     if obj.status!='reserved':raise DomainError('Issue is not reserved',code='INVALID_TRANSITION',status=409)
     if balance(lot,'accepted')<obj.qty:raise DomainError('Accepted stock balance changed',code='INSUFFICIENT_STOCK',status=409)
     # Moving weighted average for this material in its bin and ownership (client free-issue stock is never averaged with

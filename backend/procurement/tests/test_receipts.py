@@ -137,3 +137,21 @@ def test_po_without_site_receives_into_site_store(seeded,client_for):
     assert r.status_code==201,r.data
     from procurement.models import GoodsReceipt
     assert GoodsReceipt.objects.get(pk=r.data['id']).site_id==site.pk
+
+
+def test_self_approval_exception_per_person(seeded,client_for):
+    # Client: one person (Hitesh) does store work alone for now; others keep maker-checker.
+    from iam.models import RoleAssignment, User
+    from core.models import AuditEvent
+    p=released(client_for,'selfok')
+    r=receipt(client_for,p,dc='DC-SELF');assert r.status_code==201,r.data
+    s=client_for('store.sky');u=User.objects.get(username='store.sky')
+    ra=RoleAssignment.objects.filter(user__username='store.sky').first()
+    RoleAssignment.objects.create(user=u,role_id='STORE_CHECKER',org_id=ra.org_id,entity_id=ra.entity_id,all_projects=True)
+    assert rt(s,r.data,'submit').status_code==200
+    assert 'approve' not in s.get(f"/api/v1/goods-receipts/{r.data['id']}").data['permittedTransitions']  # rule still on
+    User.objects.filter(pk=u.pk).update(self_approval_resources=['goods_receipt'])
+    s=client_for('store.sky')
+    assert 'approve' in s.get(f"/api/v1/goods-receipts/{r.data['id']}").data['permittedTransitions']
+    a=rt(s,r.data,'approve');assert a.status_code==200,a.data
+    assert AuditEvent.objects.filter(action='workflow.self_approval',object_id=r.data['id']).exists()

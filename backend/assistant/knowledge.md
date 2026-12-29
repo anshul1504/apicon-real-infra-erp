@@ -1245,3 +1245,6 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 ## RFQ vendor picks and mailing — 29 Dec 2026
 - On New RFQ you can search, tick a vendor, search again and tick more — every ticked vendor stays (the count shows "N invited"). Saving keeps the RFQ as a **draft and mails nobody**; the draft shows a yellow note. Vendors get the email with their short quote link when you press **Publish RFQ**. After publishing, more vendors can be added with Invite before the deadline; they are mailed at once.
 - A **draft** RFQ page has **Edit** (title, deadline, delivery / payment terms, instructions), **Add vendors**, and an × on each vendor card to remove it (at least one must stay). After Publish the draft edit closes — use Amend / Invite vendors.
+
+## Maker-checker exception (29 Dec 2026)
+- Normally the person who fills a GRN, QC check or store document cannot approve it. For now the client has allowed **Hitesh Parihar** to approve his own store and QC documents (arrival, GRN, quality check, stock adjustment, transfers, material issue confirm), because he alone runs stores. Each such approval is recorded in the audit trail as a self-approval. Purchase orders, payments, HR and all other approvals still need a second person. Admins can withdraw it when more store / QA staff are given roles.

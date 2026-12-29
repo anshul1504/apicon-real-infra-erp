@@ -57,6 +57,11 @@ def _freeze_evidence(inst, doc):
                                                            doc_type=f.doc_type, filename=f.filename) for f in files])
 
 
+def self_approval_exempt(user, resource):
+    """Client-approved per-person exception to maker-checker (User.self_approval_resources)."""
+    return resource in (getattr(user, "self_approval_resources", None) or [])
+
+
 def eligible_task(doc, user, authz=None, inst=None):
     """Return (task, decision) the user may act on now, or (None, reason)."""
     authz = authz or Authz(user)
@@ -69,10 +74,11 @@ def eligible_task(doc, user, authz=None, inst=None):
         if not d.allowed:
             reason = d.reason
             continue
-        if task.separation_of_duties and user.pk in (inst.submitted_by_id, getattr(doc, "created_by_id", None)):
+        exempt = self_approval_exempt(user, inst.resource)
+        if task.separation_of_duties and not exempt and user.pk in (inst.submitted_by_id, getattr(doc, "created_by_id", None)):
             reason = "SELF_APPROVAL"
             continue
-        if inst.tasks.filter(decided_by=user, status=WorkflowTask.Status.APPROVED).exists() and task.separation_of_duties:
+        if inst.tasks.filter(decided_by=user, status=WorkflowTask.Status.APPROVED).exists() and task.separation_of_duties and not exempt:
             reason = "ALREADY_APPROVED_EARLIER_STAGE"
             continue
         return task, d
@@ -93,6 +99,9 @@ def decide(doc, user, action, note="", authz=None):
     task, d = eligible_task(doc, user, authz, inst)
     if not task:
         raise Forbidden("You cannot decide this approval", code=d)
+    if task.separation_of_duties and user.pk in (inst.submitted_by_id, getattr(doc, "created_by_id", None)):
+        audit("workflow.self_approval", doc, actor=user, reason="Maker-checker exception for this person (client approved)",
+              data={"resource": inst.resource, "action": action})
     now = timezone.now()
     task.status = {"approve": "approved", "return": "returned", "reject": "rejected"}[action]
     task.decided_by, task.decided_role, task.decided_at, task.note = user, d.role, now, note or ""

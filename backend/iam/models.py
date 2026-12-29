@@ -27,6 +27,8 @@ class User(AbstractUser):
     # ⭐ temporary password given by an administrator / HR (no mail needed): must be changed at first sign-in, expires
     # ⭐ modules given on request beyond the designation's (admin only): ["accounts", "plant", …]
     extra_modules = models.JSONField(default=list, blank=True)
+    # Client-approved exception to maker-checker: resources where this person may approve what they made (audited each time).
+    self_approval_resources = models.JSONField(default=list, blank=True)
     must_change_password = models.BooleanField(default=False)
     temp_password_expires_at = models.DateTimeField(null=True, blank=True)
 

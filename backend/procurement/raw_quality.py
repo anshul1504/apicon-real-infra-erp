@@ -30,13 +30,21 @@ def update(user, inspection, expected_version, *, authz, **data):
         for k,v in lotfix.items():setattr(lot,k,v)
         lot.save(update_fields=list(lotfix))
         if lot.receipt_line_id:type(lot.receipt_line).objects.filter(pk=lot.receipt_line_id).update(**lotfix)
+    decision=data.pop('decision',None)
+    if decision:  # client 2026-12-29: no qty fields on QC; the whole pending lot takes the decision
+        pool=obj.source_pool_qty or balance(lot,'hold' if obj.supersedes_id else 'quarantine')
+        if pool<=0 and obj.sampled_qty:pool=obj.sampled_qty
+        z=Decimal('0')
+        obj.sampled_qty=pool
+        obj.accepted_qty,obj.rejected_qty,obj.held_qty={'accept':(pool,z,z),'reject':(z,pool,z),'hold':(z,z,pool)}[decision]
     for k,v in data.items():setattr(obj,k,v)
     changed(obj,user,'update')
     return obj
 
 
 def validate(obj):
-    if obj.sampled_qty<=0 or min(obj.accepted_qty,obj.rejected_qty,obj.held_qty)<0:
+    if obj.sampled_qty<=0:raise DomainError('Select the QC result: accept, reject or hold',code='DECISION_REQUIRED',field_errors={'decision':['required']})
+    if min(obj.accepted_qty,obj.rejected_qty,obj.held_qty)<0:
         raise DomainError('Disposition quantities must be non-negative, with a positive sampled quantity')
     if obj.accepted_qty+obj.rejected_qty+obj.held_qty!=obj.sampled_qty:
         raise DomainError('Accepted + rejected + held must equal sampled quantity',code='INVALID_SPLIT')
@@ -45,13 +53,11 @@ def validate(obj):
         raise DomainError('Sample exceeds this inspection source pool',code='SOURCE_POOL_EXCEEDED')
     if obj.sampled_qty>balance(obj.lot,condition):
         raise DomainError('Sample exceeds unresolved stock balance',code='INSUFFICIENT_STOCK',status=409)
-    if not obj.results.strip():raise DomainError('Record inspection tests and sample results')
     category=obj.lot.item.category.code if obj.lot.item.category else ''
     if category in ('STL','CEM'):
-        if not obj.certificate_no.strip() or not evidence(obj).exists():
-            raise DomainError('Steel/cement test certificate number and evidence required',code='CERTIFICATE_REQUIRED')
+        if not evidence(obj).exists():
+            raise DomainError('Attach the steel / cement test certificate',code='CERTIFICATE_REQUIRED')
         if category=='STL' and not obj.lot.heat.strip():raise DomainError('Steel heat number required',code='HEAT_REQUIRED')
-        if not obj.lab_reference.strip():raise DomainError('Record lab sample / test reference',code='LAB_SAMPLE_REQUIRED')
 
 
 @transaction.atomic
@@ -71,11 +77,12 @@ def transition(user,inspection,action,expected_version,note='',authz=None):
             from files.models import FileObject
             if not FileObject.objects.filter(owner_type=obj._meta.label_lower,owner_id=obj.pk,status='complete',is_removed=False).exists():
                 raise DomainError('MTC received: attach the test certificate',code='MTC_FILE',field_errors={'mtcStatus':['attach']})
-        if po and po.lab_test_required:
+        tpi_ok=obj.tpi_requests.filter(status='closed').exists()
+        if po and po.lab_test_required and not tpi_ok:
             from files.models import FileObject
             has=FileObject.objects.filter(owner_type=obj._meta.label_lower,owner_id=obj.pk,status='complete',is_removed=False,doc_type__in=['lab_report','test_certificate','inspection_report']).exists()
-            if not obj.lab_reference.strip() or not has:
-                raise DomainError('PO needs a third-party lab test: enter the lab reference and attach the lab test report',code='LAB_TEST_REQUIRED',field_errors={'labReference':['required']})
+            if not has:
+                raise DomainError('PO needs a third-party lab test: attach the lab test report or close a third-party inspection',code='LAB_TEST_REQUIRED')
         engine.submit(obj,user);obj.status='in_review'
     elif action in ('approve','return','reject') and obj.status=='in_review':
         outcome=engine.decide(obj,user,action,note,authz=authz)

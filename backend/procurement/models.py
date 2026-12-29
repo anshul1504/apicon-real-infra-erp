@@ -1254,3 +1254,24 @@ class VendorPrice(models.Model):
         ordering = ['item__name', 'rate']
         indexes = [models.Index(fields=['org', 'item']), models.Index(fields=['org', 'vendor'])]
         constraints = [models.CheckConstraint(condition=models.Q(rate__gt=0), name='vendor_price_rate_pos')]
+
+
+class ThirdPartyInspection(Envelope):
+    """Third-party inspection request (client 2026-12-29): pick materials from pending QCs, choose tests, print a
+    customisable letter for the agency, upload its report; QC passes on that report."""
+    DOC_TYPE = 'TPI'
+    RESOURCE = 'raw_material_qc'
+    po = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, null=True, blank=True, related_name='tpi_requests')
+    inspections = models.ManyToManyField(QualityInspection, related_name='tpi_requests')
+    agency_name = models.CharField(max_length=200, blank=True)
+    agency_address = models.TextField(blank=True)
+    agency_contact = models.CharField(max_length=200, blank=True)
+    place = models.CharField(max_length=200, blank=True)  # where samples are tested / witnessed
+    tests = models.JSONField(default=list)  # chosen test names
+    subject = models.CharField(max_length=300, blank=True)
+    letter_body = models.TextField(blank=True)
+    result = models.CharField(max_length=12, blank=True)  # pass / fail / partial
+    report_no = models.CharField(max_length=100, blank=True)
+    report_date = models.DateField(null=True, blank=True)
+    remarks = models.TextField(blank=True)
+    sent_at = models.DateTimeField(null=True, blank=True)

@@ -176,3 +176,17 @@ export function PvcPrint() {
     notes={[d.excludedNote, (c.missing ?? []).length ? `Index not yet published: ${(c.missing ?? []).join(', ')}` : ''].filter(Boolean).join(' · ') || undefined}
     signs={[{ role: 'Prepared by (billing)', name: d.createdBy }, { role: 'Approved by', name: signer(d) }, { role: "Engineer-in-charge (client)", note: 'Signature with seal' }]} />;
 }
+
+// ---- Third-party inspection request letter ---------------------------------------------------------------------------
+export function TpiPrint() {
+  const { id, q } = useDoc('tpi-print', '/third-party-inspections/:id'), d = q.data;
+  if (!d) return <PrintState query={q} ready={false} />;
+  return <PrintDoc back={{ to: `/procurement/third-party-inspection/${id}`, label: d.documentNo }} docTitle={`${d.documentNo} third-party inspection request`} title="REQUEST FOR THIRD-PARTY INSPECTION" entityId={d.entityId} projectId={d.projectId}
+    meta={[['Our ref.', d.documentNo], ['Date', day(d.sentAt || d.createdAt)], ['PO', d.poNo || '—'], ['Project', d.project || '—']]}
+    parties={[{ label: 'To', name: d.agencyName || '—', lines: [d.agencyAddress, d.agencyContact] }, ...(d.vendor ? [{ label: 'Supplier', name: d.vendor, lines: [d.poNo && `PO ${d.poNo}`] }] : []), ...(d.place ? [{ label: 'Place of inspection', name: d.place }] : [])]}
+    intro={<>{d.subject && <p><b>Subject: {d.subject}</b></p>}{(d.letterBody || '').split(/\n{2,}/).map((p: string, i: number) => <p key={i} style={{ whiteSpace: 'pre-line' }}>{p}</p>)}</>}
+    tables={[{ cols: [{ title: '#', render: (_, i) => i + 1 }, { title: 'Material', render: m => <>{m.item}{m.spec && <small>{m.spec}</small>}</> }, { title: 'Heat / batch', render: m => [m.heat, m.batch].filter(Boolean).join(' / ') || '—' }, { title: 'GRN', render: m => m.grnNo || '—' }, { title: 'Quantity', right: true, render: m => `${qty(m.qty)} ${m.uom}` }], rows: d.materials ?? [] },
+      { cols: [{ title: '#', render: (_, i) => i + 1 }, { title: 'Tests / parameters required', render: (t: string) => t }], rows: d.tests ?? [] }]}
+    terms={['Testing as per the relevant IS / IRC / MoRTH specification and contract technical specifications.', 'Report to show the result, the specified limit and a pass / fail remark for each parameter.', 'Please quote our reference number on the report and invoice.']}
+    signs={[{ role: 'Prepared by', name: d.createdBy }, { role: 'Authorised signatory', note: `For ${d.company}` }, { role: 'Received by (agency)', note: 'Signature & stamp' }]} />;
+}

@@ -13,11 +13,12 @@ from . import raw_quality as svc
 
 class InspectionIn(serializers.Serializer):
     expectedVersion=serializers.IntegerField(min_value=1)
-    sampledQty=serializers.DecimalField(source='sampled_qty',max_digits=18,decimal_places=3,min_value=Decimal('.001'))
-    acceptedQty=serializers.DecimalField(source='accepted_qty',max_digits=18,decimal_places=3,min_value=Decimal('0'))
-    rejectedQty=serializers.DecimalField(source='rejected_qty',max_digits=18,decimal_places=3,min_value=Decimal('0'))
-    heldQty=serializers.DecimalField(source='held_qty',max_digits=18,decimal_places=3,min_value=Decimal('0'))
-    results=serializers.CharField(max_length=10000)
+    sampledQty=serializers.DecimalField(source='sampled_qty',max_digits=18,decimal_places=3,min_value=Decimal('.001'),required=False)
+    acceptedQty=serializers.DecimalField(source='accepted_qty',max_digits=18,decimal_places=3,min_value=Decimal('0'),required=False)
+    rejectedQty=serializers.DecimalField(source='rejected_qty',max_digits=18,decimal_places=3,min_value=Decimal('0'),required=False)
+    heldQty=serializers.DecimalField(source='held_qty',max_digits=18,decimal_places=3,min_value=Decimal('0'),required=False)
+    decision=serializers.ChoiceField(choices=['accept','reject','hold'],required=False)  # one tap: whole lot accepted / rejected / held
+    results=serializers.CharField(max_length=10000,required=False,allow_blank=True)
     certificateNo=serializers.CharField(source='certificate_no',max_length=100,required=False,allow_blank=True)
     labReference=serializers.CharField(source='lab_reference',max_length=100,required=False,allow_blank=True)
     heat=serializers.CharField(max_length=100,required=False,allow_blank=True)
@@ -46,11 +47,12 @@ def row(obj,authz):
     if obj.status=='posted' and svc.hold_available(obj)>0 and authz.can(obj.RESOURCE,'create_draft',obj).allowed:acts=['review_hold']
     return {'id':str(obj.pk),'documentNo':obj.document_no,'status':obj.status,'version':obj.version,'entityId':str(obj.entity_id),
         'projectId':str(obj.project_id),'lotId':str(lot.pk),'lotNo':lot.document_no,'item':lot.item.name,'uom':lot.uom.code,
-        'batch':lot.batch,'heat':lot.heat,'sourceKind':obj.source_kind,'sourcePoolQty':q(obj.source_pool_qty),'specVersion': f'PO revision {root.schedule.line.po.revision}' if root and root.schedule_id else ('Client free-issue voucher' if obj.source_kind=='free_issue' else 'Opening / return specification'),'specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),
+        'batch':lot.batch,'heat':lot.heat,'sourceKind':obj.source_kind,'sourcePoolQty':q(obj.source_pool_qty),'specVersion': f'PO revision {root.schedule.line.po.revision}' if root and root.schedule_id else ('Client free-issue voucher' if obj.source_kind=='free_issue' else 'Opening / return specification'),'specSnapshot':obj.spec_snapshot,'sampledQty':q(obj.sampled_qty),'decision':(None if not obj.sampled_qty else 'accept' if obj.accepted_qty==obj.sampled_qty else 'reject' if obj.rejected_qty==obj.sampled_qty else 'hold' if obj.held_qty==obj.sampled_qty else 'split'),
         'acceptedQty':q(obj.accepted_qty),'rejectedQty':q(obj.rejected_qty),'heldQty':q(obj.held_qty),'results':obj.results,
         'certificateNo':obj.certificate_no,'labReference':obj.lab_reference,'labTestRequired':bool(root and root.receipt.gate.po.lab_test_required),'sourceReceiptId':str(root.receipt_id) if root and authz.can('goods_receipt','view',root.receipt).allowed else None,
         'receivedSpec':obj.received_spec,'receivedGrade':obj.received_grade,'castNo':obj.cast_no,'plateNo':obj.plate_no,'mtcStatus':obj.mtc_status,'specMatches':obj.spec_matches,
         'ordered':_ordered(root),
+        'tpi':[{'id':str(t.pk),'documentNo':t.document_no,'status':t.status,'result':t.result,'agency':t.agency_name,'reportNo':t.report_no} for t in obj.tpi_requests.all()],
         'balances':{c:q(balance(lot,c)) for c in ['quarantine','accepted','rejected','hold']},
         'permissions':{'reviewOrigin':obj.source_kind=='unknown' and obj.status!='in_review' and obj.created_by_id!=authz.user.pk and authz.can(obj.RESOURCE,'review_origin',obj).allowed,'edit':obj.status in ('draft','returned') and authz.can(obj.RESOURCE,'edit_draft',obj).allowed},
         'permittedTransitions':acts,'approvals':engine.history(obj)}

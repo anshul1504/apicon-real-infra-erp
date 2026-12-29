@@ -120,6 +120,8 @@ router.register("stock-adjustments", stock_api.AdjustmentViewSet, basename="stoc
 router.register("material-issues", issue_api.IssueViewSet, basename="material-issue")
 router.register("material-returns", issue_api.ReturnViewSet, basename="material-return")
 router.register("raw-material-qc", quality_api.QualityViewSet, basename="raw-material-qc")
+from procurement import tpi_api
+router.register("third-party-inspections", tpi_api.TpiViewSet, basename="third-party-inspection")
 router.register("gate-entries", receipt_api.GateViewSet, basename="gate-entry")
 router.register("goods-receipts", receipt_api.ReceiptViewSet, basename="goods-receipt")
 router.register("items", masters_api.ItemViewSet, basename="item")

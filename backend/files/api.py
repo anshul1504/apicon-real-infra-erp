@@ -77,6 +77,7 @@ def _owner_models():
         "procurement.purchasereturncredit": (PurchaseReturnCredit, {"awaiting_credit", "returned", "rejected"}),
         "procurement.gateentry": (GateEntry, {"draft"}),
         "procurement.qualityinspection": (QualityInspection, {"draft", "returned"}),
+        "procurement.thirdpartyinspection": (__import__('procurement.models',fromlist=['ThirdPartyInspection']).ThirdPartyInspection, {"draft", "sent"}),
         "procurement.materialrequest": (MaterialRequest, {"draft", "returned"}),
         # VN-01 evidence (PAN, GST certificate, cancelled cheque, MSME) — editable unless under review/rejected
         "vendors.vendor": (Vendor, {"draft", "returned", "active", "blocked"}),

@@ -15,7 +15,7 @@ from .models import FileObject
 
 LABELS = {
     'procurement.materialrequest': 'Material request', 'procurement.purchaseorder': 'Purchase order', 'procurement.gateentry': 'MIN / gate arrival',
-    'procurement.goodsreceipt': 'Goods receipt (GRN)', 'procurement.qualityinspection': 'Raw material QC', 'procurement.materialbill': 'Supplier invoice',
+    'procurement.goodsreceipt': 'Goods receipt (GRN)', 'procurement.qualityinspection': 'Raw material QC', 'procurement.thirdpartyinspection': 'Third-party inspection', 'procurement.materialbill': 'Supplier invoice',
     'procurement.purchasereturn': 'Purchase return', 'procurement.purchasereturnpass': 'Return outward pass', 'procurement.purchasereturncredit': 'Vendor credit',
     'procurement.materialtransfer': 'Material transfer', 'procurement.transferreceipt': 'Transfer receipt', 'procurement.transferdiscrepancy': 'Transit investigation',
     'procurement.materialgatepass': 'Gate pass',

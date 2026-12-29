@@ -357,6 +357,10 @@ const IndentPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => 
 const RfqPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.RfqPrint })));
 const ComparativePrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.ComparativePrint })));
 const GrnPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.GrnPrint })));
+const TpiPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.TpiPrint })));
+const TpiList = lazy(() => import('./pages/quality/ThirdParty').then((m) => ({ default: m.TpiList })));
+const TpiForm = lazy(() => import('./pages/quality/ThirdParty').then((m) => ({ default: m.TpiForm })));
+const TpiDetail = lazy(() => import('./pages/quality/ThirdParty').then((m) => ({ default: m.TpiDetail })));
 const IssueSlipPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.IssueSlipPrint })));
 const VendorBillPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.VendorBillPrint })));
 const DprPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.DprPrint })));
@@ -510,6 +514,7 @@ export default function App() {
       <Route path="/print/rfq/:id" element={<Private><RfqPrint/></Private>}/>
       <Route path="/print/comparative/:id" element={<Private><ComparativePrint/></Private>}/>
       <Route path="/print/grn/:id" element={<Private><GrnPrint/></Private>}/>
+      <Route path="/print/tpi/:id" element={<Private><TpiPrint/></Private>}/>
       <Route path="/print/issue-slip/:id" element={<Private><IssueSlipPrint/></Private>}/>
       <Route path="/print/supplier-bill/:id" element={<Private><VendorBillPrint/></Private>}/>
       <Route path="/print/dpr/:id" element={<Private><DprPrint/></Private>}/>
@@ -1002,6 +1007,9 @@ export default function App() {
                 <Route path="/procurement/issues/:id" element={<IssueDetail />} />
                 <Route path="/procurement/quality-check" element={<QualityList />} />
                 <Route path="/procurement/quality-check/:id/*" element={<RawQualityDetail />} />
+                <Route path="/procurement/third-party-inspection" element={<TpiList />} />
+                <Route path="/procurement/third-party-inspection/new" element={<TpiForm />} />
+                <Route path="/procurement/third-party-inspection/:id/*" element={<TpiDetail />} />
                 <Route path="/procurement/grn" element={<ReceivingList />} />
                 <Route path="/procurement/grn/gate/new" element={<GateForm />} />
                 <Route path="/procurement/grn/gate/:id/*" element={<GateDetail />} />

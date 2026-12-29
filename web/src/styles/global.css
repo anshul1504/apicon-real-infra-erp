@@ -3014,3 +3014,7 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .grn-attach{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;margin:4px 0 16px;padding:12px;border:1px dashed #E9EDF5;border-radius:8px}.grn-attach b{display:block;font-size:12px;margin-bottom:6px}
 .qc-compare{display:grid;grid-template-columns:1fr 1.4fr;gap:16px;margin-bottom:16px}.qc-side{border:1px solid #E9EDF5;border-radius:10px;padding:14px}.qc-side h4{margin:0 0 10px;font-size:13px;color:#465AA3}.qc-recv{background:#F7F8FC}.qc-side dl{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0;font-size:12px}.qc-side dt{color:#4D5765}.qc-side dd{margin:0;color:#0E121D}
 @media(max-width:900px){.qc-compare{grid-template-columns:1fr}}
+.tpi-mats{display:flex;flex-direction:column;gap:8px}
+.tpi-tests{display:flex;flex-direction:column;gap:10px}
+.tpi-tests .ant-segmented{flex-wrap:wrap;max-width:100%;overflow-x:auto}
+.tpi-tests .ant-checkbox-group{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px}

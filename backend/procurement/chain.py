@@ -6,7 +6,7 @@ from decimal import Decimal
 from django.db.models import Q
 
 from .models import (Award, GateEntry, GoodsReceipt, Indent, IndentLine, MaterialBill, MaterialIssue, MaterialRequest,
-                     PurchaseOrder, Rfq)
+                     PurchaseOrder, QualityInspection, Rfq)
 
 STAGES = [  # key, label, model, link
     ("material_request", "Request", MaterialRequest, "/procurement/material-requests/{id}"),
@@ -16,6 +16,7 @@ STAGES = [  # key, label, model, link
     ("purchase_order", "Purchase order", PurchaseOrder, "/procurement/purchase-orders/{id}"),
     ("gate_entry", "Arrival", GateEntry, "/procurement/grn/gate/{id}"),
     ("goods_receipt", "GRN", GoodsReceipt, "/procurement/grn/{id}"),
+    ("raw_material_qc", "Quality check", QualityInspection, "/procurement/quality-check/{id}"),
     ("material_bill", "Bill", MaterialBill, "/procurement/billing/{id}"),
     ("material_issue", "Issued", MaterialIssue, "/procurement/issues/{id}"),
 ]
@@ -39,6 +40,8 @@ def _indent_lines(kind, obj):
         return IndentLine.objects.filter(rfq_lines__award_lines__po_lines__po=obj.gate.po)
     if kind == "material_bill":
         return IndentLine.objects.filter(rfq_lines__award_lines__po_lines__po__gate_entries__receipt__lines__bill_lines__bill=obj)
+    if kind == "raw_material_qc":
+        return IndentLine.objects.filter(rfq_lines__award_lines__po_lines__po__gate_entries__receipt__lines__lot__inspections=obj)
     if kind == "material_issue":
         return IndentLine.objects.filter(allocations__mr_line=obj.request_line)
     return IndentLine.objects.none()
@@ -61,6 +64,7 @@ def linked(kind, obj):
         "purchase_order": pos,
         "gate_entry": gates,
         "goods_receipt": grns,
+        "raw_material_qc": QualityInspection.objects.filter(lot__receipt_line__receipt__in=grns),
         "material_bill": MaterialBill.objects.filter(lines__receipt_line__receipt__in=grns).distinct(),
         "material_issue": MaterialIssue.objects.filter(request_line__request__in=mrs),
     }
@@ -89,8 +93,13 @@ def next_steps(authz, docs):
     for i in docs["indent"]:
         if i.status == "approved" and any(l.to_source > 0 for l in i.lines.all()) and _can_create(authz, "rfq", i):
             out.append({"label": f"Make RFQ · {i.document_no}", "link": f"/procurement/rfqs/new?indent={i.pk}"})
+    from django.utils import timezone
+    from .rfqs import all_responded
+    for r in docs["rfq"].filter(status="published"):
+        if (timezone.now() >= r.bid_deadline or all_responded(r)) and _can(authz, "rfq", "open", r):
+            out.append({"label": f"Open bids · {r.document_no}", "link": f"/procurement/rfqs/{r.pk}"})
     for r in docs["rfq"]:
-        if r.status in ("published", "opened") and not docs["award"].filter(rfq=r).exclude(status="rejected").exists() \
+        if r.status == "opened" and not docs["award"].filter(rfq=r).exclude(status="rejected").exists() \
                 and _can_create(authz, "award", r):
             out.append({"label": f"Compare & award · {r.document_no}", "link": f"/procurement/rfqs/{r.pk}/award"})
     for a in docs["award"].filter(status="approved"):
@@ -109,6 +118,13 @@ def next_steps(authz, docs):
     for r in docs["goods_receipt"].filter(status="posted"):
         if not docs["material_bill"].filter(lines__receipt_line__receipt=r).exists() and _can_create(authz, "material_bill", r):
             out.append({"label": f"Book vendor bill · {r.document_no}", "link": f"/procurement/billing/new?grn={r.pk}"})
+    for qa in docs["raw_material_qc"].filter(status__in=["draft", "returned"]):
+        if _can(authz, "raw_material_qc", "edit_draft", qa) or _can(authz, "raw_material_qc", "submit", qa):
+            out.append({"label": f"Do quality check · {qa.document_no or 'lot'}", "link": f"/procurement/quality-check/{qa.pk}"})
+    if docs["goods_receipt"].filter(status="posted").exists():
+        for m in docs["material_request"].filter(status="approved"):
+            if any(l.to_procure > 0 or l.approved_qty > l.issued_qty for l in m.lines.all()) and _can_create(authz, "material_issue", m):
+                out.append({"label": f"Issue to site · {m.document_no}", "link": f"/procurement/issues/new?mr={m.pk}"})
     return out[:8]
 
 

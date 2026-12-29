@@ -1223,6 +1223,12 @@ Hand-off notices: when a comparison is approved the buyer gets "raise PO" and th
 
 Vendor quote extras: on the quote link the vendor fills make and model (machines also phase, capacity, warranty) and may add up to 3 alternatives ("if not this, take this") with their own rate and delivery; the comparison shows them under the vendor's rate. Quote links are short (…/quote/<10-char code>); older long links still work.
 
+Early bid opening: once every invited vendor has quoted or declined, the buyer gets "all vendors have answered" and can open the bids at once — no need to wait for the deadline.
+
+PO to vendor: when a PO is released the vendor is emailed a short link (…/po/<code>) to view, print and Accept the PO without login; the buyer is told when it is accepted. On the PO page use "Email PO to vendor" to resend or "Copy vendor link" for WhatsApp.
+
+Quality check and issue in the chain: after a GRN the chain shows the quality check and a "Do quality check" button; once material is in, "Issue to site" opens the issue form already set to the request.
+
 Approving a material request: in "Review lines" (and the single-line approve box) each line shows In stock (total and per store / site), for machines the Same machines already in the plant register (code, make, site, availability, hired or owned), and Last bought (date, vendor, rate per unit, qty, PO number) for the last 3 purchases — so the approver can issue from stock or move a machine instead of buying. Indents made automatically on approval show buyer "Auto · from approved request".
 
 Indent register: under each status it shows who decided it ("Approved by …", "Rejected by …", "Returned by …"; "(request)" when the indent was made automatically on request approval). "Raised by" shows who raised the material requests behind the indent; "Buyer" is the purchase person who made it ("Auto · from approved request" for automatic ones).

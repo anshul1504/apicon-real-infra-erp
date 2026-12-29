@@ -127,3 +127,26 @@ def test_amendment_versioning_and_cancel(seeded, client_for):
     c = _pt(buyer, po["id"], "cancel", "Vendor plant shutdown")
     assert c.data["status"] == "cancelled" and _committed(po["id"]) == 0
     assert AwardLine.objects.get(pk=line["awardLineId"]).ordered_qty == 0
+
+
+def test_released_po_vendor_link_view_and_accept(seeded, client_for):
+    """Released PO gets a short vendor link; vendor opens it without login and accepts; buyer hears it."""
+    from rest_framework.test import APIClient
+    from notify.models import Notification
+    from procurement.models import PurchaseOrder
+    award, g, w = _approved_award(client_for, "p9")
+    buyer, ap = client_for("buyer"), client_for("proc.approver")
+    po = _po(buyer, award, w).data
+    _pt(buyer, po["id"], "submit")
+    assert _pt(ap, po["id"], "approve").data["status"] == "released"
+    p = PurchaseOrder.objects.get(pk=po["id"])
+    assert p.share_code and len(p.share_code) <= 16
+    link = buyer.post(f"/api/v1/purchase-orders/{po['id']}/vendor-link", {}, format="json")
+    assert link.status_code == 200 and link.data["url"].endswith(f"/po/{p.share_code}")
+    anon = APIClient()
+    v = anon.get(f"/api/v1/public/po/{p.share_code}")
+    assert v.status_code == 200 and v.data["documentNo"] == p.document_no and not v.data["acceptedAt"]
+    ok = anon.post(f"/api/v1/public/po/{p.share_code}", {"name": "R. Agarwal"}, format="json")
+    assert ok.status_code == 200 and ok.data["acceptedAt"]
+    assert Notification.objects.filter(source_key__startswith=f"poack:{p.pk}:").exists()
+    assert anon.get("/api/v1/public/po/nope").status_code == 404

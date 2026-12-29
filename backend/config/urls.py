@@ -322,6 +322,7 @@ api = [
     path("rfqs/<uuid:pk>/send-links", rfq_api.RfqLinkViewSet.as_view({"post": "send"})),
     path("rfqs/<uuid:pk>/quote-link", rfq_api.RfqLinkViewSet.as_view({"post": "link"})),
     path("public/quote/<str:token>", rfq_api.public_quote),
+    path("public/po/<str:code>", po_api.public_po),
     path("public/careers/vacancies", careers_api.vacancies),
     path("public/careers/applications", careers_api.applications),
     path("public/join/<str:token>", hiring_api.portal),

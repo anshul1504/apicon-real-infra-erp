@@ -59,11 +59,11 @@ def test_sealed_bids_and_vendor_isolation(seeded, client_for):
     assert vw.get("/api/v1/portal/rfqs").data["items"] == []  # not invited
     assert vw.get(f"/api/v1/portal/rfqs/{rid}").status_code == 404
     assert _quote(vw, pub.data).status_code == 404
+    assert _act(buyer, rid, "open").status_code == 403  # sealed until the deadline while an invited vendor has not answered
     q = _quote(vg, pub.data)
     assert q.status_code == 201 and q.data["myRevisions"] == 1 and q.data["myQuotes"][0]["lines"][0]["rate"] == "410"
     sealed = buyer.get(f"/api/v1/rfqs/{rid}").data
     assert sealed["bids"][0]["sealed"] and "lines" not in sealed["bids"][0]  # no rates before opening
-    assert _act(buyer, rid, "open").status_code == 403  # sealed until deadline
     with freeze_time(timezone.now() + timedelta(days=4)):
         opened = _act(buyer, rid, "open")
         assert opened.status_code == 200 and opened.data["status"] == "opened"

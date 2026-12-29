@@ -240,6 +240,9 @@ def _release(user, p):
     record_po(p)  # PR-19: one immutable rate row per line per released revision
     from .handoff import po_released
     po_released(p, user)
+    from .po_links import code_for, queue
+    code_for(p)
+    queue(p.pk, user.pk if user else None)  # vendor gets the PO link by email after commit
 
 
 @transaction.atomic

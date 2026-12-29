@@ -110,7 +110,7 @@ export default function RfqDetail() {
         </div>
       </Card>
 
-      {d.status === "published" && deadlinePassed && can("open") && <Alert type="info" showIcon message="Deadline has passed — bids can now be opened. Opening locks the bid set." />}
+      {d.status === "published" && can("open") && <Alert type="info" showIcon message={deadlinePassed ? "Deadline has passed — bids can now be opened. Opening locks the bid set." : "Every invited vendor has answered — you can open the bids now, no need to wait for the deadline."} />}
       {lateQueue.length > 0 && (
         <Card className="card late-card" title={<><WarningOutlined /> Late bid exception queue</>}>
           <Table rowKey="id" pagination={false} dataSource={lateQueue} columns={[

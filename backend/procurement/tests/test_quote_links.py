@@ -157,3 +157,21 @@ def test_short_link_make_model_and_alternative_offer(seeded, client_for, inline_
     assert l["offeredDetails"] == {"make": "Sumo", "model": "TC-42", "phase": "3 phase"}
     assert l["alternatives"][0]["make"] == "Kirloskar" and l["alternatives"][0]["rate"] == "125000.00"
     assert RfqInvite.objects.get(rfq_id=rid, vendor=ganesh).link_code == token
+
+
+def test_bids_open_early_once_every_vendor_answered(seeded, client_for, inline_tasks, django_capture_on_commit_callbacks):
+    ganesh = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders")
+    VendorContact.objects.create(vendor=ganesh, name="Sales desk", email="sales@ganeshsteel.in", is_primary=True)
+    buyer = client_for("buyer")
+    rid = _rfq(buyer, _approved_indent(client_for, key="ql11"), [ganesh]).data["id"]
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _act(buyer, rid, "publish")
+    token = _token(mail.outbox[0])
+    anon = APIClient()
+    ln = anon.get(f"/api/v1/public/quote/{token}").data["rfq"]["lines"][0]
+    assert anon.post(f"/api/v1/public/quote/{token}", {"name": "R", "validityDays": 30, "paymentTerms": "30 days",
+                     "lines": [{"rfqLineId": ln["id"], "rate": "390"}]}, format="json").status_code == 201
+    assert Notification.objects.filter(source_key__startswith=f"rfqall:{rid}:").exists()
+    detail = buyer.get(f"/api/v1/rfqs/{rid}").data
+    assert "open" in detail["permittedActions"] or "open" in client_for("proc.approver").get(f"/api/v1/rfqs/{rid}").data["permittedActions"]

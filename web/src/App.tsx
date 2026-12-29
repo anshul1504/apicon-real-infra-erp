@@ -328,6 +328,7 @@ const VerifyOtp = lazy(() => import('./pages/auth/VerifyOtp'));
 const ForgotPassword = lazy(() => import('./pages/auth/ForgotPassword'));
 const ResetPassword = lazy(() => import('./pages/auth/ResetPassword'));
 const QrLanding = lazy(() => import('./pages/QrLanding'));
+const VendorPo = lazy(() => import('./pages/po/VendorPo'));
 const VendorQuote = lazy(() => import('./pages/quote/VendorQuote'));
 const CandidatePortal = lazy(() => import('./pages/careers/CandidatePortal'));
 const Tasks = lazy(() => import('./pages/tasks/Tasks'));
@@ -475,6 +476,7 @@ export default function App() {
       <Route path="/q/resume" element={<QrLanding />} />
       <Route path="/q/:code" element={<QrLanding />} />
       <Route path="/quote/:token" element={<VendorQuote />} />
+      <Route path="/po/:code" element={<VendorPo />} />
       <Route path="/join/:token" element={<CandidatePortal />} />
       <Route path="/print/bridge-quality/:type/:id" element={<Private><BridgeQualityPrint/></Private>}/>
       <Route path="/print/quality/:kind/:id" element={<Private><QualityPrint/></Private>}/>

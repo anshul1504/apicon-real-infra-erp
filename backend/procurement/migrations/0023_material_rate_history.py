@@ -8,6 +8,9 @@ from django.db import migrations, models
 def backfill(apps, schema_editor):
     """Seed history from records that already exist: opened quotes, every released PO revision snapshot, posted bills.
     Uses today's masters only for documents that predate the ledger (documented in plan §11)."""
+    # fresh database: nothing to backfill, and the live models may carry columns added by later migrations
+    if not any(apps.get_model('procurement', m).objects.exists() for m in ('Rfq', 'PurchaseOrder', 'MaterialBill')):
+        return
     from procurement import models as live
     from procurement.rates import record_bill, record_po, record_quote
     from procurement.rfqs import counts_for_opening

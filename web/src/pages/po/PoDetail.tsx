@@ -3,7 +3,7 @@ import DocChain from "../../components/DocChain";
 import { useState } from "react";
 import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Tag, Tabs, Timeline, Typography } from "antd";
 import { Table } from "../../components/DataTable";
-import { CheckCircleFilled, CheckOutlined, EditOutlined, PrinterOutlined, SendOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, CheckOutlined, CopyOutlined, EditOutlined, MailOutlined, PrinterOutlined, SendOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import RecordAttachments from "../../components/RecordAttachments";
@@ -53,6 +53,13 @@ export default function PoDetail() {
   if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} />;
   if (!d) return <Card loading />;
   const deliveredLines = d.lines.filter((l:any)=>Number(l.outstanding)===0).length;
+  const vendorLink = async (send: boolean) => {
+    try {
+      const out = await api<any>(`/purchase-orders/${id}/vendor-link`, { method: "POST", body: { send } });
+      if (send) { if (out.sent) message.success(`PO emailed to ${out.sentTo.join(", ")}`); else message.warning(out.reason); refresh(); }
+      else { await navigator.clipboard.writeText(out.url); message.success("Vendor link copied — share it on WhatsApp or email"); }
+    } catch (e) { message.error(errorText(e)); }
+  };
   const noteReq = dlg === "short_close" || dlg && ["return", "reject", "dispatch"].includes(dlg) ? dlg !== "dispatch" : dlg === "cancel" && d.status === "released";
 
   return (
@@ -68,6 +75,8 @@ export default function PoDetail() {
           {can("approve") && <Button type="primary" icon={<CheckOutlined />} onClick={() => setDlg("approve")}>Sign & release</Button>}
           {can("return") && <Button onClick={() => setDlg("return")}>Return</Button>}
           {can("reject") && <Button danger onClick={() => setDlg("reject")}>Reject</Button>}
+          {can("dispatch") && <Button type={d.dispatches.length ? "default" : "primary"} icon={<MailOutlined />} onClick={() => vendorLink(true)}>Email PO to vendor</Button>}
+          {can("dispatch") && <Button icon={<CopyOutlined />} onClick={() => vendorLink(false)}>Copy vendor link</Button>}
           {can("dispatch") && <Button icon={<SendOutlined />} onClick={() => setDlg("dispatch")}>Record dispatch</Button>}
           {can("close") && <Button onClick={() => setDlg('close')}>Close delivered PO</Button>}
           {can("short_close") && <Button onClick={() => setDlg('short_close')}>Short-close</Button>}
@@ -91,7 +100,7 @@ export default function PoDetail() {
       {d.status === "amending" && <Alert type="warning" showIcon message="Amendment in progress" description={`Revision ${d.revision} stays in force for the vendor and stores until the amendment is signed.${d.amendmentReason ? ` Reason: ${d.amendmentReason}` : ""}`} />}
       {d.status === "in_review" && d.inAmendment && <Alert type="info" showIcon message={`Amendment awaiting signature — becomes revision ${d.revision + 1}`} description={d.amendmentReason} />}
       {d.status === "returned" && <Alert type="warning" showIcon message="Returned by the signatory" description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
-      {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the vendor can see and acknowledge it on the vendor portal. Record how the signed copy was sent (email / courier / by hand)." />}
+      {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the PO link is emailed to the vendor automatically (if the vendor has an email). Use Copy vendor link to send it on WhatsApp." />}
 
       <Tabs className="po-detail-tabs" activeKey={tab} onChange={(k) => { setTab(k); if (k !== "documents" && pathname.includes("/attachments")) nav(`/procurement/purchase-orders/${id}`); }} items={[
         {key:'document',label:'PO print preview',children:<Card className="card po-document-card" title="Purchase order document" extra={<Button icon={<PrinterOutlined/>} onClick={()=>window.open(`/print/po/${id}`,'_blank')}>Print / Save as PDF</Button>}><div className="po-document-stage"><div className="po-document-sheet"><PoDocument po={d} draft={!d.releasedAt}/></div></div></Card>},

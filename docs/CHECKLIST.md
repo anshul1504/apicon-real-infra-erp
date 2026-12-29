@@ -320,6 +320,9 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Hand-off notification: comparison approve → buyer (PO banao), PO release → stores + requester, GRN → requester~~ ✅
 - ~~Vendor quote: make, model, phase, capacity, warranty + "ye nahi to ye lo" alternative offer~~ ✅
 - ~~Vendor quote link chhota~~ ✅
+- ~~Saare vendors ka jawab aa jaye to RFQ deadline se pehle khul jaye (buyer ko notification)~~ ✅
+- ~~PO release hote hi vendor ko email me PO link (dekhe, print kare, Accept kare); "Email PO to vendor" / "Copy vendor link"~~ ✅
+- ~~Chain me Quality check + "Issue to site" step; issue form MR se pehle se bhara~~ ✅
 - ~~MR approve karte waqt: stock kahan kitna, same machines kis site pe, last purchase kab / kisse / kitne me~~ ✅
 - ~~Indent register me auto indent ka buyer "Auto · from approved request" (approver ka naam nahi)~~ ✅
 - ~~Indent register: status ke neeche "Approved / Rejected by naam", aur "Raised by" (MR kisne banayi)~~ ✅

@@ -1,9 +1,9 @@
 import RegisterOverview from '../../components/RegisterOverview';
-import { useRef,useState } from 'react';
+import { useEffect,useRef,useState } from 'react';
 import { Alert, App, Button, Card, Form, Input, InputNumber, Select, Space, Tag, Timeline } from 'antd';
 import { Table } from '../../components/DataTable';
 import { useQuery,useQueryClient } from '@tanstack/react-query';
-import { Link,useNavigate,useParams } from 'react-router-dom';
+import { Link,useNavigate,useParams,useSearchParams } from 'react-router-dom';
 import { api,errorText,newKey } from '../../lib/api';
 import { useCtx } from '../../lib/context';
 import PageHeader from '../../components/PageHeader';
@@ -29,7 +29,7 @@ export function IssueList(){
  ]}/></Card>}<Card title="Issues & reservations" className="card"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={q.data?.items} scroll={{x:800}} columns={[{title:'Issue',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo}</Link>},{title:'Material',dataIndex:'item'},{title:'Request',dataIndex:'requestNo'},{title:'WBS',dataIndex:'wbs'},{title:'Quantity',render:(_,x:any)=>`${x.qty} ${x.uom}`},{title:'Recipient',dataIndex:'recipient'},{title:'Status',dataIndex:'status'},{title:'Net consumption',dataIndex:'consumptionQty'}]}/></Card><Card title="Returns awaiting inspection / posted" className="card"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" dataSource={returns.data?.items} scroll={{x:700}} columns={[{title:'Return',render:(_,r:any)=><Link to={`${BASE}/returns/${r.id}`}>{r.documentNo}</Link>},{title:'Quantity',dataIndex:'qty'},{title:'Condition',dataIndex:'condition'},{title:'Reason',dataIndex:'reason'},{title:'Status',dataIndex:'status'}]}/></Card></Space>;
 }
 export function IssueForm(){
- const [form]=Form.useForm();const [requestVersion,setRequestVersion]=useState<number>();const nav=useNavigate();const src=useQuery({queryKey:['issue-sources'],queryFn:()=>api('/material-issues/sources')});const rid=Form.useWatch('requestId',form);const line=Form.useWatch('requestLineId',form);const mr=src.data?.requests.find((m:any)=>m.id===rid);const ln=mr?.lines.find((l:any)=>l.id===line);const key=useRef(newKey());const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+ const [form]=Form.useForm();const [sp]=useSearchParams();const mrPre=sp.get('mr');const [requestVersion,setRequestVersion]=useState<number>();const nav=useNavigate();const src=useQuery({queryKey:['issue-sources'],queryFn:()=>api('/material-issues/sources')});useEffect(()=>{if(!mrPre||!src.data||form.getFieldValue('requestId'))return;const m=src.data.requests.find((x:any)=>x.id===mrPre);if(m){form.setFieldValue('requestId',m.id);setRequestVersion(m.version);}},[src.data,mrPre,form]);const rid=Form.useWatch('requestId',form);const line=Form.useWatch('requestLineId',form);const mr=src.data?.requests.find((m:any)=>m.id===rid);const ln=mr?.lines.find((l:any)=>l.id===line);const key=useRef(newKey());const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  return <><PageHeader title="Reserve stock for site issue" sub="Only accepted, unreserved base-UOM stock can be picked. The named recipient confirms physical handover."/><Card className="card">{error&&<Alert type="error" message={error}/>}
  <Form form={form} layout="vertical" onFinish={async v=>{setBusy(true);try{const {requestId,...body}=v;const r=await api('/material-issues',{method:'POST',idempotencyKey:key.current,body:{...body,expectedVersion:requestVersion}});nav(`${BASE}/${r.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>
  <Form.Item name="requestId" label="Approved material request" rules={[{required:true}]}><Select showSearch optionFilterProp="label" onChange={id=>{setRequestVersion(src.data?.requests.find((m:any)=>m.id===id)?.version);form.setFieldValue('requestLineId',undefined);form.setFieldValue('lotId',undefined);}} options={src.data?.requests.map((m:any)=>({value:m.id,label:m.documentNo}))}/></Form.Item>

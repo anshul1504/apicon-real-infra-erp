@@ -4,7 +4,9 @@ from decimal import Decimal
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, serializers, status, viewsets
-from rest_framework.decorators import action
+from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
+from rest_framework.permissions import AllowAny
+from rest_framework.throttling import AnonRateThrottle
 from rest_framework.response import Response
 
 from core.api.idempotency import idempotent
@@ -204,6 +206,21 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         svc.dispatch(request.user, p, **s.validated_data)
         return self._out(pk)
 
+    @extend_schema(request=None, responses=serializers.DictField())
+    @action(detail=True, methods=["post"], url_path="vendor-link")
+    def vendor_link(self, request, pk=None):
+        """Short vendor link to view / accept this PO; with {"send": true} it is emailed to the vendor now."""
+        from . import po_links
+        p = self._get(pk)
+        if not self.authz.can(p.RESOURCE, "view", p).allowed or not p.revisions.exists():
+            raise Forbidden("Release the PO first")
+        out = {"url": po_links.url_for(p), "vendor": p.vendor.legal_name}
+        if request.data.get("send"):
+            if not self.authz.can(p.RESOURCE, "submit", p).allowed and not self.authz.can(p.RESOURCE, "approve", p).allowed:
+                raise Forbidden("Not allowed")
+            out.update(po_links.send(p, request.user))
+        return Response(out)
+
     @action(detail=True, methods=['post'], url_path='close')
     def close(self, request, pk=None):
         from .receipts import close_po
@@ -364,3 +381,24 @@ class PortalPoViewSet(viewsets.GenericViewSet):
             raise Http404
         svc.acknowledge(request.user, p)
         return Response(self._row(base_qs().get(pk=pk)))
+
+
+@extend_schema(request=None, responses=serializers.DictField())
+@api_view(["GET", "POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle])
+def public_po(request, code):
+    """Vendor opens the emailed PO link (no login): GET shows the released PO; POST {name} accepts it."""
+    from django.db import transaction
+    from . import po_links
+    p = po_links.resolve(code)
+    if not p:
+        raise Http404
+    if request.method == "POST":
+        with transaction.atomic():
+            po_links.accept(p, str(request.data.get("name", ""))[:120])
+        p.refresh_from_db()
+    row = PortalPoViewSet()._row(p)
+    row.update({"acceptedAt": p.acknowledged_at, "buyer": getattr(p.entity, "name", "")})
+    return Response(row)

@@ -71,7 +71,7 @@ export default function MrDetail() {
       <PageHeader title={<Space>{d.documentNo || "Draft request"}<Tag color={statusColor[d.status]}>{d.status.replace("_", " ")}</Tag><Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>v{d.version}</Typography.Text></Space>}
         crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: d.documentNo || "Draft" }]}
         actions={<Space wrap><PrintButton to={`/print/material-request/${id}`} label="PDF"/>
-          {d.permissions.reserve && <Button type="primary" onClick={() => nav("/procurement/issues/new")}>Reserve / issue stock</Button>}
+          {d.permissions.reserve && <Button type="primary" onClick={() => nav(`/procurement/issues/new?mr=${id}`)}>Reserve / issue stock</Button>}
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
           {!d.permissions.edit && d.permittedTransitions.includes("approve") && <Button onClick={openApprove}>Edit qty / spec</Button>}
           {d.permittedTransitions.map((t: string) => (

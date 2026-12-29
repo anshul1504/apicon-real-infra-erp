@@ -113,6 +113,28 @@ def update(user, rfq, expected_version, **data):
 
 
 @transaction.atomic
+def all_responded(r):
+    """Every invited vendor has quoted or declined — nobody else can bid, so sealed bids may open before the deadline."""
+    inv = list(r.invites.values_list("status", flat=True))
+    return bool(inv) and all(s in (RfqInvite.Status.QUOTED, RfqInvite.Status.DECLINED) for s in inv) and \
+        any(s == RfqInvite.Status.QUOTED for s in inv)
+
+
+def tell_all_responded(r):
+    """Buyer + purchase team: everyone has answered, open the bids now (no waiting for the deadline)."""
+    try:
+        if r.status != S.PUBLISHED or not all_responded(r) or timezone.now() >= r.bid_deadline:
+            return
+        from .handoff import BUYER_ROLES, _send, _users
+        users = set(_users(BUYER_ROLES, "rfq", r))
+        if r.created_by_id:
+            users.add(r.created_by)
+        _send(users, f"rfqall:{r.pk}", f"{r.document_no} · all vendors have answered", "Open the bids now — no need to wait for the deadline",
+              f"/procurement/rfqs/{r.pk}")
+    except Exception:
+        pass
+
+
 def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vendors=None, authz=None):
     r = Rfq.objects.select_for_update().get(pk=rfq.pk)
     check_version(r, expected_version)
@@ -155,8 +177,11 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
     elif action == "open":
         if r.status != S.PUBLISHED:
             raise DomainError("Only a published RFQ can be opened", code="INVALID_TRANSITION", status=409)
+        if now < r.bid_deadline and not all_responded(r):
+            raise Forbidden("Sealed bids can be opened only after the deadline, or once every invited vendor has quoted or declined",
+                            code="SEALED_UNTIL_DEADLINE")
         if now < r.bid_deadline:
-            raise Forbidden("Sealed bids can be opened only after the deadline", code="SEALED_UNTIL_DEADLINE")
+            audit("rfq.open_early", r, actor=user, reason="Every invited vendor has quoted or declined")
         r.status, r.opened_at, r.opened_by = S.OPENED, now, user  # opening set locked here
         from .rates import record_quote
         for q in r.quotations.filter(is_current=True):
@@ -225,6 +250,7 @@ def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
                                      uom_factor=l.get("uom_factor") or Decimal("1"))
     invite.status = RfqInvite.Status.QUOTED
     invite.save(update_fields=["status"])
+    tell_all_responded(r)
     audit("rfq.quote_late" if late else "rfq.quote", r, actor=user,
           data={"vendor": str(vendor.pk), "revision": q.revision, "via": via})  # never log prices before opening
     if via == "link":  # tell the buyer in-app (and by email per their settings) — no rates in the message
@@ -263,6 +289,7 @@ def decline(user, rfq, vendor, reason):  # user is None when declined from a quo
         raise DomainError("This RFQ is not open", code="NOT_INVITED", status=409)
     invite.status, invite.decline_reason = RfqInvite.Status.DECLINED, (reason or "")[:300]
     invite.save(update_fields=["status", "decline_reason"])
+    tell_all_responded(rfq)
     audit("rfq.declined", rfq, actor=user, reason=reason, data={"vendor": str(vendor.pk)})
 
 
@@ -308,7 +335,7 @@ def permitted_actions(user, r, authz):
         out.append("publish")
     if r.status == S.PUBLISHED and can("submit"):
         out += ["amend"] + (["invite"] if now < r.bid_deadline else []) + ["record_quote"]
-    if r.status == S.PUBLISHED and now >= r.bid_deadline and can("open"):
+    if r.status == S.PUBLISHED and (now >= r.bid_deadline or all_responded(r)) and can("open"):
         out.append("open")
     if r.status in (S.DRAFT, S.PUBLISHED, S.OPENED) and can("submit"):
         out.append("cancel")

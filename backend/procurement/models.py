@@ -352,6 +352,7 @@ class PurchaseOrder(Envelope):
     released_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     acknowledged_at = models.DateTimeField(null=True, blank=True)  # vendor acceptance via portal
     acknowledged_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    share_code = models.CharField(max_length=16, null=True, blank=True, unique=True)  # short vendor link to view / accept the PO
 
     class Meta(Envelope.Meta):
         pass

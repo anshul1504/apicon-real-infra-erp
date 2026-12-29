@@ -65,6 +65,12 @@ def transition(user,inspection,action,expected_version,note='',authz=None):
         require(authz,obj,'submit');validate(obj)
         obj.document_no=obj.document_no or next_document_no(obj.entity,'RQC')
         po=_po(obj)
+        if not obj.mtc_status:
+            raise DomainError('Say whether the material test certificate (MTC) came with the material',code='MTC_STATUS',field_errors={'mtcStatus':['required']})
+        if obj.mtc_status=='received':
+            from files.models import FileObject
+            if not FileObject.objects.filter(owner_type=obj._meta.label_lower,owner_id=obj.pk,status='complete',is_removed=False).exists():
+                raise DomainError('MTC received: attach the test certificate',code='MTC_FILE',field_errors={'mtcStatus':['attach']})
         if po and po.lab_test_required:
             from files.models import FileObject
             has=FileObject.objects.filter(owner_type=obj._meta.label_lower,owner_id=obj.pk,status='complete',is_removed=False,doc_type__in=['lab_report','test_certificate','inspection_report']).exists()

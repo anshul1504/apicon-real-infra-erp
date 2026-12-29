@@ -1,6 +1,6 @@
 import RegisterOverview from '../../components/RegisterOverview';
 import { useEffect, useState } from 'react';
-import { Alert, App, Button, Card, Form, Input, InputNumber, Space, Tag, Timeline } from 'antd';
+import { Alert, App, Button, Card, Form, Input, InputNumber, Segmented, Space, Tag, Timeline } from 'antd';
 import { Table } from '../../components/DataTable';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router-dom';
@@ -32,10 +32,26 @@ export function QualityDetail(){
  {error&&<Alert type="error" message={error} closable onClose={()=>setError('')}/>}
  <Card className="card" title="Frozen receipt specification"><p><b>{d.specVersion}</b></p><p>{d.specSnapshot||'No additional specification on PO'}</p>{d.sourceReceiptId&&<Link to={`/procurement/grn/${d.sourceReceiptId}`}>Source GRN</Link>}</Card>
  <Card className="card" title="Sample results & disposition"><Form form={form} layout="vertical" disabled={!d.permissions.edit} onFinish={async v=>{setBusy(true);try{const saved=await api(`/raw-material-qc/${id}`,{method:'PATCH',body:{...v,expectedVersion:loaded}});setLoaded(saved.version);form.setFieldsValue(saved);qc.invalidateQueries();message.success('Inspection saved');}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>
- <div className="receiving-fields">{[['sampledQty','Sampled quantity'],['acceptedQty','Accepted quantity'],['rejectedQty','Rejected quantity'],['heldQty','Held quantity']].map(([name,label])=><Form.Item key={name} name={name} label={label} rules={[{required:true}]}><InputNumber min={0} stringMode precision={3}/></Form.Item>)}<Form.Item name="heat" label="Heat number"><Input maxLength={100}/></Form.Item><Form.Item name="batch" label="Batch / lot number"><Input maxLength={100}/></Form.Item><Form.Item name="certificateNo" label="Mill / cement test certificate"><Input maxLength={100}/></Form.Item><Form.Item name="labReference" label="Lab sample / test reference"><Input maxLength={100}/></Form.Item></div>
- <Form.Item name="results" label="Tests, sample results and observations" rules={[{required:true}]}><Input.TextArea rows={5}/></Form.Item>
+ {d.ordered&&<div className="qc-compare">
+  <div className="qc-side"><h4>Ordered · {d.ordered.poNo}</h4>
+   <dl><dt>Material</dt><dd>{d.ordered.item} <span className="muted">{d.ordered.itemCode}</span></dd>
+   <dt>Size / spec / grade</dt><dd>{d.ordered.spec||'—'}</dd>
+   <dt>Ordered qty</dt><dd>{d.ordered.orderedQty} {d.ordered.uom}</dd>
+   <dt>Received (GRN {d.ordered.grnNo})</dt><dd><b>{d.ordered.receivedQty} {d.ordered.receivedUom}</b></dd>
+   <dt>Vendor</dt><dd>{d.ordered.vendor}</dd>
+   {d.ordered.testCertificate&&<><dt>PO asks</dt><dd><Tag color="blue">MTC with every lot</Tag></dd></>}</dl></div>
+  <div className="qc-side qc-recv"><h4>Received · as checked</h4>
+   <Form.Item name="specMatches" label="Matches the order?"><Segmented options={[{label:'Same as ordered',value:true as any},{label:'Different',value:false as any}]} onChange={(v:any)=>{if(v===true)form.setFieldValue('receivedSpec',d.ordered.spec);}}/></Form.Item>
+   <Form.Item name="receivedSpec" label="Actual size / spec received" tooltip="e.g. RHS 52x52x2.5 mm when 50x50x2 was ordered"><Input maxLength={300} placeholder={d.ordered.spec||'Size × size × thickness'}/></Form.Item>
+   <div className="receiving-fields"><Form.Item name="receivedGrade" label="Grade"><Input maxLength={100} placeholder="e.g. YST 310 / Fe 500D"/></Form.Item>
+   <Form.Item name="heat" label="Heat number"><Input maxLength={100}/></Form.Item><Form.Item name="castNo" label="Cast number"><Input maxLength={100}/></Form.Item><Form.Item name="plateNo" label="Plate number"><Input maxLength={100}/></Form.Item><Form.Item name="batch" label="Batch / lot number"><Input maxLength={100}/></Form.Item></div>
+   <Form.Item name="mtcStatus" label="Material test certificate (MTC)" rules={[{required:true,message:'Select one'}]}><Segmented options={[{label:'Received',value:'received'},{label:'Not received',value:'not_received'}]}/></Form.Item>
+   <Form.Item noStyle shouldUpdate={(a:any,b:any)=>a.mtcStatus!==b.mtcStatus}>{()=>form.getFieldValue('mtcStatus')==='received'&&<Alert type="info" showIcon style={{marginBottom:12}} message="Attach the MTC in “Certificates, sample photos & lab evidence” below (Test certificate button)."/>}</Form.Item>
+  </div></div>}
+ <div className="receiving-fields">{[['sampledQty','Sampled quantity'],['acceptedQty','Accepted quantity'],['rejectedQty','Rejected quantity'],['heldQty','Held quantity']].map(([name,label])=><Form.Item key={name} name={name} label={label} rules={[{required:true}]}><InputNumber min={0} stringMode precision={3}/></Form.Item>)}{!d.ordered&&<><Form.Item name="heat" label="Heat number"><Input maxLength={100}/></Form.Item><Form.Item name="batch" label="Batch / lot number"><Input maxLength={100}/></Form.Item></>}<Form.Item name="certificateNo" label="Mill / cement test certificate"><Input maxLength={100}/></Form.Item><Form.Item name="labReference" label="Lab sample / test reference"><Input maxLength={100}/></Form.Item></div>
+ <Form.Item name="results" label="Remarks · tests, results and observations" rules={[{required:true}]}><Input.TextArea rows={5}/></Form.Item>
  {d.permissions.edit&&<Button type="primary" htmlType="submit" loading={busy}>Save inspection</Button>}</Form><Alert type="info" style={{marginTop:16}} message="Accepted + rejected + held must equal the sampled quantity. Held stock stays unavailable until a new review is approved."/>
  {d.permittedTransitions.length>0&&<Input.TextArea aria-label="QA decision note" placeholder="QA decision note · required for return / reject" value={note} onChange={e=>setNote(e.target.value)} style={{marginTop:16}}/>}</Card>
- <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.qualityinspection" editable={d.permissions.edit} basePath={`${BASE}/${d.id}`} backLabel="Back to inspection" title="Certificates, sample photos & lab evidence"/>
+ <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.qualityinspection" editable={d.permissions.edit} quickButtons={[{label:'MTC / test certificate',type:'test_certificate'},{label:'Lab test report',type:'lab_report'},{label:'Material photo',type:'material_photo',accept:'image/*'}]} basePath={`${BASE}/${d.id}`} backLabel="Back to inspection" title="Certificates, sample photos & lab evidence"/>
  <Card className="card" title="Approval history"><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({children:`${t.stage}: ${t.status} · ${t.decidedBy||'pending'} · ${t.note||''}`})))}/></Card></Space>;
 }

@@ -549,6 +549,13 @@ class QualityInspection(Envelope):
     results = models.TextField(blank=True)
     certificate_no = models.CharField(max_length=100, blank=True)
     lab_reference = models.CharField(max_length=100, blank=True)
+    # Ordered vs received (client 2026-12-29): what actually arrived, checked against the PO line
+    received_spec = models.CharField(max_length=300, blank=True)  # e.g. RHS 52x52x2.5 against ordered 50x50x2
+    received_grade = models.CharField(max_length=100, blank=True)
+    cast_no = models.CharField(max_length=100, blank=True)
+    plate_no = models.CharField(max_length=100, blank=True)
+    mtc_status = models.CharField(max_length=12, blank=True)  # received / not_received
+    spec_matches = models.BooleanField(null=True, blank=True)
 
 
 class StockEvent(models.Model):

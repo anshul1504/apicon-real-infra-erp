@@ -182,7 +182,19 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
                                            source_key=f'grn:{ln.pk}', actor=user)
                 qa = QualityInspection.objects.create(org_id=r.org_id, entity_id=r.entity_id, project_id=r.project_id,
                     site_id=r.site_id, lot=lot, created_by=user, updated_by=user, sampled_qty=base_qty, held_qty=base_qty, spec_snapshot=ln.spec_snapshot, source_kind='grn', source_pool_qty=base_qty)
-                emit('raw_material_qc.pending', f'qc:{qa.pk}', {'id':str(qa.pk), 'lotId':str(lot.pk)})
+                if p.qc_required:
+                    emit('raw_material_qc.pending', f'qc:{qa.pk}', {'id':str(qa.pk), 'lotId':str(lot.pk)})
+                else:  # PO says QC not required: accept the full batch now, keep the QC record for billing / audit
+                    StockEvent.objects.create(lot=lot, condition='quarantine', qty=-base_qty, unit_cost=cost, source_key=f'qc:{qa.pk}:from', actor=user)
+                    StockEvent.objects.create(lot=lot, condition='accepted', qty=base_qty, unit_cost=cost, source_key=f'qc:{qa.pk}:accepted', actor=user)
+                    qa.accepted_qty, qa.held_qty, qa.status = base_qty, Decimal('0'), 'posted'
+                    qa.results = 'QC not required on PO; accepted on GRN posting'
+                    qa.save(update_fields=['accepted_qty', 'held_qty', 'status', 'results'])
+                    audit('raw_material_qc.auto_accepted', qa, actor=user, reason='QC not required on PO')
+                    from .billing_entitlements import record_qa
+                    record_qa(user, qa)
+                    lot.status = 'inspected'
+                    lot.save(update_fields=['status'])
                 if ln.schedule_id and ln.item_id == ln.schedule.line.item_id:
                     pol = ln.schedule.line
                     type(pol).objects.filter(pk=pol.pk).update(received_qty=F('received_qty') + ln.qty)

@@ -177,3 +177,23 @@ def test_grn_straight_from_pending_po_with_material_photos(seeded,client_for):
         'operationId':str(uuid.uuid4()),'file':SimpleUploadedFile('material.png',image.getvalue(),content_type='image/png')},format='multipart')
     assert up.status_code==201,up.data
     assert rt(s,r.data,'submit').status_code==200
+
+
+def test_po_without_qc_goes_straight_to_stock(seeded,client_for):
+    # Client: PO can say QC is not mandatory; GRN posting then accepts the batch without a QC step.
+    from iam.models import RoleAssignment, User
+    p=released(client_for,'noqc')
+    PurchaseOrder.objects.filter(pk=p['id']).update(qc_required=False)
+    r=receipt(client_for,p,dc='DC-NOQC');assert r.status_code==201,r.data
+    u=User.objects.get(username='store.sky');ra=RoleAssignment.objects.filter(user=u).first()
+    RoleAssignment.objects.create(user=u,role_id='STORE_CHECKER',org_id=ra.org_id,entity_id=ra.entity_id,all_projects=True)
+    User.objects.filter(pk=u.pk).update(self_approval_resources=['goods_receipt'])
+    s=client_for('store.sky')
+    assert rt(s,r.data,'submit').status_code==200
+    a=rt(s,r.data,'approve');assert a.status_code==200,a.data
+    qa=QualityInspection.objects.get(lot__receipt_line__receipt_id=r.data['id'])
+    assert qa.status=='posted' and qa.accepted_qty>0
+    lot=qa.lot
+    from django.db.models import Sum
+    assert lot.events.filter(condition='accepted').aggregate(q=Sum('qty'))['q']==qa.accepted_qty
+    assert (lot.events.filter(condition='quarantine').aggregate(q=Sum('qty'))['q'] or 0)==0

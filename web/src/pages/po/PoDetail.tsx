@@ -131,7 +131,7 @@ export default function PoDetail() {
           <Card className="card" title="Terms & quality requirements"><Descriptions size="small" column={{xs:1,sm:1,md:2,lg:2,xl:2,xxl:2}}>
             <Descriptions.Item label="Payment terms">{d.paymentTerms||'As agreed'}</Descriptions.Item><Descriptions.Item label="Delivery terms">{d.deliveryTerms||'Delivered to site'}</Descriptions.Item>
             <Descriptions.Item label="Retention">{d.retentionPct}%</Descriptions.Item><Descriptions.Item label="Inspection">{d.inspectionLabel}</Descriptions.Item>
-            <Descriptions.Item label="Test certificates">{d.testCertificate?'Required with every batch / heat':'Not specified'}</Descriptions.Item><Descriptions.Item label="Warranty">{d.warranty||'—'}</Descriptions.Item>
+            <Descriptions.Item label="QC on receipt">{d.qcRequired===false?<Tag>Not required — straight to stock</Tag>:<Tag color="blue">Mandatory</Tag>}</Descriptions.Item><Descriptions.Item label="Test certificates">{d.testCertificate?'Required with every batch / heat':'Not specified'}</Descriptions.Item><Descriptions.Item label="Warranty">{d.warranty||'—'}</Descriptions.Item>
             <Descriptions.Item label="Liquidated damages" span={2}>{d.ldClause||'—'}</Descriptions.Item>{d.notes&&<Descriptions.Item label="Additional notes" span={2}>{d.notes}</Descriptions.Item>}
           </Descriptions></Card>
         </div></Col>

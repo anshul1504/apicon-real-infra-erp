@@ -47,6 +47,7 @@ class TermsIn(serializers.Serializer):
     ldClause = serializers.CharField(source="ld_clause", max_length=300, required=False, allow_blank=True)
     inspection = serializers.ChoiceField(choices=PurchaseOrder.Inspection.choices, required=False)
     testCertificate = serializers.BooleanField(source="test_certificate", required=False)
+    qcRequired = serializers.BooleanField(source="qc_required", required=False)
     warranty = serializers.CharField(max_length=300, required=False, allow_blank=True)
     notes = serializers.CharField(required=False, allow_blank=True)
 
@@ -114,7 +115,7 @@ def po_row(p, view=None, detail=True):
         "site": {"id": str(p.site_id), "name": p.site.name} if p.site_id else None, "shipTo": p.ship_to, "placeOfSupply": p.place_of_supply,
         "intraState": p.intra_state, "deliveryTerms": p.delivery_terms, "paymentTerms": p.payment_terms,
         "retentionPct": _q(p.retention_pct), "ldClause": p.ld_clause, "inspection": p.inspection,
-        "inspectionLabel": p.get_inspection_display(), "testCertificate": p.test_certificate, "warranty": p.warranty, "notes": p.notes,
+        "inspectionLabel": p.get_inspection_display(), "testCertificate": p.test_certificate, "qcRequired": p.qc_required, "warranty": p.warranty, "notes": p.notes,
         "amendmentReason": p.amendment_reason, "subtotal": _q(p.subtotal), "cgst": _q(p.cgst), "sgst": _q(p.sgst),
         "igst": _q(p.igst), "freight": _q(p.freight),
         "billTo": {"name": e.name, "gstin": e.gstin, "pan": e.pan, "address": e.address, "city": e.city, "state": e.state,

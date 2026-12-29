@@ -23,7 +23,7 @@ from .models import (Award, AwardLine, Commitment, PurchaseOrder, PurchaseOrderD
 S = PurchaseOrder.Status
 EDITABLE = (S.DRAFT, S.RETURNED, S.AMENDING)
 CENT = Decimal("0.01")
-TERMS = ("delivery_terms", "payment_terms", "retention_pct", "ld_clause", "inspection", "test_certificate", "warranty",
+TERMS = ("delivery_terms", "payment_terms", "retention_pct", "ld_clause", "inspection", "test_certificate", "qc_required", "warranty",
          "notes", "ship_to", "place_of_supply", "site", "issuing_entity")
 FK_TERMS = ("site", "issuing_entity")
 

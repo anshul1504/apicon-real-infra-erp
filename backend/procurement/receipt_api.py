@@ -58,7 +58,7 @@ def _who(u):
 
 
 class TransitionIn(serializers.Serializer):
-    action = serializers.ChoiceField(choices=['submit','approve','return','reject','cancel'])
+    action = serializers.ChoiceField(choices=['submit','approve','return','reject','cancel','delete'])
     expectedVersion = serializers.IntegerField(min_value=1)
     note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
 
@@ -88,6 +88,7 @@ def receipt_row(r, authz):
     acts = []
     if r.status in ('draft','returned') and authz.can(r.RESOURCE,'submit',r).allowed: acts += ['submit','cancel']
     if r.status=='in_review' and engine.eligible_task(r,authz.user,authz)[0]: acts += ['approve','return','reject']
+    if r.status in ('draft','returned','in_review','rejected') and authz.roles() & {'SUPER_ADMIN','MANAGEMENT_VIEWER'}: acts += ['delete']
     return {'id':str(r.pk), 'documentNo':r.document_no, 'status':r.status, 'version':r.version, 'entityId':str(r.entity_id),
             'gate':gate_row(r.gate,authz), 'partialReason':r.partial_reason, 'exceptionReason':r.exception_reason,
             'flags':svc.flags(r) if r.status!='posted' else r.flags, 'tolerancePct':q(r.tolerance_pct),

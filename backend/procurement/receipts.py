@@ -97,6 +97,8 @@ def create(user, gate, lines, partial_reason='', exception_reason='', require_ph
         raise DomainError('Attach a challan / vehicle photo to the gate entry first', code='PHOTO_REQUIRED')
     if not lines:
         raise DomainError('Add receipt lines')
+    if not any(awaiting(l) > 0 for l in p.lines.all()):  # one GRN per PO; another only for a short-delivered balance
+        raise DomainError('A GRN already covers this PO. A new GRN is allowed only for a balance that is still pending.', code='GRN_EXISTS', status=409)
     r = GoodsReceipt.objects.create(org_id=g.org_id, entity_id=g.entity_id, project_id=g.project_id, site_id=g.site_id,
                                     gate=g, partial_reason=partial_reason.strip(), exception_reason=exception_reason.strip(),
                                     created_by=user, updated_by=user)
@@ -207,6 +209,20 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
             changed(p, user, 'receipt')
         elif outcome in ('returned','rejected'):
             r.status = outcome
+    elif action == 'delete' and r.status in ('draft','returned','in_review','rejected'):
+        # Client: Hitesh (super admin), management and super admin may delete a GRN not yet posted to stock.
+        from iam.authz import Authz
+        if not Authz(user).roles() & {'SUPER_ADMIN', 'MANAGEMENT_VIEWER'}:
+            raise Forbidden('Only management / super admin can delete a GRN')
+        if not note.strip():
+            raise DomainError('Reason required to delete the GRN', field_errors={'note': ['required']})
+        if r.status == 'in_review':
+            engine.cancel(r)
+        r.status = 'cancelled'
+        g = GateEntry.objects.select_for_update().get(pk=r.gate_id)
+        g.status = 'cancelled'
+        changed(g, user, 'cancel', note)
+        audit('goods_receipt.deleted', r, actor=user, reason=note)
     elif action == 'cancel' and r.status in ('draft','returned'):
         require(authz, r, 'submit')
         if not note.strip():

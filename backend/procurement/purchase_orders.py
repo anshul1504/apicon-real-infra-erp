@@ -142,7 +142,6 @@ def _amend_lines(po, lines):
             PurchaseOrderSchedule.objects.create(line=ln, due_date=s["due_date"], qty=s["qty"])
 
 
-@transaction.atomic
 def _demand_site(award):
     """Site the demand came from (indent, else MR), when it is one site; keeps the arrival in that site's store."""
     from .models import IndentLine
@@ -153,6 +152,7 @@ def _demand_site(award):
     return sites.pop() if len(sites) == 1 else None
 
 
+@transaction.atomic
 def create(user, *, award, vendor, lines, **terms):
     a = Award.objects.select_for_update().get(pk=award.pk)
     if a.status != Award.Status.APPROVED:

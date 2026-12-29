@@ -2980,3 +2980,25 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .po-accept { max-width: 900px; margin: 12px auto; padding: 14px 16px; background: #fff; border: 1px solid #E9EDF5; border-radius: 10px; display: grid; gap: 10px; }
 .po-accept > .ant-btn { justify-self: start; }
 @media print { .po-accept { display: none; } }
+
+/* Header scientific calculator */
+.calc { width: 312px; padding: 10px; outline: none; font-family: Poppins, sans-serif; }
+.calc-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.calc-screen { background: #F3F4F6; border: 1px solid #E9EDF5; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; text-align: right; min-height: 64px; }
+.calc-expr { font-size: 13px; color: #4D5765; word-break: break-all; min-height: 20px; }
+.calc-res { font-size: 22px; font-weight: 600; color: #0E121D; word-break: break-all; }
+.calc-res.err { font-size: 14px; color: #DC3545; font-weight: 500; }
+.calc-keys { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.calc-key { height: 36px; border: 1px solid #E9EDF5; border-radius: 8px; background: #fff; color: #0E121D; font: 500 13px Poppins, sans-serif; cursor: pointer; }
+.calc-key:hover { border-color: #465AA3; color: #465AA3; }
+.calc-key.n { background: #F8F9FC; font-size: 15px; }
+.calc-key.op { color: #465AA3; font-size: 17px; }
+.calc-key.clr { color: #DC3545; }
+.calc-key.eq { background: #465AA3; border-color: #465AA3; color: #fff; font-size: 17px; }
+.calc-key.eq:hover { background: #3a4d8f; color: #fff; }
+.calc-key.wide { grid-column: span 2; }
+.calc-hist { margin-top: 8px; border-top: 1px solid #E9EDF5; padding-top: 6px; display: grid; gap: 2px; }
+.calc-hist button { display: flex; justify-content: space-between; gap: 8px; border: 0; background: none; padding: 3px 4px; border-radius: 6px; font: 12px Poppins, sans-serif; color: #4D5765; cursor: pointer; text-align: left; }
+.calc-hist button:hover { background: #F3F4F6; }
+.calc-hist span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calc-hist b { color: #0E121D; font-weight: 600; }

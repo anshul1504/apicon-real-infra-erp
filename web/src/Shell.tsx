@@ -1,4 +1,5 @@
 import ReportIssue from "./components/ReportIssue";
+import Calculator from "./components/Calculator";
 import NotificationCenter from "./components/NotificationCenter";
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Drawer, Dropdown, Grid, Result, Tooltip } from "antd";
@@ -105,6 +106,7 @@ export default function Shell({ children }: { children: ReactNode }) {
               <Button type="primary" icon={<PlusOutlined />}>Create</Button>
             </Dropdown>
           )}
+          {me && !isPortalOnly(me.modules) && <Calculator />}
           <NotificationCenter />
           {me && !(me.modules ?? []).every((m: string) => m === "portal") && <ReportIssue />}
           {screens.md && <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: [

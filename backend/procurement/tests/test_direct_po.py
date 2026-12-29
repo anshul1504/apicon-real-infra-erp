@@ -53,8 +53,9 @@ def test_po_issued_from_chosen_company(seeded, client_for):
     assert r.data["placeOfSupply"] == "Madhya Pradesh"
     po = PurchaseOrder.objects.get(pk=r.data["id"])
     assert po.entity_id == p.entity_id  # project's books / access unchanged
-    v2 = ap.get(f"/api/v1/purchase-orders/{po.pk}").data["version"]
-    s = ap.post(f"/api/v1/purchase-orders/{po.pk}/transitions", {"action": "submit", "expectedVersion": v2}, format="json")
+    b = client_for("buyer")
+    v2 = b.get(f"/api/v1/purchase-orders/{po.pk}").data["version"]
+    s = b.post(f"/api/v1/purchase-orders/{po.pk}/transitions", {"action": "submit", "expectedVersion": v2}, format="json")
     assert s.status_code == 200 and "/APJV/" in s.data["documentNo"]
     stranger = LegalEntity.objects.create(org=Organisation.objects.create(name="Other Co"), code="OTH", name="Other")
     body["issuingEntityId"] = str(stranger.pk)

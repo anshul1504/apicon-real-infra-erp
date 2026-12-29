@@ -18,7 +18,7 @@ import { poColor } from "./PoList";
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Signatory approval" }, { key: "released", label: "Released" }, { key: "closed", label: "Delivered" }];
 type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment" | "close" | "short_close" | "reactivate";
-const TITLES: Record<string, string> = { close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "Record dispatch to vendor", discard_amendment: "Discard amendment", reactivate: "Reactivate PO" };
+const TITLES: Record<string, string> = { close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "PO sent manually", discard_amendment: "Discard amendment", reactivate: "Reactivate PO" };
 
 export default function PoDetail() {
   const { id } = useParams();
@@ -48,7 +48,7 @@ export default function PoDetail() {
   };
   const onOk = async (v: any) => {
     if (dlg === "dispatch") {
-      try { await api(`/purchase-orders/${id}/dispatch`, { method: "POST", body: { via: v.via, to: v.to || "", note: v.note || "" } }); message.success("Dispatch recorded"); setDlg(null); form.resetFields(); refresh(); }
+      try { await api(`/purchase-orders/${id}/dispatch`, { method: "POST", body: { via: v.via, to: v.to || "", note: v.note || "" } }); message.success("Recorded"); setDlg(null); form.resetFields(); refresh(); }
       catch (e) { message.error(errorText(e)); }
     } else run(dlg!, v.note || "");
   };
@@ -72,7 +72,7 @@ export default function PoDetail() {
           {can("return") && <Button onClick={() => setDlg("return")}>Return</Button>}
           {can("reject") && <Button danger onClick={() => setDlg("reject")}>Reject</Button>}
           {(can("dispatch") || can("share")) && <Button type={d.dispatches.length ? "default" : "primary"} icon={<SendOutlined />} onClick={() => setShare(true)}>Send to vendor</Button>}
-          {can("dispatch") && <Button onClick={() => setDlg("dispatch")}>Record dispatch</Button>}
+          {can("dispatch") && <Button onClick={() => setDlg("dispatch")}>PO sent manually</Button>}
           {can("close") && <Button onClick={() => setDlg('close')}>Close delivered PO</Button>}
           {can("short_close") && <Button onClick={() => setDlg('short_close')}>Short-close</Button>}
           {can("amend") && <Button onClick={() => setDlg("amend")}>Amend</Button>}
@@ -150,8 +150,8 @@ export default function PoDetail() {
               {d.revisions.length === 0 ? <span className="muted">Not released yet</span> : (
                 <Timeline items={d.revisions.map((r: any) => ({ color: "green", children: <><b>Rev {r.revision}</b> · {inr(r.total, 0)}<div className="muted">{dayjs(r.releasedAt).format("DD MMM YYYY, h:mm A")} · {r.releasedBy}</div>{r.reason && <i>“{r.reason}”</i>}</> }))} />)}
             </Card>
-            <Card className="card" title="Dispatch record">
-              {d.dispatches.length === 0 ? <span className="muted">Not dispatched yet</span> : (
+            <Card className="card" title="PO sent to vendor">
+              {d.dispatches.length === 0 ? <span className="muted">Not sent yet</span> : (
                 <Descriptions size="small" column={1}>{d.dispatches.map((x: any, i: number) => <Descriptions.Item key={i} label={`Rev ${x.revision} · ${x.via}`}>{x.to || "—"} · {dayjs(x.at).format("DD MMM, h:mm A")} · {x.by}{x.note && <div><i>{x.note}</i></div>}</Descriptions.Item>)}</Descriptions>)}
               {d.acknowledgedAt && <Alert style={{ marginTop: 12 }} type="success" showIcon message={`Accepted by ${d.acknowledgedBy || "vendor (PO link)"} on ${dayjs(d.acknowledgedAt).format("DD MMM YYYY, h:mm A")}`} description={d.vendorRemark ? `Vendor remark: ${d.vendorRemark}` : undefined} />}
             </Card>

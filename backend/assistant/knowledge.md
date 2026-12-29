@@ -228,7 +228,7 @@ Approval: Submit for signature → the authorised signatory (procurement approve
 atomically draws the quantity from the award, reserves the order value in the project commitment ledger and stores an
 immutable revision snapshot. If another PO already took the same awarded quantity, release is refused (no overcommit).
 Released PO: the vendor sees it under "My purchase orders" on the vendor portal and clicks "Acknowledge PO" (each new
-revision needs a fresh acknowledgement). The buyer records how the signed copy was sent ("Record dispatch": email,
+revision needs a fresh acknowledgement). The buyer records how the signed copy was sent ("PO sent manually": email,
 courier, by hand, portal). "Print / PDF" opens a formal A4 purchase order (amount in words, GST split, delivery schedule,
 terms, signature block) — use the browser's Save as PDF.
 Amendments: on a released PO click Amend → change quantities, schedule or terms with a reason → submit → signatory signs →

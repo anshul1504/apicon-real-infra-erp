@@ -153,7 +153,7 @@ export default function AwardWorkspace() {
         const awarded = ln.offers.reduce((s: number, o: any) => s + (picks[o.quoteLineId]?.qty || 0), 0);
         const pct = Math.min(100, ((awarded + Number(ln.ordered || 0)) / Number(ln.qty)) * 100);
         return (
-          <Card key={ln.id} className="card aw-line" title={<div className="aw-lh"><span className="no">{ln.lineNo}</span><div className="vd-name"><b>{ln.item.name}</b><small>{ln.item.code}{ln.spec && ` · ${ln.spec}`} · {ln.offers.filter((o: any) => o.altIndex == null).length} of {ln.asked} vendor(s) quoted</small></div></div>}
+          <Card key={ln.id} className="card aw-line" title={<div className="aw-lh"><span className="no">{ln.lineNo}</span><div className="vd-name"><b>{ln.item.name}</b>{ln.spec && <span className="aw-size">Size / spec: {ln.spec}</span>}<small>{ln.item.code} · {ln.offers.filter((o: any) => o.altIndex == null).length} of {ln.asked} vendor(s) quoted</small></div></div>}
             extra={<div className="aw-meter"><span><b>{num(awarded)}</b> / {num(open_(ln))} {ln.uom} awarded{Number(ln.ordered) > 0 && <small className="muted"> · {num(ln.ordered)} already ordered via vendor PO</small>}</span><Progress percent={pct} showInfo={false} size="small" status={awarded > open_(ln) ? "exception" : pct === 100 ? "success" : "active"} /></div>}>
             {ln.missing.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`Not quoted by: ${ln.missing.join(", ")}`} />}
             {ln.offers.length === 0 ? <Empty description="No offers in the opening set" /> : (

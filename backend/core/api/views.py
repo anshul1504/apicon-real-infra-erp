@@ -31,6 +31,20 @@ def contexts(request):
     return Response({"items": Authz(request.user).contexts()})
 
 
+def _award_title(doc):
+    """Award in Approvals: vendor + each item with its size / spec, so the approver sees what is ordered."""
+    if doc._meta.label_lower != "procurement.award":
+        return ""
+    try:
+        rows = list(doc.lines.select_related("vendor", "rfq_line__item", "rfq_line__uom"))
+        vendors = ", ".join(sorted({r.vendor.legal_name for r in rows}))
+        items = "; ".join(f"{r.rfq_line.item.name}{f' ({r.rfq_line.spec})' if r.rfq_line.spec else ''} — {r.qty.normalize():f} {r.rfq_line.uom.code}"
+                          for r in rows)
+        return f"{vendors} · {items}"[:400]
+    except Exception:
+        return ""
+
+
 @extend_schema(responses=serializers.ListField())
 @api_view(["GET"])
 def my_approvals(request):
@@ -79,7 +93,7 @@ def approval_item(task, doc):
         "taskId": str(task.pk), "stage": task.stage_name, "dueAt": task.due_at,
         "resource": task.instance.resource, "recordId": str(doc.pk), "documentNo": doc.document_no,
         "link": engine.record_link(task.instance.resource, doc.pk),
-        "title": getattr(doc, "legal_name", "") or getattr(doc, "purpose", ""),
+        "title": _award_title(doc) or getattr(doc, "legal_name", "") or getattr(doc, "purpose", ""),
         "status": doc.status, "version": doc.version, "projectId": str(doc.project_id or ""),
         "projectIds": sorted({str(p) for p in (doc.project_id, getattr(doc, 'destination_project_id', None), getattr(doc, 'origin_project_id', None)) if p}),
         "submittedBy": task.instance.submitted_by.get_full_name() or task.instance.submitted_by.username,

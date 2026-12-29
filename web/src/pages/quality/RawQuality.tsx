@@ -20,40 +20,66 @@ export function QualityList(){
  ]}/><Card className="card" title="Inspection register"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={q.data?.items} scroll={{x:800}} columns={[
  {title:'Inspection / lot',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo||x.lotNo}</Link>},{title:'Material',dataIndex:'item'},{title:'Batch / heat',render:(_,x:any)=>`${x.batch} / ${x.heat||'—'}`},{title:'Sampled',dataIndex:'sampledQty'},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{x.status.replace(/_/g,' ')}</Tag>},{title:'Available to issue',render:(_,x:any)=><b>{x.balances.accepted} {x.uom}</b>}]} /></Card></>;
 }
+const RESULT=[{value:'accept',label:'Accept',hint:'Material OK · goes to stock',cls:'ok'},{value:'reject',label:'Reject',hint:'Return to vendor',cls:'bad'},{value:'hold',label:'Hold',hint:'Keep aside · review later',cls:'wait'}];
+function ResultPick({value,onChange,qty,disabled}:{value?:string;onChange?:(v:string)=>void;qty:string;disabled?:boolean}){
+ return <div className="qcx-result">{RESULT.map(r=><button type="button" key={r.value} disabled={disabled} className={`qcx-tile ${r.cls}${value===r.value?' on':''}`} onClick={()=>onChange?.(r.value)}><b>{r.label}</b><span>{r.hint}</span><em>{qty}</em></button>)}</div>;
+}
 export function QualityDetail(){
  const {id}=useParams();const nav=useNavigate();const qc=useQueryClient();const {message}=App.useApp();const [form]=Form.useForm();const [error,setError]=useState('');const [note,setNote]=useState('');const [busy,setBusy]=useState(false);const [loaded,setLoaded]=useState<number>();
  const q=useQuery({queryKey:['qc',id],queryFn:()=>api(`/raw-material-qc/${id}`)});const d=q.data;
- useEffect(()=>{if(d&&loaded===undefined){form.setFieldsValue({...d,decision:d.decision==='split'?undefined:d.decision});setLoaded(d.version);}},[d,loaded,form]);
- const run=async(a:string)=>{setBusy(true);try{if(a==='review_hold'){const r=await api(`/raw-material-qc/${id}/review-hold`,{method:'POST',idempotencyKey:newKey(),body:{expectedVersion:d.version}});setLoaded(undefined);nav(`${BASE}/${r.id}`);}else{let ver=d.version;if(a==='submit'&&d.permissions.edit){let v:any;try{v=await form.validateFields();}catch{setError('Fill the required fields (QC result, MTC) first');return;}const saved=await api(`/raw-material-qc/${id}`,{method:'PATCH',body:{...v,expectedVersion:loaded??d.version}});ver=saved.version;setLoaded(saved.version);}await api(`/raw-material-qc/${id}/transitions`,{method:'POST',body:{action:a,expectedVersion:ver,note}});}qc.invalidateQueries();message.success('Inspection updated');}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ const init=(x:any)=>({...x,decision:x.decision==='split'?undefined:x.decision});
+ useEffect(()=>{if(d&&loaded===undefined){form.setFieldsValue(init(d));setLoaded(d.version);}},[d,loaded,form]);
+ const save=async()=>{const v=await form.validateFields();const saved=await api(`/raw-material-qc/${id}`,{method:'PATCH',body:{...v,expectedVersion:loaded??d.version}});setLoaded(saved.version);form.setFieldsValue(init(saved));return saved;};
+ const act=async(a:string)=>{setBusy(true);setError('');try{
+  if(a==='save'){await save();message.success('QC saved');}
+  else if(a==='review_hold'){const r=await api(`/raw-material-qc/${id}/review-hold`,{method:'POST',idempotencyKey:newKey(),body:{expectedVersion:d.version}});setLoaded(undefined);nav(`${BASE}/${r.id}`);}
+  else{let ver=d.version;if(a==='submit'&&d.permissions.edit)ver=(await save()).version;await api(`/raw-material-qc/${id}/transitions`,{method:'POST',body:{action:a,expectedVersion:ver,note}});message.success(a==='submit'?'QC submitted for approval':'QC updated');}
+  qc.invalidateQueries();}catch(e:any){setError(e?.errorFields?'Pick the QC result and MTC status first':errorText(e));}finally{setBusy(false);}};
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
- return <Space direction="vertical" className="receiving-workspace" size="middle"><PageHeader title={<>{d.documentNo||'Pending inspection'} <Tag>{d.status.replace(/_/g,' ')}</Tag></>} sub={`${d.item} · ${d.lotNo} · batch ${d.batch} · heat ${d.heat||'—'}`} crumbs={[{label:'Raw material QC',to:BASE},{label:d.documentNo||d.lotNo}]} actions={<Space wrap>{d.permissions.edit&&<Button onClick={()=>nav(`/procurement/third-party-inspection/new?qc=${d.id}`)}>Submit for third-party inspection</Button>}{d.permittedTransitions.map((a:string)=><Button loading={busy} key={a} type={['submit','approve'].includes(a)?'primary':'default'} onClick={()=>run(a)}>{a==='approve'?'Approve disposition':a==='submit'?'Save & submit QC':a.replace(/_/g,' ')}</Button>)}</Space>}/>
- <Card className="card doc-top"><DocSteps steps={[{key:'draft',label:'Sample & tests'},{key:'in_review',label:'QA lead'},{key:'posted',label:'Disposition posted'}]} status={d.status}/><div className="doc-stats">{Object.entries(d.balances).map(([k,v])=><div key={k}><span>{k==='accepted'?'Available to issue':k}</span><b>{String(v)} {d.uom}</b></div>)}</div></Card>
- {(d.tpi??[]).length>0&&<Alert type={d.tpi.some((t:any)=>t.status==='closed'&&t.result==='pass')?'success':'info'} showIcon message="Third-party inspection" description={d.tpi.map((t:any)=><div key={t.id}><Link to={`/procurement/third-party-inspection/${t.id}`}>{t.documentNo}</Link> · {t.agency||'agency'} · {t.status==='closed'?`report ${t.reportNo}: ${t.result.toUpperCase()}`:t.status==='sent'?'with agency':'draft'}</div>)}/>}
- {d.labTestRequired&&<Alert type="warning" showIcon message="PO requires a third-party lab test" description="Enter the lab sample / test reference and attach the lab test report below before submitting this QC."/>}
- {error&&<Alert type="error" message={error} closable onClose={()=>setError('')}/>}
- <Card className="card" title="Frozen receipt specification"><p><b>{d.specVersion}</b></p><p>{d.specSnapshot||'No additional specification on PO'}</p>{d.sourceReceiptId&&<Link to={`/procurement/grn/${d.sourceReceiptId}`}>Source GRN</Link>}</Card>
- <Card className="card" title="Sample results & disposition"><Form form={form} layout="vertical" disabled={!d.permissions.edit} onFinish={async v=>{setBusy(true);try{const saved=await api(`/raw-material-qc/${id}`,{method:'PATCH',body:{...v,expectedVersion:loaded}});setLoaded(saved.version);form.setFieldsValue({...saved,decision:saved.decision==='split'?undefined:saved.decision});qc.invalidateQueries();message.success('Inspection saved');}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>
- {d.ordered&&<div className="qc-compare">
-  <div className="qc-side"><h4>Ordered · {d.ordered.poNo}</h4>
-   <dl><dt>Material</dt><dd>{d.ordered.item} <span className="muted">{d.ordered.itemCode}</span></dd>
-   <dt>Size / spec / grade</dt><dd>{d.ordered.spec||'—'}</dd>
-   <dt>Ordered qty</dt><dd>{d.ordered.orderedQty} {d.ordered.uom}</dd>
-   <dt>Received (GRN {d.ordered.grnNo})</dt><dd><b>{d.ordered.receivedQty} {d.ordered.receivedUom}</b></dd>
-   <dt>Vendor</dt><dd>{d.ordered.vendor}</dd>
-   {d.ordered.testCertificate&&<><dt>PO asks</dt><dd><Tag color="blue">MTC with every lot</Tag></dd></>}</dl></div>
-  <div className="qc-side qc-recv"><h4>Received · as checked</h4>
-   <Form.Item name="specMatches" label="Matches the order?"><Segmented options={[{label:'Same as ordered',value:true as any},{label:'Different',value:false as any}]} onChange={(v:any)=>{if(v===true)form.setFieldValue('receivedSpec',d.ordered.spec);}}/></Form.Item>
-   <Form.Item name="receivedSpec" label="Actual size / spec received" tooltip="e.g. RHS 52x52x2.5 mm when 50x50x2 was ordered"><Input maxLength={300} placeholder={d.ordered.spec||'Size × size × thickness'}/></Form.Item>
-   <div className="receiving-fields"><Form.Item name="receivedGrade" label="Grade"><Input maxLength={100} placeholder="e.g. YST 310 / Fe 500D"/></Form.Item>
-   <Form.Item name="heat" label="Heat number"><Input maxLength={100}/></Form.Item><Form.Item name="castNo" label="Cast number"><Input maxLength={100}/></Form.Item><Form.Item name="plateNo" label="Plate number"><Input maxLength={100}/></Form.Item><Form.Item name="batch" label="Batch / lot number"><Input maxLength={100}/></Form.Item></div>
-   <Form.Item name="mtcStatus" label="Material test certificate (MTC)" rules={[{required:true,message:'Select one'}]}><Segmented options={[{label:'Received',value:'received'},{label:'Not received',value:'not_received'}]}/></Form.Item>
-   <Form.Item noStyle shouldUpdate={(a:any,b:any)=>a.mtcStatus!==b.mtcStatus}>{()=>form.getFieldValue('mtcStatus')==='received'&&<Alert type="info" showIcon style={{marginBottom:12}} message="Attach the MTC in “Certificates, sample photos & lab evidence” below (Test certificate button)."/>}</Form.Item>
-  </div></div>}
- {!d.ordered&&<div className="receiving-fields"><Form.Item name="heat" label="Heat number"><Input maxLength={100}/></Form.Item><Form.Item name="batch" label="Batch / lot number"><Input maxLength={100}/></Form.Item></div>}
- <Form.Item name="decision" label="QC result" rules={[{required:true,message:'Select the result'}]}><Segmented options={[{label:'Accept',value:'accept'},{label:'Reject',value:'reject'},{label:'Hold',value:'hold'}]}/></Form.Item>
- <Form.Item name="results" label="Remarks (optional)"><Input.TextArea rows={3}/></Form.Item>
- {d.permissions.edit&&<Button type="primary" htmlType="submit" loading={busy}>Save inspection</Button>}</Form><Alert type="info" style={{marginTop:16}} message="Result applies to the full received quantity. Held stock stays unavailable until reviewed again."/>
- {d.permittedTransitions.length>0&&<Input.TextArea aria-label="QA decision note" placeholder="QA decision note · required for return / reject" value={note} onChange={e=>setNote(e.target.value)} style={{marginTop:16}}/>}</Card>
- <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.qualityinspection" editable={d.permissions.edit} quickButtons={[{label:'MTC / test certificate',type:'test_certificate'},{label:'Lab test report',type:'lab_report'},{label:'Material photo',type:'material_photo',accept:'image/*'}]} basePath={`${BASE}/${d.id}`} backLabel="Back to inspection" title="Certificates, sample photos & lab evidence"/>
- <Card className="card" title="Approval history"><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({children:`${t.stage}: ${t.status} · ${t.decidedBy||'pending'} · ${t.note||''}`})))}/></Card></Space>;
+ const o=d.ordered;const edit=d.permissions.edit;const qty=`${o?.receivedQty??d.sampledQty} ${o?.receivedUom??d.uom}`;
+ const lab=(d.tpi??[]).find((t:any)=>t.status==='closed');
+ const row=(label:string,ordered:any,field?:string,ph?:string)=><tr><th>{label}</th><td>{ordered||'—'}</td><td>{field?<Form.Item name={field} noStyle><Input size="small" maxLength={field==='receivedSpec'?300:100} placeholder={ph}/></Form.Item>:null}</td></tr>;
+ return <div className="qcx">
+  <div className="qcx-head">
+   <div><div className="qcx-crumb"><Link to={BASE}>Raw material QC</Link> / {d.documentNo||d.lotNo}</div>
+    <h2>{d.item} <Tag color={d.status==='posted'?'green':d.status==='in_review'?'gold':'blue'}>{d.status==='in_review'?'Awaiting approval':d.status==='posted'?'Done':d.status==='returned'?'Returned':'To inspect'}</Tag></h2>
+    <div className="qcx-chips">{o&&<><span>{o.poNo}</span><span>{o.vendor}</span><span>GRN {o.grnNo}</span></>}<span>{qty}</span>{d.batch&&<span>Batch {d.batch}</span>}</div></div>
+   <Space wrap>{edit&&<Button onClick={()=>nav(`/procurement/third-party-inspection/new?qc=${d.id}`)}>Third-party inspection</Button>}{d.sourceReceiptId&&<Button onClick={()=>nav(`/procurement/grn/${d.sourceReceiptId}`)}>Open GRN</Button>}</Space>
+  </div>
+  <DocSteps steps={[{key:'draft',label:'Inspect'},{key:'in_review',label:'QA approval'},{key:'posted',label:'Stock updated'}]} status={d.status}/>
+  {error&&<Alert type="error" showIcon message={error} closable onClose={()=>setError('')}/>}
+  {d.labTestRequired&&!lab&&<Alert type="warning" showIcon message="PO needs a third-party lab test" description="Upload the lab report below, or send this material for third-party inspection."/>}
+  {(d.tpi??[]).map((t:any)=><Alert key={t.id} type={t.status==='closed'&&t.result==='pass'?'success':'info'} showIcon message={<><Link to={`/procurement/third-party-inspection/${t.id}`}>{t.documentNo}</Link> · {t.agency||'Agency'} · {t.status==='closed'?`Report ${t.reportNo}: ${t.result.toUpperCase()}`:t.status==='sent'?'With agency':'Draft'}</>}/>)}
+  <Form form={form} layout="vertical" disabled={!edit}>
+   <section className="qcx-card"><h3><i>1</i>Ordered vs received</h3>
+    {o?<><div className="qcx-match"><span>Material matches the order?</span><Form.Item name="specMatches" noStyle><Segmented options={[{label:'Same',value:true as any},{label:'Different',value:false as any}]} onChange={(v:any)=>{if(v===true)form.setFieldValue('receivedSpec',o.spec);}}/></Form.Item></div>
+     <table className="qcx-table"><thead><tr><th/><th>Ordered (PO)</th><th>Received (checked)</th></tr></thead><tbody>
+      {row('Size / spec',o.spec,'receivedSpec','e.g. RHS 52x52x2.5')}
+      {row('Grade','', 'receivedGrade','e.g. Fe 500D')}
+      {row('Quantity',`${o.orderedQty} ${o.uom}`)}
+      <tr><th/><td/><td className="muted">Received {qty} (GRN)</td></tr>
+      {row('Heat no.','','heat')}{row('Cast no.','','castNo')}{row('Plate no.','','plateNo')}{row('Batch / lot','','batch')}
+     </tbody></table></>
+    :<div className="receiving-fields"><Form.Item name="heat" label="Heat no."><Input maxLength={100}/></Form.Item><Form.Item name="batch" label="Batch / lot"><Input maxLength={100}/></Form.Item></div>}
+   </section>
+   <section className="qcx-card"><h3><i>2</i>Test certificate (MTC)</h3>
+    <Form.Item name="mtcStatus" rules={[{required:true,message:'Select MTC status'}]} style={{marginBottom:8}}><Segmented size="large" options={[{label:'MTC received',value:'received'},{label:'Not received',value:'not_received'}]}/></Form.Item>
+    <Form.Item noStyle shouldUpdate={(a:any,b:any)=>a.mtcStatus!==b.mtcStatus}>{()=>form.getFieldValue('mtcStatus')==='received'&&<div className="muted" style={{fontSize:12}}>Upload the MTC in step 4 (required before submit).</div>}</Form.Item>
+   </section>
+   <section className="qcx-card"><h3><i>3</i>QC result</h3>
+    <Form.Item name="decision" rules={[{required:true,message:'Pick a result'}]} style={{marginBottom:10}}><ResultPick qty={qty} disabled={!edit}/></Form.Item>
+    <Form.Item name="results" style={{marginBottom:0}}><Input.TextArea rows={2} placeholder="Remarks (optional)"/></Form.Item>
+   </section>
+  </Form>
+  <section className="qcx-card qcx-files"><h3><i>4</i>Photos & certificates</h3>
+   <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.qualityinspection" editable={edit} quickButtons={[{label:'MTC / test certificate',type:'test_certificate'},{label:'Lab report',type:'lab_report'},{label:'Material photo',type:'material_photo',accept:'image/*'}]} basePath={`${BASE}/${d.id}`} backLabel="Back to QC" title=""/>
+  </section>
+  {d.approvals?.some((a:any)=>a.tasks?.length)&&<section className="qcx-card"><h3>Approval history</h3><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({color:t.status==='approved'?'green':t.status==='pending'?'gray':'red',children:`${t.stage}: ${t.status}${t.decidedBy?` · ${t.decidedBy}`:''}${t.note?` · ${t.note}`:''}`})))}/></section>}
+  <div className="qcx-bar">
+   <div className="qcx-bal">{Object.entries(d.balances).filter(([,v])=>Number(v)>0).map(([k,v])=><span key={k}>{k==='accepted'?'In stock':k} <b>{String(v)} {d.uom}</b></span>)}</div>
+   {d.permittedTransitions.some((a:string)=>a!=='submit')&&<Input size="middle" placeholder="Note (needed for return / reject)" value={note} onChange={e=>setNote(e.target.value)} style={{maxWidth:280}}/>}
+   <Space wrap>{edit&&<Button loading={busy} onClick={()=>act('save')}>Save</Button>}
+    {d.permittedTransitions.map((a:string)=><Button key={a} loading={busy} danger={a==='reject'} type={['submit','approve'].includes(a)?'primary':'default'} onClick={()=>act(a)}>{({submit:'Submit QC',approve:'Approve',return:'Send back',reject:'Reject',review_hold:'Review held stock'} as any)[a]||a}</Button>)}</Space>
+  </div>
+ </div>;
 }

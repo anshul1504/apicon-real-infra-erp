@@ -414,7 +414,7 @@ class PortalRfqViewSet(viewsets.GenericViewSet):
                "inviteStatus": invite.status, "myRevisions": len(mine)}
         if detail:
             row.update({"deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
-                        "lines": [line_row(l) | {"indentNo": ""} for l in svc.invite_lines(invite)],
+                        "lines": [line_row(l) | {"indentNo": "", "lineNo": n} for n, l in enumerate(svc.invite_lines(invite), start=1)],
                         "myQuotes": [quote_row(q, r, with_rates=True) for q in mine]})
         return row
 
@@ -537,9 +537,10 @@ def public_quote(request, token):
         "buyer": getattr(r.entity, "name", "Apicon Real Infra"), "vendor": {"name": v.legal_name, "city": v.city, "eligible": v.award_eligible},
         "rfq": {"documentNo": r.document_no, "title": r.title, "status": r.status, "revision": r.revision, "bidDeadline": r.bid_deadline.isoformat(),
                 "project": r.project.name, "deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
-                "lines": [{"id": str(l.pk), "lineNo": l.line_no, "item": l.item.name, "code": l.item.code, "uom": l.uom.code,
+                "lines": [{"id": str(l.pk), "lineNo": n, "item": l.item.name, "code": l.item.code, "uom": l.uom.code,
                            "qty": _q(l.qty), "spec": l.spec, **split_grade(l.spec),
-                           "isMachine": bool(MACHINE_RE.search(f"{l.item.name} {l.spec}"))} for l in svc.invite_lines(inv)]},
+                           "isMachine": bool(MACHINE_RE.search(f"{l.item.name} {l.spec}"))}
+                          for n, l in enumerate(svc.invite_lines(inv), start=1)]},  # vendor sees its own 1..n, not RFQ line nos
         "inviteStatus": inv.status, "accepting": accepting and v.award_eligible, "late": late,
         "contactName": next((c.name for c in v.contacts.all() if c.name), ""),  # pre-fills "Your name"
         "myQuotes": [quote_row(q, r, with_rates=True) | {"submittedName": q.submitted_name} for q in mine],

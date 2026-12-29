@@ -72,6 +72,6 @@ export function AwardRedirect() {
   const { awardId } = useParams();
   const nav = useNavigate();
   const q = useQuery({ queryKey: ["award", awardId], queryFn: () => api<any>(`/awards/${awardId}`) });
-  useEffect(() => { if (q.data) nav(`/procurement/rfqs/${q.data.rfq.id}/award`, { replace: true }); }, [q.data, nav]);
+  useEffect(() => { if (q.data) nav(`/procurement/rfqs/${q.data.rfq.id}/award${q.data.vendorPick ? `?award=${awardId}` : ""}`, { replace: true }); }, [q.data, nav]);
   return q.isError ? <Alert type="error" showIcon message={errorText(q.error)} /> : <Card loading />;
 }

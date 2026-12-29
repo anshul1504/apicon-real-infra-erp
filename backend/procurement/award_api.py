@@ -58,7 +58,7 @@ def award_row(a, view):
         v["total"] += float(l.landed)
         v["lines"] += 1
     return {"id": str(a.pk), "documentNo": a.document_no, "status": a.status, "version": a.version, "total": _q(a.total),
-            "justification": a.justification, "rfq": {"id": str(a.rfq_id), "documentNo": a.rfq.document_no, "title": a.rfq.title},
+            "justification": a.justification, "vendorPick": a.vendor_pick, "rfq": {"id": str(a.rfq_id), "documentNo": a.rfq.document_no, "title": a.rfq.title},
             "project": {"id": str(a.project_id), "code": a.project.code, "name": a.project.name},
             "createdBy": a.created_by.get_full_name() or a.created_by.username, "createdAt": a.created_at.isoformat(),
             "lines": lines, "vendors": list(vendors.values()),
@@ -153,7 +153,8 @@ class RfqComparison(ScopedViewSetMixin, viewsets.GenericViewSet):
         if rfq_svc.sealed(r):
             raise Forbidden("Bids are sealed until authorised opening", code="SEALED_UNTIL_DEADLINE")
         cmp = svc.comparison(r)
-        a0 = svc.live_award(r)
+        pick = request.query_params.get("award")
+        a0 = (r.awards.filter(pk=pick, vendor_pick=True).first() if pick and len(pick) == 36 else None) or svc.live_award(r)
         held = svc.taken(r, exclude=a0)  # already ordered through 'Create PO' from a vendor's bid
         lines = [{"id": str(ln.pk), "ordered": _q(held.get(ln.pk, Decimal("0"))), "lineNo": ln.line_no, "item": {"code": ln.item.code, "name": ln.item.name}, "uom": ln.uom.code,
                   "qty": _q(ln.qty), "spec": ln.spec, "offers": [offer_row(o) for o in e["offers"]],
@@ -175,7 +176,10 @@ class RfqComparison(ScopedViewSetMixin, viewsets.GenericViewSet):
         asked = {inv.vendor_id: (len(inv.lines.all()) or len(lines)) for inv in r.invites.all()}
         vendors = sorted(({**v, "asked": asked.get(k, len(lines)), "landed": _q(svc.money(v["landed"]))} for k, v in summary.items()),
                          key=lambda v: (-v["l1"], -v["quoted"], Decimal(v["landed"])))
-        a = svc.live_award(r)
+        a = a0
+        if a and a.vendor_pick:  # viewing one vendor's 'Create PO' award: only its items
+            mine = set(a.lines.values_list("rfq_line_id", flat=True))
+            lines = [l for l in lines if l["id"] in {str(x) for x in mine}]
         a = Award.objects.select_related("rfq", "project", "created_by").prefetch_related(*AWARD_PREFETCH).get(pk=a.pk) if a else None
         aview = _AwardCtx(self)
         can_award = (r.status == Rfq.Status.OPENED and aview.authz.check("award", "create_draft", entity_id=r.entity_id,

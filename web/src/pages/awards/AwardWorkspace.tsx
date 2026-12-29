@@ -4,7 +4,7 @@ import { Alert, App, Button, Card, Empty, Form, Input, InputNumber, Modal, Progr
 import { Table } from "../../components/DataTable";
 import { CheckOutlined, ThunderboltOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
 import { api, errorText } from "../../lib/api";
 import { statusColor } from "../../lib/theme";
@@ -21,6 +21,8 @@ type Decision = null | "approve" | "return" | "reject" | "cancel";
 /** PR-04: normalised landed-cost comparison → (split) award with justification → award approver. */
 export default function AwardWorkspace() {
   const { id } = useParams();
+  const [sp] = useSearchParams();
+  const pickId = sp.get("award");
   const nav = useNavigate();
   const qc = useQueryClient();
   const { message } = App.useApp();
@@ -31,10 +33,12 @@ export default function AwardWorkspace() {
   const [busy, setBusy] = useState(false);
   const [decision, setDecision] = useState<Decision>(null);
   const rfq = useQuery({ queryKey: ["rfq", id], queryFn: () => api<any>(`/rfqs/${id}`) });
-  const q = useQuery({ queryKey: ["cmp", id], queryFn: () => api<any>(`/rfqs/${id}/comparison`), retry: false });
+  const q = useQuery({ queryKey: ["cmp", id, pickId], queryFn: () => api<any>(`/rfqs/${id}/comparison${pickId ? `?award=${pickId}` : ""}`), retry: false });
   const award = q.data?.award;
   const h = useQuery({ queryKey: ["award-h", award?.id], enabled: !!award?.id, queryFn: () => api<any>(`/awards/${award.id}/history`) });
-  const lines: any[] = q.data?.lines ?? [];
+  const allLines: any[] = q.data?.lines ?? [];
+  const lines: any[] = allLines.filter((ln) => ln.offers.length > 0);  // items nobody quoted stay in the RFQ
+  const unquoted = allLines.filter((ln) => ln.offers.length === 0);
 
   useEffect(() => {
     if (!q.data || dirty) return;
@@ -142,6 +146,8 @@ export default function AwardWorkspace() {
         </Card>
       )}
 
+      {award?.vendorPick && <Alert type="info" showIcon message={`Create PO from ${award.vendors?.[0]?.name ?? "vendor"}'s bid — only the items ordered from this vendor are shown.`} />}
+      {!award?.vendorPick && unquoted.length > 0 && <Alert type="warning" showIcon message={`${unquoted.length} item(s) without any quote stay in the RFQ: ${unquoted.map((l) => l.item.name).join(", ")}`} />}
       {lines.map((ln) => {
         const l1u = Number(ln.offers.find((o: any) => o.rank === 1)?.unitLanded || 0);
         const awarded = ln.offers.reduce((s: number, o: any) => s + (picks[o.quoteLineId]?.qty || 0), 0);

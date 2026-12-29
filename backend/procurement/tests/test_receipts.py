@@ -155,3 +155,25 @@ def test_self_approval_exception_per_person(seeded,client_for):
     assert 'approve' in s.get(f"/api/v1/goods-receipts/{r.data['id']}").data['permittedTransitions']
     a=rt(s,r.data,'approve');assert a.status_code==200,a.data
     assert AuditEvent.objects.filter(action='workflow.self_approval',object_id=r.data['id']).exists()
+
+
+def test_grn_straight_from_pending_po_with_material_photos(seeded,client_for):
+    # Client: store sees every PO awaiting material (who raised it, when due) and makes the GRN from it; photos on the GRN.
+    import uuid
+    p=released(client_for,'frompo')
+    s=client_for('store.sky')
+    pend=s.get('/api/v1/goods-receipts/pending-pos').data['items']
+    row=next(x for x in pend if x['id']==p['id'])
+    assert row['raisedBy'] and row['items'] and row['canReceive'] and 'expected' in row
+    f=s.get(f"/api/v1/goods-receipts/po-form?po={p['id']}").data
+    ln=f['lines'][0];assert ln['pending'] and 'spec' in ln and f['bins']
+    r=s.post('/api/v1/goods-receipts/from-po',{'poId':p['id'],'vehicle':'mp09ab1234','challanNo':'DC-PO-1','challanDate':timezone.localdate().isoformat(),
+        'partialReason':'Balance follows','lines':[{'scheduleId':ln['scheduleId'],'itemId':ln['itemId'],'binId':f['bins'][0]['id'],'qty':'5','batch':'DC-PO-1','heat':'H-9'}]},
+        format='json',HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+    assert r.status_code==201,r.data
+    assert r.data['gate']['vehicle']=='MP09AB1234' and r.data['lines'][0]['heat']=='H-9'
+    image=io.BytesIO();Image.new('RGB',(10,10)).save(image,format='PNG')
+    up=s.post('/api/v1/files/uploads',{'entityId':r.data['entityId'],'ownerType':'procurement.goodsreceipt','ownerId':r.data['id'],
+        'operationId':str(uuid.uuid4()),'file':SimpleUploadedFile('material.png',image.getvalue(),content_type='image/png')},format='multipart')
+    assert up.status_code==201,up.data
+    assert rt(s,r.data,'submit').status_code==200

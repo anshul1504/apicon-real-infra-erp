@@ -1256,3 +1256,12 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 - The printed / PDF PO no longer shows the award number.
 - PO **Send to vendor** box has big **Copy link** and **Copy message** (message + link, ready to paste in WhatsApp) buttons, plus Email and WhatsApp. On a published RFQ every vendor card has Email / Copy link / **WhatsApp** (opens WhatsApp with the vendor contact's number and the quote link message).
 - **PO from company**: when the organisation has more than one company, the PO form and Direct PO show **PO from company**. The chosen company's name, GSTIN and address print on the PO and its PO number series is used; place of supply follows its state. Budget, access and accounts still belong to the project's company.
+
+### GRN straight from a PO (Goods receiving → "POs awaiting material")
+Every released PO with material still pending shows on Goods receiving (Purchase → Goods receiving) to the store, purchase, management
+and super admin: PO no., vendor (Accepted tag once the vendor accepted), raised by / released by, expected delivery (days left or
+days late) and the pending items with spec / grade. Store keeper clicks **Create GRN**: vehicle no., challan / invoice no. and date,
+then every PO line with spec / grade, ordered / received / pending, quantity received (default = pending), heat no., batch (blank =
+challan no.) and store / bin; "+ another heat / batch" splits a line. The gate arrival is recorded in the same step. After saving,
+attach the delivery challan, dispatch details / invoice, test certificate and material photos on the GRN ("Material photos &
+documents"); at least one photo (on the GRN or the gate entry) is needed before the checker posts it. Management only views.

@@ -8,6 +8,11 @@ from .receipts import balance, changed, require, evidence
 
 
 @transaction.atomic
+def _po(obj):
+    line=obj.lot.origin_receipt_line if hasattr(obj.lot,'origin_receipt_line') else obj.lot.receipt_line
+    return line.receipt.gate.po if line else None
+
+
 def update(user, inspection, expected_version, *, authz, **data):
     from .stock import live_location
     live_location(inspection.lot.bin)
@@ -59,6 +64,12 @@ def transition(user,inspection,action,expected_version,note='',authz=None):
     if action=='submit' and obj.status in ('draft','returned'):
         require(authz,obj,'submit');validate(obj)
         obj.document_no=obj.document_no or next_document_no(obj.entity,'RQC')
+        po=_po(obj)
+        if po and po.lab_test_required:
+            from files.models import FileObject
+            has=FileObject.objects.filter(owner_type=obj._meta.label_lower,owner_id=obj.pk,status='complete',is_removed=False,doc_type__in=['lab_report','test_certificate','inspection_report']).exists()
+            if not obj.lab_reference.strip() or not has:
+                raise DomainError('PO needs a third-party lab test: enter the lab reference and attach the lab test report',code='LAB_TEST_REQUIRED',field_errors={'labReference':['required']})
         engine.submit(obj,user);obj.status='in_review'
     elif action in ('approve','return','reject') and obj.status=='in_review':
         outcome=engine.decide(obj,user,action,note,authz=authz)

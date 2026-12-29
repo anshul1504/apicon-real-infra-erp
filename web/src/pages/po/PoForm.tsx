@@ -51,7 +51,7 @@ export default function PoForm() {
       max: Number(l.releasedQty) + Number(l.awardOpen), min: Number(l.receivedQty), on: true, qty: Number(l.qty),
       schedule: l.schedule.map((s: any) => ({ date: dayjs(s.date), qty: Number(s.qty) })) })));
     form.setFieldsValue({ issuingEntityId: d.issuingEntity?.id, siteId: d.site?.id, shipTo: d.shipTo, placeOfSupply: d.placeOfSupply, paymentTerms: d.paymentTerms, deliveryTerms: d.deliveryTerms,
-      retentionPct: Number(d.retentionPct), ldClause: d.ldClause, inspection: d.inspection, testCertificate: d.testCertificate, qcRequired: d.qcRequired ?? true, warranty: d.warranty, notes: d.notes, amendmentReason: d.amendmentReason });
+      retentionPct: Number(d.retentionPct), ldClause: d.ldClause, inspection: d.inspection, testCertificate: d.testCertificate, qcRequired: d.qcRequired ?? true, labTestRequired: !!d.labTestRequired, warranty: d.warranty, notes: d.notes, amendmentReason: d.amendmentReason });
   }, [po.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (!id && src.data && !form.getFieldValue("placeOfSupply")) form.setFieldsValue({ placeOfSupply: src.data.defaults.placeOfSupply, issuingEntityId: src.data.defaults.issuingEntityId }); }, [src.data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -80,7 +80,7 @@ export default function PoForm() {
     const ls = active.map((l) => ({ ...(amending ? { lineId: l.lineId } : { awardLineId: l.awardLineId }), qty: Number(l.qty).toFixed(3),
       schedule: l.schedule.map((s) => ({ date: s.date!.format("YYYY-MM-DD"), qty: Number(s.qty).toFixed(3) })) }));
     const terms = { ...(v.issuingEntityId ? { issuingEntityId: v.issuingEntityId } : {}), siteId: v.siteId ?? null, shipTo: v.shipTo, placeOfSupply: v.placeOfSupply, paymentTerms: v.paymentTerms || "", deliveryTerms: v.deliveryTerms || "",
-      retentionPct: Number(v.retentionPct ?? 0).toFixed(2), ldClause: v.ldClause || "", inspection: v.inspection, testCertificate: !!v.testCertificate, qcRequired: v.qcRequired !== false, warranty: v.warranty || "", notes: v.notes || "" };
+      retentionPct: Number(v.retentionPct ?? 0).toFixed(2), ldClause: v.ldClause || "", inspection: v.inspection, testCertificate: !!v.testCertificate, qcRequired: v.qcRequired !== false, labTestRequired: !!v.labTestRequired, warranty: v.warranty || "", notes: v.notes || "" };
     try {
       if (id) {
         await api(`/purchase-orders/${id}`, { method: "PATCH", body: { expectedVersion: po.data.version, ...terms, ...(amending ? { amendmentReason: v.amendmentReason || "" } : {}), lines: ls } });
@@ -146,7 +146,7 @@ export default function PoForm() {
                 </div>);
             })}
           </Card>
-          <Form form={form} layout="vertical" onFinish={save} requiredMark="optional" initialValues={{ retentionPct: 5, inspection: "none", testCertificate: true, qcRequired: true, ldClause: "0.5% of the delayed portion per week of delay, maximum 10% of order value" }}>
+          <Form form={form} layout="vertical" onFinish={save} requiredMark="optional" initialValues={{ retentionPct: 5, inspection: "none", testCertificate: true, qcRequired: true, labTestRequired: false, ldClause: "0.5% of the delayed portion per week of delay, maximum 10% of order value" }}>
             <Row gutter={16}>
               <Col xs={24} lg={14}>
                 <Card className="card" title={`${id ? "" : "3 · "}Delivery & terms`} style={{ marginBottom: 16 }}>
@@ -170,6 +170,7 @@ export default function PoForm() {
                   <Form.Item name="warranty" label="Warranty / guarantee"><Input placeholder="e.g. Bearings: 5 years from commissioning" /></Form.Item>
                   <Form.Item name="testCertificate" valuePropName="checked"><Checkbox>Manufacturer's test certificate required with every lot</Checkbox></Form.Item>
                   <Form.Item name="qcRequired" valuePropName="checked" extra="Untick for items that need no quality check — material goes straight to stock when the GRN is posted."><Checkbox>QC mandatory on receipt</Checkbox></Form.Item>
+                  <Form.Item name="labTestRequired" valuePropName="checked" extra="QC cannot be submitted until the third-party lab reference and test report are attached."><Checkbox>Third-party lab test mandatory</Checkbox></Form.Item>
                   <Form.Item name="notes" label="Other conditions"><Input.TextArea rows={2} /></Form.Item>
                 </Card>
               </Col>

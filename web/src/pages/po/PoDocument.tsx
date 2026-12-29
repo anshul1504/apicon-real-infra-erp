@@ -67,7 +67,7 @@ export default function PoDocument({ po, draft }: { po: any; draft?: boolean }) 
           {Number(po.retentionPct) > 0 && <li><b>Retention:</b> {Number(po.retentionPct)}% of each bill retained until final acceptance.</li>}
           {po.ldClause && <li><b>Liquidated damages:</b> {po.ldClause}</li>}
           <li><b>Inspection:</b> {po.inspectionLabel}.</li>
-          {po.qcRequired !== false && <li><b>Quality check:</b> Material is accepted only after Apicon quality check at site.</li>}{po.testCertificate && <li><b>Test certificates:</b> Manufacturer's test certificate required with every lot; material without it will be held in quarantine.</li>}
+          {po.labTestRequired && <li><b>Third-party lab test:</b> Samples will be tested at a third-party / NABL lab; material is accepted only on a satisfactory test report.</li>}{po.qcRequired !== false && <li><b>Quality check:</b> Material is accepted only after Apicon quality check at site.</li>}{po.testCertificate && <li><b>Test certificates:</b> Manufacturer's test certificate required with every lot; material without it will be held in quarantine.</li>}
           {po.warranty && <li><b>Warranty:</b> {po.warranty}</li>}
           <li>Quote this PO number on every delivery challan and invoice. GRN quantity accepted after QC governs payment.</li>
           {po.notes && <li>{po.notes}</li>}

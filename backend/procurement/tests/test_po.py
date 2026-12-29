@@ -154,3 +154,34 @@ def test_released_po_vendor_link_view_and_accept(seeded, client_for):
     assert ok.status_code == 200 and ok.data["acceptedAt"]
     assert Notification.objects.filter(source_key__startswith=f"poack:{p.pk}:").exists()
     assert anon.get("/api/v1/public/po/nope").status_code == 404
+
+
+def test_cancelled_po_reactivates_and_vendor_remark(seeded, client_for):
+    """Client: a cancelled PO can be made active again (status follows each step); vendor accepts with a remark."""
+    from django.db.models import Sum
+    from rest_framework.test import APIClient
+    from procurement.models import AwardLine, Commitment, PurchaseOrder
+    award, g, w = _approved_award(client_for, "p10")
+    buyer, ap = client_for("buyer"), client_for("proc.approver")
+    po = _po(buyer, award, w).data
+    _pt(buyer, po["id"], "submit")
+    assert _pt(ap, po["id"], "approve").data["status"] == "released"
+    p = PurchaseOrder.objects.get(pk=po["id"])
+    ordered = {l.award_line_id: AwardLine.objects.get(pk=l.award_line_id).ordered_qty for l in p.lines.all()}
+    c = _pt(buyer, po["id"], "cancel", "Vendor asked to hold")
+    assert c.data["status"] == "cancelled" and "reactivate" in c.data["permittedActions"]
+    assert _pt(buyer, po["id"], "reactivate").status_code == 422  # reason needed
+    r = _pt(buyer, po["id"], "reactivate", "Vendor confirmed again")
+    assert r.status_code == 200 and r.data["status"] == "draft" and "submit" in r.data["permittedActions"]
+    assert "cancel" in r.data["permittedActions"]  # can still be cancelled as a draft
+    _pt(buyer, po["id"], "submit")
+    rel = _pt(ap, po["id"], "approve").data
+    assert rel["status"] == "released" and rel["revision"] == 1
+    for al_id, q in ordered.items():
+        assert AwardLine.objects.get(pk=al_id).ordered_qty == q  # drawn again exactly once
+    net = Commitment.objects.filter(source_id=p.pk).aggregate(t=Sum("amount"))["t"]
+    assert net == PurchaseOrder.objects.get(pk=p.pk).total
+    code = PurchaseOrder.objects.get(pk=p.pk).share_code
+    ok = APIClient().post(f"/api/v1/public/po/{code}", {"name": "R. Agarwal", "remark": "Dispatch on 5 Jan, MTC with lot"}, format="json")
+    assert ok.status_code == 200 and ok.data["remark"] == "Dispatch on 5 Jan, MTC with lot"
+    assert buyer.get(f"/api/v1/purchase-orders/{po['id']}").data["vendorRemark"] == "Dispatch on 5 Jan, MTC with lot"

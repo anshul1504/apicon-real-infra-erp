@@ -231,7 +231,8 @@ def _budget(p):
 
 def _release(user, p):
     """Atomic: draw awarded qty (locked), reserve commitment delta, snapshot the revision."""
-    prev_total = p.revisions.first().total if p.revisions.exists() else Decimal("0")
+    # Net commitment still held by this PO (0 after a cancel, so a reactivated PO reserves its full value again).
+    prev_total = Commitment.objects.filter(source_type=p._meta.label_lower, source_id=p.pk).aggregate(t=Sum("amount"))["t"] or Decimal("0")
     lines = list(p.lines.all())
     locked = {x.pk: x for x in AwardLine.objects.select_for_update().filter(pk__in=[l.award_line_id for l in lines])}
     errors = []
@@ -257,6 +258,7 @@ def _release(user, p):
                                          total=p.total, released_by=user)
     p.status, p.released_at, p.released_by, p.in_amendment, p.amendment_reason = S.RELEASED, timezone.now(), user, False, ""
     p.acknowledged_at = p.acknowledged_by = None  # vendor must acknowledge each revision
+    p.vendor_remark = ""
     emit("purchase_order.released", f"po:{p.pk}:rev:{p.revision}", {"id": str(p.pk), "revision": p.revision})
     from .rates import record_po
     record_po(p)  # PR-19: one immutable rate row per line per released revision
@@ -312,7 +314,7 @@ def transition(user, po, action, expected_version, note="", authz=None):
         _totals(p)
         p.status, p.in_amendment, p.amendment_reason = S.RELEASED, False, ""
     elif action == "cancel":
-        if p.status in (S.DRAFT, S.RETURNED, S.IN_REVIEW) and not p.revisions.exists():
+        if p.status in (S.DRAFT, S.RETURNED, S.IN_REVIEW) and not p.lines.filter(released_qty__gt=0).exists():
             if p.status == S.IN_REVIEW:
                 engine.cancel(p)
         elif p.status == S.RELEASED:
@@ -322,12 +324,25 @@ def transition(user, po, action, expected_version, note="", authz=None):
                 raise DomainError("Goods already received — short-close the PO instead", code="ALREADY_RECEIVED", status=409)
             for ln in p.lines.all():  # give the awarded quantity back for another PO
                 AwardLine.objects.filter(pk=ln.award_line_id).update(ordered_qty=F("ordered_qty") - ln.released_qty)
+                ln.released_qty = 0
+                ln.save(update_fields=["released_qty"])
             Commitment.objects.create(org_id=p.org_id, project_id=p.project_id, budget_code=_budget(p), source_type=p._meta.label_lower,
                                       source_id=p.pk, document_no=p.document_no, revision=p.revision,
                                       amount=-p.total, reason="cancel")
         else:
             raise DomainError("This PO cannot be cancelled", code="INVALID_TRANSITION", status=409)
         p.status = S.CANCELLED
+    elif action == "reactivate":
+        if p.status != S.CANCELLED:
+            raise DomainError("Only a cancelled PO can be reactivated", code="INVALID_TRANSITION", status=409)
+        if not note:
+            raise DomainError("Give the reason", field_errors={"note": ["required"]})
+        from vendors.eligibility import require_award_eligible
+        require_award_eligible(p.vendor)
+        p.lines.update(released_qty=0)  # cancel gave the award quantity back; it is drawn again on release
+        p.status, p.in_amendment = S.DRAFT, False
+        p.amendment_reason = f"Reactivated: {note}"[:500] if p.revisions.exists() else ""
+        p.acknowledged_at = p.acknowledged_by = None
     else:
         raise DomainError(f"Unknown action {action}", code="INVALID_TRANSITION")
     p.save()
@@ -375,7 +390,9 @@ def permitted_transitions(user, p, authz):
         out += ["amend", "dispatch"]
     if p.status == S.AMENDING and can:
         out.append("discard_amendment")
-    if can and (p.status in (S.DRAFT, S.RETURNED, S.IN_REVIEW) and not p.revisions.exists()
+    if p.status == S.CANCELLED and can:
+        out.append("reactivate")
+    if can and (p.status in (S.DRAFT, S.RETURNED, S.IN_REVIEW) and not p.lines.filter(released_qty__gt=0).exists()
                 or p.status == S.RELEASED and not p.lines.filter(received_qty__gt=0).exists()):
         out.append("cancel")
     if p.status == S.RELEASED and authz.can(p.RESOURCE, 'close', p).allowed:

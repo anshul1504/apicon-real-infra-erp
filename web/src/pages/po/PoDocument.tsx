@@ -32,7 +32,7 @@ export default function PoDocument({ po, draft }: { po: any; draft?: boolean }) 
           <span>GSTIN {b.gstin || "—"} · PAN {b.pan || "—"}{b.phone ? ` · ${b.phone}` : ""}{b.email ? ` · ${b.email}` : ""}</span></div></div>
         <div className="po-ttl"><h1>PURCHASE ORDER</h1>
           <dl><dt>PO No.</dt><dd>{po.documentNo || "—"}</dd><dt>Revision</dt><dd>{po.revision}</dd>
-            <dt>Date</dt><dd>{dayjs(po.releasedAt || po.createdAt).format("DD MMM YYYY")}</dd><dt>Award</dt><dd>{po.award.documentNo}</dd>
+            <dt>Date</dt><dd>{dayjs(po.releasedAt || po.createdAt).format("DD MMM YYYY")}</dd>
             <dt>Project</dt><dd>{po.project.code}</dd></dl></div>
       </header>
       <section className="po-parties">

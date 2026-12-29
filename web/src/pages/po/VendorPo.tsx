@@ -12,12 +12,12 @@ export default function VendorPo() {
   const { message } = App.useApp();
   const [d, setD] = useState<any>(null);
   const [err, setErr] = useState("");
-  const [name, setName] = useState("");
+  const [name, setName] = useState(""), [remark, setRemark] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { api<any>(`/public/po/${encodeURIComponent(code)}`, { anon: true }).then((x) => { setD(x); document.title = `${x.documentNo} · Purchase order`; }).catch((e) => setErr(errorText(e))); }, [code]);
   const accept = async () => {
     setBusy(true);
-    try { setD(await api<any>(`/public/po/${encodeURIComponent(code)}`, { method: "POST", anon: true, body: { name } })); message.success("PO accepted — thank you"); }
+    try { setD(await api<any>(`/public/po/${encodeURIComponent(code)}`, { method: "POST", anon: true, body: { name, remark } })); message.success("PO accepted — thank you"); }
     catch (e) { message.error(errorText(e)); } finally { setBusy(false); }
   };
   if (err) return <Result status="404" title="Link not valid" subTitle="This purchase order link is not valid any more. Please contact the buyer." />;
@@ -29,13 +29,19 @@ export default function VendorPo() {
         <span className="t">{d.documentNo} · Rev {d.revision} · {d.vendor?.name}</span>
         <Space wrap>
           {d.acceptedAt ? <Tag color="green" icon={<CheckCircleFilled />}>Accepted {dayjs(d.acceptedAt).format("DD MMM, h:mm A")}</Tag>
-            : open && <><Input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} style={{ width: 180 }} />
-              <Button type="primary" loading={busy} disabled={!name.trim()} onClick={accept}>Accept PO</Button></>}
+            : open && <Button type="primary" onClick={() => document.getElementById("po-accept")?.scrollIntoView({ behavior: "smooth" })}>Accept PO</Button>}
           <Button icon={<PrinterOutlined />} onClick={() => window.print()}>Print / PDF</Button>
         </Space>
       </div>
       {d.amendmentPending && <Alert type="warning" showIcon message="The buyer is revising this PO — a new revision will be sent." style={{ maxWidth: 900, margin: "12px auto" }} />}
       {!open && <Alert type="info" showIcon message={`This PO is ${d.status}.`} style={{ maxWidth: 900, margin: "12px auto" }} />}
+      {open && !d.acceptedAt && <div id="po-accept" className="po-accept">
+        <b>Accept this purchase order</b>
+        <Input placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} maxLength={120} />
+        <Input.TextArea placeholder="Remarks (optional) — delivery date, dispatch plan, any query" value={remark} onChange={(e) => setRemark(e.target.value)} rows={3} maxLength={1000} showCount />
+        <Button type="primary" loading={busy} disabled={!name.trim()} onClick={accept}>Accept PO</Button>
+      </div>}
+      {d.acceptedAt && d.remark && <Alert type="success" showIcon message="Your remark" description={d.remark} style={{ maxWidth: 900, margin: "12px auto" }} />}
       <div className="po-print"><PoDocument po={d} /></div>
     </div>
   );

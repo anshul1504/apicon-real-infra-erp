@@ -1251,3 +1251,6 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 
 ## Send PO to vendor (29 Dec 2026)
 - On a released PO press **Send to vendor**: copy the short PO link, **Email** it to the vendor's contacts, or **WhatsApp** it (opens WhatsApp with the vendor contact's number and a ready message; without a number you choose the contact). The box opens by itself right after **Sign & release**. On a draft / in-review PO the button is greyed out — a PO goes to the vendor only after it is signed. Every WhatsApp / email send shows under Dispatches.
+- **Cancelled PO → Reactivate**: on a cancelled PO press Reactivate (give the reason). It becomes a draft again; Submit for signature → Sign & release as usual. On release it takes the awarded quantity and budget again and the vendor gets a fresh link. Not possible once goods were received (use short-close).
+- **Vendor remark**: on the PO link the vendor types their name and an optional remark (delivery date, dispatch plan, any query) and presses Accept PO. Purchase gets a notice with the remark, and it shows on the PO page.
+- The printed / PDF PO no longer shows the award number.

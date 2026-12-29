@@ -73,19 +73,20 @@ def queue(po_id, actor_id=None):
     transaction.on_commit(go)
 
 
-def accept(po, name):
+def accept(po, name, remark=""):
     p = PurchaseOrder.objects.select_for_update().get(pk=po.pk)
     if p.status not in ("released", "amending") or p.acknowledged_at:
         return p
-    p.acknowledged_at = timezone.now()
-    p.save(update_fields=["acknowledged_at"])
-    audit("purchase_order.acknowledged", p, actor=None, data={"revision": p.revision, "via": "link", "name": (name or "")[:120]})
+    remark = " ".join((remark or "").split())[:1000]
+    p.acknowledged_at, p.vendor_remark = timezone.now(), remark
+    p.save(update_fields=["acknowledged_at", "vendor_remark"])
+    audit("purchase_order.acknowledged", p, actor=None, data={"revision": p.revision, "via": "link", "name": (name or "")[:120], "remark": remark})
     try:
         from .handoff import BUYER_ROLES, _send, _users
         users = set(_users(BUYER_ROLES, "purchase_order", p))
         if p.created_by_id:
             users.add(p.created_by)
-        _send(users, f"poack:{p.pk}:{p.revision}", f"{p.vendor.legal_name} accepted {p.document_no}", f"Rev {p.revision}" + (f" · {name}" if name else ""),
+        _send(users, f"poack:{p.pk}:{p.revision}", f"{p.vendor.legal_name} accepted {p.document_no}", f"Rev {p.revision}" + (f" · {name}" if name else "") + (f" — “{remark[:200]}”" if remark else ""),
               f"/procurement/purchase-orders/{p.pk}", "alert")
     except Exception:
         pass

@@ -17,8 +17,8 @@ import SharePo from "./SharePo";
 import { poColor } from "./PoList";
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Signatory approval" }, { key: "released", label: "Released" }, { key: "closed", label: "Delivered" }];
-type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment" | "close" | "short_close";
-const TITLES: Record<string, string> = { close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "Record dispatch to vendor", discard_amendment: "Discard amendment" };
+type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment" | "close" | "short_close" | "reactivate";
+const TITLES: Record<string, string> = { close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "Record dispatch to vendor", discard_amendment: "Discard amendment", reactivate: "Reactivate PO" };
 
 export default function PoDetail() {
   const { id } = useParams();
@@ -40,7 +40,7 @@ export default function PoDetail() {
     try {
       if (action === 'close' || action === 'short_close') await api(`/purchase-orders/${id}/close`, { method:'POST',body:{expectedVersion:d.version,short:action==='short_close',note}});
       else await api(`/purchase-orders/${id}/transitions`, { method: "POST", body: { action, expectedVersion: d.version, note } });
-      message.success({ submit: "Sent to the authorised signatory", approve: "PO signed and released — commitment reserved", return: "Returned to buyer", reject: "Rejected", cancel: "PO cancelled — awarded quantity released", amend: "Amendment started — edit and resubmit", discard_amendment: "Amendment discarded" }[action] ?? "Done");
+      message.success({ submit: "Sent to the authorised signatory", approve: "PO signed and released — commitment reserved", return: "Returned to buyer", reject: "Rejected", cancel: "PO cancelled — awarded quantity released", reactivate: "PO is a draft again — submit it for signature", amend: "Amendment started — edit and resubmit", discard_amendment: "Amendment discarded" }[action] ?? "Done");
       setDlg(null); form.resetFields(); refresh();
       if (action === "amend") nav(`/procurement/purchase-orders/${id}/edit`);
       if (action === "approve") setShare(true);  // released: send it to the vendor right away
@@ -56,7 +56,7 @@ export default function PoDetail() {
   if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} />;
   if (!d) return <Card loading />;
   const deliveredLines = d.lines.filter((l:any)=>Number(l.outstanding)===0).length;
-  const noteReq = dlg === "short_close" || dlg && ["return", "reject", "dispatch"].includes(dlg) ? dlg !== "dispatch" : dlg === "cancel" && d.status === "released";
+  const noteReq = dlg === "reactivate" || dlg === "short_close" || dlg && ["return", "reject", "dispatch"].includes(dlg) ? dlg !== "dispatch" : dlg === "cancel" && d.status === "released";
 
   return (
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
@@ -80,6 +80,7 @@ export default function PoDetail() {
           {can("discard_amendment") && <Button onClick={() => setDlg("discard_amendment")}>Discard amendment</Button>}
           <Button icon={<PrinterOutlined />} onClick={() => window.open(`/print/po/${id}`, "_blank")}>Print / PDF</Button>
           {can("cancel") && <Button danger type="text" onClick={() => setDlg("cancel")}>Cancel</Button>}
+          {can("reactivate") && <Button type="primary" onClick={() => setDlg("reactivate")}>Reactivate</Button>}
         </Space>} />
       <DocChain type="purchase_order" id={id} />
 
@@ -96,6 +97,8 @@ export default function PoDetail() {
       {d.status === "amending" && <Alert type="warning" showIcon message="Amendment in progress" description={`Revision ${d.revision} stays in force for the vendor and stores until the amendment is signed.${d.amendmentReason ? ` Reason: ${d.amendmentReason}` : ""}`} />}
       {d.status === "in_review" && d.inAmendment && <Alert type="info" showIcon message={`Amendment awaiting signature — becomes revision ${d.revision + 1}`} description={d.amendmentReason} />}
       {d.status === "returned" && <Alert type="warning" showIcon message="Returned by the signatory" description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
+      {d.vendorRemark && d.acknowledgedAt && <Alert type="success" showIcon message={`Vendor accepted on ${dayjs(d.acknowledgedAt).format("DD MMM, h:mm A")}`} description={`Remark: ${d.vendorRemark}`} />}
+      {d.status === "cancelled" && can("reactivate") && <Alert type="warning" showIcon message="This PO is cancelled. Reactivate it to send it for signature again." />}
       {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the PO link is emailed to the vendor automatically (if the vendor has an email). Use Send to vendor for WhatsApp or to copy the link." />}
       <SharePo poId={id!} open={share} onClose={() => setShare(false)} onDone={refresh} />
 
@@ -151,7 +154,7 @@ export default function PoDetail() {
             <Card className="card" title="Dispatch record">
               {d.dispatches.length === 0 ? <span className="muted">Not dispatched yet</span> : (
                 <Descriptions size="small" column={1}>{d.dispatches.map((x: any, i: number) => <Descriptions.Item key={i} label={`Rev ${x.revision} · ${x.via}`}>{x.to || "—"} · {dayjs(x.at).format("DD MMM, h:mm A")} · {x.by}{x.note && <div><i>{x.note}</i></div>}</Descriptions.Item>)}</Descriptions>)}
-              {d.acknowledgedAt && <Alert style={{ marginTop: 12 }} type="success" showIcon message={`Acknowledged by ${d.acknowledgedBy} on ${dayjs(d.acknowledgedAt).format("DD MMM YYYY, h:mm A")}`} />}
+              {d.acknowledgedAt && <Alert style={{ marginTop: 12 }} type="success" showIcon message={`Accepted by ${d.acknowledgedBy || "vendor (PO link)"} on ${dayjs(d.acknowledgedAt).format("DD MMM YYYY, h:mm A")}`} description={d.vendorRemark ? `Vendor remark: ${d.vendorRemark}` : undefined} />}
             </Card>
             <Card className="card" title="Audit trail">
               <Timeline items={(h.data?.audit ?? []).map((e: any) => ({ color: /approve|acknowledged/.test(e.action) ? "green" : /reject|cancel/.test(e.action) ? "red" : /return|amend/.test(e.action) ? "orange" : "blue",
@@ -168,6 +171,7 @@ export default function PoDetail() {
         <Form form={form} layout="vertical" onFinish={onOk} initialValues={{ via: "email" }}>
           {dlg === "approve" && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`Releasing ${d.inAmendment ? `revision ${d.revision + 1}` : "this PO"} reserves ${inr(d.total, 0)} against ${d.project.code} and draws the quantity from ${d.award.documentNo}. If another PO took that quantity first, release is refused.`} />}
           {dlg === "amend" && <p>The released revision stays in force until the amendment is signed. Increases must fit the open award quantity.</p>}
+          {dlg === "reactivate" && <p>The PO goes back to draft. Submit it for signature again; on release it re-reserves the awarded quantity and budget, and the vendor gets a fresh link.</p>}
           {dlg === "cancel" && d.status === "released" && <p>The awarded quantity becomes available for another PO and the commitment is reversed.</p>}
           {dlg === "dispatch" && <><Form.Item name="via" label="Sent by"><Select options={[{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "courier", label: "Courier" }, { value: "hand", label: "By hand" }, { value: "portal", label: "Vendor portal only" }]} /></Form.Item>
             <Form.Item name="to" label="To (email / person / docket no.)"><Input /></Form.Item></>}

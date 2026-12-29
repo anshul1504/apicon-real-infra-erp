@@ -82,7 +82,7 @@ class PoPatch(TermsIn):
 
 
 class TransitionIn(serializers.Serializer):
-    action = serializers.ChoiceField(choices=["submit", "approve", "return", "reject", "amend", "discard_amendment", "cancel"])
+    action = serializers.ChoiceField(choices=["submit", "approve", "return", "reject", "amend", "discard_amendment", "cancel", "reactivate"])
     expectedVersion = serializers.IntegerField()
     note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
 
@@ -104,7 +104,7 @@ def po_row(p, view=None, detail=True):
            "project": {"id": str(p.project_id), "code": p.project.code, "name": p.project.name},
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
            "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
-           "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None,
+           "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark,
            "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
     if not detail:
@@ -403,8 +403,8 @@ def public_po(request, code):
         raise Http404
     if request.method == "POST":
         with transaction.atomic():
-            po_links.accept(p, str(request.data.get("name", ""))[:120])
+            po_links.accept(p, str(request.data.get("name", ""))[:120], str(request.data.get("remark", ""))[:1000])
         p.refresh_from_db()
     row = PortalPoViewSet()._row(p)
-    row.update({"acceptedAt": p.acknowledged_at, "buyer": getattr(p.entity, "name", "")})
+    row.update({"acceptedAt": p.acknowledged_at, "remark": p.vendor_remark, "buyer": getattr(p.entity, "name", "")})
     return Response(row)

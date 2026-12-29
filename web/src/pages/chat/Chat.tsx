@@ -3,7 +3,7 @@ import { App, Button, Drawer, Dropdown, Empty, Image, Input, Modal, Popover, Seg
 import {
   ArrowLeftOutlined, AudioOutlined, CaretRightFilled, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, FileOutlined, MessageOutlined, MoreOutlined, PauseOutlined,
   PaperClipOutlined, PushpinOutlined, SearchOutlined, SendOutlined, SmileOutlined, SoundOutlined, TeamOutlined, UsergroupAddOutlined,
-  StarFilled, StarOutlined, BgColorsOutlined, LockOutlined, ShareAltOutlined, CheckSquareOutlined, InfoCircleOutlined, NotificationOutlined, ApartmentOutlined,
+  StarFilled, StarOutlined, BgColorsOutlined, LockOutlined, ShareAltOutlined, CheckSquareOutlined, InfoCircleOutlined, NotificationOutlined, ApartmentOutlined, VideoCameraOutlined,
 } from "@ant-design/icons";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -37,7 +37,8 @@ async function shrink(file: File): Promise<string> {
 }
 
 type Person = { id: string; name: string; jobTitle?: string; hasAvatar?: boolean; version?: number; online?: boolean };
-type Msg = { id: string; conversationId: string; kind: "text" | "file" | "voice" | "system"; body: string; deleted: boolean; sender: Person | null; mine: boolean; at: string;
+type Msg = { id: string; conversationId: string; kind: "text" | "file" | "voice" | "system" | "call"; body: string; deleted: boolean; sender: Person | null; mine: boolean; at: string;
+  call?: { title: string; start: string; end: string; live: boolean; canEnd: boolean };
   editedAt?: string; mentions: string[]; seq: number; replyTo?: { id: string; senderName: string; text: string } | null;
   file?: { name: string; size: number; type: string; image: boolean; url: string; voice?: boolean; duration?: number } | null; reactions: { emoji: string; count: number; mine: boolean; names: string[] }[];
   pending?: boolean; failed?: boolean; clientId?: string; forwarded?: boolean; starred?: boolean };
@@ -308,6 +309,17 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
       if (what === "info") setReadBy(await api(`/chat/messages/${m.id}/info`));
     } catch (e) { toast.error(errorText(e)); }
   };
+  const meeting = async (m?: Msg) => {
+    // Open the tab now (popup blockers allow it only on the click), then send it to the room.
+    const w = window.open("about:blank", "_blank");
+    try {
+      if (m) { const r = await api<{ joinUrl: string }>(`/chat/messages/${m.id}/join`, { method: "POST" }); if (w) w.location.href = r.joinUrl; else window.open(r.joinUrl, "_blank"); }
+      else { const r = await api<{ message: Msg; joinUrl: string; created: boolean }>(`/chat/conversations/${conv.id}/call`, { method: "POST" });
+        put([r.message]); atBottom.current = true; if (w) w.location.href = r.joinUrl; else window.open(r.joinUrl, "_blank");
+        if (!r.created) toast.info("Joining the meeting already on in this chat"); }
+    } catch (e) { w?.close(); toast.error(errorText(e)); }
+  };
+  const endMeeting = async (m: Msg) => { try { put([await api<Msg>(`/chat/messages/${m.id}/end-call`, { method: "POST" })]); toast.success("Meeting ended"); } catch (e) { toast.error(errorText(e)); } };
   const react = async (m: Msg, emoji: string) => { try { put([await api<Msg>(`/chat/messages/${m.id}/react`, { method: "POST", body: { emoji } })]); } catch (e) { toast.error(errorText(e)); } };
 
   const sub = conv.kind === "group" ? (typing.length ? `${typing.join(", ")} typing…` : (conv.members || []).map(m => m.self ? "You" : m.name.split(" ")[0]).join(", ") || `${conv.memberCount} members`)
@@ -318,6 +330,7 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
       <header className="ch-head">
         <Button type="text" className="ch-back" icon={<ArrowLeftOutlined />} onClick={onBack} aria-label="Back to chats" />
         <button className="ch-head-who" onClick={onInfo}><Avatar c={conv} size={38} /><span><b>{conv.title}</b><small className={typing.length ? "typing" : ""}>{sub}</small></span></button>
+        <Tooltip title="Meeting — video, audio, screen sharing"><Button type="text" icon={<VideoCameraOutlined />} onClick={() => meeting()} aria-label="Start meeting" /></Tooltip>
         <Button type="text" icon={<MoreOutlined />} onClick={onInfo} aria-label="Chat info" />
       </header>
       {conv.pinnedMessage && <div className="ch-pinned"><PushpinOutlined /><span><b>{conv.pinnedMessage.senderName}</b>{conv.pinnedMessage.text}</span>
@@ -333,6 +346,10 @@ function Thread({ conv, msgs, hasMore, onOlder, reads, typing, meId, onBack, onI
           return <div key={m.id}>
             {newDay && <div className="ch-day"><span>{dayLabel(m.at)}</span></div>}
             {m.kind === "system" ? <div className="ch-sys"><span>{m.body}</span></div>
+              : m.kind === "call" && m.call ? <div className={`ch-call${m.call.live ? " live" : ""}`}><VideoCameraOutlined />
+                  <span><b>{m.mine ? "You started a meeting" : m.body}</b><small>{m.call.live ? `On now · started ${dayjs(m.call.start).format("h:mm A")} · screen sharing inside` : `Ended · ${dayjs(m.call.start).format("h:mm A")}–${dayjs(m.call.end).format("h:mm A")}`}</small></span>
+                  {m.call.live && <Button type="primary" size="small" onClick={() => meeting(m)}>Join</Button>}
+                  {m.call.live && m.call.canEnd && <Button size="small" onClick={() => endMeeting(m)}>End</Button>}</div>
               : <Bubble m={m} group={conv.kind === "group"} grouped={!!grouped} seen={m.mine && !m.pending && +m.id <= seenUpTo} meId={meId} onAct={act} onReact={react}
                   pinned={conv.pinnedMessageId === m.id} canPin={!!conv.canPin} />}
           </div>;

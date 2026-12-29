@@ -1236,3 +1236,8 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 ## Site on PO and GRN — 29 Dec 2026
 - A PO raised from an award takes the site of its indent (or MR) when all its demand is from one site, so the arrival goes to that site's store.
 - An older PO without a site can still be counted (GRN) into the project's site store; the GRN then takes that site. The bin list on the GRN form shows only the gate's site stores (plus project stores without a site).
+
+## Team Chat — meeting with screen sharing (CH-3, 29 Dec 2026)
+- In any chat (direct or group) press the 📹 camera button at the top: a video meeting starts at once and opens in a new tab. Inside it you can turn on camera / mic and **share your screen** (the screen-share button in the meeting toolbar).
+- Everyone in the chat gets a bell ("… started a meeting") and a calendar invite; the chat shows a meeting card with **Join**. Only one meeting runs per chat — pressing 📹 again joins the one already on.
+- The person who started it can press **End**; after that Join is closed. A meeting lasts up to 60 minutes; start a new one after it ends. Muted chats get no bell. Meetings cannot be edited or forwarded.

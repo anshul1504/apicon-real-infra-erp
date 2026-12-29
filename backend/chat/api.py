@@ -25,6 +25,8 @@ POST /chat/conversations/{id}/pin             {messageId|null}  (group admin)
 GET  /chat/conversations/{id}/files           photos, documents, voice notes
 PATCH /chat/conversations/{id}                {announce} only admins post (group admin)
 POST /chat/project-group                      {projectId} open / sync the project team group
+POST /chat/conversations/{id}/call            start a meeting (video / audio / screen share) or get the one running → {message, joinUrl}
+POST /chat/messages/{id}/join                 → {joinUrl} (own Jitsi token) · POST /chat/messages/{id}/end-call (who started it)
 """
 import uuid
 
@@ -72,6 +74,11 @@ def msg_out(m, user):
     if m.reply_to_id:
         r = m.reply_to
         out["replyTo"] = {"id": str(r.pk), "senderName": svc.name(r.sender), "text": "This message was deleted" if r.deleted_at else (r.body[:140] or ("🎤 Voice message" if r.kind == "voice" else f"📎 {r.file_name}"))} if r else None
+    if m.kind == "call" and m.meeting_id:
+        from django.utils import timezone
+        e = m.meeting
+        out["call"] = {"title": e.title, "start": e.start, "end": e.end, "live": not e.cancelled_at and e.end > timezone.now(),
+                       "canEnd": e.organizer_id == user.pk}
     if m.file and not deleted:
         out["file"] = {"name": m.file_name, "size": m.file_size, "type": m.file_type, "image": m.file_type.startswith("image/"), "url": f"/chat/files/{m.pk}",
                        "voice": m.kind == "voice", "duration": m.duration}
@@ -85,7 +92,7 @@ def msg_out(m, user):
 
 
 def _messages(qs):
-    return qs.select_related("sender", "reply_to", "reply_to__sender").prefetch_related("reactions__user", "stars")
+    return qs.select_related("sender", "reply_to", "reply_to__sender", "meeting").prefetch_related("reactions__user", "stars")
 
 
 def conv_out(mem, user, online, now, last=None, people=None):
@@ -395,3 +402,23 @@ def project_group(request):
     if not pid: raise DomainError("Choose a project.", field_errors={"projectId": ["Required"]})
     conv, added = svc.project_group(u, pid)
     return Response({**_detail(u, svc.membership(u, conv.pk)), "added": added}, status=201)
+
+
+@api_view(["POST"])
+def call(request, pk):
+    u = request.user; svc.require_staff(u)
+    try: m, created = svc.start_call(u, pk)
+    except Conversation.DoesNotExist: raise Http404
+    return Response({"message": _one(m, u), "joinUrl": svc.join_call(u, m.pk), "created": created}, status=201 if created else 200)
+
+
+@api_view(["POST"])
+def join(request, mid):
+    u = request.user; svc.require_staff(u)
+    return Response({"joinUrl": svc.join_call(u, mid)})
+
+
+@api_view(["POST"])
+def end_call(request, mid):
+    u = request.user; svc.require_staff(u)
+    return Response(_one(svc.end_call(u, mid), u))

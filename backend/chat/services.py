@@ -285,6 +285,11 @@ def notify(message_id):
     msg = Message.objects.select_related("conversation", "sender").filter(pk=message_id).first()
     if not msg or msg.kind == "system": return
     conv = msg.conversation
+    if msg.kind == "call":  # a meeting is time-bound: tell every member, even in a busy group
+        for m in conv.members.filter(left_at__isnull=True, muted=False).exclude(user_id=msg.sender_id).select_related("user"):
+            _add(m.user, f"chatcall:{msg.pk}:{m.user_id}", "chat", f"{name(msg.sender)} started a meeting",
+                 conv.title if conv.kind == "group" else "Join from the chat — video, audio and screen sharing", f"/chat?c={conv.pk}", "warning")
+        return
     members = list(conv.members.filter(left_at__isnull=True).exclude(user_id=msg.sender_id).select_related("user"))
     last, now = online([m.user_id for m in members])
     hour = timezone.now().strftime("%Y%m%d%H")
@@ -302,7 +307,7 @@ def notify(message_id):
 def edit(user, message_id, body):
     msg = Message.objects.select_for_update().select_related("conversation").filter(pk=message_id, sender=user, deleted_at__isnull=True).first()
     if not msg or not Member.objects.filter(conversation_id=msg.conversation_id, user=user, left_at__isnull=True).exists(): raise Message.DoesNotExist
-    if msg.kind == "system": raise DomainError("This message cannot be edited.")
+    if msg.kind in ("system", "call"): raise DomainError("This message cannot be edited.")
     if timezone.now() - msg.created_at > EDIT_WINDOW: raise DomainError("Messages can be edited for 24 hours.", code="EDIT_CLOSED")
     body = (body or "").strip()
     if not body and not msg.file: raise DomainError("Type a message.", field_errors={"body": ["Empty"]})
@@ -398,6 +403,7 @@ def forward(user, mid, conv_ids):
     """Copy a message (text or file) into other chats you are in; marked "Forwarded"."""
     from django.core.files.base import ContentFile
     src, _ = _visible_message(user, mid)
+    if src.kind == "call": raise DomainError("A meeting cannot be forwarded; start one in that chat.")
     targets = list(dict.fromkeys(str(c) for c in conv_ids))[:10]
     if not targets: raise DomainError("Choose a chat.", field_errors={"conversationIds": ["Required"]})
     out = []
@@ -510,3 +516,55 @@ def set_announce(user, conv_id, on):
     touch(conv, "announce")
     system(conv, user, f"{name(user)} {'made this an announcement group — only admins post' if on else 'let everyone post again'}")
     return conv
+
+
+# ---------- meetings from a chat (video / audio / screen sharing) ----------
+
+def live_call(conv):
+    return (conv.messages.filter(kind="call", meeting__cancelled_at__isnull=True, meeting__end__gt=timezone.now())
+            .select_related("meeting").order_by("-id").first())
+
+
+@transaction.atomic
+def start_call(user, conv_id):
+    """One running meeting per chat: a second press joins the one already on. Members get a bell; the meeting
+    is also on everyone's calendar (Jitsi room: camera, mic, screen sharing)."""
+    from meetings import services as meet
+    me = membership(user, conv_id, lock=True)
+    conv = me.conversation
+    if conv.announce and me.role != "admin": raise Forbidden("Only group admins start meetings in this announcement group.")
+    running = live_call(conv)
+    if running: return running, False
+    others = list(conv.members.filter(left_at__isnull=True, user__is_active=True, user__party_id__isnull=True)
+                  .exclude(user=user).values_list("user_id", flat=True)[:meet.MAX_ATTENDEES])
+    title = conv.title if conv.kind == "group" and conv.title else f"Call · {name(user)}"
+    e = meet.meet_now(user, {"title": title, "minutes": 60, "attendeeIds": [str(x) for x in others]})
+    msg = Message.objects.create(conversation=conv, sender=user, kind="call", body=f"{name(user)} started a meeting", meeting=e,
+                                 change_seq=next_seq())
+    conv.last_message_at = msg.created_at
+    touch(conv, "last_message_at")
+    me.last_read_id = msg.pk; touch(me, "last_read_id")
+    transaction.on_commit(lambda: notify(msg.pk))
+    return msg, True
+
+
+def join_call(user, message_id):
+    from meetings import services as meet
+    msg, _ = _visible_message(user, message_id)
+    if msg.kind != "call" or not msg.meeting_id or msg.meeting.cancelled_at:
+        raise DomainError("This meeting is not available.", code="NOT_FOUND", status=404)
+    if msg.meeting.end <= timezone.now(): raise DomainError("This meeting has ended.", code="MEETING_ENDED", status=409)
+    return meet.join_url(msg.meeting, user)
+
+
+@transaction.atomic
+def end_call(user, message_id):
+    msg, _ = _visible_message(user, message_id)
+    if msg.kind != "call" or not msg.meeting_id: raise DomainError("This meeting is not available.", code="NOT_FOUND", status=404)
+    e = msg.meeting
+    if e.organizer_id != user.pk: raise Forbidden("Only the person who started the meeting can end it.")
+    now = timezone.now()
+    if e.end > now:
+        e.end = max(now, e.start); e.save(update_fields=["end"])
+    msg.change_seq = next_seq(); msg.save(update_fields=["change_seq"])
+    return msg

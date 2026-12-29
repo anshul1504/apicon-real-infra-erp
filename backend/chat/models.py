@@ -65,6 +65,7 @@ class Message(models.Model):
         FILE = "file", "File"
         VOICE = "voice", "Voice"
         SYSTEM = "system", "System"
+        CALL = "call", "Meeting"
 
     id = models.BigAutoField(primary_key=True)
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name="messages")
@@ -80,6 +81,7 @@ class Message(models.Model):
     duration = models.PositiveSmallIntegerField(default=0)  # voice message length in seconds
     mentions = models.JSONField(default=list, blank=True)  # user ids
     forwarded = models.BooleanField(default=False)
+    meeting = models.ForeignKey("meetings.Event", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")  # kind=call
     created_at = models.DateTimeField(auto_now_add=True)
     edited_at = models.DateTimeField(null=True, blank=True)
     deleted_at = models.DateTimeField(null=True, blank=True)

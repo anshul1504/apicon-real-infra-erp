@@ -37,7 +37,7 @@ def evidence(doc):
 
 
 @transaction.atomic
-def gate_create(user, po, vehicle, challan_no, challan_date):
+def gate_create(user, po, vehicle, challan_no, challan_date, driver_name='', driver_phone=''):
     p = PurchaseOrder.objects.select_for_update().get(pk=po.pk)
     if p.status != 'released':
         raise DomainError('Select a released PO', code='PO_NOT_RELEASED', status=409)
@@ -45,6 +45,7 @@ def gate_create(user, po, vehicle, challan_no, challan_date):
         raise DomainError('Challan date cannot be in the future')
     g = GateEntry.objects.create(org_id=p.org_id, entity_id=p.entity_id, project_id=p.project_id, site_id=p.site_id,
                                 po=p, vehicle=vehicle.strip().upper(), challan_no=challan_no.strip(),
+                                driver_name=(driver_name or '').strip(), driver_phone=(driver_phone or '').strip(),
                                 challan_key=re.sub(r'[^A-Z0-9]', '', challan_no.upper()), challan_date=challan_date,
                                 created_by=user, updated_by=user)
     if not g.challan_key:
@@ -228,9 +229,9 @@ def close_po(user, po, expected_version, short=False, note='', authz=None):
     return p
 
 
-def create_from_po(user, po, vehicle, challan_no, challan_date, lines, partial_reason='', exception_reason=''):
+def create_from_po(user, po, vehicle, challan_no, challan_date, lines, partial_reason='', exception_reason='', driver_name='', driver_phone=''):
     """Store keeper starts the GRN straight from a pending PO: the arrival (gate entry) is recorded in the same step.
     Challan / material photos and dispatch documents are attached to the GRN afterwards (required before posting)."""
     with transaction.atomic():
-        g = gate_create(user, po, vehicle, challan_no, challan_date)
+        g = gate_create(user, po, vehicle, challan_no, challan_date, driver_name, driver_phone)
         return create(user, g, lines, partial_reason, exception_reason, require_photo=False)

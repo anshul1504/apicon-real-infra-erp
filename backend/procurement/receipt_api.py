@@ -21,6 +21,8 @@ class GateIn(serializers.Serializer):
     vehicle = serializers.CharField(max_length=40)
     challanNo = serializers.CharField(max_length=80, source='challan_no')
     challanDate = serializers.DateField(source='challan_date')
+    driverName = serializers.CharField(max_length=80, source='driver_name', required=False, allow_blank=True)
+    driverPhone = serializers.RegexField(r'^[0-9+ -]{0,20}$', max_length=20, source='driver_phone', required=False, allow_blank=True)
 
 
 class ReceiptLineIn(serializers.Serializer):
@@ -44,6 +46,8 @@ class FromPoIn(serializers.Serializer):
     vehicle = serializers.CharField(max_length=40)
     challanNo = serializers.CharField(max_length=80, source='challan_no')
     challanDate = serializers.DateField(source='challan_date')
+    driverName = serializers.CharField(max_length=80, source='driver_name', required=False, allow_blank=True)
+    driverPhone = serializers.RegexField(r'^[0-9+ -]{0,20}$', max_length=20, source='driver_phone', required=False, allow_blank=True)
     lines = ReceiptLineIn(many=True, allow_empty=False)
     partialReason = serializers.CharField(source='partial_reason', required=False, allow_blank=True, max_length=500)
     exceptionReason = serializers.CharField(source='exception_reason', required=False, allow_blank=True, max_length=500)
@@ -63,7 +67,7 @@ def gate_row(g, authz):
     photos = svc.evidence(g)
     return {'id':str(g.pk), 'documentNo':g.document_no, 'status':g.status, 'version':g.version,
             'entityId':str(g.entity_id), 'projectId':str(g.project_id), 'poId':str(g.po_id), 'poNo':g.po.document_no,
-            'vendor':g.po.vendor.legal_name, 'vehicle':g.vehicle, 'challanNo':g.challan_no, 'challanDate':g.challan_date.isoformat(),
+            'vendor':g.po.vendor.legal_name, 'vehicle':g.vehicle, 'driverName':g.driver_name, 'driverPhone':g.driver_phone, 'challanNo':g.challan_no, 'challanDate':g.challan_date.isoformat(),
             'photos':[{'id':str(f.pk),'filename':f.filename} for f in photos],
             'receiptId':str(g.receipt.pk) if hasattr(g,'receipt') else None,
             'permissions':{'edit':authz.can(g.RESOURCE,'edit_draft',g).allowed and g.status=='draft'}, 'permittedTransitions':[]}

@@ -2,7 +2,7 @@
 export const DOC_TYPES: { value: string; label: string }[] = [
   { value: "signed_copy", label: "Signed copy" }, { value: "invoice", label: "Supplier invoice" },
   { value: "challan", label: "Delivery challan / e-way bill" }, { value: "test_certificate", label: "Test certificate / MTC" },
-  { value: "inspection_report", label: "Inspection / third-party report" }, { value: "photo", label: "Photo evidence" },
+  { value: "inspection_report", label: "Inspection / third-party report" }, { value: "photo", label: "Photo evidence" }, { value: "material_photo", label: "Material photo" }, { value: "vehicle_photo", label: "Vehicle photo" },
   { value: "correspondence", label: "Correspondence" }, { value: "approval_note", label: "Approval note" },
   { value: "credit_note", label: "Credit / debit note" }, { value: "contract", label: "Contract / agreement" },
   { value: "quotation", label: "Quotation / estimate" }, { value: "work_order", label: "Work order / LOA" }, { value: "measurement", label: "Measurement sheet / MB" },

@@ -461,6 +461,8 @@ class GateEntry(Envelope):
     RESOURCE = 'gate_entry'
     po = models.ForeignKey(PurchaseOrder, on_delete=models.PROTECT, related_name='gate_entries')
     vehicle = models.CharField(max_length=40)
+    driver_name = models.CharField(max_length=80, blank=True)
+    driver_phone = models.CharField(max_length=20, blank=True)
     challan_no = models.CharField(max_length=80)
     challan_date = models.DateField()
     challan_key = models.CharField(max_length=80)

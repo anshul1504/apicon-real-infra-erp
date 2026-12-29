@@ -75,6 +75,7 @@ export function ReceiptDetail(){
  const run=async(action:string)=>{setBusy(true);try{await api(`/goods-receipts/${id}/transitions`,{method:'POST',body:{action,expectedVersion:d.version,note}});message.success(action==='approve'?'Posted to quarantine; QA tasks created':'Receipt updated');qc.invalidateQueries();}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
  return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader title={<>{d.documentNo} <Tag>{label(d.status)}</Tag></>} sub={`${d.gate.vendor} · ${d.gate.poNo} · ${d.gate.vehicle}${d.gate.driverName||d.gate.driverPhone?` · Driver ${d.gate.driverName} ${d.gate.driverPhone}`.trimEnd():''} · DC ${d.gate.challanNo}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]} actions={<Space wrap><PrintButton to={`/print/grn/${id}`} label="GRN PDF"/>{d.permittedTransitions.map((a:string)=><Button key={a} loading={busy} type={['submit','approve'].includes(a)?'primary':'default'} danger={a==='reject'} onClick={()=>run(a)}>{a==='approve'?'Approve & post':label(a)}</Button>)}</Space>}/><DocChain type="goods_receipt" id={id}/>
+ <GrnProcess d={d}/>
  <Card className="card doc-top"><DocSteps status={d.status} steps={[{key:'draft',label:'Counted'},{key:'in_review',label:'Store checker'},{key:'posted',label:'Quarantine / QA'}]}/><div className="doc-stats"><div><span>Batch lines</span><b>{d.lines.length}</b></div><div><span>Exception flags</span><b>{d.flags.length}</b></div><div><span>Tolerance</span><b>{d.tolerancePct}%</b></div><div><span>Receipt version</span><b>{d.version}</b></div></div></Card>
  {d.flags.length>0&&<Alert type="warning" showIcon message="Review before posting" description={d.flags.map(label).join(' · ')}/>}
  <Card className="card" title="Counted batches"><Table rowKey="id" dataSource={d.lines} pagination={false} scroll={{x:700}} columns={[{title:'Material',dataIndex:'item'},{title:'Quantity',render:(_,l:any)=>`${l.qty} ${l.uom}`},{title:'Schedule',dataIndex:'scheduleDate'},{title:'Batch',dataIndex:'batch'},{title:'Heat',dataIndex:'heat'},{title:'Bin',dataIndex:'bin'},{title:'Frozen spec',dataIndex:'spec'}]}/><p>Partial receipt: {d.partialReason||'—'}</p><p>Exception explanation: {d.exceptionReason||'—'}</p>
@@ -141,4 +142,23 @@ function PoGrnForm({po}:{po:string}){
   <Form.Item label="Remarks / exception (damage, excess, wrong grade)" name="exceptionReason"><Input.TextArea maxLength={500} autoSize/></Form.Item>
   <Alert type="info" showIcon style={{marginBottom:16}} message="After saving, attach the delivery challan, dispatch details / invoice, test certificate and material photos on the GRN."/>
   <Button type="primary" htmlType="submit" loading={busy} disabled={!d.bins.length}>Save GRN</Button></Form></Card></>;
+}
+
+/** GRN page: links to every earlier step and, once posted, the quality check for each batch. */
+function GrnProcess({d}:{d:any}){
+ const p=d.process;if(!p)return null;
+ const open=p.qc.filter((x:any)=>['draft','returned','in_review'].includes(x.status));
+ return <>
+  {d.status==='posted'&&p.qc.length>0&&<Card className="card" title={open.length?`Next: quality check · ${open.length} pending`:'Quality check'}>
+   {p.qc.map((x:any)=><div key={x.id} className="mr-po" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
+    <span><b>{x.item}</b> · batch {x.batch} · {x.qty} <Tag color={x.status==='approved'||x.status==='closed'?'green':x.status==='rejected'?'red':'gold'}>{label(x.status)}</Tag></span>
+    <Link to={`/procurement/quality-check/${x.id}`}><Button type={['draft','returned'].includes(x.status)?'primary':'default'} size="small">{['draft','returned'].includes(x.status)?'Do QC':'Open QC'}</Button></Link></div>)}</Card>}
+  {d.status!=='posted'&&<Alert type="info" showIcon message="After the checker approves & posts this GRN, the quality check (QC) for each batch opens here."/>}
+  <Card className="card" size="small" title="Process"><div className="grn-trail">
+   {p.requests.map((m:any)=><Link key={m.id} to={`/procurement/material-requests/${m.id}`}>{m.documentNo}{m.by?` · ${m.by}`:''}</Link>)}
+   <Link to={`/procurement/purchase-orders/${p.po.id}`}>{p.po.documentNo}</Link>
+   <Link to={`${BASE}/gate/${p.gate.id}`}>{p.gate.documentNo} · arrival</Link>
+   <b>{d.documentNo}</b>
+   {p.qc.map((x:any)=><Link key={x.id} to={`/procurement/quality-check/${x.id}`}>{x.documentNo||'QC'}</Link>)}
+  </div></Card></>;
 }

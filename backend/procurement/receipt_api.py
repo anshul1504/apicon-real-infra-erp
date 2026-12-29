@@ -73,6 +73,17 @@ def gate_row(g, authz):
             'permissions':{'edit':authz.can(g.RESOURCE,'edit_draft',g).allowed and g.status=='draft'}, 'permittedTransitions':[]}
 
 
+def _process(r):
+    """Whole purchase trail for the GRN page: request(s) → PO → arrival → GRN → quality checks."""
+    from .models import MaterialRequest, QualityInspection
+    p=r.gate.po
+    mrs=MaterialRequest.objects.filter(lines__indent_allocations__line__rfq_lines__award_lines__po_lines__po=p).distinct()
+    qcs=QualityInspection.objects.filter(lot__receipt_line__receipt=r).select_related('lot__item').order_by('created_at')
+    return {'requests':[{'id':str(m.pk),'documentNo':m.document_no or 'MR','by':(m.created_by.get_full_name() or m.created_by.username) if m.created_by_id else ''} for m in mrs.select_related('created_by')],
+            'po':{'id':str(p.pk),'documentNo':p.document_no},'gate':{'id':str(r.gate_id),'documentNo':r.gate.document_no},
+            'qc':[{'id':str(x.pk),'documentNo':x.document_no,'status':x.status,'item':x.lot.item.name,'batch':x.lot.batch,'qty':q(x.sampled_qty)} for x in qcs]}
+
+
 def receipt_row(r, authz):
     acts = []
     if r.status in ('draft','returned') and authz.can(r.RESOURCE,'submit',r).allowed: acts += ['submit','cancel']
@@ -81,7 +92,7 @@ def receipt_row(r, authz):
             'gate':gate_row(r.gate,authz), 'partialReason':r.partial_reason, 'exceptionReason':r.exception_reason,
             'flags':svc.flags(r) if r.status!='posted' else r.flags, 'tolerancePct':q(r.tolerance_pct),
             'permissions':{'edit':r.status in ('draft','returned') and authz.can(r.RESOURCE,'edit_draft',r).allowed},
-            'permittedTransitions':acts, 'approvals':engine.history(r),
+            'permittedTransitions':acts, 'approvals':engine.history(r), 'process':_process(r),
             'lines':[{'id':str(l.pk),'item':l.item.name,'uom':l.uom.code,'qty':q(l.qty),'batch':l.batch,'heat':l.heat,
                       'bin':l.bin.code, 'spec':l.spec_snapshot,'scheduleDate':l.schedule.due_date.isoformat() if l.schedule_id else None,
                       'lotId':str(l.lot.pk) if hasattr(l,'lot') else None} for l in r.lines.select_related('item','uom','bin','schedule')]}

@@ -1275,3 +1275,30 @@ class ThirdPartyInspection(Envelope):
     report_date = models.DateField(null=True, blank=True)
     remarks = models.TextField(blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
+
+
+class VendorDispatch(models.Model):
+    """Vendor tells us the material is on the way, from the emailed PO link (no login): vehicle, driver, challan,
+    quantities and photos. Store sees it on the GRN page and the GRN form pre-fills from it (client 2026-12-29)."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    po = models.ForeignKey(PurchaseOrder, on_delete=models.CASCADE, related_name='vendor_dispatches')
+    created_at = models.DateTimeField(auto_now_add=True)
+    sender_name = models.CharField(max_length=120)
+    sender_phone = models.CharField(max_length=20, blank=True)
+    vehicle_no = models.CharField(max_length=20, blank=True)
+    driver_name = models.CharField(max_length=120, blank=True)
+    driver_phone = models.CharField(max_length=20, blank=True)
+    transporter = models.CharField(max_length=160, blank=True)
+    lr_no = models.CharField(max_length=60, blank=True)  # lorry receipt / bilty
+    challan_no = models.CharField(max_length=60, blank=True)
+    challan_date = models.DateField(null=True, blank=True)
+    invoice_no = models.CharField(max_length=60, blank=True)
+    eway_bill = models.CharField(max_length=30, blank=True)
+    dispatch_date = models.DateField(null=True, blank=True)
+    eta = models.DateField(null=True, blank=True)
+    lines = models.JSONField(default=list)  # [{lineNo, item, qty, uom}]
+    remarks = models.TextField(blank=True)
+    file_ids = models.JSONField(default=list)  # FileObject ids stored against the PO
+
+    class Meta:
+        ordering = ['-created_at']

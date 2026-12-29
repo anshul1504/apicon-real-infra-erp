@@ -178,6 +178,7 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
                         'releasedBy':_who(p.released_by),'releasedAt':p.released_at.isoformat() if p.released_at else None,
                         'expected':due.isoformat() if due else None,'daysLeft':(due-today).days if due else None,
                         'acknowledged':bool(p.acknowledged_at),
+                        'dispatch':(lambda x:{'vehicleNo':x.vehicle_no,'driverName':x.driver_name,'driverPhone':x.driver_phone,'eta':x.eta.isoformat() if x.eta else None,'at':x.created_at.isoformat()} if x else None)(p.vendor_dispatches.first()),
                         'needsGrn':bool(left),'openGrn':{'id':str(open_grn.pk),'documentNo':open_grn.document_no,'status':open_grn.status} if open_grn else None,
                         'canReceive':bool(left) and self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed,'site':p.site.name if p.site_id else '',
                         'items':[{'item':l.item.name,'spec':l.spec,'pending':q(l.outstanding),'uom':l.uom.code} for l in lines]})
@@ -206,8 +207,10 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
                           'ordered':q(l.released_qty),'received':q(l.received_qty),'pending':q(svc.awaiting(l)),
                           'scheduleId':str(sch[0].pk) if sch else None,'due':sch[0].due_date.isoformat() if sch else None,
                           'schedules':[{'id':str(s.pk),'date':s.due_date.isoformat(),'qty':q(s.qty)} for s in sch]})
+        from .dispatch import row as dispatch_row
+        last=p.vendor_dispatches.first()
         return Response({'id':str(p.pk),'documentNo':p.document_no,'vendor':p.vendor.legal_name,'raisedBy':_who(p.created_by),
-                         'site':p.site.name if p.site_id else '','lines':lines,
+                         'site':p.site.name if p.site_id else '','lines':lines,'dispatch':dispatch_row(last) if last else None,
                          'bins':[{'id':str(b.pk),'name':f'{b.warehouse.code} / {b.code}'} for b in bins]})
     @idempotent
     @action(detail=False,methods=['post'],url_path='from-po')

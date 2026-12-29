@@ -115,7 +115,7 @@ function PendingPos({project}:{project?:string}){
  <Card className="card" title={`POs awaiting material${q.data?` · ${q.data.items.length}`:''}`}>{q.isError?<Alert type="error" message={errorText(q.error)}/>:
   <Table rowKey="id" loading={q.isLoading} dataSource={q.data?.items} pagination={{defaultPageSize:10,hideOnSinglePage:true}} scroll={{x:900}} columns={[
    {title:'PO',render:(_,x:any)=><Link to={`/procurement/purchase-orders/${x.id}`}>{x.documentNo}</Link>},
-   {title:'Vendor',render:(_,x:any)=><>{x.vendor}{x.acknowledged&&<Tag color="green" style={{marginLeft:6}}>Accepted</Tag>}</>},
+   {title:'Vendor',render:(_,x:any)=><>{x.vendor}{x.acknowledged&&<Tag color="green" style={{marginLeft:6}}>Accepted</Tag>}{x.dispatch&&<Tag color="purple" style={{marginLeft:6}}>Dispatched · {x.dispatch.vehicleNo}{x.dispatch.eta?` · ETA ${dayjs(x.dispatch.eta).format('DD MMM')}`:''}</Tag>}</>},
    {title:'Raised by',render:(_,x:any)=><>{x.raisedBy||'—'}<div className="muted" style={{fontSize:11}}>{x.releasedAt?`Released ${dayjs(x.releasedAt).format('DD MMM')}${x.releasedBy?` · ${x.releasedBy}`:''}`:''}</div></>},
    {title:'Expected delivery',render:(_,x:any)=>due(x)},
    {title:'Pending material',render:(_,x:any)=><>{x.items.slice(0,3).map((i:any,k:number)=><div key={k} style={{fontSize:12}}>{i.item}{i.spec?` · ${i.spec}`:''} — <b>{i.pending} {i.uom}</b></div>)}{x.items.length>3&&<span className="muted">+{x.items.length-3} more</span>}</>},
@@ -130,7 +130,7 @@ function PoGrnForm({po}:{po:string}){
  const q=useQuery({queryKey:['grn-po-form',po],queryFn:()=>api(`/goods-receipts/po-form?po=${po}`)});const d=q.data;
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
  const bin0=d.bins[0]?.id;
- const init={challanDate:dayjs(),lines:d.lines.filter((l:any)=>Number(l.pending)>0).map((l:any)=>({...l,take:true,qty:l.pending,binId:bin0}))};
+ const vd=d.dispatch;const init={challanDate:vd?.challanDate?dayjs(vd.challanDate):dayjs(),vehicle:vd?.vehicleNo,driverName:vd?.driverName,driverPhone:vd?.driverPhone,challanNo:vd?.challanNo||vd?.invoiceNo,lines:d.lines.filter((l:any)=>Number(l.pending)>0).map((l:any)=>({...l,take:true,qty:l.pending,binId:bin0}))};
  const submit=async(v:any)=>{setError('');const lines=(v.lines||[]).filter((l:any)=>l.take&&Number(l.qty)>0);
   if(!lines.length){setError('Tick at least one material and enter the quantity received');return;}
   setBusy(true);try{const r=await api('/goods-receipts/from-po',{method:'POST',idempotencyKey:key.current,body:{poId:po,vehicle:v.vehicle,driverName:v.driverName||'',driverPhone:v.driverPhone||'',challanNo:v.challanNo,challanDate:v.challanDate.format('YYYY-MM-DD'),partialReason:v.partialReason||'',exceptionReason:v.exceptionReason||'',

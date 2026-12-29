@@ -3041,3 +3041,6 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .qcx-bar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:#fff;border:1px solid #E9EDF5;border-radius:12px;padding:10px 16px;box-shadow:0 -4px 16px rgba(14,18,29,.06)}
 .qcx-bal{display:flex;gap:14px;font-size:12px;color:#4D5765;text-transform:capitalize}.qcx-bal b{color:#0E121D}
 @media(max-width:700px){.qcx-result{grid-template-columns:1fr}.qcx-table tbody th{width:90px}}
+.vd-form{gap:10px}.vd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.vd-grid .ant-picker{width:100%}
+.vd-lines{width:100%;border-collapse:collapse;font-size:13px}.vd-lines th,.vd-lines td{padding:6px 8px;border-bottom:1px solid #E9EDF5;text-align:left}.vd-lines small{display:block;color:#4D5765}
+.vd-docs{display:flex;flex-wrap:wrap;gap:8px}

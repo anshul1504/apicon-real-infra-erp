@@ -4,7 +4,8 @@ from decimal import Decimal
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, serializers, status, viewsets
-from rest_framework.decorators import action, api_view, authentication_classes, permission_classes, throttle_classes
+from rest_framework.decorators import action, api_view, authentication_classes, parser_classes, permission_classes, throttle_classes
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.permissions import AllowAny
 from rest_framework.throttling import AnonRateThrottle
 from rest_framework.response import Response
@@ -112,6 +113,8 @@ def po_row(p, view=None, detail=True):
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
     if not detail:
         return row
+    from .dispatch import row as dispatch_row
+    row["vendorDispatches"] = [dispatch_row(d) for d in p.vendor_dispatches.all()[:20]]
     row.update({
         "site": {"id": str(p.site_id), "name": p.site.name} if p.site_id else None, "shipTo": p.ship_to, "placeOfSupply": p.place_of_supply,
         "intraState": p.intra_state, "deliveryTerms": p.delivery_terms, "paymentTerms": p.payment_terms,
@@ -434,5 +437,24 @@ def public_po(request, code):
             po_links.accept(p, str(request.data.get("name", ""))[:120], str(request.data.get("remark", ""))[:1000])
         p.refresh_from_db()
     row = PortalPoViewSet()._row(p)
-    row.update({"acceptedAt": p.acknowledged_at, "remark": p.vendor_remark, "buyer": getattr(p.issuing_entity or p.entity, "name", "")})
+    from .dispatch import row as dispatch_row
+    row.update({"acceptedAt": p.acknowledged_at, "remark": p.vendor_remark, "buyer": getattr(p.issuing_entity or p.entity, "name", ""),
+                "vendorDispatches": [{k: v for k, v in dispatch_row(d).items() if k != "files"} for d in p.vendor_dispatches.all()[:20]],
+                "dispatchLines": [{"lineNo": l.line_no, "item": l.item.name, "spec": l.spec, "uom": l.uom.code, "ordered": str(l.released_qty.normalize()), "pending": str(l.outstanding.normalize())} for l in p.lines.select_related("item", "uom").order_by("line_no")]})
     return Response(row)
+
+
+@extend_schema(request=None, responses=serializers.DictField())
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([AllowAny])
+@throttle_classes([AnonRateThrottle])
+@parser_classes([MultiPartParser, FormParser, JSONParser])
+def public_po_dispatch(request, code):
+    """Vendor intimates dispatch from the PO link: vehicle, driver, challan, qty per line and photos (no login)."""
+    from . import po_links, dispatch
+    p = po_links.resolve(code)
+    if not p:
+        raise Http404
+    d = dispatch.create(p, request.data, request.FILES)
+    return Response({k: v for k, v in dispatch.row(d).items() if k != "files"}, status=201)

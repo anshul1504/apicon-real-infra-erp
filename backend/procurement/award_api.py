@@ -197,6 +197,40 @@ class RfqComparison(ScopedViewSetMixin, viewsets.GenericViewSet):
         return Response(award_row(a, _AwardCtx(self)))
 
 
+class VendorPoIn(serializers.Serializer):
+    vendorId = serializers.UUIDField()
+    reason = serializers.CharField(required=False, allow_blank=True, max_length=500)
+    lines = AwardLineIn(many=True)
+
+
+class RfqVendorPo(RfqComparison):
+    """POST /rfqs/{id}/vendor-po — 'Create PO' from one vendor's bid: award only the chosen items to that vendor,
+    submit it, approve it when the user holds award approval; the buyer then raises that vendor's PO."""
+
+    @extend_schema(request=VendorPoIn)
+    def create(self, request, pk=None):
+        r = self._rfq(pk)
+        if not self.authz.check("award", "create_draft", entity_id=r.entity_id, project_id=r.project_id).allowed:
+            raise Forbidden("You are not allowed to prepare awards")
+        s = VendorPoIn(data=request.data)
+        s.is_valid(raise_exception=True)
+        d = s.validated_data
+        if any(l["quote_line"].quotation.rfq_id != r.pk for l in d["lines"]):
+            raise Http404
+        a = svc.vendor_pick(request.user, r, d["vendorId"], d["lines"], d.get("reason", ""))
+        a = svc.transition(request.user, a, "submit", a.version, authz=self.authz)
+        a.refresh_from_db()
+        if "approve" in svc.permitted_transitions(request.user, a, self.authz):
+            from django.db import transaction as tx
+            try:
+                with tx.atomic():
+                    a = svc.transition(request.user, a, "approve", a.version, note="Approved with Create PO from vendor bid", authz=self.authz)
+            except Exception:
+                pass
+        a.refresh_from_db()
+        return Response({"awardId": str(a.pk), "status": a.status, "documentNo": a.document_no, "vendorId": str(d["vendorId"])}, status=201)
+
+
 class _AwardCtx:
     """Lets award_row compute permitted actions from an RFQ view (same request/authz)."""
 

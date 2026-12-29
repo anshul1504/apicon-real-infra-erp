@@ -82,7 +82,18 @@ def comparison(rfq):
 
 
 def live_award(rfq):
-    return rfq.awards.filter(status__in=LIVE).order_by("-created_at").first()
+    return rfq.awards.filter(status__in=LIVE, vendor_pick=False).order_by("-created_at").first()
+
+
+def taken(rfq, exclude=None):
+    """Qty per RFQ line already held by other live awards (vendor-pick POs and the main award)."""
+    out = {}
+    qs = AwardLine.objects.filter(award__rfq=rfq, award__status__in=LIVE)
+    if exclude is not None:
+        qs = qs.exclude(award_id=exclude.pk)
+    for rl, q in qs.values_list("rfq_line_id", "qty"):
+        out[rl] = out.get(rl, Decimal("0")) + q
+    return out
 
 
 def _build(award, rfq, lines, justification):
@@ -90,6 +101,7 @@ def _build(award, rfq, lines, justification):
     if not lines:
         raise DomainError("Select at least one offer to award", field_errors={"lines": ["required"]})
     cmp = comparison(rfq)
+    held = taken(rfq, exclude=award if award.pk else None)
     errors, rows, per_line = {}, [], {}
     for i, l in enumerate(lines):
         ql: QuotationLine = l["quote_line"]
@@ -122,9 +134,10 @@ def _build(award, rfq, lines, justification):
         if len(vendors) != len(set(vendors)):
             errors["lines"] = [f"Line {ln.line_no}: a vendor can appear once per line"]
         total = sum((q for _, q in picks), Decimal("0"))
-        if total > ln.qty:  # RFQ line qty is the indent balance held for this RFQ
+        cap = ln.qty - held.get(ln.pk, Decimal("0"))
+        if total > cap:  # RFQ line qty is the indent balance held for this RFQ, less other awards / vendor POs
             errors[f"line{ln.line_no}"] = [f"Line {ln.line_no}: awarded {total.normalize():f} exceeds the RFQ/indent "
-                                           f"balance of {ln.qty.normalize():f} {ln.uom.code}"]
+                                           f"balance of {cap.normalize():f} {ln.uom.code}"]
     if any(len(p) > 1 for p in per_line.values()) and not (justification or "").strip():
         errors["justification"] = ["A split award needs a justification"]
     if errors:
@@ -178,10 +191,33 @@ def save(user, rfq, *, lines, justification="", expected_version=None):
     return a
 
 
+@transaction.atomic
+def vendor_pick(user, rfq, vendor_id, lines, reason=""):
+    """'Create PO' from one vendor's bid: award just the chosen items to that vendor (own award, own approval, own PO)."""
+    r = Rfq.objects.select_for_update().get(pk=rfq.pk)
+    if r.status != Rfq.Status.OPENED:
+        raise DomainError("Close bidding / open bids first", code="INVALID_TRANSITION", status=409)
+    if not lines:
+        raise DomainError("Select at least one item", field_errors={"lines": ["required"]})
+    if any(str(l["quote_line"].quotation.vendor_id) != str(vendor_id) for l in lines):
+        raise DomainError("All items must be from this vendor's bid", field_errors={"lines": ["other vendor"]})
+    reason = (reason or "").strip() or "Rates acceptable — ordered from this vendor's bid"
+    rows = [{**l, "reason": (l.get("reason") or "").strip() or reason} for l in lines]
+    a = Award(org_id=r.org_id, entity_id=r.entity_id, project_id=r.project_id, rfq=r, created_by=user, updated_by=user,
+              vendor_pick=True)
+    a.save()
+    _build(a, r, rows, reason)
+    a.save()
+    bump(a, user)
+    audit("award.vendor_pick", a, actor=user, reason=reason, data={"rfq": str(r.pk), "vendor": str(vendor_id), "total": str(a.total)})
+    return a
+
+
 def _release_unawarded(a):
     """On approval, RFQ quantity not awarded goes back to the indent balance for re-sourcing."""
+    held = taken(a.rfq, exclude=a)
     for ln in a.rfq.lines.all():
-        awarded = sum((x.qty for x in a.lines.filter(rfq_line=ln)), Decimal("0"))
+        awarded = sum((x.qty for x in a.lines.filter(rfq_line=ln)), Decimal("0")) + held.get(ln.pk, Decimal("0"))
         left = ln.qty - awarded
         if left > 0:
             IndentLine.objects.filter(pk=ln.indent_line_id).update(sourced_qty=F("sourced_qty") - left)
@@ -222,10 +258,18 @@ def transition(user, award, action, expected_version, note="", authz=None):
         outcome = engine.decide(a, user, action, note, authz=authz)
         if outcome == "approved":
             a.status = S.APPROVED
-            r.status = Rfq.Status.AWARDED
-            r.save(update_fields=["status"])
-            bump(r, user)
-            _release_unawarded(a)
+            if a.vendor_pick:  # RFQ stays open for other vendors until everything is awarded
+                a.save(update_fields=["status"])
+                held = taken(r)
+                if all(held.get(ln.pk, Decimal("0")) >= ln.qty for ln in r.lines.all()):
+                    r.status = Rfq.Status.AWARDED
+                    r.save(update_fields=["status"])
+                    bump(r, user)
+            else:
+                r.status = Rfq.Status.AWARDED
+                r.save(update_fields=["status"])
+                bump(r, user)
+                _release_unawarded(a)
             emit("award.approved", f"award:{a.pk}:approved", {"id": str(a.pk), "rfq": str(r.pk)})
             from .handoff import award_approved
             award_approved(a, user)

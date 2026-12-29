@@ -280,6 +280,7 @@ class Award(Envelope):
     rfq = models.ForeignKey(Rfq, on_delete=models.PROTECT, related_name="awards")
     justification = models.TextField(blank=True)  # required for split award
     total = models.DecimalField(max_digits=18, decimal_places=2, default=Decimal("0"))  # landed, INR
+    vendor_pick = models.BooleanField(default=False)  # "Create PO" from one vendor's bid: RFQ stays open for other vendors
 
     class Meta(Envelope.Meta):
         pass

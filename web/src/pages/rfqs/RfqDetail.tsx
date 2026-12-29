@@ -4,7 +4,7 @@ import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
 import { Table } from "../../components/DataTable";
-import { CheckCircleFilled, ClockCircleOutlined, CloseOutlined, CopyOutlined, EditOutlined, WhatsAppOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, ClockCircleOutlined, CloseOutlined, CopyOutlined, EditOutlined, WhatsAppOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, ShoppingCartOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -13,6 +13,7 @@ import PageHeader from "../../components/PageHeader";
 import DocSteps from "../../components/DocSteps";
 import Countdown from "../../components/Countdown";
 import QuickVendor, { type QuickVen } from "../../components/QuickVendor";
+import VendorPoModal from "./VendorPoModal";
 import { PrintButton } from '../../components/PrintDoc';
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "published", label: "Bidding (sealed)" }, { key: "opened", label: "Bids opened" }, { key: "awarded", label: "Awarded" }];
@@ -30,6 +31,7 @@ export default function RfqDetail() {
   const [addV, setAddV] = useState(false);
   const [addedV, setAddedV] = useState<QuickVen[]>([]);
   const [late, setLate] = useState<{ id: string; accept: boolean } | null>(null);
+  const [poV, setPoV] = useState<{ id: string; name: string } | null>(null);
   const [form] = Form.useForm();
   const q = useQuery({ queryKey: ["rfq", id], queryFn: () => api<any>(`/rfqs/${id}`) });
   const h = useQuery({ queryKey: ["rfq-h", id], queryFn: () => api<any>(`/rfqs/${id}/history`) });
@@ -119,6 +121,14 @@ export default function RfqDetail() {
           {can("cancel") && <Button danger onClick={() => (d.status === "draft" ? act("cancel") : setModal("cancel"))}>Cancel</Button>}
         </Space>} />
       <DocChain type="rfq" id={id} />
+      {(d.vendorPicks ?? []).length > 0 && <Card className="card" size="small" title="Vendor POs from this RFQ">
+        <div className="vpo-list">{d.vendorPicks.map((a: any) => <div key={a.id} className="vpo-item">
+          <div className="vd-name"><b>{a.vendor?.name}</b><small>{a.documentNo || "Award"} · {a.items} item(s) · {inr(a.total)}</small></div>
+          <Tag color={a.status === "approved" ? "green" : a.status === "in_review" ? "gold" : "default"}>{a.status === "in_review" ? "Awaiting approval" : a.status.replace("_", " ")}</Tag>
+          {a.poNo ? <Tag color="blue">{a.poNo}</Tag> : a.status === "approved" && <Button size="small" type="primary" onClick={() => nav(`/procurement/purchase-orders/new?award=${a.id}&vendor=${a.vendor?.id}`)}>Raise PO</Button>}
+          {a.status === "in_review" && <Button size="small" onClick={() => nav(`/inbox`)}>Open approvals</Button>}
+        </div>)}</div>
+      </Card>}
 
       <Card className="card doc-top">
         <DocSteps steps={STEPS} status={d.status} at={d.status === "cancelled" ? "published" : undefined} />
@@ -167,6 +177,7 @@ export default function RfqDetail() {
                   <small>{i.vendor.city}</small>
                   {i.items?.length > 0 && <small className="muted">Quotes: {i.items.join(", ")}</small>}
                   <div className="st">{i.status === "quoted" ? <><LockOutlined /> Sealed bid · rev {bid?.revision} · {dayjs(bid?.submittedAt).format("DD MMM, h:mm A")}{bid?.via === "buyer" && " · offline"}{bid?.via === "link" && " · via link"}</> : i.status === "declined" ? `Declined${i.declineReason ? ` — ${i.declineReason}` : ""}` : "Awaiting bid"}</div>
+                  {i.status === "quoted" && (can("close") || can("record_quote")) && <Button size="small" type="primary" className="vpo-btn" icon={<ShoppingCartOutlined />} onClick={() => setPoV(i.vendor)}>Create PO</Button>}
                   {d.status === "published" && <div className="link-st">
                     {i.link?.sentAt ? <Tooltip title={i.link.sentTo}><span><MailOutlined /> Sent {dayjs(i.link.sentAt).format("DD MMM, h:mm A")}</span></Tooltip> : <span className="muted"><MailOutlined /> Link not emailed</span>}
                     {i.link?.openedAt && <span><EyeOutlined /> Opened</span>}
@@ -180,7 +191,7 @@ export default function RfqDetail() {
           <Table rowKey="id" pagination={false} scroll={{ x: 300 + ranked.length * 220 }} dataSource={[...d.lines, { id: "__total" }]} columns={[
             { title: "Line", fixed: "left", width: 230, render: (_, l: any) => l.id === "__total" ? <b>Total landed</b> : <div className="vd-name"><b>{l.item.name}</b><small>{Number(l.qty)} {l.uom}</small></div> },
             ...ranked.map((b: any, rank: number) => ({
-              title: <div className="cmp-head">{rank === 0 && <TrophyFilled className="l1" />} <b>{b.vendor.name}</b><small>L{rank + 1}{b.isLate ? " · late (accepted)" : ""}</small></div>,
+              title: <div className="cmp-head">{rank === 0 && <TrophyFilled className="l1" />} <b>{b.vendor.name}</b><small>L{rank + 1}{b.isLate ? " · late (accepted)" : ""}</small>{d.status === "opened" && <Button size="small" type="link" icon={<ShoppingCartOutlined />} style={{ padding: 0 }} onClick={() => setPoV(b.vendor)}>Create PO</Button>}</div>,
               width: 220, render: (_: any, l: any) => {
                 if (l.id === "__total") return <b className={rank === 0 ? "best" : ""}>{inr(b.total)}</b>;
                 const x = b.lines.find((y: any) => y.rfqLineId === l.id);
@@ -255,6 +266,7 @@ export default function RfqDetail() {
         <Form form={form} layout="vertical" onFinish={(v) => act("cancel", { note: v.note })}><p>The indent balance will be released for sourcing again.</p>
           <Form.Item name="note" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item></Form>
       </Modal>
+      <VendorPoModal rfq={d} vendor={poV} onClose={() => setPoV(null)} onDone={refresh} />
       <Modal open={modal === "close"} title="Close bidding now?" okText="Close bidding & open bids" okButtonProps={{ danger: true }} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => act("close", { note: v.note })}>
           <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`${d.invites.filter((i: any) => i.status === "quoted").length} of ${d.invites.length} vendor(s) quoted. Vendors who have not quoted can no longer submit — their links expire. Bids open for comparison.`} />

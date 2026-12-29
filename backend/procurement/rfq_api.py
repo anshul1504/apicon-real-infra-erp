@@ -163,16 +163,26 @@ class RfqOut(serializers.ModelSerializer):
     permittedActions = serializers.SerializerMethodField()
     permissions = serializers.SerializerMethodField()
     award = serializers.SerializerMethodField()
+    vendorPicks = serializers.SerializerMethodField()
     entityId = serializers.UUIDField(source="entity_id", read_only=True)
 
     class Meta:
         model = Rfq
         fields = ["id", "entityId", "documentNo", "status", "version", "revision", "title", "bidDeadline", "deliveryTerms",
                   "paymentTerms", "notes", "openedAt", "project", "lines", "invites", "bids", "createdBy",
-                  "permittedActions", "permissions", "award"]
+                  "permittedActions", "permissions", "award", "vendorPicks"]
+
+    def get_vendorPicks(self, o):
+        out = []
+        for a in o.awards.filter(vendor_pick=True).exclude(status__in=("cancelled", "rejected")).prefetch_related("lines__vendor").order_by("created_at"):
+            v = next(iter(a.lines.all()), None)
+            out.append({"id": str(a.pk), "documentNo": a.document_no, "status": a.status, "total": _q(a.total), "items": len(a.lines.all()),
+                        "vendor": {"id": str(v.vendor_id), "name": v.vendor.legal_name} if v else None,
+                        "poNo": next((p.document_no for p in a.purchase_orders.all()), None) if hasattr(a, "purchase_orders") else None})
+        return out
 
     def get_award(self, o):
-        a = o.awards.exclude(status__in=("cancelled", "rejected")).order_by("-created_at").first()
+        a = o.awards.filter(vendor_pick=False).exclude(status__in=("cancelled", "rejected")).order_by("-created_at").first()
         return {"id": str(a.pk), "documentNo": a.document_no, "status": a.status, "total": _q(a.total)} if a else None
 
     def get_project(self, o):

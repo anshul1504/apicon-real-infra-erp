@@ -3050,3 +3050,14 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .pay-calc{display:flex;flex-direction:column;gap:4px;background:#F7F8FC}.pay-calc>div{display:flex;justify-content:space-between;font-size:13px;color:#4D5765}.pay-calc b{color:#0E121D}
 .pay-calc .total{border-top:1px solid #E9EDF5;padding-top:6px;margin-top:2px;font-size:15px}.pay-calc .total b{color:#367A3F}.pay-calc .total.bad b{color:#DC3545}
 .rfq-plan-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #F0F2F7;flex-wrap:wrap}.rfq-plan-row>b{min-width:180px}.rfq-plan-row>span{flex:1;display:flex;flex-wrap:wrap;gap:4px}
+
+/* Create PO from a vendor's bid */
+.bid-card .vpo-btn { margin-top: 8px; align-self: flex-start; }
+.vpo-rows { display: flex; flex-direction: column; gap: 6px; }
+.vpo-row { display: grid; grid-template-columns: 24px 1fr auto 170px 110px; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid #E9EDF5; border-radius: 8px; }
+.vpo-row.on { border-color: #465AA3; background: #F5F7FC; }
+.vpo-row .amt { text-align: right; }
+.vpo-list { display: flex; flex-direction: column; gap: 6px; }
+.vpo-item { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vpo-item .vd-name { flex: 1; min-width: 200px; }
+@media (max-width: 640px) { .vpo-row { grid-template-columns: 24px 1fr auto; } .vpo-row .amt { grid-column: 2 / -1; } }

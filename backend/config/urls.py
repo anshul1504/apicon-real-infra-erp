@@ -341,6 +341,7 @@ api = [
     path("public/quote/<str:token>/decline", rfq_api.public_quote_decline),
     path("rfqs/<uuid:pk>/comparison", award_api.RfqComparison.as_view({"get": "comparison"})),
     path("rfqs/<uuid:pk>/award", award_api.RfqComparison.as_view({"post": "award"})),
+    path("rfqs/<uuid:pk>/vendor-po", award_api.RfqVendorPo.as_view({"post": "create"})),
     path("projects/<uuid:project_pk>/indents", indent_api.ProjectIndents.as_view({"post": "create"})),
     path("projects/<uuid:project_pk>/material-requests",
          proc_api.ProjectMaterialRequests.as_view({"post": "create"})),

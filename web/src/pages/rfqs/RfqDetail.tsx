@@ -110,6 +110,7 @@ export default function RfqDetail() {
         </div>
       </Card>
 
+      {d.status === "draft" && <Alert type="warning" showIcon message={`Draft — no vendor has been mailed yet. Press “Publish RFQ” to email the quote link to ${d.invites.length} vendor(s).`} />}
       {d.status === "published" && can("open") && <Alert type="info" showIcon message={deadlinePassed ? "Deadline has passed — bids can now be opened. Opening locks the bid set." : "Every invited vendor has answered — you can open the bids now, no need to wait for the deadline."} />}
       {lateQueue.length > 0 && (
         <Card className="card late-card" title={<><WarningOutlined /> Late bid exception queue</>}>

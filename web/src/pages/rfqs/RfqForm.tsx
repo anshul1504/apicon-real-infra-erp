@@ -88,20 +88,21 @@ export default function RfqForm() {
               <Button icon={<PlusOutlined />} onClick={() => setAddV(true)} disabled={!project}>Add vendor</Button>
             </div>
             {vlist.length === 0 ? <Empty description={vq ? <>No vendor “{vq}” — <a onClick={() => setAddV(true)}>add it</a></> : "No active vendors"} /> : (
-              <Checkbox.Group value={vendors} onChange={(v) => setVendors(v as string[])} style={{ width: "100%" }}>
+              <div style={{ width: "100%" }}>
                 <div className="rfq-vendors">
                   {vlist.map((v) => {
                     const match = v.categoryIds.some((c) => cats.has(c));
                     return (
                       <label key={v.id} className={`rfq-ven ${vendors.includes(v.id) ? "on" : ""}`}>
-                        <Checkbox value={v.id} />
+                        {/* own state, not Checkbox.Group: a group drops picks hidden by the search filter */}
+                        <Checkbox checked={vendors.includes(v.id)} onChange={(e) => setVendors((x) => e.target.checked ? (x.includes(v.id) ? x : [...x, v.id]) : x.filter((i) => i !== v.id))} />
                         <span className="t"><b>{v.name}</b><small>{v.type} · {v.city}</small></span>
                         {match && <Tag color="green">Suggested</Tag>}
                       </label>
                     );
                   })}
                 </div>
-              </Checkbox.Group>
+              </div>
             )}
           </Card>
         </Col>

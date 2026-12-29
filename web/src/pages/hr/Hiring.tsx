@@ -152,9 +152,9 @@ function LetterModal({ d, kind, open, onClose }: { d: any; kind: 'offer' | 'join
       </div>
       {kind === 'joining' && <div className="hr-bgv-pick">
         <small className="muted">Documents the candidate uploads</small>
-        <Checkbox.Group value={items} onChange={v => setItems(v as string[])} options={docs.map((c: any) => ({ value: c.code, label: c.label + (c.required ? '' : ' (optional)') }))} />
+        <Checkbox.Group value={items} onChange={v => setItems(x => [...x.filter(i => !docs.some((c: any) => c.code === i)), ...(v as string[])])} options={docs.map((c: any) => ({ value: c.code, label: c.label + (c.required ? '' : ' (optional)') }))} />
         <small className="muted">Checks HR records</small>
-        <Checkbox.Group value={items} onChange={v => setItems(v as string[])} options={checks.map((c: any) => ({ value: c.code, label: c.label }))} />
+        <Checkbox.Group value={items} onChange={v => setItems(x => [...x.filter(i => !checks.some((c: any) => c.code === i)), ...(v as string[])])} options={checks.map((c: any) => ({ value: c.code, label: c.label }))} />
       </div>}
       <small className="muted">Letter (you can edit it before sending)</small>
       <Input.TextArea value={text} onChange={e => setText(e.target.value)} autoSize={{ minRows: 10, maxRows: 18 }} maxLength={20000} />

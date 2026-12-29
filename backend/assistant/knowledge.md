@@ -1241,3 +1241,6 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 - In any chat (direct or group) press the 📹 camera button at the top: a video meeting starts at once and opens in a new tab. Inside it you can turn on camera / mic and **share your screen** (the screen-share button in the meeting toolbar).
 - Everyone in the chat gets a bell ("… started a meeting") and a calendar invite; the chat shows a meeting card with **Join**. Only one meeting runs per chat — pressing 📹 again joins the one already on.
 - The person who started it can press **End**; after that Join is closed. A meeting lasts up to 60 minutes; start a new one after it ends. Muted chats get no bell. Meetings cannot be edited or forwarded.
+
+## RFQ vendor picks and mailing — 29 Dec 2026
+- On New RFQ you can search, tick a vendor, search again and tick more — every ticked vendor stays (the count shows "N invited"). Saving keeps the RFQ as a **draft and mails nobody**; the draft shows a yellow note. Vendors get the email with their short quote link when you press **Publish RFQ**. After publishing, more vendors can be added with Invite before the deadline; they are mailed at once.

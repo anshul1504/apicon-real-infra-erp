@@ -24,6 +24,7 @@ export function ReceivingList(){
  {(g.isError||r.isError)&&<Alert type="error" message={errorText(g.error||r.error)}/>}
  <RegisterOverview loading={g.isLoading||r.isLoading} metrics={[{label:'Gate entries',value:g.data?.items.length??0,hint:'Vehicle and challan arrivals',tone:'blue'},{label:'Goods receipts',value:r.data?.items.length??0,hint:'Counted delivery documents',tone:'slate'},{label:'Awaiting checker',value:r.data?.items.filter((x:any)=>x.status==='in_review').length??0,hint:'Store verification pending',tone:'amber'},{label:'Posted to quarantine',value:r.data?.items.filter((x:any)=>x.status==='posted').length??0,hint:'Batches created for QA',tone:'green'}]}/>
 
+ <PendingPos project={project?.id}/>
  {role('PROCUREMENT_APPROVER')&&entity&&<ReceiptPolicy entity={entity.id}/>}
  <Card title="Goods receipt notes" className="card"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={r.isLoading} dataSource={r.data?.items} scroll={{x:750}} columns={[
  {title:'GRN',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo}</Link>},{title:'Vendor',render:(_,x:any)=>x.gate.vendor},{title:'PO / challan',render:(_,x:any)=>`${x.gate.poNo} · ${x.gate.challanNo}`},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{label(x.status)}</Tag>},{title:'Flags',render:(_,x:any)=>x.flags.map((f:string)=><Tag key={f} color="orange">{label(f)}</Tag>)}]}/></Card>
@@ -47,6 +48,11 @@ export function GateDetail(){const {id}=useParams();const q=useQuery({queryKey:[
 }
 
 export function ReceiptForm(){
+ const [sp0]=useSearchParams();if(sp0.get('po'))return <PoGrnForm po={sp0.get('po')!}/>;
+ return <GateReceiptForm/>;
+}
+
+function GateReceiptForm(){
  const nav=useNavigate();const {message}=App.useApp();const [form]=Form.useForm();const gate=Form.useWatch('gateId',form);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [ocr,setOcr]=useState<any>();const key=useRef(newKey());
  const q=useQuery({queryKey:['receipt-sources'],queryFn:()=>api('/goods-receipts/sources')});const [sp]=useSearchParams();
  const src=useQuery({queryKey:['arrival-sources',gate],enabled:!!gate,queryFn:()=>api(`/goods-receipts/${gate}/arrival-sources`)});
@@ -74,10 +80,59 @@ export function ReceiptDetail(){
  <Card className="card" title="Counted batches"><Table rowKey="id" dataSource={d.lines} pagination={false} scroll={{x:700}} columns={[{title:'Material',dataIndex:'item'},{title:'Quantity',render:(_,l:any)=>`${l.qty} ${l.uom}`},{title:'Schedule',dataIndex:'scheduleDate'},{title:'Batch',dataIndex:'batch'},{title:'Heat',dataIndex:'heat'},{title:'Bin',dataIndex:'bin'},{title:'Frozen spec',dataIndex:'spec'}]}/><p>Partial receipt: {d.partialReason||'—'}</p><p>Exception explanation: {d.exceptionReason||'—'}</p>
  {d.permissions.edit&&<Space.Compact block><Input aria-label="Exception explanation" placeholder="Explain flagged exceptions" value={reason??d.exceptionReason} onChange={e=>setReason(e.target.value)}/><Button onClick={async()=>{try{await api(`/goods-receipts/${id}`,{method:'PATCH',body:{expectedVersion:d.version,exceptionReason:reason??d.exceptionReason}});qc.invalidateQueries();}catch(e){message.error(errorText(e));}}}>Save explanation</Button></Space.Compact>}
  {d.permittedTransitions.length>0&&<Input.TextArea aria-label="Decision note" value={note} onChange={e=>setNote(e.target.value)} placeholder="Decision note · required for return, rejection, cancellation and flagged approval" style={{marginTop:16}}/>}</Card>
+ <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.goodsreceipt" editable={d.permissions.edit} basePath={`${BASE}/${d.id}`} backLabel="Back to GRN" title="Material photos & documents · challan, dispatch details, invoice, test certificate"/>
  <Card className="card" title="Approval history"><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({children:`${t.stage}: ${t.status} · ${t.decidedBy||'pending'} · ${t.note||''}`})))}/></Card></Space>;
 }
 
 function ReceiptPolicy({entity}:{entity:string}){
  const {message}=App.useApp();const qc=useQueryClient();const [value,setValue]=useState<string>();const q=useQuery({queryKey:['receipt-policy',entity],queryFn:()=>api(`/receipt-policy?entity=${entity}`)});
  return <Card className="card" title="Receipt quantity tolerance">{q.isError?<Alert type="error" message={errorText(q.error)}/>:<Space wrap><span>Allowed excess over PO / schedule quantity (%)</span><InputNumber aria-label="Receipt tolerance percentage" stringMode min="0" max="100" precision={2} value={value??q.data?.tolerancePct} onChange={v=>setValue(String(v??0))}/><Button disabled={!q.data} onClick={async()=>{try{await api(`/receipt-policy?entity=${entity}`,{method:'POST',body:{expectedVersion:q.data.version,tolerancePct:value??q.data.tolerancePct}});message.success('Receipt tolerance updated');qc.invalidateQueries({queryKey:['receipt-policy']});}catch(e){message.error(errorText(e));}}}>Save tolerance</Button></Space>}</Card>;
+}
+
+/** Released POs awaiting material: who raised it, when it is due, what is pending; store keeper starts the GRN from here. */
+function PendingPos({project}:{project?:string}){
+ const nav=useNavigate();
+ const q=useQuery({queryKey:['pending-pos',project],queryFn:()=>api('/goods-receipts/pending-pos'+(project?`?project=${project}`:''))});
+ const due=(x:any)=>x.expected?<span style={{whiteSpace:'nowrap'}}>{dayjs(x.expected).format('DD MMM YYYY')} <Tag color={x.daysLeft<0?'red':x.daysLeft<=2?'orange':'default'}>{x.daysLeft<0?`${-x.daysLeft}d late`:x.daysLeft===0?'today':`${x.daysLeft}d`}</Tag></span>:'—';
+ return <Card className="card" title={`POs awaiting material${q.data?` · ${q.data.items.length}`:''}`}>{q.isError?<Alert type="error" message={errorText(q.error)}/>:
+  <Table rowKey="id" loading={q.isLoading} dataSource={q.data?.items} pagination={{defaultPageSize:10,hideOnSinglePage:true}} scroll={{x:900}} columns={[
+   {title:'PO',render:(_,x:any)=><Link to={`/procurement/purchase-orders/${x.id}`}>{x.documentNo}</Link>},
+   {title:'Vendor',render:(_,x:any)=><>{x.vendor}{x.acknowledged&&<Tag color="green" style={{marginLeft:6}}>Accepted</Tag>}</>},
+   {title:'Raised by',render:(_,x:any)=><>{x.raisedBy||'—'}<div className="muted" style={{fontSize:11}}>{x.releasedAt?`Released ${dayjs(x.releasedAt).format('DD MMM')}${x.releasedBy?` · ${x.releasedBy}`:''}`:''}</div></>},
+   {title:'Expected delivery',render:(_,x:any)=>due(x)},
+   {title:'Pending material',render:(_,x:any)=><>{x.items.slice(0,3).map((i:any,k:number)=><div key={k} style={{fontSize:12}}>{i.item}{i.spec?` · ${i.spec}`:''} — <b>{i.pending} {i.uom}</b></div>)}{x.items.length>3&&<span className="muted">+{x.items.length-3} more</span>}</>},
+   {title:'',width:130,render:(_,x:any)=>x.canReceive&&<Button type="primary" size="small" onClick={()=>nav(`${BASE}/new?po=${x.id}`)}>Create GRN</Button>}]}/>}</Card>;
+}
+
+/** GRN straight from a PO: arrival details + every PO line with spec / grade, pending qty, heat and batch. */
+function PoGrnForm({po}:{po:string}){
+ const nav=useNavigate();const {message}=App.useApp();const [form]=Form.useForm();const key=useRef(newKey());const [error,setError]=useState('');const [busy,setBusy]=useState(false);
+ const q=useQuery({queryKey:['grn-po-form',po],queryFn:()=>api(`/goods-receipts/po-form?po=${po}`)});const d=q.data;
+ if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
+ const bin0=d.bins[0]?.id;
+ const init={challanDate:dayjs(),lines:d.lines.filter((l:any)=>Number(l.pending)>0).map((l:any)=>({...l,take:true,qty:l.pending,binId:bin0}))};
+ const submit=async(v:any)=>{setError('');const lines=(v.lines||[]).filter((l:any)=>l.take&&Number(l.qty)>0);
+  if(!lines.length){setError('Tick at least one material and enter the quantity received');return;}
+  setBusy(true);try{const r=await api('/goods-receipts/from-po',{method:'POST',idempotencyKey:key.current,body:{poId:po,vehicle:v.vehicle,challanNo:v.challanNo,challanDate:v.challanDate.format('YYYY-MM-DD'),partialReason:v.partialReason||'',exceptionReason:v.exceptionReason||'',
+   lines:lines.map((l:any)=>({scheduleId:l.scheduleId,itemId:l.itemId,binId:l.binId,qty:String(l.qty),batch:(l.batch||v.challanNo).trim(),heat:l.heat||''}))}});
+   message.success('GRN saved — now attach challan, dispatch documents and material photos');nav(`${BASE}/${r.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <><PageHeader title={`Create GRN · ${d.documentNo}`} sub={`${d.vendor} · raised by ${d.raisedBy||'—'}${d.site?` · ${d.site}`:''}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]}/>
+ <Card className="card">{error&&<Alert type="error" showIcon message={error} style={{marginBottom:16}}/>}
+ {!d.bins.length&&<Alert type="warning" showIcon style={{marginBottom:16}} message="No active store / bin for this project site — add one in Stores first."/>}
+ <Form form={form} layout="vertical" initialValues={init} onFinish={submit}>
+  <div className="receiving-fields"><Form.Item label="Vehicle number" name="vehicle" rules={[{required:true}]}><Input maxLength={40} placeholder="MP09 AB 1234"/></Form.Item><Form.Item label="Challan / invoice number" name="challanNo" rules={[{required:true}]}><Input maxLength={80}/></Form.Item><Form.Item label="Challan date" name="challanDate" rules={[{required:true}]}><DatePicker disabledDate={x=>x.isAfter(dayjs(),'day')}/></Form.Item></div>
+  <Form.List name="lines">{(fields,{add})=><>{fields.map(f=>{const l=form.getFieldValue(['lines',f.name]);return <Card key={f.key} size="small" className="receiving-line" style={{marginBottom:12}}
+   title={<Space wrap><Form.Item name={[f.name,'take']} valuePropName="checked" noStyle><input type="checkbox" aria-label="Receive this material"/></Form.Item><b>{l.item}</b><span className="muted">{l.itemCode}</span></Space>}
+   extra={<Button size="small" onClick={()=>add({...l,qty:undefined,heat:'',batch:''},f.name+1)}>+ another heat / batch</Button>}>
+   <div className="grn-spec"><span>Spec / grade <b>{l.spec||'—'}</b></span><span>Ordered <b>{l.ordered} {l.uom}</b></span><span>Received <b>{l.received}</b></span><span>Pending <b>{l.pending} {l.uom}</b></span>{l.due&&<span>Due <b>{dayjs(l.due).format('DD MMM')}</b></span>}</div>
+   <div className="receiving-fields">
+    <Form.Item label={`Quantity received (${l.uom})`} name={[f.name,'qty']}><InputNumber stringMode min="0" precision={3} style={{width:'100%'}}/></Form.Item>
+    <Form.Item label="Heat number" name={[f.name,'heat']}><Input maxLength={100} placeholder="Steel / cement lot"/></Form.Item>
+    <Form.Item label="Batch number" name={[f.name,'batch']} tooltip="Blank = challan number"><Input maxLength={100}/></Form.Item>
+    <Form.Item label="Store / bin" name={[f.name,'binId']} rules={[{required:true}]}><Select options={d.bins.map((b:any)=>({value:b.id,label:b.name}))}/></Form.Item>
+   </div></Card>;})}</>}</Form.List>
+  <Form.Item label="Short delivery reason (if less than pending)" name="partialReason"><Input.TextArea maxLength={500} autoSize/></Form.Item>
+  <Form.Item label="Remarks / exception (damage, excess, wrong grade)" name="exceptionReason"><Input.TextArea maxLength={500} autoSize/></Form.Item>
+  <Alert type="info" showIcon style={{marginBottom:16}} message="After saving, attach the delivery challan, dispatch details / invoice, test certificate and material photos on the GRN."/>
+  <Button type="primary" htmlType="submit" loading={busy} disabled={!d.bins.length}>Save GRN</Button></Form></Card></>;
 }

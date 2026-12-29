@@ -87,12 +87,12 @@ def flags(r):
 
 
 @transaction.atomic
-def create(user, gate, lines, partial_reason='', exception_reason=''):
+def create(user, gate, lines, partial_reason='', exception_reason='', require_photo=True):
     p = PurchaseOrder.objects.select_for_update().get(pk=gate.po_id)
     g = GateEntry.objects.select_for_update().get(pk=gate.pk)
     if p.status != 'released' or g.status != 'draft' or hasattr(g, 'receipt'):
         raise DomainError('Arrival already received or PO not released', code='INVALID_TRANSITION', status=409)
-    if not evidence(g).filter(content_type__startswith='image/').exists():
+    if require_photo and not evidence(g).filter(content_type__startswith='image/').exists():
         raise DomainError('Attach a challan / vehicle photo to the gate entry first', code='PHOTO_REQUIRED')
     if not lines:
         raise DomainError('Add receipt lines')
@@ -160,8 +160,9 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
                 raise DomainError('Duplicate challan cannot be posted', code='DUPLICATE_CHALLAN', status=409)
             if r.flags and not note.strip():
                 raise DomainError('Checker must explain approval of flagged receipt', code='RECEIPT_FLAGS')
-            if not evidence(r.gate).filter(content_type__startswith='image/').exists():
-                raise DomainError('Challan / vehicle photo required', code='PHOTO_REQUIRED')
+            if not (evidence(r.gate).filter(content_type__startswith='image/').exists()
+                    or evidence(r).filter(content_type__startswith='image/').exists()):
+                raise DomainError('Attach a challan / material photo before posting', code='PHOTO_REQUIRED')
             for ln in r.lines.select_related('schedule__line'):
                 from .stock import base_factor, live_location
                 live_location(ln.bin)
@@ -225,3 +226,11 @@ def close_po(user, po, expected_version, short=False, note='', authz=None):
     p.status = 'closed'
     changed(p, user, 'short_close' if short else 'close', note)
     return p
+
+
+def create_from_po(user, po, vehicle, challan_no, challan_date, lines, partial_reason='', exception_reason=''):
+    """Store keeper starts the GRN straight from a pending PO: the arrival (gate entry) is recorded in the same step.
+    Challan / material photos and dispatch documents are attached to the GRN afterwards (required before posting)."""
+    with transaction.atomic():
+        g = gate_create(user, po, vehicle, challan_no, challan_date)
+        return create(user, g, lines, partial_reason, exception_reason, require_photo=False)

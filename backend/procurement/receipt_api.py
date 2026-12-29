@@ -39,6 +39,20 @@ class ReceiptIn(serializers.Serializer):
     exceptionReason = serializers.CharField(source='exception_reason', required=False, allow_blank=True, max_length=500)
 
 
+class FromPoIn(serializers.Serializer):
+    poId = serializers.PrimaryKeyRelatedField(queryset=PurchaseOrder.objects.all(), source='po')
+    vehicle = serializers.CharField(max_length=40)
+    challanNo = serializers.CharField(max_length=80, source='challan_no')
+    challanDate = serializers.DateField(source='challan_date')
+    lines = ReceiptLineIn(many=True, allow_empty=False)
+    partialReason = serializers.CharField(source='partial_reason', required=False, allow_blank=True, max_length=500)
+    exceptionReason = serializers.CharField(source='exception_reason', required=False, allow_blank=True, max_length=500)
+
+
+def _who(u):
+    return (u.get_full_name() or u.username) if u else ''
+
+
 class TransitionIn(serializers.Serializer):
     action = serializers.ChoiceField(choices=['submit','approve','return','reject','cancel'])
     expectedVersion = serializers.IntegerField(min_value=1)
@@ -59,7 +73,7 @@ def receipt_row(r, authz):
     acts = []
     if r.status in ('draft','returned') and authz.can(r.RESOURCE,'submit',r).allowed: acts += ['submit','cancel']
     if r.status=='in_review' and engine.eligible_task(r,authz.user,authz)[0]: acts += ['approve','return','reject']
-    return {'id':str(r.pk), 'documentNo':r.document_no, 'status':r.status, 'version':r.version,
+    return {'id':str(r.pk), 'documentNo':r.document_no, 'status':r.status, 'version':r.version, 'entityId':str(r.entity_id),
             'gate':gate_row(r.gate,authz), 'partialReason':r.partial_reason, 'exceptionReason':r.exception_reason,
             'flags':svc.flags(r) if r.status!='posted' else r.flags, 'tolerancePct':q(r.tolerance_pct),
             'permissions':{'edit':r.status in ('draft','returned') and authz.can(r.RESOURCE,'edit_draft',r).allowed},
@@ -127,6 +141,53 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
         gs=GateEntry.objects.filter(status='draft',receipt__isnull=True).filter(self.authz.scope_q(self.resource,'create_draft'))
         return Response({'gates':[gate_row(g,self.authz) for g in gs],
             'items':[{'id':str(i.pk),'name':i.name} for i in Item.objects.filter(org=request.user.org,is_active=True)]})
+    def _pending_qs(self,request,act='create_draft'):
+        qs=(PurchaseOrder.objects.filter(status='released').filter(self.authz.scope_q(self.resource,act))
+            .select_related('vendor','created_by','released_by','site').prefetch_related('lines__item','lines__uom','lines__schedule'))
+        if request.query_params.get('project'):qs=qs.filter(project_id=request.query_params['project'])
+        return qs
+    @action(detail=False,methods=['get'],url_path='pending-pos')
+    def pending_pos(self,request):
+        """Released POs still awaiting material: what the store should expect, who raised it and when it is due."""
+        from django.utils import timezone
+        today=timezone.localdate();out=[]
+        for p in self._pending_qs(request,'view').order_by('released_at'):
+            lines=[l for l in p.lines.all() if l.outstanding>0]
+            if not lines:continue
+            dues=[s.due_date for l in lines for s in l.schedule.all()]
+            due=min(dues) if dues else None
+            out.append({'id':str(p.pk),'documentNo':p.document_no,'vendor':p.vendor.legal_name,'raisedBy':_who(p.created_by),
+                        'releasedBy':_who(p.released_by),'releasedAt':p.released_at.isoformat() if p.released_at else None,
+                        'expected':due.isoformat() if due else None,'daysLeft':(due-today).days if due else None,
+                        'acknowledged':bool(p.acknowledged_at),
+                        'canReceive':self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed,'site':p.site.name if p.site_id else '',
+                        'items':[{'item':l.item.name,'spec':l.spec,'pending':q(l.outstanding),'uom':l.uom.code} for l in lines]})
+        return Response({'items':out})
+    @action(detail=False,methods=['get'],url_path='po-form')
+    def po_form(self,request):
+        """Everything the store keeper needs to count a PO delivery: lines with spec / grade, pending qty, schedules and bins."""
+        p=self._pending_qs(request).filter(pk=request.query_params.get('po')).first()
+        if not p:raise Http404
+        bins=Bin.objects.filter(warehouse__project_id=p.project_id,warehouse__entity_id=p.entity_id,warehouse__status='active',is_active=True).select_related('warehouse')
+        if p.site_id:
+            from django.db.models import Q
+            bins=bins.filter(Q(warehouse__site_id=p.site_id)|Q(warehouse__site__isnull=True))
+        lines=[]
+        for l in sorted(p.lines.all(),key=lambda x:x.line_no):
+            sch=list(l.schedule.all())
+            lines.append({'lineNo':l.line_no,'itemId':str(l.item_id),'itemCode':l.item.code,'item':l.item.name,'spec':l.spec,'uom':l.uom.code,
+                          'ordered':q(l.released_qty),'received':q(l.received_qty),'pending':q(l.outstanding),
+                          'scheduleId':str(sch[0].pk) if sch else None,'due':sch[0].due_date.isoformat() if sch else None,
+                          'schedules':[{'id':str(s.pk),'date':s.due_date.isoformat(),'qty':q(s.qty)} for s in sch]})
+        return Response({'id':str(p.pk),'documentNo':p.document_no,'vendor':p.vendor.legal_name,'raisedBy':_who(p.created_by),
+                         'site':p.site.name if p.site_id else '','lines':lines,
+                         'bins':[{'id':str(b.pk),'name':f'{b.warehouse.code} / {b.code}'} for b in bins]})
+    @idempotent
+    @action(detail=False,methods=['post'],url_path='from-po')
+    def from_po(self,request):
+        s=FromPoIn(data=request.data);s.is_valid(raise_exception=True);d=s.validated_data;p=d['po']
+        if not self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed:raise Http404
+        return Response(receipt_row(svc.create_from_po(request.user,**d),self.authz),status=201)
     @action(detail=True,methods=['get'],url_path='arrival-sources')
     def arrival_sources(self,request,pk=None):
         # pk here is a gate ID, still scoped with the receiving resource.

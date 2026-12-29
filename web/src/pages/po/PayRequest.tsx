@@ -4,6 +4,7 @@ import { EyeOutlined, UploadOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, errorText, newKey } from "../../lib/api";
 import { openFile } from "../../lib/documents";
+import { inr } from "./PoDocument";
 
 /** Closed PO → accounts for vendor payment: bill (from GRN or upload), advance paid?, bank details (optional). */
 async function uploadTo(po: any, file: File, docType: string) {
@@ -54,6 +55,13 @@ export default function PayRequest({ po, open, onClose }: { po: any; open: boole
         </div>
         {d?.vendorBank && Object.keys(d.vendorBank).length > 0 && !bank && <div className="muted" style={{ fontSize: 12 }}>Filled from vendor master</div>}
       </section>
+      {d?.calc && (() => { const recv = Number(d.calc.receivedValue); const a = adv === "yes" ? Number(amt || 0) : 0; const bal = recv - a; return <section className="pay-calc">
+        <div><span>PO value</span><b>{inr(d.calc.poTotal, 2)}</b></div>
+        <div><span>Received value (GRN)</span><b>{inr(recv, 2)}</b></div>
+        <div><span>Less advance paid</span><b>{a ? `− ${inr(a, 2)}` : "—"}</b></div>
+        <div className={`total${bal < 0 ? " bad" : ""}`}><span>Balance payable</span><b>{inr(Math.max(bal, 0), 2)}</b></div>
+        {bal < 0 && <Alert type="error" showIcon message="Advance is more than the received value" />}
+      </section>; })()}
       <Input.TextArea placeholder="Note for accounts (optional)" value={note} onChange={(e) => setNote(e.target.value)} rows={2} maxLength={1000} />
       {err && <Alert type="error" showIcon message={err} />}
     </div>

@@ -3047,3 +3047,5 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .pay-req{display:flex;flex-direction:column;gap:14px}.pay-req section{border:1px solid #E9EDF5;border-radius:10px;padding:12px 14px}.pay-req h4{margin:0 0 8px;font-size:13px;color:#0E121D}
 .pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pay-file{display:flex;align-items:center;gap:8px;font-size:12px}
 @media(max-width:600px){.pay-grid{grid-template-columns:1fr}}
+.pay-calc{display:flex;flex-direction:column;gap:4px;background:#F7F8FC}.pay-calc>div{display:flex;justify-content:space-between;font-size:13px;color:#4D5765}.pay-calc b{color:#0E121D}
+.pay-calc .total{border-top:1px solid #E9EDF5;padding-top:6px;margin-top:2px;font-size:15px}.pay-calc .total b{color:#367A3F}.pay-calc .total.bad b{color:#DC3545}

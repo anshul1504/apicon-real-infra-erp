@@ -51,7 +51,7 @@ export default function PoList() {
             { title: "Next delivery", dataIndex: "nextDelivery", width: 130, render: (v) => (v ? dayjs(v).format("DD MMM YYYY") : "—") },
             { title: "Order value", dataIndex: "total", width: 150, align: "right", render: (v) => <b>{inr(v, 0)}</b> },
             { title: "Payment", width: 190, render: (_, r: any) => r.status !== "closed" ? null : r.paymentRequestedAt
-                ? <Tag color="green">Sent to accounts {dayjs(r.paymentRequestedAt).format("DD MMM")}</Tag>
+                ? <Tooltip title={r.payment ? `Received ${inr(r.payment.receivedValue, 2)} − advance ${inr(r.payment.advance, 2)}` : ""}><Tag color="green">Sent to accounts · pay {inr(r.payment?.balance, 0)}</Tag></Tooltip>
                 : <Button size="small" type="primary" onClick={(e) => { e.stopPropagation(); setPayPo(r); }}>Send for vendor payment</Button> },
           ]} />
         {payPo && <PayRequest po={payPo} open onClose={() => setPayPo(null)} />}

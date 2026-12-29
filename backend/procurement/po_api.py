@@ -102,6 +102,21 @@ def _who(u):
     return (u.get_full_name() or u.username) if u else None
 
 
+def received_value(p):
+    """Landed value of what was actually received (line amount + tax + freight, pro-rata to received qty)."""
+    out = Decimal("0")
+    for l in p.lines.all():
+        if l.qty and l.received_qty:
+            out += (l.amount + l.tax + l.freight) * min(l.received_qty / l.qty, Decimal("1"))
+    return out.quantize(Decimal("0.01"))
+
+
+def payment_calc(p):
+    recv = received_value(p)
+    adv = p.payment_advance_amount or Decimal("0")
+    return {"poTotal": _q(p.total), "receivedValue": _q(recv), "advance": _q(adv), "balance": _q(max(recv - adv, Decimal("0")))}
+
+
 def po_row(p, view=None, detail=True):
     e, v = p.issuing_entity or p.entity, p.vendor
     row = {"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "version": p.version, "revision": p.revision, "entityId": str(p.entity_id), "issuingEntity": {"id": str(e.pk), "name": e.name, "code": e.code},
@@ -110,7 +125,7 @@ def po_row(p, view=None, detail=True):
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
            "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
            "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark,
-           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank,
+           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "payment": payment_calc(p) if p.status == "closed" else None, "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank,
            "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
     if not detail:
@@ -279,6 +294,8 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
                     raise DomainError("Enter the advance amount", field_errors={"advanceAmount": ["invalid"]})
                 if amt <= 0:
                     raise DomainError("Enter the advance amount paid", field_errors={"advanceAmount": ["required"]})
+                if amt > received_value(p):
+                    raise DomainError(f"Advance is more than the received value ₹{received_value(p):,.2f}", field_errors={"advanceAmount": ["too high"]})
                 p.payment_advance_amount, p.payment_advance_ref = amt, str(request.data.get("advanceRef", "") or "")[:200].strip()
             else:
                 p.payment_advance_amount, p.payment_advance_ref = None, ""
@@ -296,8 +313,9 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         try:
             users = set(_users(["AP_AR_MAKER", "FINANCE_CHECKER", "ACCOUNTANT"], "material_bill", p)) - {request.user}
             who = request.user.get_full_name() or request.user.username
+            c = payment_calc(p)
             _send(users, f"popay:{p.pk}", f"Vendor payment due · {p.document_no}",
-                  f"{p.vendor.legal_name} · ₹{p.total:,.0f} · PO closed, material received · sent by {who}" + (f" — {p.payment_note[:200]}" if p.payment_note else ""),
+                  f"{p.vendor.legal_name} · received ₹{Decimal(c['receivedValue']):,.0f}" + (f" − advance ₹{Decimal(c['advance']):,.0f}" if p.payment_advance_paid else "") + f" = pay ₹{Decimal(c['balance']):,.0f} · sent by {who}" + (f" — {p.payment_note[:200]}" if p.payment_note else ""),
                   f"/procurement/purchase-orders/{p.pk}", "alert")
         except Exception:
             pass
@@ -316,7 +334,7 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         fs = FileObject.objects.filter(owner_id__in=[k for k, _ in grns + gates] + [p.pk], status="complete", is_removed=False, is_current=True).order_by("-created_at")
         out = lambda f: {"id": str(f.pk), "filename": f.filename, "contentType": f.content_type, "docType": f.doc_type, "on": where.get(str(f.owner_id), ""), "createdAt": f.created_at.isoformat()}
         v = p.vendor
-        return Response({"bills": [out(f) for f in fs if f.doc_type == "invoice"], "bankProof": [out(f) for f in fs if f.doc_type == "bank_proof"],
+        return Response({"calc": payment_calc(p), "bills": [out(f) for f in fs if f.doc_type == "invoice"], "bankProof": [out(f) for f in fs if f.doc_type == "bank_proof"],
                          "grns": [n for _, n in grns], "entityId": str(p.entity_id),
                          "vendorBank": {k: x for k, x in {"accountName": v.bank_account_name, "accountNo": v.bank_account_no, "ifsc": v.bank_ifsc, "bankName": v.bank_name}.items() if x}})
 

@@ -1211,7 +1211,7 @@ Purchase flow after a material request: approval of the request automatically ma
 
 Vendor quotation link: the vendor sees each line's qty, size and grade separately. If they can supply only another size / spec or grade they click "Different spec / grade? Edit" on that line; the comparison and award show it as "Different spec" (a reason is needed to award it). Delivery time (days) and payment terms are filled at the top before submitting. When a vendor submits, purchase, management and super admin get a notice (rates stay sealed until bid opening). Buyers email links with "Email quote links" or copy a vendor's link from the RFQ page to share on WhatsApp.
 
-Direct PO: Purchase Orders → "Direct PO" (purchase manager / procurement approver, management, super admin). Pick vendor, items, qty, rate, GST, delivery date and write why it is direct; the PO draft is made at once without request, quotation or comparison. Release it as usual; GRN and stock work the same. Every direct PO is audited with its reason.
+Direct PO: Purchase Orders → "Direct PO" (purchase buyer, purchase manager / procurement approver, management, super admin). Pick vendor, items, qty, rate, GST, delivery date and write why it is direct; the PO draft is made at once without request, quotation or comparison. Release it as usual; GRN and stock work the same. Every direct PO is audited with its reason.
 
 Vendor search & quick add: on New RFQ, "Invite more vendors" and Direct PO, search vendors by name / city; if missing, click "Add vendor" (name, phone, email, city, GSTIN). The vendor is active at once and selected; vendor admin / procurement approver get a task to complete PAN, GST and bank details. Same name or GSTIN picks the existing vendor.
 

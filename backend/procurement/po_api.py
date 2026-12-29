@@ -290,7 +290,9 @@ class ProjectPos(ScopedViewSetMixin, viewsets.GenericViewSet):
 
     def _direct_ok(self, p):
         u = self.request.user
-        return u.is_superuser or self.authz.check("award", "approve", entity_id=p.entity_id, project_id=p.pk).allowed
+        # client 2026-12-29: purchase buyer too (PO still goes for the normal sign & release)
+        return u.is_superuser or any(self.authz.check(r, a, entity_id=p.entity_id, project_id=p.pk).allowed
+                                     for r, a in (("award", "approve"), ("purchase_order", "create_draft")))
 
     def _direct_project(self, pk):
         p = Project.objects.select_related("entity").filter(pk=pk).first()

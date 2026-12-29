@@ -26,7 +26,7 @@ export default function DirectPo() {
   const itemOf = (id: string) => (items.data ?? []).find((i: any) => i.id === id);
   const total = lines.reduce((t: number, l: any) => { const b = (Number(l?.qty) || 0) * (Number(l?.rate) || 0); return t + b + b * (l?.taxPct ?? 18) / 100; }, 0);
 
-  if (src.data && !src.data.allowed) return <Result status="403" title="Direct PO" subTitle="Only the purchase manager, management or super admin can order directly." />;
+  if (src.data && !src.data.allowed) return <Result status="403" title="Direct PO" subTitle="Only purchase (buyer / manager), management or super admin can order directly." />;
 
   const submit = async (v: any) => {
     setBusy(true);

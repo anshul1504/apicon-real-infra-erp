@@ -29,5 +29,6 @@ def test_direct_po_skips_the_chain_and_keeps_reason(seeded, client_for):
     assert po.status == "draft" and po.vendor == v and po.subtotal == Decimal("2500.00") and "Direct PO" in po.notes
     assert po.award.status == Award.Status.APPROVED and po.award.rfq.status == Rfq.Status.AWARDED
     assert Indent.objects.filter(status=Indent.Status.APPROVED, notes__contains="Urgent").exists()
+    assert client_for("buyer").get(url).data["allowed"]  # buyer may make a direct PO too
     assert eng.get(url).status_code in (200, 404) and not (eng.get(url).data or {}).get("allowed")
     assert eng.post(url, body, format="json").status_code in (403, 404)

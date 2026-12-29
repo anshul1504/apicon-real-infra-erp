@@ -4,7 +4,7 @@ import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
 import { Table } from "../../components/DataTable";
-import { CheckCircleFilled, ClockCircleOutlined, CopyOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, ClockCircleOutlined, CloseOutlined, CopyOutlined, EditOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -17,7 +17,7 @@ import { PrintButton } from '../../components/PrintDoc';
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "published", label: "Bidding (sealed)" }, { key: "opened", label: "Bids opened" }, { key: "awarded", label: "Awarded" }];
 const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-type Modal_ = null | "amend" | "invite" | "record" | "cancel" | "open";
+type Modal_ = null | "amend" | "invite" | "record" | "cancel" | "open" | "edit";
 
 const offerText = (d?: Record<string, string>) => d ? [d.make, d.model, d.phase, d.capacity, d.warranty && `warranty ${d.warranty}`].filter(Boolean).join(" · ") : "";
 
@@ -41,8 +41,14 @@ export default function RfqDetail() {
   const act = async (action: string, extra: any = {}) => {
     try {
       await api(`/rfqs/${id}/actions`, { method: "POST", body: { action, expectedVersion: d.version, ...extra } });
-      message.success({ publish: "RFQ published — invited vendors can now bid", amend: "Amendment issued", invite: "Vendors invited", open: "Bids opened", cancel: "RFQ cancelled" }[action] ?? "Done");
+      message.success({ publish: "RFQ published — invited vendors can now bid", amend: "Amendment issued", invite: d.status === "draft" ? "Vendors added — they are mailed when you publish" : "Vendors invited", open: "Bids opened", cancel: "RFQ cancelled" }[action] ?? "Done");
       setModal(null); form.resetFields(); refresh();
+    } catch (e) { message.error(errorText(e)); }
+  };
+  const patch = async (body: any, ok: string) => {
+    try {
+      await api(`/rfqs/${id}`, { method: "PATCH", body: { expectedVersion: d.version, ...body } });
+      message.success(ok); setModal(null); form.resetFields(); refresh();
     } catch (e) { message.error(errorText(e)); }
   };
   const record = async (v: any) => {
@@ -94,7 +100,8 @@ export default function RfqDetail() {
           {can("open") && <Button type="primary" icon={<LockOutlined />} onClick={() => setModal("open")}>Open bids</Button>}
           {can("record_quote") && <Button onClick={() => setModal("record")}>Record offline quote</Button>}
           {d.status === "published" && can("record_quote") && <Button icon={<MailOutlined />} onClick={() => sendLinks()}>Email quote links</Button>}
-          {can("invite") && <Button onClick={() => setModal("invite")}>Invite vendors</Button>}
+          {can("edit") && <Button icon={<EditOutlined />} onClick={() => { form.setFieldsValue({ title: d.title, bidDeadline: dayjs(d.bidDeadline), deliveryTerms: d.deliveryTerms, paymentTerms: d.paymentTerms, notes: d.notes }); setModal("edit"); }}>Edit</Button>}
+          {can("invite") && <Button icon={<PlusOutlined />} onClick={() => setModal("invite")}>{d.status === "draft" ? "Add vendors" : "Invite vendors"}</Button>}
           {can("amend") && <Button onClick={() => setModal("amend")}>Amend / extend</Button>}
           {can("cancel") && <Button danger onClick={() => (d.status === "draft" ? act("cancel") : setModal("cancel"))}>Cancel</Button>}
         </Space>} />
@@ -140,7 +147,9 @@ export default function RfqDetail() {
               const bid = d.bids.find((b: any) => b.vendor.id === i.vendor.id);
               return (
                 <div key={i.vendor.id} className={`bid-card ${i.status}`}>
-                  <div className="top"><b>{i.vendor.name}</b>{i.status === "quoted" ? <CheckCircleFilled className="ok" /> : i.status === "declined" ? <StopOutlined className="bad" /> : <ClockCircleOutlined className="wait" />}</div>
+                  <div className="top"><b>{i.vendor.name}</b>{d.status === "draft" && can("edit") && d.invites.length > 1 &&
+                    <Tooltip title="Remove from this RFQ"><Button size="small" type="text" style={{ marginLeft: "auto" }} icon={<CloseOutlined />} aria-label="Remove vendor" onClick={() => Modal.confirm({ title: `Remove ${i.vendor.name}?`, okText: "Remove", okButtonProps: { danger: true },
+                      onOk: () => patch({ vendorIds: d.invites.filter((x: any) => x.vendor.id !== i.vendor.id).map((x: any) => x.vendor.id) }, "Vendor removed") })} /></Tooltip>}{i.status === "quoted" ? <CheckCircleFilled className="ok" /> : i.status === "declined" ? <StopOutlined className="bad" /> : <ClockCircleOutlined className="wait" />}</div>
                   <small>{i.vendor.city}</small>
                   <div className="st">{i.status === "quoted" ? <><LockOutlined /> Sealed bid · rev {bid?.revision} · {dayjs(bid?.submittedAt).format("DD MMM, h:mm A")}{bid?.via === "buyer" && " · offline"}{bid?.via === "link" && " · via link"}</> : i.status === "declined" ? `Declined${i.declineReason ? ` — ${i.declineReason}` : ""}` : "Awaiting bid"}</div>
                   {d.status === "published" && <div className="link-st">
@@ -191,7 +200,16 @@ export default function RfqDetail() {
       </Modal>
       <QuickVendor open={addV} projectId={d.project.id} onClose={() => setAddV(false)}
         onAdded={(v) => { setAddedV((x) => [v, ...x]); form.setFieldValue("vendorIds", [...(form.getFieldValue("vendorIds") ?? []), v.id]); }} />
-      <Modal open={modal === "invite"} title="Invite more vendors" okText="Invite" onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
+      <Modal open={modal === "edit"} title="Edit draft RFQ" okText="Save" onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={(v) => patch({ title: v.title, bidDeadline: v.bidDeadline?.toISOString(), deliveryTerms: v.deliveryTerms ?? "", paymentTerms: v.paymentTerms ?? "", notes: v.notes ?? "" }, "RFQ updated")}>
+          <Form.Item name="title" label="Title" rules={[{ required: true }]}><Input maxLength={200} /></Form.Item>
+          <Form.Item name="bidDeadline" label="Bid deadline" rules={[{ required: true }]}><DatePicker showTime={{ format: "HH:mm" }} format="DD MMM YYYY, HH:mm" style={{ width: "100%" }} disabledDate={(x) => x.isBefore(dayjs(), "day")} /></Form.Item>
+          <Form.Item name="deliveryTerms" label="Delivery terms"><Input maxLength={300} /></Form.Item>
+          <Form.Item name="paymentTerms" label="Payment terms"><Input maxLength={300} /></Form.Item>
+          <Form.Item name="notes" label="Instructions to vendors"><Input.TextArea rows={2} /></Form.Item>
+        </Form>
+      </Modal>
+      <Modal open={modal === "invite"} title={d.status === "draft" ? "Add vendors" : "Invite more vendors"} okText="Invite" onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => act("invite", { vendorIds: v.vendorIds })}>
           <Form.Item name="vendorIds" label="Active vendors" rules={[{ required: true }]}><Select mode="multiple" showSearch optionFilterProp="label" placeholder="Search vendor" loading={vend.isLoading}
             options={[...addedV, ...(vend.data?.vendors ?? []).filter((v: any) => !addedV.some((x) => x.id === v.id))].filter((v: any) => !d.invites.some((i: any) => i.vendor.id === v.id)).map((v: any) => ({ value: v.id, label: v.city ? `${v.name} · ${v.city}` : v.name }))}

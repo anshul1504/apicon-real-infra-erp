@@ -333,6 +333,10 @@ def permitted_actions(user, r, authz):
     now = timezone.now()
     if r.status == S.DRAFT and can("submit"):
         out.append("publish")
+    if r.status == S.DRAFT and can("edit_draft"):
+        out.append("edit")  # terms, deadline, remove a vendor (PATCH)
+    if r.status == S.DRAFT and can("submit") and now < r.bid_deadline:
+        out.append("invite")  # add vendors to the draft (mailed on publish)
     if r.status == S.PUBLISHED and can("submit"):
         out += ["amend"] + (["invite"] if now < r.bid_deadline else []) + ["record_quote"]
     if r.status == S.PUBLISHED and (now >= r.bid_deadline or all_responded(r)) and can("open"):

@@ -119,3 +119,19 @@ def test_eligibility_balance_and_cancel_release(seeded, client_for):
     assert _act(buyer, rid, "cancel").data["status"] == "cancelled"
     assert IndentLine.objects.get(pk=ind["lines"][0]["id"]).to_source == 50  # released
     assert client_for("eng.sky").get(f"/api/v1/rfqs/{rid}").status_code == 404  # no rfq grant
+
+
+def test_draft_rfq_edit_add_and_remove_vendors(seeded, client_for):
+    # Live: a saved draft RFQ had no edit / add vendor option.
+    ind = _approved_indent(client_for, key="draftedit")
+    buyer = client_for("buyer")
+    ganesh, western = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders"), Vendor.objects.get(legal_name="Western Crane & Launcher Hire")
+    r = _rfq(buyer, ind, [ganesh]).data
+    assert {"edit", "invite", "publish"} <= set(r["permittedActions"])
+    added = _act(buyer, r["id"], "invite", vendorIds=[str(western.pk)])
+    assert added.status_code == 200 and len(added.data["invites"]) == 2 and added.data["status"] == "draft"
+    p = buyer.patch(f"/api/v1/rfqs/{r['id']}", {"expectedVersion": added.data["version"], "paymentTerms": "45 days", "vendorIds": [str(western.pk)]}, format="json")
+    assert p.status_code == 200, p.data
+    assert p.data["paymentTerms"] == "45 days" and [i["vendor"]["id"] for i in p.data["invites"]] == [str(western.pk)]
+    pub = _act(buyer, r["id"], "publish")
+    assert pub.data["status"] == "published" and "edit" not in pub.data["permittedActions"]

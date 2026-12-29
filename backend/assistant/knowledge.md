@@ -1244,3 +1244,4 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 
 ## RFQ vendor picks and mailing — 29 Dec 2026
 - On New RFQ you can search, tick a vendor, search again and tick more — every ticked vendor stays (the count shows "N invited"). Saving keeps the RFQ as a **draft and mails nobody**; the draft shows a yellow note. Vendors get the email with their short quote link when you press **Publish RFQ**. After publishing, more vendors can be added with Invite before the deadline; they are mailed at once.
+- A **draft** RFQ page has **Edit** (title, deadline, delivery / payment terms, instructions), **Add vendors**, and an × on each vendor card to remove it (at least one must stay). After Publish the draft edit closes — use Amend / Invite vendors.

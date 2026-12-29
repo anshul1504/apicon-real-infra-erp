@@ -319,6 +319,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Vendor ka alternative offer bhi award ho sake (reason ke saath), PO me "Alternative: …" likha aaye~~ ✅
 - ~~RFQ me vendor search + "Add vendor" (naya vendor turant invite, KYC baad me)~~ ✅
 - ~~Indent page pe direct "Make RFQ" button~~ ✅
+- ~~RFQ MR se: sirf us MR ke items, item select → matching vendors, vendor-wise item set (overlap allowed), "Who quotes what", Send RFQ; vendor link me sirf uske items~~ ✅
+- ~~Comparison: vendor summary (quoted x/asked, L1 items, landed total, terms), vs L1 %, "Not quoted by" sirf asked vendors~~ ✅
+- ~~Close bidding — deadline se pehle bidding band (reason), bids open, baaki vendors ka link band~~ ✅
+- ~~Create PO vendor card se — chune hue items ka us vendor ka award + PO, baaki items dusre vendor ke liye open~~ ✅
 - ~~Poora purchase interlink: har page pe document chain (MR → Indent → RFQ → Comparison → PO → Arrival → GRN → Bill → Issue) + agla step button~~ ✅
 - ~~Hand-off notification: comparison approve → buyer (PO banao), PO release → stores + requester, GRN → requester~~ ✅
 - ~~Vendor quote: make, model, phase, capacity, warranty + "ye nahi to ye lo" alternative offer~~ ✅

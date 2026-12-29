@@ -194,6 +194,12 @@ After the deadline: Open bids → Compare & award as usual.
 Demo: RFQ/APC/2026-27/00001 cement (published, sealed, Ganesh has bid); RFQ/APC/2026-27/00002 TMT 25mm (opened,
 three bids — Western Crane L1 in the demo data).
 
+## RFQ per-vendor items, Close bidding, Create PO from a bid
+- Make RFQ from an approved MR/indent shows only that MR's items ("Show all MRs" for more). Tick items → matching vendors (by category) show; pick vendors → **Assign**. Repeat for other item sets. A vendor can get all items or a subset, and one item can go to several vendors. "Who quotes what" shows the plan; then **Save draft** or **Send RFQ to vendors**. Each vendor's quote link shows only its own items.
+- **Close bidding** (RFQ page, once at least one quote is in): give a reason; bidding stops now, bids open for comparison, pending vendors' links stop taking quotes. Audited.
+- **Create PO** on a quoted vendor's card (or its column in the opened comparison): tick only the items to buy from that vendor, adjust qty → Create PO. If bids are still sealed it first asks to close bidding. It makes that vendor's own award; if you hold award approval it is approved and the PO form opens, otherwise it goes for approval and "Raise PO" shows in "Vendor POs from this RFQ". Other items stay open for other vendors; an item cannot be ordered twice.
+- Comparison page: vendor summary (items quoted x/asked, L1 items, landed total, lead, payment/delivery/validity), "vs L1 %" per offer, "x of N vendors quoted" per item; "Not quoted by" lists only vendors asked for that item.
+
 ## Quotation Comparison & Award (PR-04)
 Path: Procurement & Stores → [Quotation Comparison](/procurement/comparison). The "To award" tab lists opened RFQs
 waiting for an award; other tabs list awards by status. From an opened RFQ click "Compare & award".

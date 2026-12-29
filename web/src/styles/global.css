@@ -2773,8 +2773,8 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .visitor-pass .vp-body p { margin: 0 0 2px; color: #4D5765; font-size: 13px; }
 .visitor-pass .vp-foot { background: #FFB539; color: #0E121D; font-size: 11px; padding: 4px 14px; }
 @media print {
-  body * { visibility: hidden !important; }
-  .visitor-pass, .visitor-pass * { visibility: visible !important; }
+  body:has(.visitor-pass) * { visibility: hidden !important; }
+  body:has(.visitor-pass) .visitor-pass, body:has(.visitor-pass) .visitor-pass * { visibility: visible !important; }
   .visitor-pass { position: fixed; left: 0; top: 0; width: 90mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 

@@ -94,14 +94,20 @@ function PendingPos({project}:{project?:string}){
  const nav=useNavigate();
  const q=useQuery({queryKey:['pending-pos',project],queryFn:()=>api('/goods-receipts/pending-pos'+(project?`?project=${project}`:''))});
  const due=(x:any)=>x.expected?<span style={{whiteSpace:'nowrap'}}>{dayjs(x.expected).format('DD MMM YYYY')} <Tag color={x.daysLeft<0?'red':x.daysLeft<=2?'orange':'default'}>{x.daysLeft<0?`${-x.daysLeft}d late`:x.daysLeft===0?'today':`${x.daysLeft}d`}</Tag></span>:'—';
- return <Card className="card" title={`POs awaiting material${q.data?` · ${q.data.items.length}`:''}`}>{q.isError?<Alert type="error" message={errorText(q.error)}/>:
+ const sm=q.data?.summary;
+ return <><RegisterOverview loading={q.isLoading} metrics={[
+  {label:'POs raised',value:sm?.raised??0,hint:`${sm?.released??0} released · ${sm?.closed??0} fully received`,tone:'blue'},
+  {label:'GRNs to create',value:sm?.toReceive??0,hint:`POs with material pending · ${sm?.accepted??0} vendor-accepted`,tone:'amber'},
+  {label:'Delivery overdue',value:sm?.overdue??0,hint:'Expected date passed',tone:'slate'},
+  {label:'Due in 7 days',value:sm?.dueWeek??0,hint:'Expect these arrivals',tone:'green'}]}/>
+ <Card className="card" title={`POs awaiting material${q.data?` · ${q.data.items.length}`:''}`}>{q.isError?<Alert type="error" message={errorText(q.error)}/>:
   <Table rowKey="id" loading={q.isLoading} dataSource={q.data?.items} pagination={{defaultPageSize:10,hideOnSinglePage:true}} scroll={{x:900}} columns={[
    {title:'PO',render:(_,x:any)=><Link to={`/procurement/purchase-orders/${x.id}`}>{x.documentNo}</Link>},
    {title:'Vendor',render:(_,x:any)=><>{x.vendor}{x.acknowledged&&<Tag color="green" style={{marginLeft:6}}>Accepted</Tag>}</>},
    {title:'Raised by',render:(_,x:any)=><>{x.raisedBy||'—'}<div className="muted" style={{fontSize:11}}>{x.releasedAt?`Released ${dayjs(x.releasedAt).format('DD MMM')}${x.releasedBy?` · ${x.releasedBy}`:''}`:''}</div></>},
    {title:'Expected delivery',render:(_,x:any)=>due(x)},
    {title:'Pending material',render:(_,x:any)=><>{x.items.slice(0,3).map((i:any,k:number)=><div key={k} style={{fontSize:12}}>{i.item}{i.spec?` · ${i.spec}`:''} — <b>{i.pending} {i.uom}</b></div>)}{x.items.length>3&&<span className="muted">+{x.items.length-3} more</span>}</>},
-   {title:'',width:130,render:(_,x:any)=>x.canReceive&&<Button type="primary" size="small" onClick={()=>nav(`${BASE}/new?po=${x.id}`)}>Create GRN</Button>}]}/>}</Card>;
+   {title:'',width:130,render:(_,x:any)=>x.canReceive&&<Button type="primary" size="small" onClick={()=>nav(`${BASE}/new?po=${x.id}`)}>Create GRN</Button>}]}/>}</Card></>;
 }
 
 /** GRN straight from a PO: arrival details + every PO line with spec / grade, pending qty, heat and batch. */

@@ -162,7 +162,15 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
                         'acknowledged':bool(p.acknowledged_at),
                         'canReceive':self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed,'site':p.site.name if p.site_id else '',
                         'items':[{'item':l.item.name,'spec':l.spec,'pending':q(l.outstanding),'uom':l.uom.code} for l in lines]})
-        return Response({'items':out})
+        allq=PurchaseOrder.objects.filter(self.authz.scope_q(self.resource,'view'))
+        if request.query_params.get('project'):allq=allq.filter(project_id=request.query_params['project'])
+        summary={'raised':allq.exclude(status__in=['cancelled','rejected']).count(),
+                 'released':allq.filter(status__in=['released','amending','closed']).count(),
+                 'closed':allq.filter(status='closed').count(),
+                 'toReceive':len(out),'overdue':sum(1 for x in out if x['daysLeft'] is not None and x['daysLeft']<0),
+                 'dueWeek':sum(1 for x in out if x['daysLeft'] is not None and 0<=x['daysLeft']<=7),
+                 'accepted':sum(1 for x in out if x['acknowledged'])}
+        return Response({'items':out,'summary':summary})
     @action(detail=False,methods=['get'],url_path='po-form')
     def po_form(self,request):
         """Everything the store keeper needs to count a PO delivery: lines with spec / grade, pending qty, schedules and bins."""

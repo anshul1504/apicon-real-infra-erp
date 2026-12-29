@@ -142,7 +142,8 @@ export const newKey = () => uuid();
 
 export function errorText(e: unknown): string {
   const er = e as ApiError;
-  if (!er || !er.message) return String(e);
+  if (!er || typeof er !== "object") return String(e);
+  if (!er.message) return er.status ? `Server error (${er.status}). Please retry; if it repeats, use Report issue.` : "Something went wrong. Please retry.";
   // Records outside the user's role / project scope come back as a bare 404 (existence is not revealed) — say why in plain words
   if (er.status === 404 && /^not found\.?$/i.test(er.message.trim())) return "Not available — this record or report is outside your role or project access. Ask your administrator if you need it.";
   if (er.status === 403 && /^(forbidden|you do not have permission to perform this action)\.?$/i.test(er.message.trim())) return "You don’t have permission for this in your current role.";

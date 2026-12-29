@@ -7,12 +7,12 @@ from .models import QualityInspection, StockLot, StockEvent
 from .receipts import balance, changed, require, evidence
 
 
-@transaction.atomic
 def _po(obj):
     line=obj.lot.origin_receipt_line if hasattr(obj.lot,'origin_receipt_line') else obj.lot.receipt_line
     return line.receipt.gate.po if line else None
 
 
+@transaction.atomic
 def update(user, inspection, expected_version, *, authz, **data):
     from .stock import live_location
     live_location(inspection.lot.bin)

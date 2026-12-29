@@ -231,7 +231,8 @@ def on_task_opened(payload, **_):
     from iam.models import RoleAssignment, User
     from workflow.models import WorkflowTask
     roles = set()
-    for t in WorkflowTask.objects.filter(instance_id=payload.get('instance'), status=WorkflowTask.Status.PENDING): roles |= set(t.roles or [])
+    from workflow.engine import task_roles
+    for t in WorkflowTask.objects.filter(instance_id=payload.get('instance'), status=WorkflowTask.Status.PENDING): roles |= set(task_roles(t))
     if not roles: return
     ids = set(RoleAssignment.objects.filter(RoleAssignment.active_q(), role_id__in=roles).values_list('user_id', flat=True))
     for u in User.objects.filter(pk__in=ids, is_active=True, party_id__isnull=True):

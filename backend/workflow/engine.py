@@ -62,6 +62,12 @@ def self_approval_exempt(user, resource):
     return resource in (getattr(user, "self_approval_resources", None) or [])
 
 
+def task_roles(task):
+    """Roles that may decide a stage: the stage's roles plus Super admin (client: every approval also reaches super admin)."""
+    r = list(task.roles or [])
+    return r if not r or "SUPER_ADMIN" in r else r + ["SUPER_ADMIN"]
+
+
 def eligible_task(doc, user, authz=None, inst=None):
     """Return (task, decision) the user may act on now, or (None, reason)."""
     authz = authz or Authz(user)
@@ -70,7 +76,7 @@ def eligible_task(doc, user, authz=None, inst=None):
         return None, "NOT_IN_REVIEW"
     reason = "NO_GRANT"
     for task in inst.tasks.filter(status=WorkflowTask.Status.PENDING):
-        d = authz.can(inst.resource, task.action, doc, amount=inst.amount, roles=task.roles)
+        d = authz.can(inst.resource, task.action, doc, amount=inst.amount, roles=task_roles(task))
         if not d.allowed:
             reason = d.reason
             continue
@@ -171,7 +177,7 @@ def inbox(user):
     tasks = (WorkflowTask.objects.filter(status=WorkflowTask.Status.PENDING, instance__status="in_review")
              .select_related("instance").order_by("due_at"))
     for t in tasks:
-        if not roles & set(t.roles):
+        if not roles & set(task_roles(t)):
             continue
         inst = t.instance
         model = apps.get_model(inst.object_type)

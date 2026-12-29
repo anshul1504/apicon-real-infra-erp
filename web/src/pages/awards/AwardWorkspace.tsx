@@ -54,7 +54,7 @@ export default function AwardWorkspace() {
     let value = 0, l1 = 0, vendors = new Set<string>(), split = false, over = false, needReason = false, missingReason = false;
     lines.forEach((ln) => {
       const best = ln.offers.find((o: any) => o.rank === 1);
-      if (best) l1 += Number(best.unitLanded) * Number(ln.qty);
+      if (best) l1 += Number(best.unitLanded) * open_(ln);
       let sum = 0, n = 0;
       ln.offers.forEach((o: any) => {
         const p = picks[o.quoteLineId];
@@ -146,6 +146,10 @@ export default function AwardWorkspace() {
         </Card>
       )}
 
+      {!pickId && (r.vendorPicks ?? []).map((a: any) => <Alert key={a.id} type={a.status === "in_review" ? "warning" : "success"} showIcon
+        message={`${a.vendor?.name} · ${a.documentNo || "Award"} · ${a.items} item(s) · ${inr(a.total)} — ${a.status === "in_review" ? "awaiting approval" : a.status === "approved" ? "approved" : a.status}`}
+        action={<Space>{a.status === "approved" && !a.poNo && <Button size="small" type="primary" onClick={() => nav(`/procurement/purchase-orders/new?award=${a.id}&vendor=${a.vendor?.id}`)}>Raise PO</Button>}
+          <Button size="small" type={a.status === "in_review" ? "primary" : "default"} onClick={() => nav(`/procurement/rfqs/${id}/award?award=${a.id}`)}>{a.status === "in_review" ? "Open & approve" : "Open"}</Button></Space>} />)}
       {award?.vendorPick && <Alert type="info" showIcon message={`Create PO from ${award.vendors?.[0]?.name ?? "vendor"}'s bid — only the items ordered from this vendor are shown.`} />}
       {!award?.vendorPick && unquoted.length > 0 && <Alert type="warning" showIcon message={`${unquoted.length} item(s) without any quote stay in the RFQ: ${unquoted.map((l) => l.item.name).join(", ")}`} />}
       {lines.map((ln) => {

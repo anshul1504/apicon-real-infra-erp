@@ -181,6 +181,8 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
                     pol = ln.schedule.line
                     type(pol).objects.filter(pk=pol.pk).update(received_qty=F('received_qty') + ln.qty)
             r.status = 'posted'
+            from .handoff import grn_posted
+            grn_posted(r, user)
             g = GateEntry.objects.select_for_update().get(pk=r.gate_id)
             g.status = 'received'
             changed(g, user, 'receive')

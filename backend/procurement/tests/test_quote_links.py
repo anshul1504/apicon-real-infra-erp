@@ -130,3 +130,30 @@ def test_vendor_offers_different_spec_and_grade(seeded, client_for, inline_tasks
     assert mine["lines"][0]["offeredGrade"] == "43" and mine["lines"][0]["offeredSpec"] == "OPC, IS 8112" and mine["paymentTerms"] == "30 days credit"
     q = Quotation.objects.get(rfq_id=rid, vendor=ganesh)
     assert Notification.objects.filter(user__username="mgmt", source_key__startswith=f"rfqquote:{q.pk}").exists()
+
+
+def test_short_link_make_model_and_alternative_offer(seeded, client_for, inline_tasks, django_capture_on_commit_callbacks):
+    """Link is short (code, not a long signed token); vendor fills make / model / phase for a machine and offers an
+    alternative machine; comparison data carries both."""
+    from procurement.models import RfqLine
+    ganesh = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders")
+    VendorContact.objects.create(vendor=ganesh, name="Sales desk", email="sales@ganeshsteel.in", is_primary=True)
+    buyer = client_for("buyer")
+    rid = _rfq(buyer, _approved_indent(client_for, key="ql10"), [ganesh]).data["id"]
+    RfqLine.objects.filter(rfq_id=rid).update(spec="TMT cutting machine · 3 phase")
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _act(buyer, rid, "publish")
+    token = _token(mail.outbox[0])
+    assert len(token) <= 16 and ":" not in token
+    anon = APIClient()
+    ln = anon.get(f"/api/v1/public/quote/{token}").data["rfq"]["lines"][0]
+    assert ln["isMachine"]
+    ok = anon.post(f"/api/v1/public/quote/{token}", {"name": "R. Agarwal", "validityDays": 30, "paymentTerms": "30 days", "lines": [
+        {"rfqLineId": ln["id"], "rate": "98000", "offeredDetails": {"make": "Sumo", "model": "TC-42", "phase": "3 phase", "junk": "x"},
+         "alternatives": [{"description": "Cutting machine 52 mm heavy duty", "make": "Kirloskar", "rate": "125000", "leadTimeDays": 10}]}]}, format="json")
+    assert ok.status_code == 201, ok.data
+    l = ok.data["myQuotes"][0]["lines"][0]
+    assert l["offeredDetails"] == {"make": "Sumo", "model": "TC-42", "phase": "3 phase"}
+    assert l["alternatives"][0]["make"] == "Kirloskar" and l["alternatives"][0]["rate"] == "125000.00"
+    assert RfqInvite.objects.get(rfq_id=rid, vendor=ganesh).link_code == token

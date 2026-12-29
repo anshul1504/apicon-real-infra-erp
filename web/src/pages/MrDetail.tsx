@@ -1,4 +1,5 @@
 import {useRecordContext} from '../lib/context';
+import DocChain from "../components/DocChain";
 import RecordAttachments from "../components/RecordAttachments";
 import { useState } from "react";
 import { Alert, App, Button, Card, Checkbox, Descriptions, Input, InputNumber, Modal, Segmented, Space, Tag, Timeline, Typography } from "antd";
@@ -77,6 +78,7 @@ export default function MrDetail() {
             <Button key={t} type={t === "approve" || t === "submit" ? "primary" : "default"} danger={t === "reject"}
               onClick={() => (t === "approve" ? openApprove() : ["return", "reject", "cancel"].includes(t) && d.status !== "draft" ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>))}
         </Space>} />
+      <DocChain type="material_request" id={id} />
       <Card className="card doc-top"><DocSteps steps={MR_STEPS} status={d.status} /><div className="doc-stats"><div><span>Material lines</span><b>{d.lines.length}</b></div><div><span>Required by</span><b>{dayjs(d.needBy).format('DD MMM YYYY')}</b></div><div><span>Lines to procure</span><b>{d.lines.filter((l:any)=>Number(l.toProcure)>0).length}</b></div><div><span>Lines with issues</span><b>{d.lines.filter((l:any)=>Number(l.issuedQty)>0).length}</b></div></div></Card>
       <Card className="card" title="Request details">
         <Descriptions size="small" column={{ xs: 1, md: 3 }}>

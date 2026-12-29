@@ -20,6 +20,7 @@ from procurement import api as proc_api
 from procurement import vendor_price_api, free_issue_api, mis_api, consumption_api, rate_history_api, material_report_api, vendor_report_api, pending_api, billing_api, stock_statement_api, gate_pass_api, transfer_api, purchase_return_api, stock_api, issue_api, quality_api, receipt_api, award_api, indent_api, po_api, rfq_api
 from qr import api as qr_api
 from vendors import api as vendor_api
+from procurement import chain_api as procurement_chain_api
 
 from projects import tender_api,security_api,catalogue_api,rate_schedule_api,project_master_api,wbs_api,schedule_api,dpr_api,drawing_api,estimate_api,budget_api,mis_api as projects_mis_api,contract_admin_api,bridge_api
 
@@ -313,6 +314,7 @@ api = [
     path("projects/<uuid:project_pk>/indent-demand", indent_api.ProjectIndents.as_view({"get": "demand"})),
     path("projects/<uuid:project_pk>/rfq-sources", rfq_api.ProjectRfqs.as_view({"get": "sources"})),
     path("projects/<uuid:project_pk>/rfqs", rfq_api.ProjectRfqs.as_view({"post": "create"})),
+    path("procurement/chain", procurement_chain_api.document_chain),
     path("projects/<uuid:project_pk>/rfq-vendors", rfq_api.ProjectRfqs.as_view({"post": "add_vendor"})),
     path("projects/<uuid:project_pk>/po-sources", po_api.ProjectPos.as_view({"get": "sources"})),
     path("projects/<uuid:project_pk>/purchase-orders", po_api.ProjectPos.as_view({"post": "create"})),

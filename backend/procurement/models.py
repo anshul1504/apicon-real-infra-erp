@@ -185,6 +185,7 @@ class RfqInvite(models.Model):
     decline_reason = models.CharField(max_length=300, blank=True)
     # Quote link: the vendor quotes from an emailed, signed link without a portal login. Rotating the nonce revokes old links.
     link_nonce = models.CharField(max_length=32, blank=True)
+    link_code = models.CharField(max_length=16, null=True, blank=True, unique=True)  # short quote-link code
     link_sent_at = models.DateTimeField(null=True, blank=True)
     link_sent_to = models.CharField(max_length=500, blank=True)
     link_opened_at = models.DateTimeField(null=True, blank=True)
@@ -239,6 +240,8 @@ class QuotationLine(models.Model):
     offered_item = models.CharField(max_length=200, blank=True)  # filled when the vendor offers a substitute
     offered_spec = models.CharField(max_length=500, blank=True)  # vendor's size / spec when it differs from the request
     offered_grade = models.CharField(max_length=60, blank=True)  # vendor's grade when it differs (e.g. Fe500 for Fe500D)
+    offered_details = models.JSONField(default=dict, blank=True)  # make, model, phase, capacity, warranty the vendor supplies
+    alternatives = models.JSONField(default=list, blank=True)  # "if not this, take this": [{description, make, model, spec, rate, taxPct, leadTimeDays, remarks}]
     remarks = models.CharField(max_length=300, blank=True)
     # PR-04 UOM normalisation: vendor may quote per a different unit (e.g. per tonne when RFQ is in kg)
     quote_uom = models.ForeignKey(Uom, on_delete=models.PROTECT, null=True, blank=True, related_name="+")

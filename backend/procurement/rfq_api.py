@@ -16,6 +16,7 @@ from core.services import DomainError, Forbidden, audit
 from vendors.models import Vendor
 
 from . import rfqs as svc
+from .mr_insights import MACHINE_RE
 from masters.models import ItemCategory, Uom
 
 from .models import IndentLine, Quotation, Rfq, RfqLine
@@ -57,6 +58,20 @@ class ActionIn(serializers.Serializer):
     vendorIds = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), many=True, required=False)
 
 
+DETAIL_KEYS = ("make", "model", "phase", "capacity", "warranty")
+
+
+class QuoteAltIn(serializers.Serializer):
+    description = serializers.CharField(max_length=200)
+    make = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    model = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    spec = serializers.CharField(max_length=300, required=False, allow_blank=True)
+    rate = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+    taxPct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("40"), required=False)
+    leadTimeDays = serializers.IntegerField(min_value=0, max_value=365, required=False)
+    remarks = serializers.CharField(max_length=300, required=False, allow_blank=True)
+
+
 class QuoteLineIn(serializers.Serializer):
     rfqLineId = serializers.PrimaryKeyRelatedField(queryset=RfqLine.objects.all(), source="rfq_line")
     rate = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
@@ -67,6 +82,8 @@ class QuoteLineIn(serializers.Serializer):
     offeredItem = serializers.CharField(max_length=200, required=False, allow_blank=True, source="offered_item")
     offeredSpec = serializers.CharField(max_length=500, required=False, allow_blank=True, source="offered_spec")
     offeredGrade = serializers.CharField(max_length=60, required=False, allow_blank=True, source="offered_grade")
+    offeredDetails = serializers.DictField(child=serializers.CharField(max_length=80, allow_blank=True), required=False, source="offered_details")
+    alternatives = QuoteAltIn(many=True, required=False, max_length=3)
     remarks = serializers.CharField(max_length=300, required=False, allow_blank=True)
     # PR-04 normalisation: quoted per another unit → factor = RFQ units in one quoted unit
     quoteUomId = serializers.PrimaryKeyRelatedField(queryset=Uom.objects.all(), source="quote_uom", required=False, allow_null=True)
@@ -123,7 +140,8 @@ def quote_row(q, rfq, *, with_rates):
                           "quoteUom": l.quote_uom.code if l.quote_uom_id else None, "uomFactor": _q(l.uom_factor),
                           "taxPct": _q(l.tax_pct), "freight": _q(freight),
                           "leadTimeDays": l.lead_time_days, "offeredItem": l.offered_item, "offeredSpec": l.offered_spec,
-                          "offeredGrade": l.offered_grade, "remarks": l.remarks,
+                          "offeredGrade": l.offered_grade, "remarks": l.remarks, "offeredDetails": l.offered_details or {},
+                          "alternatives": l.alternatives or [],
                           "amount": _q(base), "tax": _q(tax), "landed": _q(landed)})
         row.update({"currency": q.currency, "fxRate": _q(q.fx_rate), "lines": lines, "total": _q(total), "validityDays": q.validity_days, "deliveryTerms": q.delivery_terms,
                     "paymentTerms": q.payment_terms, "notes": q.notes})
@@ -506,7 +524,8 @@ def public_quote(request, token):
         "rfq": {"documentNo": r.document_no, "title": r.title, "status": r.status, "revision": r.revision, "bidDeadline": r.bid_deadline.isoformat(),
                 "project": r.project.name, "deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
                 "lines": [{"id": str(l.pk), "lineNo": l.line_no, "item": l.item.name, "code": l.item.code, "uom": l.uom.code,
-                           "qty": _q(l.qty), "spec": l.spec, **split_grade(l.spec)} for l in r.lines.all()]},
+                           "qty": _q(l.qty), "spec": l.spec, **split_grade(l.spec),
+                           "isMachine": bool(MACHINE_RE.search(f"{l.item.name} {l.spec}"))} for l in r.lines.all()]},
         "inviteStatus": inv.status, "accepting": accepting and v.award_eligible, "late": late,
         "contactName": next((c.name for c in v.contacts.all() if c.name), ""),  # pre-fills "Your name"
         "myQuotes": [quote_row(q, r, with_rates=True) | {"submittedName": q.submitted_name} for q in mine],

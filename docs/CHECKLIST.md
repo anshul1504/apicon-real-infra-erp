@@ -316,6 +316,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Direct PO: purchase manager seedha vendor ka PO bana sake (request / quotation / comparison skip, reason zaroori)~~ ✅
 - ~~RFQ me vendor search + "Add vendor" (naya vendor turant invite, KYC baad me)~~ ✅
 - ~~Indent page pe direct "Make RFQ" button~~ ✅
+- ~~Poora purchase interlink: har page pe document chain (MR → Indent → RFQ → Comparison → PO → Arrival → GRN → Bill → Issue) + agla step button~~ ✅
+- ~~Hand-off notification: comparison approve → buyer (PO banao), PO release → stores + requester, GRN → requester~~ ✅
+- ~~Vendor quote: make, model, phase, capacity, warranty + "ye nahi to ye lo" alternative offer~~ ✅
+- ~~Vendor quote link chhota~~ ✅
 - ~~MR approve karte waqt: stock kahan kitna, same machines kis site pe, last purchase kab / kisse / kitne me~~ ✅
 - ~~Indent register me auto indent ka buyer "Auto · from approved request" (approver ka naam nahi)~~ ✅
 - ~~Indent register: status ke neeche "Approved / Rejected by naam", aur "Raised by" (MR kisne banayi)~~ ✅

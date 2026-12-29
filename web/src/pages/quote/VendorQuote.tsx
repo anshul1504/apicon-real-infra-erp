@@ -7,7 +7,8 @@ import { api, errorText } from "../../lib/api";
 import Countdown from "../../components/Countdown";
 
 const inr = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-type Line = { id: string; lineNo: number; item: string; code: string; uom: string; qty: string; spec: string; grade?: string; size?: string };
+type Line = { id: string; lineNo: number; item: string; code: string; uom: string; qty: string; spec: string; grade?: string; size?: string; isMachine?: boolean };
+const DETAILS: [string, string, string, boolean][] = [["mk", "make", "Make / brand", false], ["md", "model", "Model", false], ["ph", "phase", "Phase / power", true], ["cp", "capacity", "Capacity / size", true], ["wr", "warranty", "Warranty", true]];
 
 /** Public vendor quotation page — opened from the emailed RFQ link; no BridgeLink login. */
 export default function VendorQuote() {
@@ -33,6 +34,8 @@ export default function VendorQuote() {
       v[`lt_${l.id}`] = p ? p.leadTimeDays : 7; v[`rm_${l.id}`] = p?.remarks ?? "";
       v[`os_${l.id}`] = p?.offeredSpec || l.size || ""; v[`og_${l.id}`] = p?.offeredGrade || l.grade || "";
       if (p?.offeredSpec || p?.offeredGrade) setAlt((a) => ({ ...a, [l.id]: true }));
+      DETAILS.forEach(([f, k]) => { v[`${f}_${l.id}`] = p?.offeredDetails?.[k] ?? ""; });
+      v[`alt_${l.id}`] = (p?.alternatives ?? []).map((a: any) => ({ ...a, rate: a.rate != null ? Number(a.rate) : undefined, taxPct: a.taxPct != null ? Number(a.taxPct) : 18 }));
     });
     form.setFieldsValue(v);
   };
@@ -54,6 +57,8 @@ export default function VendorQuote() {
       const out = await api<any>(`/public/quote/${encodeURIComponent(token)}`, { method: "POST", anon: true, body: {
         name: v.name, validityDays: v.validityDays, deliveryTerms: v.deliveryTerms || "", paymentTerms: v.paymentTerms || "", notes: v.notes || "",
         lines: d.rfq.lines.map((l: Line) => ({ rfqLineId: l.id, rate: v[`rate_${l.id}`], taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? v.deliveryDays ?? 7, remarks: v[`rm_${l.id}`] || "",
+          offeredDetails: Object.fromEntries(DETAILS.map(([f, k]) => [k, String(v[`${f}_${l.id}`] ?? "").trim()]).filter(([, x]) => x)),
+          alternatives: (v[`alt_${l.id}`] ?? []).filter((a: any) => a?.description && a?.rate).map((a: any) => ({ description: a.description, make: a.make || "", model: a.model || "", spec: a.spec || "", rate: a.rate, taxPct: a.taxPct ?? 18, leadTimeDays: a.leadTimeDays ?? v.deliveryDays ?? 7, remarks: a.remarks || "" })),
           ...(alt[l.id] ? diff(l, v) : {}) })) } });
       setD(out); setDone(out.myQuotes?.[0]?.revision ?? 1); window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (e) { message.error(errorText(e)); } finally { setBusy(false); }
@@ -114,6 +119,9 @@ export default function VendorQuote() {
                   <Form.Item name={`rate_${l.id}`} label={`Rate per ${l.uom} (₹, before GST)`} rules={[{ required: true, message: "Enter rate" }]}><InputNumber min={0.01} precision={2} size="large" style={{ width: "100%" }} placeholder="0.00" inputMode="decimal" /></Form.Item>
                   <span className="vq-amt">{amt ? inr(amt) : "—"}</span>
                 </div>
+                <div className="vq-fields vq-offer">
+                  {DETAILS.filter(([, , , m]) => !m || l.isMachine).map(([f, , label]) => <Form.Item key={f} name={`${f}_${l.id}`} label={label}><Input maxLength={80} placeholder={f === "ph" ? "e.g. 3 phase, 415 V" : f === "wr" ? "e.g. 12 months" : undefined} /></Form.Item>)}
+                </div>
                 {/* GST / freight / lead time / remarks have defaults — shown only when the vendor wants to change them */}
                 <button type="button" className="vq-more" onClick={() => setMore((m) => ({ ...m, [l.id]: !m[l.id] }))}>
                   {more[l.id] ? "Hide details" : `GST ${values[`tax_${l.id}`] ?? 18}% · freight ${values[`fr_${l.id}`] ? inr(Number(values[`fr_${l.id}`])) : "nil"} · ${values[`lt_${l.id}`] ?? 7} days · remarks — change`}
@@ -129,8 +137,24 @@ export default function VendorQuote() {
                   <Form.Item name={`tax_${l.id}`} label="GST %"><InputNumber min={0} max={40} style={{ width: "100%" }} /></Form.Item>
                   <Form.Item name={`fr_${l.id}`} label="Freight (₹, line total)"><InputNumber min={0} precision={2} style={{ width: "100%" }} /></Form.Item>
                   <Form.Item name={`lt_${l.id}`} label="Lead time (days)"><InputNumber min={0} max={365} style={{ width: "100%" }} /></Form.Item>
-                  <Form.Item name={`rm_${l.id}`} label="Remarks / make"><Input maxLength={300} /></Form.Item>
+                  <Form.Item name={`rm_${l.id}`} label="Remarks"><Input maxLength={300} /></Form.Item>
                 </div>
+                <Form.List name={`alt_${l.id}`}>{(fields, { add, remove }) => <>
+                  {fields.map((f, i) => <div key={f.key} className="vq-altoffer">
+                    <div className="vq-altoffer-h"><b>Alternative {i + 1}</b><button type="button" className="vq-more" onClick={() => remove(f.name)}>Remove</button></div>
+                    <div className="vq-fields">
+                      <Form.Item name={[f.name, "description"]} label="What you offer instead" rules={[{ required: true, message: "Describe it" }]} className="vq-wide"><Input maxLength={200} placeholder="e.g. TMT cutting machine 42 mm, heavy duty" /></Form.Item>
+                      <Form.Item name={[f.name, "make"]} label="Make / brand"><Input maxLength={80} /></Form.Item>
+                      <Form.Item name={[f.name, "model"]} label="Model"><Input maxLength={80} /></Form.Item>
+                      <Form.Item name={[f.name, "spec"]} label="Spec (phase, capacity…)"><Input maxLength={300} /></Form.Item>
+                      <Form.Item name={[f.name, "rate"]} label={`Rate per ${l.uom} (₹)`} rules={[{ required: true, message: "Enter rate" }]}><InputNumber min={0.01} precision={2} style={{ width: "100%" }} /></Form.Item>
+                      <Form.Item name={[f.name, "taxPct"]} label="GST %" initialValue={18}><InputNumber min={0} max={40} style={{ width: "100%" }} /></Form.Item>
+                      <Form.Item name={[f.name, "leadTimeDays"]} label="Delivery (days)"><InputNumber min={0} max={365} style={{ width: "100%" }} /></Form.Item>
+                      <Form.Item name={[f.name, "remarks"]} label="Remarks"><Input maxLength={300} /></Form.Item>
+                    </div>
+                  </div>)}
+                  {fields.length < 3 && <button type="button" className="vq-more" onClick={() => add({ taxPct: 18 })}>+ Offer an alternative (if not this, take this)</button>}
+                </>}</Form.List>
               </div>
             );
           })}

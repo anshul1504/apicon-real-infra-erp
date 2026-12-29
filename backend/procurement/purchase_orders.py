@@ -238,6 +238,8 @@ def _release(user, p):
     emit("purchase_order.released", f"po:{p.pk}:rev:{p.revision}", {"id": str(p.pk), "revision": p.revision})
     from .rates import record_po
     record_po(p)  # PR-19: one immutable rate row per line per released revision
+    from .handoff import po_released
+    po_released(p, user)
 
 
 @transaction.atomic

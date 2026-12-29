@@ -1,4 +1,5 @@
 import {useRecordContext} from '../../lib/context';
+import DocChain from "../../components/DocChain";
 import { useState } from "react";
 import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Tag, Tabs, Timeline, Typography } from "antd";
 import { Table } from "../../components/DataTable";
@@ -75,6 +76,7 @@ export default function PoDetail() {
           <Button icon={<PrinterOutlined />} onClick={() => window.open(`/print/po/${id}`, "_blank")}>Print / PDF</Button>
           {can("cancel") && <Button danger type="text" onClick={() => setDlg("cancel")}>Cancel</Button>}
         </Space>} />
+      <DocChain type="purchase_order" id={id} />
 
       <Card className="card doc-top">
         <DocSteps steps={STEPS} status={d.status === "amending" ? "released" : d.status} at={d.status === "cancelled" ? (d.revisions.length ? "released" : "draft") : undefined} />

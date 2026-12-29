@@ -1,4 +1,5 @@
 import RecordAttachments from "../../components/RecordAttachments";
+import DocChain from "../../components/DocChain";
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, Descriptions, Input, Modal, Space, Tag, Timeline, Typography } from "antd";
@@ -50,6 +51,7 @@ export default function IndentDetail() {
           {d.permittedTransitions.map((t: string) => <Button key={t} type={["approve", "submit"].includes(t) ? "primary" : "default"} danger={["reject", "cancel"].includes(t)}
             onClick={() => (needsNote(t) ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>)}
         </Space>} />
+      <DocChain type="indent" id={id} />
       <Card className="card doc-top">
         <DocSteps steps={INDENT_STEPS} status={d.status} />
         <div className="doc-stats">

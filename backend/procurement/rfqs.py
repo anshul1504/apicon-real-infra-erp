@@ -217,6 +217,10 @@ def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
                                      tax_pct=l.get("tax_pct", Decimal("18")), freight=l.get("freight", Decimal("0")),
                                      lead_time_days=l.get("lead_time_days", 7), offered_item=l.get("offered_item", ""),
                                      offered_spec=l.get("offered_spec", ""), offered_grade=l.get("offered_grade", ""),
+                                     offered_details={k: str(v)[:80] for k, v in (l.get("offered_details") or {}).items()
+                                                      if k in ("make", "model", "phase", "capacity", "warranty") and str(v).strip()},
+                                     alternatives=[{k: (str(v) if not isinstance(v, (int, str)) else v) for k, v in a.items()}
+                                                   for a in (l.get("alternatives") or [])][:3],
                                      remarks=l.get("remarks", ""), quote_uom=l.get("quote_uom"),
                                      uom_factor=l.get("uom_factor") or Decimal("1"))
     invite.status = RfqInvite.Status.QUOTED

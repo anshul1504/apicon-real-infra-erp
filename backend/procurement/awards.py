@@ -193,6 +193,8 @@ def transition(user, award, action, expected_version, note="", authz=None):
             bump(r, user)
             _release_unawarded(a)
             emit("award.approved", f"award:{a.pk}:approved", {"id": str(a.pk), "rfq": str(r.pk)})
+            from .handoff import award_approved
+            award_approved(a, user)
         elif outcome == "returned":
             a.status = S.RETURNED
         elif outcome == "rejected":

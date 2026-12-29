@@ -3,7 +3,7 @@ import { Alert, Button, Card, Checkbox, Col, DatePicker, Form, Input, InputNumbe
 import { Table } from '../../components/DataTable';
 import {FileSearchOutlined,PlusOutlined,UploadOutlined} from '@ant-design/icons';
 import {useQuery} from '@tanstack/react-query';
-import {useNavigate,useParams} from 'react-router-dom';
+import {useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import dayjs from 'dayjs';
 import {api,errorText,newKey} from '../../lib/api';
 import {useCtx,useRecordContext} from '../../lib/context';
@@ -27,6 +27,9 @@ export default function BillForm(){
  const vendorId=Form.useWatch('vendorId',form);const lines=Form.useWatch('lines',form)??[];const values=Form.useWatch([],form)??{};
  const vendors=[...new Map(rows.map(r=>[r.vendorId,{value:r.vendorId,label:r.vendor}])).values()] as {value:string;label:string}[];
  const byId=useMemo(()=>new Map(rows.map(r=>[r.id,r])),[rows]);
+ const [sp]=useSearchParams();const grn=sp.get('grn');const [grnDone,setGrnDone]=useState(false);
+ useEffect(()=>{if(id||!grn||grnDone||!rows.length)return;const rs=rows.filter(r=>r.receiptId===grn);if(!rs.length)return;setGrnDone(true);
+  form.setFieldsValue({vendorId:rs[0].vendorId,lines:rs.map(s=>{const qty=num(s.availableQty)||num(s.acceptedQty);return {receiptLineId:s.id,qty,rate:num(s.rate),...poBasis(s,qty)};})});},[rows,grn,grnDone,id,form]);
  useEffect(()=>{if(d&&loaded===undefined){form.setFieldsValue({...d,invoiceDate:dayjs(d.invoiceDate),dueDate:d.dueDate?dayjs(d.dueDate):undefined,additionalCharges:num(d.additionalCharges),tdsAmount:num(d.tdsAmount),retentionOverride:d.retentionOverride??undefined,lines:d.lines.map((l:any)=>({receiptLineId:l.receiptLineId,qty:l.qty,rate:l.rate,freight:l.freight,cgst:l.cgst,sgst:l.sgst,igst:l.igst}))});setLoaded(d.version);}},[d,loaded,form]);
  const pick=(i:number,lineId:string)=>{const s=byId.get(lineId);if(!s)return;const qty=num(s.availableQty)||num(s.acceptedQty);form.setFieldValue(['lines',i],{receiptLineId:lineId,qty,rate:num(s.rate),...poBasis(s,qty)});};
  const reQty=(i:number,qty:number|null)=>{const s=byId.get(form.getFieldValue(['lines',i,'receiptLineId']));if(s&&qty)form.setFieldValue(['lines',i],{...form.getFieldValue(['lines',i]),qty,...poBasis(s,qty)});};

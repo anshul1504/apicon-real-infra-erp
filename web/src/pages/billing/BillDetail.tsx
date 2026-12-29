@@ -1,4 +1,5 @@
 import {useRef,useState} from 'react';
+import DocChain from "../../components/DocChain";
 import { Alert, App, Button, Card, Descriptions, Empty, Form, Input, Modal, Space, Tag, Typography } from 'antd';
 import { Table } from '../../components/DataTable';
 import {FileSearchOutlined} from '@ant-design/icons';
@@ -28,6 +29,7 @@ export default function BillDetail(){
  return <Space direction="vertical" className="receiving-workspace" size="middle">
  <PageHeader title={<>{d.documentNo} <State value={d.status}/>{d.status!=='draft'&&<Flags codes={codes}/>}</>} sub={`${d.vendor} · invoice ${d.invoiceNo} dated ${dayjs(d.invoiceDate).format('DD MMM YYYY')} · ${d.project}`} crumbs={[{label:'Procurement'},{label:'Material Billing',to:BASE},{label:d.documentNo}]}
   actions={<Space wrap><PrintButton to={`/print/supplier-bill/${id}`} label="Bill passing PDF"/>{d.permissions.edit&&<Button onClick={()=>nav(`${BASE}/${id}/edit`)}>Edit invoice</Button>}<BillActions actions={d.permittedTransitions} busy={busy} run={run}/>{d.permissions.reverse&&<Button danger onClick={()=>{setReason('');revKey.current=newKey();setReversing(true);}}>Request reversal</Button>}</Space>}/>
+      <DocChain type="material_bill" id={id} />
  {error&&<Alert type="error" message={error} showIcon closable onClose={()=>setError('')}/>}
  <Card className="card doc-top"><DocSteps status={d.status==='reversed'?'posted':d.status} steps={STEPS}/><div className="doc-stats">
   <div><span>Invoice gross</span><b>{money(d.gross)}</b></div><div><span>Retention</span><b>{money(d.retentionAmount)}</b></div><div><span>TDS</span><b>{money(d.tdsAmount)}</b></div><div><span>Net payable</span><b>{money(d.netPayable)}</b></div></div></Card>

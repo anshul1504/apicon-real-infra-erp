@@ -1,4 +1,5 @@
 import RecordAttachments from "../../components/RecordAttachments";
+import DocChain from "../../components/DocChain";
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
@@ -17,6 +18,8 @@ import { PrintButton } from '../../components/PrintDoc';
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "published", label: "Bidding (sealed)" }, { key: "opened", label: "Bids opened" }, { key: "awarded", label: "Awarded" }];
 const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 type Modal_ = null | "amend" | "invite" | "record" | "cancel" | "open";
+
+const offerText = (d?: Record<string, string>) => d ? [d.make, d.model, d.phase, d.capacity, d.warranty && `warranty ${d.warranty}`].filter(Boolean).join(" · ") : "";
 
 export default function RfqDetail() {
   const { id } = useParams();
@@ -95,6 +98,7 @@ export default function RfqDetail() {
           {can("amend") && <Button onClick={() => setModal("amend")}>Amend / extend</Button>}
           {can("cancel") && <Button danger onClick={() => (d.status === "draft" ? act("cancel") : setModal("cancel"))}>Cancel</Button>}
         </Space>} />
+      <DocChain type="rfq" id={id} />
 
       <Card className="card doc-top">
         <DocSteps steps={STEPS} status={d.status} at={d.status === "cancelled" ? "published" : undefined} />
@@ -156,7 +160,7 @@ export default function RfqDetail() {
                 if (l.id === "__total") return <b className={rank === 0 ? "best" : ""}>{inr(b.total)}</b>;
                 const x = b.lines.find((y: any) => y.rfqLineId === l.id);
                 const best = Math.min(...ranked.map((r: any) => Number(r.lines.find((y: any) => y.rfqLineId === l.id)?.landed ?? Infinity)));
-                return x ? <div className={`cmp-cell ${Number(x.landed) === best ? "best" : ""}`}><span className="rate"><b>{inr(x.rate)}</b> / {l.uom}</span><small>Tax {Number(x.taxPct)}% · freight {inr(x.freight)} · {x.leadTimeDays} days</small><small>Landed {inr(x.landed)}</small>{x.offeredItem && <Tooltip title={x.offeredItem}><Tag color="orange">Substitute</Tag></Tooltip>}{(x.offeredSpec || x.offeredGrade) && <small className="cmp-alt">Offers {[x.offeredGrade && `Grade ${x.offeredGrade}`, x.offeredSpec].filter(Boolean).join(" · ")}</small>}</div> : "—";
+                return x ? <div className={`cmp-cell ${Number(x.landed) === best ? "best" : ""}`}><span className="rate"><b>{inr(x.rate)}</b> / {l.uom}</span><small>Tax {Number(x.taxPct)}% · freight {inr(x.freight)} · {x.leadTimeDays} days</small><small>Landed {inr(x.landed)}</small>{x.offeredItem && <Tooltip title={x.offeredItem}><Tag color="orange">Substitute</Tag></Tooltip>}{(x.offeredSpec || x.offeredGrade) && <small className="cmp-alt">Offers {[x.offeredGrade && `Grade ${x.offeredGrade}`, x.offeredSpec].filter(Boolean).join(" · ")}</small>}{offerText(x.offeredDetails) && <small className="cmp-offer">{offerText(x.offeredDetails)}</small>}{(x.alternatives ?? []).map((a: any, i: number) => <small key={i} className="cmp-altoffer">Alt: {[a.description, a.make, a.model, a.spec].filter(Boolean).join(" · ")} — {inr(a.rate)} / {l.uom}{a.leadTimeDays != null ? ` · ${a.leadTimeDays} days` : ""}</small>)}</div> : "—";
               },
             })),
           ]} />

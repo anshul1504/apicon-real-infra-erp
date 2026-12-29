@@ -160,7 +160,7 @@ class BillViewSet(ScopedViewSetMixin,viewsets.GenericViewSet):
             accepted=accepted_base(r)/factor
             claimed=sum(r.bill_lines.exclude(bill__status__in=svc.EXCLUDED).values_list('qty',flat=True),Decimal('0'))
             out.append({'id':str(r.pk),'entityId':str(r.receipt.entity_id),'projectId':str(r.receipt.project_id),'vendorId':str(po.vendor_id),'vendor':po.vendor.legal_name,
-                'poId':str(po.pk),'poNo':po.document_no,'grnNo':r.receipt.document_no,'item':r.item.name,'uom':r.uom.code,'batch':r.batch,'heat':r.heat,
+                'poId':str(po.pk),'poNo':po.document_no,'grnNo':r.receipt.document_no,'receiptId':str(r.receipt_id),'item':r.item.name,'uom':r.uom.code,'batch':r.batch,'heat':r.heat,
                 'acceptedQty':svc.q(accepted),'claimedQty':svc.q(claimed),'availableQty':svc.q(max(accepted-claimed,Decimal('0'))),'rate':svc.q(pol.rate),
                 'taxPct':svc.q(pol.tax_pct),'interstate':bool(po.igst),'freightPerQty':svc.q(pol.freight/pol.released_qty if pol.released_qty else 0)})
         return Response({'items':out,'truncated':qs.count()>500})

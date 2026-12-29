@@ -28,12 +28,27 @@ def token_for(invite, rotate=False):
     return signing.dumps({"i": str(invite.pk), "n": _nonce(invite, rotate)}, salt=SALT, compress=True)
 
 
+def short_code(invite, rotate=False):
+    """Short link code (10 chars, ~60 bits random) — replaces the long signed token in new links; rotate resets it."""
+    if rotate or not invite.link_code:
+        _nonce(invite, rotate)
+        while True:
+            code = secrets.token_urlsafe(8)[:10]
+            if not RfqInvite.objects.filter(link_code=code).exists():
+                break
+        invite.link_code = code
+        invite.save(update_fields=["link_code"])
+    return invite.link_code
+
+
 def url_for(invite, rotate=False):
-    return f"{settings.WEB_APP_URL.rstrip('/')}/quote/{token_for(invite, rotate)}"
+    return f"{settings.WEB_APP_URL.rstrip('/')}/quote/{short_code(invite, rotate)}"
 
 
 def resolve(token):
     """Token → invite (with rfq, vendor) or None. Signature, nonce and org are all checked; no expiry beyond the RFQ's own state."""
+    if token and ":" not in token and len(token) <= 16:  # short code
+        return RfqInvite.objects.select_related("rfq", "rfq__project", "rfq__entity", "vendor").filter(link_code=token).first()
     try:
         data = signing.loads(token, salt=SALT)
     except signing.BadSignature:

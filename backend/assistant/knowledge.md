@@ -1217,6 +1217,12 @@ Vendor search & quick add: on New RFQ, "Invite more vendors" and Direct PO, sear
 
 Make RFQ from indent: an approved indent with balance to source shows "Make RFQ" — it opens New RFQ with that indent's open lines and full balance picked; add vendors, terms and save.
 
+Document chain: every purchase page (request, indent, RFQ, comparison, PO, arrival, GRN, bill) shows a strip with all linked documents — click any to open — and "Next" buttons for what you may do: Make RFQ, Compare & award, Raise PO, Record arrival, Count & make GRN, Book vendor bill. Arrival, GRN and bill forms open already filled from the PO / arrival / GRN.
+
+Hand-off notices: when a comparison is approved the buyer gets "raise PO" and the requester hears the vendor is final; when a PO is released stores get "material expected" and the requester gets the PO; when a GRN is posted the requester hears the material arrived.
+
+Vendor quote extras: on the quote link the vendor fills make and model (machines also phase, capacity, warranty) and may add up to 3 alternatives ("if not this, take this") with their own rate and delivery; the comparison shows them under the vendor's rate. Quote links are short (…/quote/<10-char code>); older long links still work.
+
 Approving a material request: in "Review lines" (and the single-line approve box) each line shows In stock (total and per store / site), for machines the Same machines already in the plant register (code, make, site, availability, hired or owned), and Last bought (date, vendor, rate per unit, qty, PO number) for the last 3 purchases — so the approver can issue from stock or move a machine instead of buying. Indents made automatically on approval show buyer "Auto · from approved request".
 
 Indent register: under each status it shows who decided it ("Approved by …", "Rejected by …", "Returned by …"; "(request)" when the indent was made automatically on request approval). "Raised by" shows who raised the material requests behind the indent; "Buyer" is the purchase person who made it ("Auto · from approved request" for automatic ones).

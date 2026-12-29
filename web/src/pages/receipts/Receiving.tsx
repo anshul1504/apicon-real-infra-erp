@@ -1,6 +1,7 @@
 import RegisterOverview from '../../components/RegisterOverview';
 import { useRef, useState } from 'react';
-import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Select, Space, Tag, Timeline } from 'antd';
+import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Select, Space, Tag, Timeline, Upload } from 'antd';
+import { UploadOutlined } from '@ant-design/icons';
 import { Table } from '../../components/DataTable';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -112,7 +113,9 @@ function PendingPos({project}:{project?:string}){
 }
 
 /** GRN straight from a PO: arrival details + every PO line with spec / grade, pending qty, heat and batch. */
+const ATT=[{type:'invoice',label:'Bill / invoice'},{type:'challan',label:'Challan / dispatch documents'},{type:'test_certificate',label:'Test certificate'},{type:'material_photo',label:'Material photo',accept:'image/*'},{type:'vehicle_photo',label:'Vehicle photo',accept:'image/*'}];
 function PoGrnForm({po}:{po:string}){
+ const [att,setAtt]=useState<Record<string,any[]>>({});
  const nav=useNavigate();const {message}=App.useApp();const [form]=Form.useForm();const key=useRef(newKey());const [error,setError]=useState('');const [busy,setBusy]=useState(false);
  const q=useQuery({queryKey:['grn-po-form',po],queryFn:()=>api(`/goods-receipts/po-form?po=${po}`)});const d=q.data;
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
@@ -121,26 +124,28 @@ function PoGrnForm({po}:{po:string}){
  const submit=async(v:any)=>{setError('');const lines=(v.lines||[]).filter((l:any)=>l.take&&Number(l.qty)>0);
   if(!lines.length){setError('Tick at least one material and enter the quantity received');return;}
   setBusy(true);try{const r=await api('/goods-receipts/from-po',{method:'POST',idempotencyKey:key.current,body:{poId:po,vehicle:v.vehicle,driverName:v.driverName||'',driverPhone:v.driverPhone||'',challanNo:v.challanNo,challanDate:v.challanDate.format('YYYY-MM-DD'),partialReason:v.partialReason||'',exceptionReason:v.exceptionReason||'',
-   lines:lines.map((l:any)=>({scheduleId:l.scheduleId,itemId:l.itemId,binId:l.binId,qty:String(l.qty),batch:(l.batch||v.challanNo).trim(),heat:l.heat||''}))}});
-   message.success('GRN saved — now attach challan, dispatch documents and material photos');nav(`${BASE}/${r.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+   lines:lines.map((l:any)=>({scheduleId:l.scheduleId,itemId:l.itemId,binId:l.binId,qty:String(l.qty),batch:v.challanNo.trim(),heat:''}))}});
+   const bad:string[]=[];for(const [type,list] of Object.entries(att))for(const f0 of list){try{const body=new FormData();body.append('file',f0);body.append('operationId',newKey());body.append('entityId',r.entityId);body.append('ownerType','procurement.goodsreceipt');body.append('ownerId',r.id);body.append('docType',type);
+    const up=await api<any>('/files/uploads',{method:'POST',body});await api(`/files/${up.id}/complete`,{method:'POST',body:{checksum:up.checksum,expectedVersion:up.version}});}catch(e){bad.push(`${f0.name}: ${errorText(e)}`);}}
+   if(bad.length)message.warning(`GRN saved; some files failed — attach again on the GRN: ${bad.join(' · ')}`);else message.success('GRN saved with attachments');nav(`${BASE}/${r.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  return <><PageHeader title={`Create GRN · ${d.documentNo}`} sub={`${d.vendor} · raised by ${d.raisedBy||'—'}${d.site?` · ${d.site}`:''}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]}/>
  <Card className="card">{error&&<Alert type="error" showIcon message={error} style={{marginBottom:16}}/>}
  {!d.bins.length&&<Alert type="warning" showIcon style={{marginBottom:16}} message="No active store / bin for this project site — add one in Stores first."/>}
  <Form form={form} layout="vertical" initialValues={init} onFinish={submit}>
   <div className="receiving-fields"><Form.Item label="Vehicle number" name="vehicle" rules={[{required:true}]}><Input maxLength={40} placeholder="MP09 AB 1234"/></Form.Item><Form.Item label="Challan / invoice number" name="challanNo" rules={[{required:true}]}><Input maxLength={80}/></Form.Item><Form.Item label="Challan date" name="challanDate" rules={[{required:true}]}><DatePicker disabledDate={x=>x.isAfter(dayjs(),'day')}/></Form.Item><Form.Item label="Driver name" name="driverName"><Input maxLength={80}/></Form.Item><Form.Item label="Driver mobile" name="driverPhone" rules={[{pattern:/^[0-9+ -]{0,20}$/,message:'Digits only'}]}><Input maxLength={20} inputMode="tel"/></Form.Item></div>
-  <Form.List name="lines">{(fields,{add})=><>{fields.map(f=>{const l=form.getFieldValue(['lines',f.name]);return <Card key={f.key} size="small" className="receiving-line" style={{marginBottom:12}}
+  <Form.List name="lines">{(fields)=><>{fields.map(f=>{const l=form.getFieldValue(['lines',f.name]);return <Card key={f.key} size="small" className="receiving-line" style={{marginBottom:12}}
    title={<Space wrap><Form.Item name={[f.name,'take']} valuePropName="checked" noStyle><input type="checkbox" aria-label="Receive this material"/></Form.Item><b>{l.item}</b><span className="muted">{l.itemCode}</span></Space>}
-   extra={<Button size="small" onClick={()=>add({...l,qty:undefined,heat:'',batch:''},f.name+1)}>+ another heat / batch</Button>}>
+   >
    <div className="grn-spec"><span>Spec / grade <b>{l.spec||'—'}</b></span><span>Ordered <b>{l.ordered} {l.uom}</b></span><span>Received <b>{l.received}</b></span><span>Pending <b>{l.pending} {l.uom}</b></span>{l.due&&<span>Due <b>{dayjs(l.due).format('DD MMM')}</b></span>}</div>
    <div className="receiving-fields">
     <Form.Item label={`Quantity received (${l.uom})`} name={[f.name,'qty']}><InputNumber stringMode min="0" precision={3} style={{width:'100%'}}/></Form.Item>
-    <Form.Item label="Heat number" name={[f.name,'heat']}><Input maxLength={100} placeholder="Steel / cement lot"/></Form.Item>
-    <Form.Item label="Batch number" name={[f.name,'batch']} tooltip="Blank = challan number"><Input maxLength={100}/></Form.Item>
     <Form.Item label="Store / bin" name={[f.name,'binId']} rules={[{required:true}]}><Select options={d.bins.map((b:any)=>({value:b.id,label:b.name}))}/></Form.Item>
    </div></Card>;})}</>}</Form.List>
   <Form.Item label="Short delivery reason (if less than pending)" name="partialReason"><Input.TextArea maxLength={500} autoSize/></Form.Item>
   <Form.Item label="Remarks / exception (damage, excess, wrong grade)" name="exceptionReason"><Input.TextArea maxLength={500} autoSize/></Form.Item>
-  <Alert type="info" showIcon style={{marginBottom:16}} message="After saving, attach the delivery challan, dispatch details / invoice, test certificate and material photos on the GRN."/>
+  <div className="grn-attach">{ATT.map(a=><div key={a.type}><b>{a.label}</b><Upload multiple accept={a.accept||'image/*,application/pdf'} fileList={(att[a.type]||[]).map((f:any)=>({uid:f.uid,name:f.name,status:'done'}))}
+    beforeUpload={(f)=>{setAtt(x=>({...x,[a.type]:[...(x[a.type]||[]),f]}));return false;}} onRemove={(f)=>setAtt(x=>({...x,[a.type]:(x[a.type]||[]).filter((y:any)=>y.uid!==f.uid)}))}>
+    <Button size="small" icon={<UploadOutlined/>}>Attach</Button></Upload></div>)}</div>
   <Button type="primary" htmlType="submit" loading={busy} disabled={!d.bins.length}>Save GRN</Button></Form></Card></>;
 }
 

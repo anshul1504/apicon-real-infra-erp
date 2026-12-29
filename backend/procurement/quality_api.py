@@ -20,6 +20,8 @@ class InspectionIn(serializers.Serializer):
     results=serializers.CharField(max_length=10000)
     certificateNo=serializers.CharField(source='certificate_no',max_length=100,required=False,allow_blank=True)
     labReference=serializers.CharField(source='lab_reference',max_length=100,required=False,allow_blank=True)
+    heat=serializers.CharField(max_length=100,required=False,allow_blank=True)
+    batch=serializers.CharField(max_length=100,required=False,allow_blank=True)
 
 
 def row(obj,authz):

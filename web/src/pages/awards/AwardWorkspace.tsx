@@ -126,11 +126,27 @@ export default function AwardWorkspace() {
       {award?.status === "returned" && <Alert type="warning" showIcon message="Returned by the award approver — revise and resubmit." description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
       {stats.over && <Alert type="error" showIcon message="A line is awarded beyond its RFQ / indent balance." />}
 
+      {(q.data?.vendors ?? []).length > 0 && (
+        <Card className="card" title="Vendor summary" extra={<small className="muted">{lines.length} item(s) · ranked by L1 items, then landed total</small>}>
+          <Table rowKey={(v: any) => v.vendor.id} pagination={false} size="small" dataSource={q.data.vendors} scroll={{ x: 900 }} columns={[
+            { title: "Vendor", render: (_, v: any) => <div className="vd-name"><b>{v.vendor.name}</b><small>Rev {v.revision}{v.expired ? " · validity expired" : ""}{!v.eligible && !v.expired ? " · not eligible" : ""}</small></div> },
+            { title: "Quoted", width: 100, align: "center", render: (_, v: any) => <span className={v.quoted < v.asked ? "aw-up" : ""}>{v.quoted} / {v.asked}</span> },
+            { title: "L1 items", width: 90, align: "center", render: (_, v: any) => v.l1 ? <span className="aw-rank r1"><TrophyFilled />{v.l1}</span> : <span className="muted">0</span> },
+            { title: "Landed total (quoted items)", width: 190, align: "right", render: (_, v: any) => <b>{inr(v.landed)}</b> },
+            { title: "Max lead", width: 90, align: "right", render: (_, v: any) => `${v.leadMax} d` },
+            { title: "Payment", render: (_, v: any) => v.paymentTerms || <span className="muted">—</span> },
+            { title: "Delivery", render: (_, v: any) => v.deliveryTerms || <span className="muted">—</span> },
+            { title: "Validity", width: 80, align: "right", render: (_, v: any) => `${v.validityDays} d` },
+          ]} />
+        </Card>
+      )}
+
       {lines.map((ln) => {
+        const l1u = Number(ln.offers.find((o: any) => o.rank === 1)?.unitLanded || 0);
         const awarded = ln.offers.reduce((s: number, o: any) => s + (picks[o.quoteLineId]?.qty || 0), 0);
         const pct = Math.min(100, (awarded / Number(ln.qty)) * 100);
         return (
-          <Card key={ln.id} className="card aw-line" title={<div className="aw-lh"><span className="no">{ln.lineNo}</span><div className="vd-name"><b>{ln.item.name}</b><small>{ln.item.code}{ln.spec && ` · ${ln.spec}`}</small></div></div>}
+          <Card key={ln.id} className="card aw-line" title={<div className="aw-lh"><span className="no">{ln.lineNo}</span><div className="vd-name"><b>{ln.item.name}</b><small>{ln.item.code}{ln.spec && ` · ${ln.spec}`} · {ln.offers.filter((o: any) => o.altIndex == null).length} of {ln.asked} vendor(s) quoted</small></div></div>}
             extra={<div className="aw-meter"><span><b>{num(awarded)}</b> / {num(ln.qty)} {ln.uom} awarded</span><Progress percent={pct} showInfo={false} size="small" status={awarded > Number(ln.qty) ? "exception" : pct === 100 ? "success" : "active"} /></div>}>
             {ln.missing.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`Not quoted by: ${ln.missing.join(", ")}`} />}
             {ln.offers.length === 0 ? <Empty description="No offers in the opening set" /> : (
@@ -143,6 +159,7 @@ export default function AwardWorkspace() {
                 { title: "Freight", width: 110, align: "right", render: (_, o: any) => inr(o.freight) },
                 { title: "Lead time", width: 90, align: "right", render: (_, o: any) => `${o.leadTimeDays} d` },
                 { title: `Landed / ${ln.uom}`, width: 130, align: "right", render: (_, o: any) => <b className={o.rank === 1 ? "aw-best" : ""}>{inr(o.unitLanded)}</b> },
+                { title: "vs L1", width: 90, align: "right", render: (_, o: any) => { const d = l1u ? ((Number(o.unitLanded) - l1u) / l1u) * 100 : 0; return o.rank === 1 ? <Tag color="green">L1</Tag> : !l1u ? "—" : <span className={d > 0 ? "aw-up" : "aw-ok"}>{d > 0 ? "+" : ""}{d.toFixed(1)}%</span>; } },
                 { title: "Award qty", width: 150, render: (_, o: any) => <InputNumber size="small" min={0} max={Number(ln.qty)} disabled={!editable || !o.eligible} value={picks[o.quoteLineId]?.qty ?? undefined}
                   onChange={(v) => set(o.quoteLineId, { qty: v === null ? null : Number(v) })} addonAfter={ln.uom} style={{ width: "100%" }} placeholder="0" /> },
                 { title: "Justification", width: 260, render: (_, o: any) => {

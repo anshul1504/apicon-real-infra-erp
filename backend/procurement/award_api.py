@@ -1,4 +1,5 @@
 """PR-04 Quotation Comparison & award API."""
+from decimal import Decimal
 from django.http import Http404
 from drf_spectacular.utils import extend_schema
 from rest_framework import mixins, serializers, viewsets
@@ -143,7 +144,7 @@ class RfqComparison(ScopedViewSetMixin, viewsets.GenericViewSet):
     def _rfq(self, pk):
         r = self.get_object_or_404(Rfq.objects.select_related("project").prefetch_related(
             "lines__item", "lines__uom", "quotations__vendor", "quotations__lines__rfq_line", "quotations__lines__quote_uom",
-            "quotations__lines__quotation"), pk)
+            "quotations__lines__quotation", "invites__lines"), pk)
         return r
 
     @extend_schema(responses=serializers.DictField())
@@ -154,13 +155,30 @@ class RfqComparison(ScopedViewSetMixin, viewsets.GenericViewSet):
         cmp = svc.comparison(r)
         lines = [{"id": str(ln.pk), "lineNo": ln.line_no, "item": {"code": ln.item.code, "name": ln.item.name}, "uom": ln.uom.code,
                   "qty": _q(ln.qty), "spec": ln.spec, "offers": [offer_row(o) for o in e["offers"]],
-                  "missing": [v.legal_name for v in e["missing"]]} for ln, e in ((x["line"], x) for x in cmp.values())]
+                  "missing": [v.legal_name for v in e["missing"]], "asked": e["asked"]} for ln, e in ((x["line"], x) for x in cmp.values())]
+        summary = {}
+        for e in cmp.values():
+            for o in e["offers"]:
+                if o.get("alt") is not None:
+                    continue
+                q = o["quote"]
+                v = summary.setdefault(q.vendor_id, {"vendor": {"id": str(q.vendor_id), "name": q.vendor.legal_name}, "quoted": 0, "l1": 0,
+                                                     "landed": Decimal("0"), "leadMax": 0, "paymentTerms": q.payment_terms,
+                                                     "deliveryTerms": q.delivery_terms, "validityDays": q.validity_days,
+                                                     "eligible": o["eligible"], "expired": o["expired"], "revision": q.revision})
+                v["quoted"] += 1
+                v["l1"] += 1 if o["rank"] == 1 else 0
+                v["landed"] += o["landed"]
+                v["leadMax"] = max(v["leadMax"], o["line"].lead_time_days or 0)
+        asked = {inv.vendor_id: (len(inv.lines.all()) or len(lines)) for inv in r.invites.all()}
+        vendors = sorted(({**v, "asked": asked.get(k, len(lines)), "landed": _q(svc.money(v["landed"]))} for k, v in summary.items()),
+                         key=lambda v: (-v["l1"], -v["quoted"], Decimal(v["landed"])))
         a = svc.live_award(r)
         a = Award.objects.select_related("rfq", "project", "created_by").prefetch_related(*AWARD_PREFETCH).get(pk=a.pk) if a else None
         aview = _AwardCtx(self)
         can_award = (r.status == Rfq.Status.OPENED and aview.authz.check("award", "create_draft", entity_id=r.entity_id,
                                                                           project_id=r.project_id).allowed)
-        return Response({"lines": lines, "award": award_row(a, aview) if a else None, "canAward": can_award and not
+        return Response({"lines": lines, "vendors": vendors, "award": award_row(a, aview) if a else None, "canAward": can_award and not
                          (a and a.status not in svc.EDITABLE)})
 
     @extend_schema(request=AwardIn)

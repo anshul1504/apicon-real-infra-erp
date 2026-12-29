@@ -42,6 +42,9 @@ def landed(ql, qty):
 def comparison(rfq):
     """Per RFQ line: eligible offers ranked on normalised landed unit cost (L1 first). Flags missing/substitute."""
     quotes = [q for q in rfq.quotations.all() if rfq_svc.counts_for_opening(q)]
+    asked = {}  # vendor -> line ids it was asked to quote (per-vendor item sets; empty set = whole RFQ)
+    for inv in rfq.invites.all():
+        asked[inv.vendor_id] = {x.pk for x in inv.lines.all()}
     out = {}
     for ln in rfq.lines.all():
         offers = []
@@ -72,7 +75,9 @@ def comparison(rfq):
         for o in offers:
             o.setdefault("rank", None)
         out[ln.pk] = {"line": ln, "offers": sorted(offers, key=lambda o: (o["rank"] is None, o["rank"] or 0, o.get("alt") is not None, o["unit"])),
-                      "missing": [q.vendor for q in quotes if not any(x.rfq_line_id == ln.pk for x in q.lines.all())]}
+                      "missing": [q.vendor for q in quotes if not any(x.rfq_line_id == ln.pk for x in q.lines.all())
+                                  and (not asked.get(q.vendor_id) or ln.pk in asked[q.vendor_id])],
+                      "asked": sum(1 for v in asked.values() if not v or ln.pk in v)}
     return out
 
 

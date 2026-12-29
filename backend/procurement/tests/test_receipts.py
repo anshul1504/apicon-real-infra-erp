@@ -123,3 +123,17 @@ def test_ocr_proposals_never_post_and_are_scoped(seeded,client_for,monkeypatch):
     assert out.status_code==200 and out.data['proposals'][0]['proposedQty']=='10'
     assert out.data['requiresHumanReview'] and StockEvent.objects.count()==0
     assert client_for('eng.met').get(f"/api/v1/gate-entries/{g['id']}/ocr-proposals").status_code==404
+
+
+def test_po_without_site_receives_into_site_store(seeded,client_for):
+    # Live gap: PO raised without a site could not be counted into the project's site store.
+    from core.models import Site
+    p=released(client_for,'sitestore')
+    po=PurchaseOrder.objects.get(pk=p['id']);PurchaseOrder.objects.filter(pk=po.pk).update(site=None)
+    site=Site.objects.filter(project_id=po.project_id).first() or Site.objects.create(project_id=po.project_id,code='S-E2E',name='Site store')
+    b=Bin.objects.filter(warehouse__project_id=po.project_id,warehouse__status='active',is_active=True).select_related('warehouse').first()
+    b.warehouse.site=site;b.warehouse.save(update_fields=['site'])
+    r=receipt(client_for,p,dc='DC-SITE')
+    assert r.status_code==201,r.data
+    from procurement.models import GoodsReceipt
+    assert GoodsReceipt.objects.get(pk=r.data['id']).site_id==site.pk

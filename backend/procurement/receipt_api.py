@@ -133,6 +133,9 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
         g=self.get_object_or_404(GateEntry.objects.all(),pk)
         schedules=PurchaseOrderSchedule.objects.filter(line__po=g.po).select_related('line__item')
         bins=Bin.objects.filter(warehouse__project_id=g.project_id,warehouse__entity_id=g.entity_id,warehouse__status='active',is_active=True)
+        if g.site_id:
+            from django.db.models import Q
+            bins=bins.filter(Q(warehouse__site_id=g.site_id)|Q(warehouse__site__isnull=True))
         return Response({'schedules':[{'id':str(s.pk),'itemId':str(s.line.item_id),'item':s.line.item.name,'date':s.due_date,'qty':q(s.qty),'spec':s.line.spec} for s in schedules],
                          'bins':[{'id':str(b.pk),'name':f'{b.warehouse.code} / {b.code}'} for b in bins]})
 

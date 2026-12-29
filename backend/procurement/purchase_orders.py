@@ -143,12 +143,25 @@ def _amend_lines(po, lines):
 
 
 @transaction.atomic
+def _demand_site(award):
+    """Site the demand came from (indent, else MR), when it is one site; keeps the arrival in that site's store."""
+    from .models import IndentLine
+    il = IndentLine.objects.filter(rfq_lines__award_lines__award=award)
+    sites = {x for x in il.values_list("indent__site_id", flat=True) if x}
+    if not sites:
+        sites = {x for x in il.values_list("allocations__mr_line__request__site_id", flat=True) if x}
+    return sites.pop() if len(sites) == 1 else None
+
+
 def create(user, *, award, vendor, lines, **terms):
     a = Award.objects.select_for_update().get(pk=award.pk)
     if a.status != Award.Status.APPROVED:
         raise DomainError("Only an approved award can be ordered", code="AWARD_NOT_APPROVED", status=409)
     from vendors.eligibility import require_award_eligible
     require_award_eligible(vendor)
+    if not terms.get("site"):
+        terms["site_id"] = _demand_site(a)
+        terms.pop("site", None)
     po = PurchaseOrder.objects.create(org_id=a.org_id, entity_id=a.entity_id, project_id=a.project_id, award=a,
                                       vendor=vendor, created_by=user, updated_by=user, **terms)
     _set_lines(po, lines)

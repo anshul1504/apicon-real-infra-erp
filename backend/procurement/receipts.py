@@ -102,6 +102,10 @@ def create(user, gate, lines, partial_reason='', exception_reason=''):
     for ln in lines:
         schedule, item, bin = ln.get('schedule'), ln['item'], ln['bin']
         wh = bin.warehouse
+        if not r.site_id and wh.site_id and wh.project_id == r.project_id:
+            # PO without a site: the first site store counted into fixes the receipt's site.
+            r.site_id = wh.site_id
+            r.save(update_fields=['site_id'])
         if (schedule and schedule.line.po_id != p.pk or item.org_id != r.org_id or not item.is_active or
             wh.entity_id != r.entity_id or wh.project_id != r.project_id or wh.status != 'active' or not bin.is_active or
             wh.site_id and wh.site_id != r.site_id):

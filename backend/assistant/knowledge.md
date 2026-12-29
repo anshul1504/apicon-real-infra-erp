@@ -1232,3 +1232,7 @@ Quality check and issue in the chain: after a GRN the chain shows the quality ch
 Approving a material request: in "Review lines" (and the single-line approve box) each line shows In stock (total and per store / site), for machines the Same machines already in the plant register (code, make, site, availability, hired or owned), and Last bought (date, vendor, rate per unit, qty, PO number) for the last 3 purchases — so the approver can issue from stock or move a machine instead of buying. Indents made automatically on approval show buyer "Auto · from approved request".
 
 Indent register: under each status it shows who decided it ("Approved by …", "Rejected by …", "Returned by …"; "(request)" when the indent was made automatically on request approval). "Raised by" shows who raised the material requests behind the indent; "Buyer" is the purchase person who made it ("Auto · from approved request" for automatic ones).
+
+## Site on PO and GRN — 29 Dec 2026
+- A PO raised from an award takes the site of its indent (or MR) when all its demand is from one site, so the arrival goes to that site's store.
+- An older PO without a site can still be counted (GRN) into the project's site store; the GRN then takes that site. The bin list on the GRN form shows only the gate's site stores (plus project stores without a site).

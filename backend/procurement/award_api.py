@@ -153,7 +153,9 @@ class RfqComparison(ScopedViewSetMixin, viewsets.GenericViewSet):
         if rfq_svc.sealed(r):
             raise Forbidden("Bids are sealed until authorised opening", code="SEALED_UNTIL_DEADLINE")
         cmp = svc.comparison(r)
-        lines = [{"id": str(ln.pk), "lineNo": ln.line_no, "item": {"code": ln.item.code, "name": ln.item.name}, "uom": ln.uom.code,
+        a0 = svc.live_award(r)
+        held = svc.taken(r, exclude=a0)  # already ordered through 'Create PO' from a vendor's bid
+        lines = [{"id": str(ln.pk), "ordered": _q(held.get(ln.pk, Decimal("0"))), "lineNo": ln.line_no, "item": {"code": ln.item.code, "name": ln.item.name}, "uom": ln.uom.code,
                   "qty": _q(ln.qty), "spec": ln.spec, "offers": [offer_row(o) for o in e["offers"]],
                   "missing": [v.legal_name for v in e["missing"]], "asked": e["asked"]} for ln, e in ((x["line"], x) for x in cmp.values())]
         summary = {}

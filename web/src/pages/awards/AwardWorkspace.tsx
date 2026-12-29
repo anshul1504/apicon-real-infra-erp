@@ -14,6 +14,7 @@ import { PrintButton } from '../../components/PrintDoc';
 
 const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const num = (v: string | number) => Number(v).toLocaleString("en-IN", { maximumFractionDigits: 3 });
+const open_ = (ln: any) => Math.max(0, Number(ln.qty) - Number(ln.ordered || 0));
 type Pick = { qty: number | null; reason: string };
 type Decision = null | "approve" | "return" | "reject" | "cancel";
 
@@ -39,7 +40,7 @@ export default function AwardWorkspace() {
     if (!q.data || dirty) return;
     const p: Record<string, Pick> = {};
     if (award) award.lines.forEach((l: any) => { p[l.quoteLineId] = { qty: Number(l.qty), reason: l.reason }; });
-    else lines.forEach((ln) => { const l1 = ln.offers.find((o: any) => o.rank === 1); if (l1) p[l1.quoteLineId] = { qty: Number(ln.qty), reason: "" }; });
+    else lines.forEach((ln) => { const l1 = ln.offers.find((o: any) => o.rank === 1); if (l1 && open_(ln) > 0) p[l1.quoteLineId] = { qty: open_(ln), reason: "" }; });
     setPicks(p); setJust(award?.justification ?? "");
   }, [q.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -58,13 +59,13 @@ export default function AwardWorkspace() {
         if (o.rank !== 1 || o.substitute) { needReason = true; if (!p.reason?.trim()) missingReason = true; }
       });
       if (n > 1) split = true;
-      if (sum > Number(ln.qty) + 1e-9) over = true;
+      if (sum > open_(ln) + 1e-9) over = true;
     });
     return { value, l1, vendors: vendors.size, split, over, needReason, missingReason };
   }, [lines, picks]);
 
   const set = (qlId: string, patch: Partial<Pick>) => { setDirty(true); setPicks((p) => ({ ...p, [qlId]: { ...({ qty: null, reason: "" } as Pick), ...p[qlId], ...patch } })); };
-  const allL1 = () => { const p: Record<string, Pick> = {}; lines.forEach((ln) => { const l1 = ln.offers.find((o: any) => o.rank === 1); if (l1) p[l1.quoteLineId] = { qty: Number(ln.qty), reason: "" }; }); setPicks(p); setDirty(true); };
+  const allL1 = () => { const p: Record<string, Pick> = {}; lines.forEach((ln) => { const l1 = ln.offers.find((o: any) => o.rank === 1); if (l1 && open_(ln) > 0) p[l1.quoteLineId] = { qty: open_(ln), reason: "" }; }); setPicks(p); setDirty(true); };
   const refresh = () => { setDirty(false); ["cmp", "rfq", "rfqs", "awards"].forEach((k) => qc.invalidateQueries({ queryKey: [k] })); qc.invalidateQueries({ queryKey: ["award-h"] }); };
 
   const save = async (): Promise<any> => {
@@ -144,10 +145,10 @@ export default function AwardWorkspace() {
       {lines.map((ln) => {
         const l1u = Number(ln.offers.find((o: any) => o.rank === 1)?.unitLanded || 0);
         const awarded = ln.offers.reduce((s: number, o: any) => s + (picks[o.quoteLineId]?.qty || 0), 0);
-        const pct = Math.min(100, (awarded / Number(ln.qty)) * 100);
+        const pct = Math.min(100, ((awarded + Number(ln.ordered || 0)) / Number(ln.qty)) * 100);
         return (
           <Card key={ln.id} className="card aw-line" title={<div className="aw-lh"><span className="no">{ln.lineNo}</span><div className="vd-name"><b>{ln.item.name}</b><small>{ln.item.code}{ln.spec && ` · ${ln.spec}`} · {ln.offers.filter((o: any) => o.altIndex == null).length} of {ln.asked} vendor(s) quoted</small></div></div>}
-            extra={<div className="aw-meter"><span><b>{num(awarded)}</b> / {num(ln.qty)} {ln.uom} awarded</span><Progress percent={pct} showInfo={false} size="small" status={awarded > Number(ln.qty) ? "exception" : pct === 100 ? "success" : "active"} /></div>}>
+            extra={<div className="aw-meter"><span><b>{num(awarded)}</b> / {num(open_(ln))} {ln.uom} awarded{Number(ln.ordered) > 0 && <small className="muted"> · {num(ln.ordered)} already ordered via vendor PO</small>}</span><Progress percent={pct} showInfo={false} size="small" status={awarded > open_(ln) ? "exception" : pct === 100 ? "success" : "active"} /></div>}>
             {ln.missing.length > 0 && <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`Not quoted by: ${ln.missing.join(", ")}`} />}
             {ln.offers.length === 0 ? <Empty description="No offers in the opening set" /> : (
               <Table rowKey="quoteLineId" pagination={false} dataSource={ln.offers} scroll={{ x: 1100 }} rowClassName={(o: any) => (picks[o.quoteLineId]?.qty ? "aw-picked" : !o.eligible ? "aw-off" : "")} columns={[
@@ -160,7 +161,7 @@ export default function AwardWorkspace() {
                 { title: "Lead time", width: 90, align: "right", render: (_, o: any) => `${o.leadTimeDays} d` },
                 { title: `Landed / ${ln.uom}`, width: 130, align: "right", render: (_, o: any) => <b className={o.rank === 1 ? "aw-best" : ""}>{inr(o.unitLanded)}</b> },
                 { title: "vs L1", width: 90, align: "right", render: (_, o: any) => { const d = l1u ? ((Number(o.unitLanded) - l1u) / l1u) * 100 : 0; return o.rank === 1 ? <Tag color="green">L1</Tag> : !l1u ? "—" : <span className={d > 0 ? "aw-up" : "aw-ok"}>{d > 0 ? "+" : ""}{d.toFixed(1)}%</span>; } },
-                { title: "Award qty", width: 150, render: (_, o: any) => <InputNumber size="small" min={0} max={Number(ln.qty)} disabled={!editable || !o.eligible} value={picks[o.quoteLineId]?.qty ?? undefined}
+                { title: "Award qty", width: 150, render: (_, o: any) => <InputNumber size="small" min={0} max={open_(ln)} disabled={!editable || !o.eligible || open_(ln) <= 0} value={picks[o.quoteLineId]?.qty ?? undefined}
                   onChange={(v) => set(o.quoteLineId, { qty: v === null ? null : Number(v) })} addonAfter={ln.uom} style={{ width: "100%" }} placeholder="0" /> },
                 { title: "Justification", width: 260, render: (_, o: any) => {
                   const p = picks[o.quoteLineId];

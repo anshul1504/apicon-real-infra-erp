@@ -148,6 +148,8 @@ for code in ['MANAGEMENT_VIEWER','AUDITOR']:
 for code in ['PROCUREMENT_BUYER','PROCUREMENT_APPROVER']:
     for resource in ['stock_lot','goods_receipt','gate_entry','raw_material_qc']:
         ROLES[code][4].setdefault(resource, ('entity', VIEW))
+    # GRN second approval: purchase verifies the counted receipt after the store checker.
+    ROLES[code][4]['goods_receipt'] = ('entity', sorted(set(ROLES[code][4]['goods_receipt'][1]) | {'approve'}))
 
 # PR-09 two-party transfer authority: movement origin, counted receipt destination.
 ROLES['STORE_KEEPER'][4]['material_transfer'] = ('project', DRAFT + ['dispatch','receive','close'])

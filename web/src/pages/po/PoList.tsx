@@ -11,6 +11,7 @@ import { useCtx } from "../../lib/context";
 import { statusColor } from "../../lib/theme";
 import PageHeader from "../../components/PageHeader";
 import { inr } from "./PoDocument";
+import PayRequest from "./PayRequest";
 
 const STATUSES = ["all", "draft", "in_review", "returned", "released", "amending", "closed", "cancelled"];
 export const poColor = (s: string) => statusColor[s] ?? (s === "released" ? "success" : s === "amending" ? "gold" : "default");
@@ -25,6 +26,7 @@ export default function PoList() {
   const direct = useQuery({ queryKey: ["direct-po-ok", project?.id], enabled: !!project, retry: false, queryFn: () => api<any>(`/projects/${project!.id}/direct-po`) });
   const canCreate = !!me?.roles.some((r) => r === "PROCUREMENT_BUYER" || r === "SUPER_ADMIN");
   const [text,setText]=useState('');
+  const [payPo,setPayPo]=useState<any>(null);
   const rows=q.data?.items??[];
   const visible=searchRows(status==='all'?rows:rows.filter((r:any)=>r.status===status),text);
   return (
@@ -48,7 +50,11 @@ export default function PoList() {
             { title: "Items", dataIndex: "items", render: (l: string[]) => l.join(", ") },
             { title: "Next delivery", dataIndex: "nextDelivery", width: 130, render: (v) => (v ? dayjs(v).format("DD MMM YYYY") : "—") },
             { title: "Order value", dataIndex: "total", width: 150, align: "right", render: (v) => <b>{inr(v, 0)}</b> },
+            { title: "Payment", width: 190, render: (_, r: any) => r.status !== "closed" ? null : r.paymentRequestedAt
+                ? <Tag color="green">Sent to accounts {dayjs(r.paymentRequestedAt).format("DD MMM")}</Tag>
+                : <Button size="small" type="primary" onClick={(e) => { e.stopPropagation(); setPayPo(r); }}>Send for vendor payment</Button> },
           ]} />
+        {payPo && <PayRequest po={payPo} open onClose={() => setPayPo(null)} />}
       </Card>
     </>
   );

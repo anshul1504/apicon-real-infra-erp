@@ -169,20 +169,23 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
         for p in self._pending_qs(request,'view').order_by('released_at'):
             lines=[l for l in p.lines.all() if l.outstanding>0]
             if not lines:continue
+            left=[l for l in lines if svc.awaiting(l)>0]
+            open_grn=GoodsReceipt.objects.filter(gate__po=p,status__in=svc.OPEN_GRN).order_by('-created_at').first()
             dues=[s.due_date for l in lines for s in l.schedule.all()]
             due=min(dues) if dues else None
             out.append({'id':str(p.pk),'documentNo':p.document_no,'vendor':p.vendor.legal_name,'raisedBy':_who(p.created_by),
                         'releasedBy':_who(p.released_by),'releasedAt':p.released_at.isoformat() if p.released_at else None,
                         'expected':due.isoformat() if due else None,'daysLeft':(due-today).days if due else None,
                         'acknowledged':bool(p.acknowledged_at),
-                        'canReceive':self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed,'site':p.site.name if p.site_id else '',
+                        'needsGrn':bool(left),'openGrn':{'id':str(open_grn.pk),'documentNo':open_grn.document_no,'status':open_grn.status} if open_grn else None,
+                        'canReceive':bool(left) and self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed,'site':p.site.name if p.site_id else '',
                         'items':[{'item':l.item.name,'spec':l.spec,'pending':q(l.outstanding),'uom':l.uom.code} for l in lines]})
         allq=PurchaseOrder.objects.filter(self.authz.scope_q(self.resource,'view'))
         if request.query_params.get('project'):allq=allq.filter(project_id=request.query_params['project'])
         summary={'raised':allq.exclude(status__in=['cancelled','rejected']).count(),
                  'released':allq.filter(status__in=['released','amending','closed']).count(),
                  'closed':allq.filter(status='closed').count(),
-                 'toReceive':len(out),'overdue':sum(1 for x in out if x['daysLeft'] is not None and x['daysLeft']<0),
+                 'toReceive':sum(1 for x in out if x['needsGrn']),'overdue':sum(1 for x in out if x['daysLeft'] is not None and x['daysLeft']<0),
                  'dueWeek':sum(1 for x in out if x['daysLeft'] is not None and 0<=x['daysLeft']<=7),
                  'accepted':sum(1 for x in out if x['acknowledged'])}
         return Response({'items':out,'summary':summary})
@@ -199,7 +202,7 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
         for l in sorted(p.lines.all(),key=lambda x:x.line_no):
             sch=list(l.schedule.all())
             lines.append({'lineNo':l.line_no,'itemId':str(l.item_id),'itemCode':l.item.code,'item':l.item.name,'spec':l.spec,'uom':l.uom.code,
-                          'ordered':q(l.released_qty),'received':q(l.received_qty),'pending':q(l.outstanding),
+                          'ordered':q(l.released_qty),'received':q(l.received_qty),'pending':q(svc.awaiting(l)),
                           'scheduleId':str(sch[0].pk) if sch else None,'due':sch[0].due_date.isoformat() if sch else None,
                           'schedules':[{'id':str(s.pk),'date':s.due_date.isoformat(),'qty':q(s.qty)} for s in sch]})
         return Response({'id':str(p.pk),'documentNo':p.document_no,'vendor':p.vendor.legal_name,'raisedBy':_who(p.created_by),

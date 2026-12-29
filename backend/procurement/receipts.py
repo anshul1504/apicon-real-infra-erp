@@ -247,3 +247,13 @@ def create_from_po(user, po, vehicle, challan_no, challan_date, lines, partial_r
     with transaction.atomic():
         g = gate_create(user, po, vehicle, challan_no, challan_date, driver_name, driver_phone)
         return create(user, g, lines, partial_reason, exception_reason, require_photo=False)
+
+
+OPEN_GRN = ('draft', 'returned', 'in_review')
+
+
+def awaiting(line):
+    """PO line qty still to be received, net of GRNs already made but not yet posted."""
+    from django.db.models import Sum
+    open_q = GoodsReceiptLine.objects.filter(schedule__line=line, receipt__status__in=OPEN_GRN).aggregate(q=Sum('qty'))['q'] or Decimal('0')
+    return max(line.outstanding - open_q, Decimal('0'))

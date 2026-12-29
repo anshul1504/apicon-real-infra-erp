@@ -110,7 +110,8 @@ def next_steps(authz, docs):
             if open_qty > 0 and not PurchaseOrder.objects.filter(award=a, vendor=v).exclude(status__in=["cancelled", "rejected"]).exists():
                 out.append({"label": f"Raise PO · {v.legal_name}", "link": f"/procurement/purchase-orders/new?award={a.pk}&vendor={v.pk}"})
     for p in docs["purchase_order"].filter(status="released"):
-        if any(l.received_qty < l.qty for l in p.lines.all()) and _can_create(authz, "goods_receipt", p):
+        from .receipts import awaiting
+        if any(awaiting(l) > 0 for l in p.lines.all()) and _can_create(authz, "goods_receipt", p):
             out.append({"label": f"Create GRN · {p.document_no}", "link": f"/procurement/grn/new?po={p.pk}"})
     for g in docs["gate_entry"].filter(status="draft", receipt__isnull=True):
         if _can_create(authz, "goods_receipt", g):

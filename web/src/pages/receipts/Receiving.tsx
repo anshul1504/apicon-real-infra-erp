@@ -118,7 +118,7 @@ function PendingPos({project}:{project?:string}){
    {title:'Raised by',render:(_,x:any)=><>{x.raisedBy||'—'}<div className="muted" style={{fontSize:11}}>{x.releasedAt?`Released ${dayjs(x.releasedAt).format('DD MMM')}${x.releasedBy?` · ${x.releasedBy}`:''}`:''}</div></>},
    {title:'Expected delivery',render:(_,x:any)=>due(x)},
    {title:'Pending material',render:(_,x:any)=><>{x.items.slice(0,3).map((i:any,k:number)=><div key={k} style={{fontSize:12}}>{i.item}{i.spec?` · ${i.spec}`:''} — <b>{i.pending} {i.uom}</b></div>)}{x.items.length>3&&<span className="muted">+{x.items.length-3} more</span>}</>},
-   {title:'',width:130,render:(_,x:any)=>x.canReceive&&<Button type="primary" size="small" onClick={()=>nav(`${BASE}/new?po=${x.id}`)}>Create GRN</Button>}]}/>}</Card></>;
+   {title:'',width:150,render:(_,x:any)=><Space direction="vertical" size={4}>{x.openGrn&&<Link to={`${BASE}/${x.openGrn.id}`}><Tag color="blue">{x.openGrn.documentNo} · {label(x.openGrn.status)}</Tag></Link>}{x.canReceive&&<Button type="primary" size="small" onClick={()=>nav(`${BASE}/new?po=${x.id}`)}>{x.openGrn?'GRN for balance':'Create GRN'}</Button>}</Space>}]}/>}</Card></>;
 }
 
 /** GRN straight from a PO: arrival details + every PO line with spec / grade, pending qty, heat and batch. */

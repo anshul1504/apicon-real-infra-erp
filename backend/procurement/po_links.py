@@ -51,9 +51,9 @@ def send(po, actor=None):
     try:
         for e, n in to:
             send_branded(e, n or po.vendor.legal_name, f"[BridgeLink] Purchase order {po.document_no} (rev {po.revision}) from Apicon Real Infra",
-                         f"Please find purchase order {po.document_no} for {po.vendor.legal_name}. Open it to view or print, and click Accept to confirm.",
+                         f"Please find purchase order {po.document_no} for {po.vendor.legal_name}. Open the link to view or download the PO PDF, and click Accept to confirm (you can add a remark).",
                          lines, "This link is personal to your company. Do not forward it.", eyebrow="Purchase order",
-                         heading=po.document_no, stats=stats, cta=("View & accept PO", url))
+                         heading=po.document_no, stats=stats, cta=("View PO PDF & accept", url))
     except Exception as exc:
         log.warning("PO mail failed for %s: %s", po.pk, exc)
         return {"sent": False, "sentTo": [], "reason": "Mail server error — try again later"}

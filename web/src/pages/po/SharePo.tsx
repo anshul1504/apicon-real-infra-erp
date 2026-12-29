@@ -16,7 +16,7 @@ export default function SharePo({ poId, open, onClose, onDone }: { poId: string;
     api<Link>(`/purchase-orders/${poId}/vendor-link`, { method: "POST", body: { send: false } }).then(setL).catch((e) => { message.error(errorText(e)); onClose(); });
   }, [open, poId]); // eslint-disable-line react-hooks/exhaustive-deps
   const record = (via: string, to = "") => api(`/purchase-orders/${poId}/dispatch`, { method: "POST", body: { via, to, note: "PO link shared" } }).then(onDone).catch(() => undefined);
-  const text = l ? `Purchase Order ${l.documentNo} from Apicon Real Infra. View, print and accept here: ${l.url}` : "";
+  const text = l ? `Purchase Order ${l.documentNo} from Apicon Real Infra.\nView / download the PO PDF and Accept here: ${l.url}` : "";
   const copy = async () => { await navigator.clipboard.writeText(l!.url); message.success("PO link copied"); };
   const email = async () => {
     setBusy("email");

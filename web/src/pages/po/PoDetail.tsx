@@ -55,7 +55,7 @@ export default function PoDetail() {
 
   if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} />;
   if (!d) return <Card loading />;
-  const deliveredLines = d.lines.filter((l:any)=>Number(l.outstanding)===0).length;
+  const deliveredLines = ["released", "amending", "closed"].includes(d.status) ? d.lines.filter((l:any)=>Number(l.outstanding)===0 && Number(l.receivedQty)>0).length : 0;
   const noteReq = dlg === "reactivate" || dlg === "short_close" || dlg && ["return", "reject", "dispatch"].includes(dlg) ? dlg !== "dispatch" : dlg === "cancel" && d.status === "released";
 
   return (

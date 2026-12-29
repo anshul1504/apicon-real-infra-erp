@@ -30,7 +30,7 @@ export default function VendorPo() {
         <Space wrap>
           {d.acceptedAt ? <Tag color="green" icon={<CheckCircleFilled />}>Accepted {dayjs(d.acceptedAt).format("DD MMM, h:mm A")}</Tag>
             : open && <Button type="primary" onClick={() => document.getElementById("po-accept")?.scrollIntoView({ behavior: "smooth" })}>Accept PO</Button>}
-          <Button icon={<PrinterOutlined />} onClick={() => window.print()}>Print / PDF</Button>
+          <Button icon={<PrinterOutlined />} onClick={() => window.print()}>Download PDF</Button>
         </Space>
       </div>
       {d.amendmentPending && <Alert type="warning" showIcon message="The buyer is revising this PO — a new revision will be sent." style={{ maxWidth: 900, margin: "12px auto" }} />}

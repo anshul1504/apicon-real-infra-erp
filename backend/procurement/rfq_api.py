@@ -40,6 +40,7 @@ class RfqIn(serializers.Serializer):
     notes = serializers.CharField(required=False, allow_blank=True)
     lines = LineIn(many=True)
     vendorIds = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), many=True, source="vendors")
+    vendorLines = serializers.DictField(child=serializers.ListField(child=serializers.UUIDField()), required=False, source="vendor_lines")  # vendorId → indent line ids
 
 
 class RfqPatch(RfqIn):
@@ -187,7 +188,8 @@ class RfqOut(serializers.ModelSerializer):
         return [{"vendor": {"id": str(i.vendor_id), "name": i.vendor.legal_name, "city": i.vendor.city,
                             "eligible": i.vendor.award_eligible},
                  "status": i.status, "declineReason": i.decline_reason, "revisions": len(quotes.get(i.vendor_id, [])),
-                 "link": {"sentAt": i.link_sent_at, "sentTo": i.link_sent_to, "openedAt": i.link_opened_at}}
+                 "link": {"sentAt": i.link_sent_at, "sentTo": i.link_sent_to, "openedAt": i.link_opened_at},
+                 "items": [f"{l.item.name}" for l in i.lines.all()]}  # empty = all items
                 for i in o.invites.all()]
 
     def get_bids(self, o):
@@ -402,7 +404,7 @@ class PortalRfqViewSet(viewsets.GenericViewSet):
                "inviteStatus": invite.status, "myRevisions": len(mine)}
         if detail:
             row.update({"deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
-                        "lines": [line_row(l) | {"indentNo": ""} for l in r.lines.all()],
+                        "lines": [line_row(l) | {"indentNo": ""} for l in svc.invite_lines(invite)],
                         "myQuotes": [quote_row(q, r, with_rates=True) for q in mine]})
         return row
 
@@ -527,7 +529,7 @@ def public_quote(request, token):
                 "project": r.project.name, "deliveryTerms": r.delivery_terms, "paymentTerms": r.payment_terms, "notes": r.notes,
                 "lines": [{"id": str(l.pk), "lineNo": l.line_no, "item": l.item.name, "code": l.item.code, "uom": l.uom.code,
                            "qty": _q(l.qty), "spec": l.spec, **split_grade(l.spec),
-                           "isMachine": bool(MACHINE_RE.search(f"{l.item.name} {l.spec}"))} for l in r.lines.all()]},
+                           "isMachine": bool(MACHINE_RE.search(f"{l.item.name} {l.spec}"))} for l in svc.invite_lines(inv)]},
         "inviteStatus": inv.status, "accepting": accepting and v.award_eligible, "late": late,
         "contactName": next((c.name for c in v.contacts.all() if c.name), ""),  # pre-fills "Your name"
         "myQuotes": [quote_row(q, r, with_rates=True) | {"submittedName": q.submitted_name} for q in mine],

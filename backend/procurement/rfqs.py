@@ -72,16 +72,30 @@ def _future(deadline):
         raise DomainError("Bid deadline must be in the future", field_errors={"bidDeadline": ["must be in the future"]})
 
 
+def invite_lines(invite):
+    """Lines a vendor quotes: its own item set, or the whole RFQ."""
+    own = list(invite.lines.all())
+    return own or list(invite.rfq.lines.all())
+
+
 @transaction.atomic
-def create(user, *, project, title, bid_deadline, lines, vendors, delivery_terms="", payment_terms="", notes=""):
+def create(user, *, project, title, bid_deadline, lines, vendors, delivery_terms="", payment_terms="", notes="", vendor_lines=None):
     _future(bid_deadline)
     _vendors(project.org_id, vendors)
     rfq = Rfq.objects.create(org_id=project.org_id, entity_id=project.entity_id, project=project, title=title,
                              bid_deadline=bid_deadline, delivery_terms=delivery_terms, payment_terms=payment_terms,
                              notes=notes, created_by=user, updated_by=user)
     _hold(rfq, lines)
+    by_indent = {str(l.indent_line_id): l for l in rfq.lines.all()}
+    vendor_lines = {str(k): [str(x) for x in v] for k, v in (vendor_lines or {}).items()}
     for v in vendors:
-        RfqInvite.objects.create(rfq=rfq, vendor=v)
+        inv = RfqInvite.objects.create(rfq=rfq, vendor=v)
+        own = [by_indent[x] for x in vendor_lines.get(str(v.pk), []) if x in by_indent]
+        if own and len(own) < len(by_indent):
+            inv.lines.set(own)
+    covered = {x for ids in vendor_lines.values() for x in ids} if vendor_lines else set(by_indent)
+    if vendor_lines and set(by_indent) - covered:
+        raise DomainError("Every selected item needs at least one vendor", field_errors={"vendorLines": ["uncovered"]})
     audit("rfq.create", rfq, actor=user)
     return rfq
 
@@ -93,6 +107,7 @@ def update(user, rfq, expected_version, **data):
     if r.status != S.DRAFT:
         raise DomainError("Only draft RFQs can be edited — use an amendment after publishing", code="NOT_EDITABLE", status=409)
     lines, vendors = data.pop("lines", None), data.pop("vendors", None)
+    data.pop("vendor_lines", None)
     if "bid_deadline" in data:
         _future(data["bid_deadline"])
     for k, v in data.items():
@@ -218,7 +233,7 @@ def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
     if r.status == S.OPENED and not late:
         raise DomainError("Bids are already opened", code="INVALID_TRANSITION", status=409)
     lines = data.get("lines") or []
-    rfq_lines = {str(l.pk): l for l in r.lines.all()}
+    rfq_lines = {str(l.pk): l for l in invite_lines(invite)}
     given = {str(l["rfq_line"].pk) for l in lines}
     if not lines or given - set(rfq_lines):
         raise DomainError("Quote every line of this RFQ", field_errors={"lines": ["invalid"]})

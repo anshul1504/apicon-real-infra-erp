@@ -189,6 +189,8 @@ class RfqInvite(models.Model):
     link_sent_at = models.DateTimeField(null=True, blank=True)
     link_sent_to = models.CharField(max_length=500, blank=True)
     link_opened_at = models.DateTimeField(null=True, blank=True)
+    # Items this vendor is asked to quote (client 2026-12-29); empty = every line of the RFQ
+    lines = models.ManyToManyField("RfqLine", blank=True, related_name="invites")
 
     class Meta:
         unique_together = [("rfq", "vendor")]

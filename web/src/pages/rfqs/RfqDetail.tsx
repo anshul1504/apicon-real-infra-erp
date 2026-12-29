@@ -162,6 +162,7 @@ export default function RfqDetail() {
                     <Tooltip title="Remove from this RFQ"><Button size="small" type="text" style={{ marginLeft: "auto" }} icon={<CloseOutlined />} aria-label="Remove vendor" onClick={() => Modal.confirm({ title: `Remove ${i.vendor.name}?`, okText: "Remove", okButtonProps: { danger: true },
                       onOk: () => patch({ vendorIds: d.invites.filter((x: any) => x.vendor.id !== i.vendor.id).map((x: any) => x.vendor.id) }, "Vendor removed") })} /></Tooltip>}{i.status === "quoted" ? <CheckCircleFilled className="ok" /> : i.status === "declined" ? <StopOutlined className="bad" /> : <ClockCircleOutlined className="wait" />}</div>
                   <small>{i.vendor.city}</small>
+                  {i.items?.length > 0 && <small className="muted">Quotes: {i.items.join(", ")}</small>}
                   <div className="st">{i.status === "quoted" ? <><LockOutlined /> Sealed bid · rev {bid?.revision} · {dayjs(bid?.submittedAt).format("DD MMM, h:mm A")}{bid?.via === "buyer" && " · offline"}{bid?.via === "link" && " · via link"}</> : i.status === "declined" ? `Declined${i.declineReason ? ` — ${i.declineReason}` : ""}` : "Awaiting bid"}</div>
                   {d.status === "published" && <div className="link-st">
                     {i.link?.sentAt ? <Tooltip title={i.link.sentTo}><span><MailOutlined /> Sent {dayjs(i.link.sentAt).format("DD MMM, h:mm A")}</span></Tooltip> : <span className="muted"><MailOutlined /> Link not emailed</span>}

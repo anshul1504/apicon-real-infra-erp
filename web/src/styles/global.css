@@ -3049,3 +3049,4 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 @media(max-width:600px){.pay-grid{grid-template-columns:1fr}}
 .pay-calc{display:flex;flex-direction:column;gap:4px;background:#F7F8FC}.pay-calc>div{display:flex;justify-content:space-between;font-size:13px;color:#4D5765}.pay-calc b{color:#0E121D}
 .pay-calc .total{border-top:1px solid #E9EDF5;padding-top:6px;margin-top:2px;font-size:15px}.pay-calc .total b{color:#367A3F}.pay-calc .total.bad b{color:#DC3545}
+.rfq-plan-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #F0F2F7;flex-wrap:wrap}.rfq-plan-row>b{min-width:180px}.rfq-plan-row>span{flex:1;display:flex;flex-wrap:wrap;gap:4px}

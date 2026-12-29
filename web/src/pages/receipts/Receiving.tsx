@@ -14,6 +14,11 @@ import DocSteps from '../../components/DocSteps';
 import RecordAttachments from '../../components/RecordAttachments';
 import { PrintButton } from '../../components/PrintDoc';
 const BASE='/procurement/grn';
+/** Indian registration: MP09AB1234 → "MP 09 AB 1234"; BH series 22BH1234AA → "22 BH 1234 AA". */
+const fmtVehicle=(v:string)=>{const x=(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+ const bh=x.match(/^(\d{2})(BH)(\d{0,4})([A-Z]{0,2})$/);if(bh)return [bh[1],bh[2],bh[3],bh[4]].filter(Boolean).join(' ');
+ const m=x.match(/^([A-Z]{0,2})(\d{0,2})([A-Z]{0,3})(\d{0,4})(.*)$/);if(!m)return x;return [m[1],m[2],m[3],m[4]+m[5]].filter(Boolean).join(' ');};
+const VEHICLE_RE=/^([A-Z]{2} \d{1,2}( [A-Z]{1,3})? \d{1,4}|\d{2} BH \d{4} [A-Z]{1,2})$/;
 const label=(s:string)=>s.replace(/_/g,' ');
 
 export function ReceivingList(){
@@ -39,7 +44,7 @@ export function GateForm(){
  return <><PageHeader title="Register inward arrival" sub="Record the delivery challan; attach vehicle and challan photos after saving."/><Card className="card">{error&&<Alert type="error" message={error}/>}
  <Form layout="vertical" initialValues={{poId:sp.get('po')||undefined}} onFinish={async v=>{setBusy(true);try{const r=await api('/gate-entries',{method:'POST',idempotencyKey:key.current,body:{...v,challanDate:v.challanDate.format('YYYY-MM-DD')}});message.success('Arrival registered');nav(`${BASE}/gate/${r.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}}}>
  <Form.Item label="Released purchase order" name="poId" rules={[{required:true}]}><Select showSearch optionFilterProp="label" options={q.data?.items.map((p:any)=>({value:p.id,label:`${p.documentNo} · ${p.vendor}`}))}/></Form.Item>
- <div className="receiving-fields"><Form.Item label="Vehicle number" name="vehicle" rules={[{required:true}]}><Input maxLength={40}/></Form.Item><Form.Item label="Delivery challan number" name="challanNo" rules={[{required:true}]}><Input maxLength={80}/></Form.Item><Form.Item label="Challan date" name="challanDate" rules={[{required:true}]}><DatePicker disabledDate={d=>d.isAfter(dayjs(),'day')}/></Form.Item><Form.Item label="Driver name" name="driverName"><Input maxLength={80}/></Form.Item><Form.Item label="Driver mobile" name="driverPhone" rules={[{pattern:/^[0-9+ -]{0,20}$/,message:'Digits only'}]}><Input maxLength={20} inputMode="tel"/></Form.Item></div>
+ <div className="receiving-fields"><Form.Item label="Vehicle number" name="vehicle" normalize={fmtVehicle} rules={[{required:true},{pattern:VEHICLE_RE,message:'Format: MP 09 AB 1234'}]}><Input maxLength={16} placeholder="MP 09 AB 1234" style={{textTransform:'uppercase',letterSpacing:1}}/></Form.Item><Form.Item label="Delivery challan number" name="challanNo" rules={[{required:true}]}><Input maxLength={80}/></Form.Item><Form.Item label="Challan date" name="challanDate" rules={[{required:true}]}><DatePicker disabledDate={d=>d.isAfter(dayjs(),'day')}/></Form.Item><Form.Item label="Driver name" name="driverName"><Input maxLength={80}/></Form.Item><Form.Item label="Driver mobile" name="driverPhone" rules={[{pattern:/^[0-9+ -]{0,20}$/,message:'Digits only'}]}><Input maxLength={20} inputMode="tel"/></Form.Item></div>
  <Button type="primary" htmlType="submit" loading={busy}>Save arrival</Button></Form></Card></>;
 }
 
@@ -132,7 +137,7 @@ function PoGrnForm({po}:{po:string}){
  <Card className="card">{error&&<Alert type="error" showIcon message={error} style={{marginBottom:16}}/>}
  {!d.bins.length&&<Alert type="warning" showIcon style={{marginBottom:16}} message="No active store / bin for this project site — add one in Stores first."/>}
  <Form form={form} layout="vertical" initialValues={init} onFinish={submit}>
-  <div className="receiving-fields"><Form.Item label="Vehicle number" name="vehicle" rules={[{required:true}]}><Input maxLength={40} placeholder="MP09 AB 1234"/></Form.Item><Form.Item label="Challan / invoice number" name="challanNo" rules={[{required:true}]}><Input maxLength={80}/></Form.Item><Form.Item label="Challan date" name="challanDate" rules={[{required:true}]}><DatePicker disabledDate={x=>x.isAfter(dayjs(),'day')}/></Form.Item><Form.Item label="Driver name" name="driverName"><Input maxLength={80}/></Form.Item><Form.Item label="Driver mobile" name="driverPhone" rules={[{pattern:/^[0-9+ -]{0,20}$/,message:'Digits only'}]}><Input maxLength={20} inputMode="tel"/></Form.Item></div>
+  <div className="receiving-fields"><Form.Item label="Vehicle number" name="vehicle" normalize={fmtVehicle} rules={[{required:true},{pattern:VEHICLE_RE,message:'Format: MP 09 AB 1234'}]}><Input maxLength={16} placeholder="MP 09 AB 1234" style={{textTransform:'uppercase',letterSpacing:1}}/></Form.Item><Form.Item label="Challan / invoice number" name="challanNo" rules={[{required:true}]}><Input maxLength={80}/></Form.Item><Form.Item label="Challan date" name="challanDate" rules={[{required:true}]}><DatePicker disabledDate={x=>x.isAfter(dayjs(),'day')}/></Form.Item><Form.Item label="Driver name" name="driverName"><Input maxLength={80}/></Form.Item><Form.Item label="Driver mobile" name="driverPhone" rules={[{pattern:/^[0-9+ -]{0,20}$/,message:'Digits only'}]}><Input maxLength={20} inputMode="tel"/></Form.Item></div>
   <Form.List name="lines">{(fields)=><>{fields.map(f=>{const l=form.getFieldValue(['lines',f.name]);return <Card key={f.key} size="small" className="receiving-line" style={{marginBottom:12}}
    title={<Space wrap><Form.Item name={[f.name,'take']} valuePropName="checked" noStyle><input type="checkbox" aria-label="Receive this material"/></Form.Item><b>{l.item}</b><span className="muted">{l.itemCode}</span></Space>}
    >

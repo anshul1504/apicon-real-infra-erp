@@ -86,7 +86,7 @@ def accept(po, name, remark=""):
     audit("purchase_order.acknowledged", p, actor=None, data={"revision": p.revision, "via": "link", "name": (name or "")[:120], "remark": remark})
     try:
         from .handoff import BUYER_ROLES, _send, _users
-        users = set(_users(BUYER_ROLES, "purchase_order", p))
+        users = set(_users(BUYER_ROLES + ["MANAGEMENT_VIEWER", "SUPER_ADMIN"], "purchase_order", p))  # purchase, management, super admin
         if p.created_by_id:
             users.add(p.created_by)
         _send(users, f"poack:{p.pk}:{p.revision}", f"{p.vendor.legal_name} accepted {p.document_no}", f"Rev {p.revision}" + (f" · {name}" if name else "") + (f" — “{remark[:200]}”" if remark else ""),

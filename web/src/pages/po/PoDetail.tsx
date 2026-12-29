@@ -18,7 +18,7 @@ import { poColor } from "./PoList";
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Signatory approval" }, { key: "released", label: "Released" }, { key: "closed", label: "Delivered" }];
 type Dlg = null | "approve" | "return" | "reject" | "cancel" | "amend" | "dispatch" | "discard_amendment" | "close" | "short_close" | "reactivate";
-const TITLES: Record<string, string> = { close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "PO sent manually", discard_amendment: "Discard amendment", reactivate: "Reactivate PO" };
+const TITLES: Record<string, string> = { pay: "Send for vendor payment", close: "Close delivered PO", short_close: "Short-close PO", approve: "Sign & release PO", return: "Return to buyer", reject: "Reject", cancel: "Cancel PO", amend: "Start amendment", dispatch: "PO sent manually", discard_amendment: "Discard amendment", reactivate: "Reactivate PO" };
 
 export default function PoDetail() {
   const { id } = useParams();
@@ -38,6 +38,7 @@ export default function PoDetail() {
   const can = (a: string) => !!d?.permittedActions.includes(a);
   const run = async (action: string, note = "") => {
     try {
+      if (action === 'pay') { await api(`/purchase-orders/${id}/send-for-payment`, { method: 'POST', body: { expectedVersion: d.version, note } }); message.success('Sent to accounts for vendor payment'); setDlg(null); form.resetFields(); refresh(); return; }
       if (action === 'close' || action === 'short_close') await api(`/purchase-orders/${id}/close`, { method:'POST',body:{expectedVersion:d.version,short:action==='short_close',note}});
       else await api(`/purchase-orders/${id}/transitions`, { method: "POST", body: { action, expectedVersion: d.version, note } });
       message.success({ submit: "Sent to the authorised signatory", approve: "PO signed and released — commitment reserved", return: "Returned to buyer", reject: "Rejected", cancel: "PO cancelled — awarded quantity released", reactivate: "PO is a draft again — submit it for signature", amend: "Amendment started — edit and resubmit", discard_amendment: "Amendment discarded" }[action] ?? "Done");
@@ -73,6 +74,7 @@ export default function PoDetail() {
           {can("reject") && <Button danger onClick={() => setDlg("reject")}>Reject</Button>}
           {(can("dispatch") || can("share")) && <Button type={d.dispatches.length ? "default" : "primary"} icon={<SendOutlined />} onClick={() => setShare(true)}>Send to vendor</Button>}
           {can("dispatch") && <Button onClick={() => setDlg("dispatch")}>PO sent manually</Button>}
+          {d.status === "closed" && !d.paymentRequestedAt && <Button type="primary" onClick={() => setDlg("pay")}>Send for vendor payment</Button>}
           {can("close") && <Button onClick={() => setDlg('close')}>Close delivered PO</Button>}
           {can("short_close") && <Button onClick={() => setDlg('short_close')}>Short-close</Button>}
           {can("amend") && <Button onClick={() => setDlg("amend")}>Amend</Button>}
@@ -97,6 +99,7 @@ export default function PoDetail() {
       {d.status === "in_review" && d.inAmendment && <Alert type="info" showIcon message={`Amendment awaiting signature — becomes revision ${d.revision + 1}`} description={d.amendmentReason} />}
       {d.status === "returned" && <Alert type="warning" showIcon message="Returned by the signatory" description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
       {(d.vendorDispatches ?? []).map((x: any) => <Alert key={x.id} type="info" showIcon message={`Vendor dispatched · ${x.vehicleNo} · ${dayjs(x.createdAt).format("DD MMM, h:mm A")}`} description={<>{[x.lines.map((l: any) => `${l.item} ${l.qty} ${l.uom}`).join(", "), (x.driverName || x.driverPhone) && `Driver ${x.driverName} ${x.driverPhone}`, x.challanNo && `Challan ${x.challanNo}`, x.invoiceNo && `Invoice ${x.invoiceNo}`, x.ewayBill && `E-way ${x.ewayBill}`, x.transporter && `${x.transporter}${x.lrNo ? ` LR ${x.lrNo}` : ""}`, x.eta && `Arriving ${dayjs(x.eta).format("DD MMM")}`, `By ${x.senderName}${x.senderPhone ? ` ${x.senderPhone}` : ""}`].filter(Boolean).join(" · ")}{x.files.length > 0 && <div className="muted">{x.files.length} file(s) in PO attachments</div>}{x.remarks && <div>{x.remarks}</div>}</>} />)}
+      {d.paymentRequestedAt && <Alert type="success" showIcon message={`Sent to accounts for vendor payment · ${dayjs(d.paymentRequestedAt).format("DD MMM YYYY, h:mm A")}${d.paymentRequestedBy ? ` · ${d.paymentRequestedBy}` : ""}`} description={<>{d.paymentNote && <div>{d.paymentNote}</div>}<a onClick={() => nav("/procurement/billing/new")}>Book vendor bill</a> · <a onClick={() => nav("/accounts/vendor-payments/new")}>Make payment</a></>} />}
       {d.vendorRemark && d.acknowledgedAt && <Alert type="success" showIcon message={`Vendor accepted on ${dayjs(d.acknowledgedAt).format("DD MMM, h:mm A")}`} description={`Remark: ${d.vendorRemark}`} />}
       {d.status === "cancelled" && can("reactivate") && <Alert type="warning" showIcon message="This PO is cancelled. Reactivate it to send it for signature again." />}
       {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the PO link is emailed to the vendor automatically (if the vendor has an email). Use Send to vendor for WhatsApp or to copy the link." />}

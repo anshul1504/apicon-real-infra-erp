@@ -109,6 +109,7 @@ def po_row(p, view=None, detail=True):
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
            "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
            "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark,
+           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note,
            "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
     if not detail:
@@ -248,6 +249,36 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         s.is_valid(raise_exception=True)
         d = s.validated_data
         close_po(request.user, self._get(pk), d['expectedVersion'], d['short'], d.get('note',''), self.authz)
+        return self._out(pk)
+
+    @action(detail=True, methods=['post'], url_path='send-for-payment')
+    def send_for_payment(self, request, pk=None):
+        """Closed PO → accounts: everything received, now pay the vendor (client 2026-12-29)."""
+        from django.db import transaction
+        from django.utils import timezone
+        from core.services import DomainError, audit, check_version, bump
+        from .handoff import _send, _users
+        with transaction.atomic():
+            p = PurchaseOrder.objects.select_for_update().get(pk=self._get(pk).pk)
+            check_version(p, request.data.get("expectedVersion"))
+            if not (self.authz.can(p.RESOURCE, "submit", p).allowed or self.authz.can(p.RESOURCE, "approve", p).allowed):
+                raise Forbidden("Not allowed")
+            if p.status != "closed":
+                raise DomainError("Only a closed PO can be sent for payment", status=409)
+            if p.payment_requested_at:
+                raise DomainError("Already sent to accounts for payment", status=409)
+            p.payment_requested_at, p.payment_requested_by = timezone.now(), request.user
+            p.payment_note = str(request.data.get("note", "") or "")[:1000].strip()
+            p.save(update_fields=["payment_requested_at", "payment_requested_by", "payment_note"]); bump(p, request.user)
+            audit("purchase_order.sent_for_payment", p, actor=request.user, data={"note": p.payment_note})
+        try:
+            users = set(_users(["AP_AR_MAKER", "FINANCE_CHECKER", "ACCOUNTANT"], "material_bill", p)) - {request.user}
+            who = request.user.get_full_name() or request.user.username
+            _send(users, f"popay:{p.pk}", f"Vendor payment due · {p.document_no}",
+                  f"{p.vendor.legal_name} · ₹{p.total:,.0f} · PO closed, material received · sent by {who}" + (f" — {p.payment_note[:200]}" if p.payment_note else ""),
+                  f"/procurement/purchase-orders/{p.pk}", "alert")
+        except Exception:
+            pass
         return self._out(pk)
 
     @action(detail=True, methods=["get"])

@@ -344,7 +344,11 @@ class PurchaseOrder(Envelope):
     ld_clause = models.CharField(max_length=300, blank=True)  # liquidated damages for late delivery
     inspection = models.CharField(max_length=12, choices=Inspection.choices, default=Inspection.NONE)
     test_certificate = models.BooleanField(default=True)  # MTC / test certificate with each lot
-    lab_test_required = models.BooleanField(default=False)  # third-party lab test report needed before QC can post
+    lab_test_required = models.BooleanField(default=False)
+    # Closed PO sent to accounts for vendor payment (client 2026-12-29)
+    payment_requested_at = models.DateTimeField(null=True, blank=True)
+    payment_requested_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    payment_note = models.CharField(max_length=1000, blank=True)  # third-party lab test report needed before QC can post
     qc_required = models.BooleanField(default=True)  # off: GRN posting accepts the material straight into stock (no QC step)
     warranty = models.CharField(max_length=300, blank=True)
     notes = models.TextField(blank=True)

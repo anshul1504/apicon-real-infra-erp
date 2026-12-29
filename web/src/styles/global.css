@@ -3044,3 +3044,6 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .vd-form{gap:10px}.vd-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:8px}.vd-grid .ant-picker{width:100%}
 .vd-lines{width:100%;border-collapse:collapse;font-size:13px}.vd-lines th,.vd-lines td{padding:6px 8px;border-bottom:1px solid #E9EDF5;text-align:left}.vd-lines small{display:block;color:#4D5765}
 .vd-docs{display:flex;flex-wrap:wrap;gap:8px}
+.pay-req{display:flex;flex-direction:column;gap:14px}.pay-req section{border:1px solid #E9EDF5;border-radius:10px;padding:12px 14px}.pay-req h4{margin:0 0 8px;font-size:13px;color:#0E121D}
+.pay-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.pay-file{display:flex;align-items:center;gap:8px;font-size:12px}
+@media(max-width:600px){.pay-grid{grid-template-columns:1fr}}

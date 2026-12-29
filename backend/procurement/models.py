@@ -348,7 +348,11 @@ class PurchaseOrder(Envelope):
     # Closed PO sent to accounts for vendor payment (client 2026-12-29)
     payment_requested_at = models.DateTimeField(null=True, blank=True)
     payment_requested_by = models.ForeignKey('iam.User', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
-    payment_note = models.CharField(max_length=1000, blank=True)  # third-party lab test report needed before QC can post
+    payment_note = models.CharField(max_length=1000, blank=True)
+    payment_advance_paid = models.BooleanField(null=True, blank=True)
+    payment_advance_amount = models.DecimalField(max_digits=18, decimal_places=2, null=True, blank=True)
+    payment_advance_ref = models.CharField(max_length=200, blank=True)
+    payment_bank = models.JSONField(default=dict, blank=True)  # as given with the request; vendor master bank changes stay maker-checker  # third-party lab test report needed before QC can post
     qc_required = models.BooleanField(default=True)  # off: GRN posting accepts the material straight into stock (no QC step)
     warranty = models.CharField(max_length=300, blank=True)
     notes = models.TextField(blank=True)

@@ -65,7 +65,7 @@ def _owner_models():
         'projects.tender': (Tender, {'draft','returned','rejected','approved','bid_submitted'}),
         'projects.clientagreement': (ClientAgreement, {'draft','returned','rejected'}),
         # PR-15: signed PO copies / acknowledgements stay attachable after release (each tagged with the PO revision).
-        'procurement.purchaseorder': (PurchaseOrder, {'draft','returned','released','amending'}),
+        'procurement.purchaseorder': (PurchaseOrder, {'draft','returned','released','amending','closed'}),
         'procurement.goodsreceipt': (GoodsReceipt, {'draft','returned'}),
         'procurement.materialbill': (MaterialBill, {'draft','returned','on_hold','rejected'}),
         'procurement.materialgatepass': (MaterialGatePass, {'draft','returned','active'}),
@@ -131,7 +131,7 @@ def owner(user, owner_type, owner_id, write=False):
 
 # PR-15 classification catalogue (stable codes; labels are display only).
 DOC_TYPES={'signed_copy':'Signed copy','invoice':'Supplier invoice','challan':'Delivery challan / e-way bill','test_certificate':'Test certificate / MTC',
-    'inspection_report':'Inspection / third-party report','photo':'Photo evidence','material_photo':'Material photo','vehicle_photo':'Vehicle photo','weight_slip':'Weighbridge / kata parchi slip','correspondence':'Correspondence','approval_note':'Approval note',
+    'inspection_report':'Inspection / third-party report','photo':'Photo evidence','material_photo':'Material photo','vehicle_photo':'Vehicle photo','weight_slip':'Weighbridge / kata parchi slip','bank_proof':'Cancelled cheque / passbook','correspondence':'Correspondence','approval_note':'Approval note',
     'credit_note':'Credit / debit note','contract':'Contract / agreement',
     'quotation':'Quotation / estimate','work_order':'Work order / LOA','measurement':'Measurement sheet / MB','drawing':'Drawing / design',
     'payment_proof':'Payment proof / UTR / bank advice','bill':'RA bill / client bill','tax_document':'GST / TDS / tax document','govt_letter':'Govt / client letter',

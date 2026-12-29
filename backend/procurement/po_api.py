@@ -1,4 +1,5 @@
 """PR-05 Purchase Order API (buyer / signatory) and vendor-portal PO view."""
+import re
 from decimal import Decimal
 
 from django.http import Http404
@@ -109,7 +110,7 @@ def po_row(p, view=None, detail=True):
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
            "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
            "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark,
-           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note,
+           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank,
            "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
     if not detail:
@@ -269,8 +270,29 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
                 raise DomainError("Already sent to accounts for payment", status=409)
             p.payment_requested_at, p.payment_requested_by = timezone.now(), request.user
             p.payment_note = str(request.data.get("note", "") or "")[:1000].strip()
-            p.save(update_fields=["payment_requested_at", "payment_requested_by", "payment_note"]); bump(p, request.user)
-            audit("purchase_order.sent_for_payment", p, actor=request.user, data={"note": p.payment_note})
+            adv = request.data.get("advancePaid")
+            p.payment_advance_paid = None if adv in (None, "") else bool(adv) and str(adv).lower() not in ("false", "0", "no")
+            if p.payment_advance_paid:
+                try:
+                    amt = Decimal(str(request.data.get("advanceAmount") or "0"))
+                except Exception:
+                    raise DomainError("Enter the advance amount", field_errors={"advanceAmount": ["invalid"]})
+                if amt <= 0:
+                    raise DomainError("Enter the advance amount paid", field_errors={"advanceAmount": ["required"]})
+                p.payment_advance_amount, p.payment_advance_ref = amt, str(request.data.get("advanceRef", "") or "")[:200].strip()
+            else:
+                p.payment_advance_amount, p.payment_advance_ref = None, ""
+            b = request.data.get("bank") or {}
+            if isinstance(b, dict):
+                ifsc = str(b.get("ifsc", "") or "").upper().strip()
+                if ifsc and not re.match(r"^[A-Z]{4}0[A-Z0-9]{6}$", ifsc):
+                    raise DomainError("IFSC looks wrong (e.g. SBIN0001234)", field_errors={"ifsc": ["invalid"]})
+                acct = re.sub(r"\s", "", str(b.get("accountNo", "") or ""))
+                if acct and not re.match(r"^\d{6,20}$", acct):
+                    raise DomainError("Account number should be 6–20 digits", field_errors={"accountNo": ["invalid"]})
+                p.payment_bank = {k: v for k, v in {"accountName": str(b.get("accountName", "") or "")[:120].strip(), "accountNo": acct, "ifsc": ifsc, "bankName": str(b.get("bankName", "") or "")[:120].strip()}.items() if v}
+            p.save(update_fields=["payment_requested_at", "payment_requested_by", "payment_note", "payment_advance_paid", "payment_advance_amount", "payment_advance_ref", "payment_bank"]); bump(p, request.user)
+            audit("purchase_order.sent_for_payment", p, actor=request.user, data={"note": p.payment_note, "advance": str(p.payment_advance_amount or ""), "bankGiven": bool(p.payment_bank)})
         try:
             users = set(_users(["AP_AR_MAKER", "FINANCE_CHECKER", "ACCOUNTANT"], "material_bill", p)) - {request.user}
             who = request.user.get_full_name() or request.user.username
@@ -280,6 +302,23 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         except Exception:
             pass
         return self._out(pk)
+
+    @action(detail=True, methods=["get"], url_path="payment-pack")
+    def payment_pack(self, request, pk=None):
+        """What accounts needs to pay a closed PO: bills already attached at GRN / gate / PO, bank proof, vendor master bank."""
+        from files.models import FileObject
+        from .models import GateEntry, GoodsReceipt
+        p = self._get(pk)
+        grns = list(GoodsReceipt.objects.filter(gate__po=p).exclude(status="cancelled").values_list("pk", "document_no"))
+        gates = list(GateEntry.objects.filter(po=p).exclude(status="cancelled").values_list("pk", "document_no"))
+        where = {str(k): n for k, n in grns + gates}
+        where[str(p.pk)] = p.document_no
+        fs = FileObject.objects.filter(owner_id__in=[k for k, _ in grns + gates] + [p.pk], status="complete", is_removed=False, is_current=True).order_by("-created_at")
+        out = lambda f: {"id": str(f.pk), "filename": f.filename, "contentType": f.content_type, "docType": f.doc_type, "on": where.get(str(f.owner_id), ""), "createdAt": f.created_at.isoformat()}
+        v = p.vendor
+        return Response({"bills": [out(f) for f in fs if f.doc_type == "invoice"], "bankProof": [out(f) for f in fs if f.doc_type == "bank_proof"],
+                         "grns": [n for _, n in grns], "entityId": str(p.entity_id),
+                         "vendorBank": {k: x for k, x in {"accountName": v.bank_account_name, "accountNo": v.bank_account_no, "ifsc": v.bank_ifsc, "bankName": v.bank_name}.items() if x}})
 
     @action(detail=True, methods=["get"])
     def history(self, request, pk=None):

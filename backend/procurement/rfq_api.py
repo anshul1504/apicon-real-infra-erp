@@ -481,7 +481,9 @@ class RfqLinkViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
             raise Http404
         url = quote_links.url_for(inv)
         audit("rfq.quote_link_copied", r, actor=request.user, data={"vendor": str(inv.vendor_id)})
-        return Response({"url": url, "vendor": inv.vendor.legal_name})
+        phone = next((c.phone for c in inv.vendor.contacts.all() if c.phone), "")
+        return Response({"url": url, "vendor": inv.vendor.legal_name, "phone": phone, "documentNo": r.document_no, "title": r.title,
+                         "deadline": r.bid_deadline})
 
 
 # ------------------------------------------------------------------ quote links (vendor side, no login)

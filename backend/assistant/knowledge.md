@@ -1254,3 +1254,4 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 - **Cancelled PO → Reactivate**: on a cancelled PO press Reactivate (give the reason). It becomes a draft again; Submit for signature → Sign & release as usual. On release it takes the awarded quantity and budget again and the vendor gets a fresh link. Not possible once goods were received (use short-close).
 - **Vendor remark**: on the PO link the vendor types their name and an optional remark (delivery date, dispatch plan, any query) and presses Accept PO. Purchase gets a notice with the remark, and it shows on the PO page.
 - The printed / PDF PO no longer shows the award number.
+- PO **Send to vendor** box has big **Copy link** and **Copy message** (message + link, ready to paste in WhatsApp) buttons, plus Email and WhatsApp. On a published RFQ every vendor card has Email / Copy link / **WhatsApp** (opens WhatsApp with the vendor contact's number and the quote link message).

@@ -34,10 +34,11 @@ export default function SharePo({ poId, open, onClose, onDone }: { poId: string;
     <Modal open={open} onCancel={onClose} footer={null} title={`Send PO to ${l?.vendor ?? "vendor"}`} destroyOnHidden>
       {!l ? <Typography.Text type="secondary">Getting the link…</Typography.Text> : (
         <Space direction="vertical" style={{ width: "100%" }} size="middle">
-          <Space.Compact style={{ width: "100%" }}>
-            <Input readOnly value={l.url} />
-            <Button icon={<CopyOutlined />} onClick={copy}>Copy</Button>
-          </Space.Compact>
+          <Input readOnly value={l.url} onFocus={(e) => e.target.select()} />
+          <Space style={{ width: "100%" }} wrap>
+            <Button type="primary" icon={<CopyOutlined />} onClick={copy}>Copy link</Button>
+            <Button icon={<CopyOutlined />} onClick={async () => { await navigator.clipboard.writeText(text); message.success("Message with link copied — paste in WhatsApp"); }}>Copy message</Button>
+          </Space>
           <Button block icon={<MailOutlined />} loading={busy === "email"} disabled={!l.emails.length} onClick={email}>
             {l.emails.length ? `Email · ${l.emails.join(", ")}` : "Email — vendor has no email"}
           </Button>

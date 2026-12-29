@@ -4,7 +4,7 @@ import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
 import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
 import { Table } from "../../components/DataTable";
-import { CheckCircleFilled, ClockCircleOutlined, CloseOutlined, CopyOutlined, EditOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, ClockCircleOutlined, CloseOutlined, CopyOutlined, EditOutlined, WhatsAppOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams } from "react-router-dom";
 import dayjs from "dayjs";
@@ -73,6 +73,17 @@ export default function RfqDetail() {
       const out = await api<any>(`/rfqs/${id}/quote-link`, { method: "POST", body: { vendorId } });
       await navigator.clipboard.writeText(out.url); message.success(`Link for ${out.vendor} copied — share it on WhatsApp or email`);
     } catch (e) { message.error(errorText(e)); }
+  };
+  const whatsappLink = async (vendorId: string) => {
+    const w = window.open("about:blank", "_blank");  // open on the click, popup blockers allow only that
+    try {
+      const out = await api<any>(`/rfqs/${id}/quote-link`, { method: "POST", body: { vendorId } });
+      const digits = (out.phone || "").replace(/\D/g, "").replace(/^0+/, "");
+      const to = digits.length === 10 ? `91${digits}` : digits;
+      const text = `Request for quotation ${out.documentNo} · ${out.title} from Apicon Real Infra. Quote online before ${dayjs(out.deadline).format("DD MMM, h:mm A")}: ${out.url}`;
+      const url = `https://wa.me/${to}?text=${encodeURIComponent(text)}`;
+      if (w) w.location.href = url; else window.open(url, "_blank");
+    } catch (e) { w?.close(); message.error(errorText(e)); }
   };
   const decideLate = async (note: string) => {
     try { await api(`/rfqs/${id}/late/${late!.id}`, { method: "POST", body: { accept: late!.accept, note } }); message.success("Late bid decided"); setLate(null); form.resetFields(); refresh(); }
@@ -155,7 +166,7 @@ export default function RfqDetail() {
                   {d.status === "published" && <div className="link-st">
                     {i.link?.sentAt ? <Tooltip title={i.link.sentTo}><span><MailOutlined /> Sent {dayjs(i.link.sentAt).format("DD MMM, h:mm A")}</span></Tooltip> : <span className="muted"><MailOutlined /> Link not emailed</span>}
                     {i.link?.openedAt && <span><EyeOutlined /> Opened</span>}
-                    {can("record_quote") && <span className="acts"><Button size="small" type="link" onClick={() => sendLinks([i.vendor.id])}>{i.link?.sentAt ? "Resend" : "Email"}</Button><Button size="small" type="link" icon={<CopyOutlined />} onClick={() => copyLink(i.vendor.id)}>Copy link</Button></span>}
+                    {can("record_quote") && <span className="acts"><Button size="small" type="link" onClick={() => sendLinks([i.vendor.id])}>{i.link?.sentAt ? "Resend" : "Email"}</Button><Button size="small" type="link" icon={<CopyOutlined />} onClick={() => copyLink(i.vendor.id)}>Copy link</Button><Button size="small" type="link" icon={<WhatsAppOutlined />} style={{ color: "#1F8F4E" }} onClick={() => whatsappLink(i.vendor.id)}>WhatsApp</Button></span>}
                   </div>}
                 </div>
               );

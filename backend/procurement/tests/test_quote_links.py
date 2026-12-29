@@ -80,6 +80,7 @@ def test_forged_rotated_and_demo_links(seeded, client_for, inline_tasks, django_
     assert anon.get(f"/api/v1/public/quote/{_token(mail.outbox[-1])}").status_code == 200
     # copy-link for WhatsApp etc. is audited and only for staff with RFQ rights
     link = buyer.post(f"/api/v1/rfqs/{rid}/quote-link", {"vendorId": str(western.pk)}, format="json")
+    assert {"phone", "documentNo", "title", "deadline"} <= set(link.data)  # WhatsApp button on the vendor card
     assert link.status_code == 200 and "/quote/" in link.data["url"]
     assert client_for("vendor.ganesh").post(f"/api/v1/rfqs/{rid}/quote-link", {"vendorId": str(western.pk)}, format="json").status_code in (403, 404)
     # the vendor can decline from its link

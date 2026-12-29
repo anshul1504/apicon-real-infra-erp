@@ -23,7 +23,7 @@ def out(user):
     return {"id": str(user.pk), "version": user.version, "name": user.get_full_name() or user.username,
             "username": user.username, "first_name": user.first_name, "last_name": user.last_name,
             "email": user.email, "mobile": user.mobile, "preferred_language": user.preferred_language,
-            "job_title": user.job_title, "bio": user.bio, "has_avatar": bool(user.avatar),
+            "job_title": user.job_title, "bio": user.bio, "has_avatar": bool(user.avatar), "has_signature": bool(user.signature),
             "is_active": user.is_active, "date_joined": user.date_joined, "last_login": user.last_login}
 
 
@@ -132,6 +132,64 @@ def my_avatar(request):
         if saved: default_storage.delete(saved)
         raise
     return Response(out(user))
+
+
+def signature_data_uri(user):
+    """The person's signature as a PNG data URI ('' if none) — embedded so the PO prints / shares without login."""
+    import base64
+    if not user or not user.signature:
+        return ""
+    try:
+        with user.signature.open("rb") as fh:
+            return "data:image/png;base64," + base64.b64encode(fh.read()).decode()
+    except OSError:
+        return ""
+
+
+@api_view(["GET", "POST", "DELETE"])
+@parser_classes([MultiPartParser, FormParser])
+def my_signature(request):
+    """Upload / view / remove my signature (PNG / JPG, white background made transparent, max 2 MB)."""
+    if request.method == "GET":
+        return Response({"image": signature_data_uri(request.user)})
+    content = None
+    if request.method == "POST":
+        upload = request.FILES.get("file")
+        if not upload or upload.size > 2 * 1024 * 1024:
+            raise DomainError("Choose a JPG or PNG signature up to 2 MB.", field_errors={"file": ["Invalid file or exceeds 2 MB"]})
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("error", Image.DecompressionBombWarning)
+                with Image.open(upload, formats=["JPEG", "PNG", "WEBP"]) as image:
+                    if image.width * image.height > 16_000_000: raise ValueError("Image dimensions too large")
+                    image.load()
+                    img = ImageOps.exif_transpose(image).convert("RGBA")
+                    img.thumbnail((1200, 400))
+                    # White / near-white paper becomes transparent, so the sign sits cleanly on the PO.
+                    img.putdata([(r, g, b, 0 if r > 225 and g > 225 and b > 225 else a) for r, g, b, a in img.getdata()])
+                    box = img.getbbox()
+                    if box: img = img.crop(box)
+                    img.thumbnail((600, 200))
+                    buffer = BytesIO()
+                    img.save(buffer, "PNG", optimize=True)
+                    content = ContentFile(buffer.getvalue())
+        except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombWarning, Image.DecompressionBombError):
+            raise DomainError("This file is not a supported image.", field_errors={"file": ["Choose a valid JPG or PNG image"]})
+    saved = None
+    try:
+        with transaction.atomic():
+            user = User.objects.select_for_update().get(pk=request.user.pk)
+            previous = user.signature.name
+            if content:
+                saved = default_storage.save(f"signatures/{user.org_id}/{user.pk}/{uuid.uuid4()}.png", content)
+            user.signature = saved or ""
+            user.save(update_fields=["signature"])
+            audit("profile.signature_update" if saved else "profile.signature_remove", user, actor=user)
+            if previous: transaction.on_commit(lambda: default_storage.delete(previous))
+    except Exception:
+        if saved: default_storage.delete(saved)
+        raise
+    return Response({"image": signature_data_uri(user)})
 
 
 class PasswordIn(serializers.Serializer):

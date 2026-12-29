@@ -415,6 +415,7 @@ class PurchaseOrderRevision(models.Model):
     total = models.DecimalField(max_digits=18, decimal_places=2)
     released_at = models.DateTimeField(auto_now_add=True)
     released_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    signature = models.TextField(blank=True)  # signatory's signature image (data URI) frozen at release
 
     class Meta:
         ordering = ["-revision"]

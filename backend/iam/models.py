@@ -16,6 +16,7 @@ class User(AbstractUser):
     version = models.PositiveIntegerField(default=1)
     security_version = models.PositiveIntegerField(default=1)
     avatar = models.FileField(upload_to="avatars/", max_length=300, blank=True)
+    signature = models.FileField(upload_to="signatures/", max_length=300, blank=True)  # printed when this person signs a PO
     job_title = models.CharField(max_length=120, blank=True)
     bio = models.CharField(max_length=500, blank=True)
     mobile = models.CharField(max_length=15, blank=True)

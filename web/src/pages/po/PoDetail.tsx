@@ -168,6 +168,7 @@ export default function PoDetail() {
 
       <Modal open={!!dlg} title={dlg ? TITLES[dlg] : ""} okText={dlg ? TITLES[dlg] : ""} okButtonProps={{ danger: dlg === "reject" || dlg === "cancel" }} onCancel={() => setDlg(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={onOk} initialValues={{ via: "email" }}>
+          {dlg === "approve" && <Typography.Paragraph type="secondary" style={{ fontSize: 12 }}>Your signature from My profile → My signature is printed on the PO. <a href="/profile" target="_blank" rel="noreferrer">Upload / change</a></Typography.Paragraph>}
           {dlg === "approve" && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`Releasing ${d.inAmendment ? `revision ${d.revision + 1}` : "this PO"} reserves ${inr(d.total, 0)} against ${d.project.code} and draws the quantity from ${d.award.documentNo}. If another PO took that quantity first, release is refused.`} />}
           {dlg === "amend" && <p>The released revision stays in force until the amendment is signed. Increases must fit the open award quantity.</p>}
           {dlg === "reactivate" && <p>The PO goes back to draft. Submit it for signature again; on release it re-reserves the awarded quantity and budget, and the vendor gets a fresh link.</p>}

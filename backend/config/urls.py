@@ -252,6 +252,7 @@ api = [
     path("me/profile", profile_api.profile),
     path("me/password", profile_api.change_password),
     path("me/avatar", profile_api.my_avatar),
+    path("me/signature", profile_api.my_signature),
     path("users/<uuid:pk>/avatar", profile_api.avatar),
     path("workspace/overview", workspace.overview),
     path("dashboard/role", dashboard_api.role_dashboard),

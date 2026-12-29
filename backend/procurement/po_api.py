@@ -131,6 +131,8 @@ def po_row(p, view=None, detail=True):
         "dispatches": [{"via": d.via, "to": d.to, "note": d.note, "at": d.at.isoformat(), "by": _who(d.by), "revision": d.revision}
                        for d in p.dispatches.all()],
         "acknowledgedBy": _who(p.acknowledged_by),
+        "signedBy": ({"name": _who(p.revisions.first().released_by), "image": p.revisions.first().signature}
+                     if p.status in ("released", "amending", "closed") and p.revisions.exists() else None),
         "committed": _q(svc.committed(p.project)),
     })
     row['receipts'] = [{'id':str(r.pk), 'documentNo':r.document_no, 'status':r.status, 'challanNo':r.gate.challan_no}

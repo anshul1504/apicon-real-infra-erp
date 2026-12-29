@@ -255,8 +255,9 @@ def _release(user, p):
     Commitment.objects.create(org_id=p.org_id, project_id=p.project_id, budget_code=_budget(p), source_type=p._meta.label_lower,
                               source_id=p.pk, document_no=p.document_no, revision=p.revision, amount=p.total - prev_total,
                               reason="amendment" if p.revision else "release")
+    from iam.profile_api import signature_data_uri
     PurchaseOrderRevision.objects.create(po=p, revision=p.revision, snapshot=_snapshot(p), reason=p.amendment_reason,
-                                         total=p.total, released_by=user)
+                                         total=p.total, released_by=user, signature=signature_data_uri(user))
     p.status, p.released_at, p.released_by, p.in_amendment, p.amendment_reason = S.RELEASED, timezone.now(), user, False, ""
     p.acknowledged_at = p.acknowledged_by = None  # vendor must acknowledge each revision
     p.vendor_remark = ""

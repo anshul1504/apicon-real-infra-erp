@@ -201,6 +201,21 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
         from .rates import record_quote
         for q in r.quotations.filter(is_current=True):
             if counts_for_opening(q):record_quote(q)  # PR-19: rates enter history only once bids are opened
+    elif action == "close":  # buyer stops bidding now with the quotes in hand; non-responders' links expire
+        if r.status != S.PUBLISHED:
+            raise DomainError("Only a published RFQ can be closed", code="INVALID_TRANSITION", status=409)
+        if not note:
+            raise DomainError("Give a reason for closing bidding", field_errors={"note": ["required"]})
+        if not any(counts_for_opening(q) for q in r.quotations.filter(is_current=True)):
+            raise DomainError("No quotation received yet — record an offline quote or wait", code="NO_QUOTES", status=409)
+        if now < r.bid_deadline:
+            r.bid_deadline = now
+        r.closed_early = True
+        r.status, r.opened_at, r.opened_by = S.OPENED, now, user
+        from .rates import record_quote
+        for q in r.quotations.filter(is_current=True):
+            if counts_for_opening(q):
+                record_quote(q)
     elif action == "cancel":
         if r.status not in (S.DRAFT, S.PUBLISHED, S.OPENED):
             raise DomainError("This RFQ cannot be cancelled", code="INVALID_TRANSITION", status=409)
@@ -229,6 +244,8 @@ def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
         raise DomainError("This RFQ is not open for your quotation", code="NOT_INVITED", status=409)
     if not vendor.award_eligible:
         raise DomainError("Vendor is not award eligible", code="VENDOR_NOT_ELIGIBLE", status=409)
+    if r.closed_early:
+        raise DomainError("Bidding is closed for this RFQ", code="BIDDING_CLOSED", status=409)
     late = timezone.now() >= r.bid_deadline
     if r.status == S.OPENED and not late:
         raise DomainError("Bids are already opened", code="INVALID_TRANSITION", status=409)
@@ -356,6 +373,8 @@ def permitted_actions(user, r, authz):
         out += ["amend"] + (["invite"] if now < r.bid_deadline else []) + ["record_quote"]
     if r.status == S.PUBLISHED and (now >= r.bid_deadline or all_responded(r)) and can("open"):
         out.append("open")
+    if r.status == S.PUBLISHED and (can("submit") or can("open")) and r.quotations.filter(is_current=True).exists():
+        out.append("close")
     if r.status in (S.DRAFT, S.PUBLISHED, S.OPENED) and can("submit"):
         out.append("cancel")
     if can("approve") and r.quotations.filter(late_status=Quotation.Late.PENDING).exists():

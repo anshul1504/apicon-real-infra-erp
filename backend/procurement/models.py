@@ -151,6 +151,7 @@ class Rfq(Envelope):
     notes = models.TextField(blank=True)
     opened_at = models.DateTimeField(null=True, blank=True)
     opened_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    closed_early = models.BooleanField(default=False)  # buyer closed bidding before the deadline: links expire, no late bids
 
     class Meta(Envelope.Meta):
         pass

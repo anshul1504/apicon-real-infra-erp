@@ -52,7 +52,7 @@ class RfqPatch(RfqIn):
 
 
 class ActionIn(serializers.Serializer):
-    action = serializers.ChoiceField(choices=["publish", "amend", "invite", "open", "cancel"])
+    action = serializers.ChoiceField(choices=["publish", "amend", "invite", "open", "close", "cancel"])
     expectedVersion = serializers.IntegerField()
     note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
     bidDeadline = serializers.DateTimeField(required=False)
@@ -276,7 +276,7 @@ class RfqViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericView
         s.is_valid(raise_exception=True)
         d = s.validated_data
         need = "open" if d["action"] == "open" else "submit"
-        if not self.authz.can(r.RESOURCE, need, r).allowed:
+        if not self.authz.can(r.RESOURCE, need, r).allowed and not (d["action"] == "close" and self.authz.can(r.RESOURCE, "open", r).allowed):
             raise Forbidden("You are not allowed to do this")
         r = svc.act(request.user, r, d["action"], d["expectedVersion"], note=d.get("note", ""),
                     bid_deadline=d.get("bidDeadline"), vendors=d.get("vendorIds"), authz=self.authz)

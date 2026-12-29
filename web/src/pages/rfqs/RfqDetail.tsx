@@ -17,7 +17,7 @@ import { PrintButton } from '../../components/PrintDoc';
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "published", label: "Bidding (sealed)" }, { key: "opened", label: "Bids opened" }, { key: "awarded", label: "Awarded" }];
 const inr = (v: string | number) => `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
-type Modal_ = null | "amend" | "invite" | "record" | "cancel" | "open" | "edit";
+type Modal_ = null | "amend" | "invite" | "record" | "cancel" | "open" | "edit" | "close";
 
 const offerText = (d?: Record<string, string>) => d ? [d.make, d.model, d.phase, d.capacity, d.warranty && `warranty ${d.warranty}`].filter(Boolean).join(" · ") : "";
 
@@ -41,7 +41,7 @@ export default function RfqDetail() {
   const act = async (action: string, extra: any = {}) => {
     try {
       await api(`/rfqs/${id}/actions`, { method: "POST", body: { action, expectedVersion: d.version, ...extra } });
-      message.success({ publish: "RFQ published — invited vendors can now bid", amend: "Amendment issued", invite: d.status === "draft" ? "Vendors added — they are mailed when you publish" : "Vendors invited", open: "Bids opened", cancel: "RFQ cancelled" }[action] ?? "Done");
+      message.success({ publish: "RFQ published — invited vendors can now bid", amend: "Amendment issued", invite: d.status === "draft" ? "Vendors added — they are mailed when you publish" : "Vendors invited", open: "Bids opened", close: "Bidding closed — bids opened for comparison", cancel: "RFQ cancelled" }[action] ?? "Done");
       setModal(null); form.resetFields(); refresh();
     } catch (e) { message.error(errorText(e)); }
   };
@@ -109,6 +109,8 @@ export default function RfqDetail() {
           {can("publish") && <Button type="primary" onClick={() => Modal.confirm({ title: "Publish this RFQ?", content: `${d.invites.length} vendor(s) will be invited to submit sealed bids until ${dayjs(d.bidDeadline).format("DD MMM, h:mm A")}.`, okText: "Publish", onOk: () => act("publish") })}>Publish RFQ</Button>}
           {(d.status === "opened" || d.award) && <Button type={d.status === "opened" && !d.award ? "primary" : "default"} icon={<TrophyFilled />} onClick={() => nav(`/procurement/rfqs/${id}/award`)}>{d.award ? `Award · ${d.award.status.replace("_", " ")}` : "Compare & award"}</Button>}
           {can("open") && <Button type="primary" icon={<LockOutlined />} onClick={() => setModal("open")}>Open bids</Button>}
+          {can("close") && !can("open") && <Button type="primary" danger icon={<StopOutlined />} onClick={() => setModal("close")}>Close bidding</Button>}
+          {can("close") && can("open") && <Button icon={<StopOutlined />} onClick={() => setModal("close")}>Close bidding</Button>}
           {can("record_quote") && <Button onClick={() => setModal("record")}>Record offline quote</Button>}
           {d.status === "published" && can("record_quote") && <Button icon={<MailOutlined />} onClick={() => sendLinks()}>Email quote links</Button>}
           {can("edit") && <Button icon={<EditOutlined />} onClick={() => { form.setFieldsValue({ title: d.title, bidDeadline: dayjs(d.bidDeadline), deliveryTerms: d.deliveryTerms, paymentTerms: d.paymentTerms, notes: d.notes }); setModal("edit"); }}>Edit</Button>}
@@ -129,6 +131,7 @@ export default function RfqDetail() {
       </Card>
 
       {d.status === "draft" && <Alert type="warning" showIcon message={`Draft — no vendor has been mailed yet. Press “Publish RFQ” to email the quote link to ${d.invites.length} vendor(s).`} />}
+      {d.status === "published" && can("close") && !can("open") && <Alert type="info" showIcon message={`${d.invites.filter((i: any) => i.status === "quoted").length} of ${d.invites.length} vendor(s) have quoted. Have enough rates? Press “Close bidding” — pending vendors' links stop working and the comparison opens.`} />}
       {d.status === "published" && can("open") && <Alert type="info" showIcon message={deadlinePassed ? "Deadline has passed — bids can now be opened. Opening locks the bid set." : "Every invited vendor has answered — you can open the bids now, no need to wait for the deadline."} />}
       {lateQueue.length > 0 && (
         <Card className="card late-card" title={<><WarningOutlined /> Late bid exception queue</>}>
@@ -251,6 +254,12 @@ export default function RfqDetail() {
       <Modal open={modal === "cancel"} title="Cancel RFQ" okText="Cancel RFQ" okButtonProps={{ danger: true }} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => act("cancel", { note: v.note })}><p>The indent balance will be released for sourcing again.</p>
           <Form.Item name="note" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item></Form>
+      </Modal>
+      <Modal open={modal === "close"} title="Close bidding now?" okText="Close bidding & open bids" okButtonProps={{ danger: true }} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
+        <Form form={form} layout="vertical" onFinish={(v) => act("close", { note: v.note })}>
+          <Alert type="warning" showIcon style={{ marginBottom: 12 }} message={`${d.invites.filter((i: any) => i.status === "quoted").length} of ${d.invites.length} vendor(s) quoted. Vendors who have not quoted can no longer submit — their links expire. Bids open for comparison.`} />
+          <Form.Item name="note" label="Reason (audited)" rules={[{ required: true, message: "Reason required" }]} initialValue="Sufficient quotations received; site requirement urgent"><Input.TextArea rows={2} /></Form.Item>
+        </Form>
       </Modal>
       <Modal open={modal === "open"} title="Open sealed bids?" okText="Open bids" onCancel={() => setModal(null)} onOk={() => act("open")}>
         <p>Opening locks the bid set. Late bids not accepted by the procurement approver stay out of the comparison. This is recorded in the audit trail.</p>

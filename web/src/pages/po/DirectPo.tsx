@@ -32,7 +32,7 @@ export default function DirectPo() {
     setBusy(true);
     try {
       const po = await api<any>(`/projects/${project!.id}/direct-po`, { method: "POST", idempotencyKey: key.current, body: {
-        vendorId: v.vendorId, reason: v.reason, siteId: v.siteId || null, deliveryDate: v.deliveryDate ? v.deliveryDate.format("YYYY-MM-DD") : null,
+        ...(v.issuingEntityId ? { issuingEntityId: v.issuingEntityId } : {}), vendorId: v.vendorId, reason: v.reason, siteId: v.siteId || null, deliveryDate: v.deliveryDate ? v.deliveryDate.format("YYYY-MM-DD") : null,
         paymentTerms: v.paymentTerms || "", deliveryTerms: v.deliveryTerms || "",
         lines: v.lines.map((l: any) => ({ itemId: l.itemId, qty: l.qty, rate: l.rate, taxPct: l.taxPct ?? 18, spec: l.spec || "" })) } });
       message.success(`${po.documentNo || "PO"} draft made — check and release`);
@@ -48,6 +48,9 @@ export default function DirectPo() {
         initialValues={{ deliveryDate: dayjs().add(7, "day"), lines: [{ taxPct: 18 }] }}>
         <Card size="small" style={{ marginBottom: 12 }}>
           <Space wrap size={12} align="start">
+            {(src.data?.entities ?? []).length > 1 && <Form.Item name="issuingEntityId" label="PO from company" initialValue={src.data.issuingEntityId} style={{ width: 280 }}>
+              <Select options={src.data.entities.map((e: any) => ({ value: e.id, label: e.name }))} />
+            </Form.Item>}
             <Form.Item name="vendorId" label="Vendor" rules={[{ required: true, message: "Pick vendor" }]} style={{ width: 320 }}>
               <Select showSearch optionFilterProp="label" loading={src.isLoading} placeholder="Search vendor"
                 options={[...addedV, ...(src.data?.vendors ?? []).filter((x: any) => !addedV.some((y) => y.id === x.id))].map((x: any) => ({ value: x.id, label: x.city ? `${x.name} · ${x.city}` : x.name }))}

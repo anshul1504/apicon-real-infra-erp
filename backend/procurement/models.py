@@ -331,6 +331,8 @@ class PurchaseOrder(Envelope):
     award = models.ForeignKey(Award, on_delete=models.PROTECT, related_name="purchase_orders")
     vendor = models.ForeignKey("vendors.Vendor", on_delete=models.PROTECT, related_name="purchase_orders")
     site = models.ForeignKey("core.Site", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    # Company the PO is issued in (letterhead, GSTIN, PO number series); blank = the project's company.
+    issuing_entity = models.ForeignKey("core.LegalEntity", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
     ship_to = models.TextField()
     place_of_supply = models.CharField(max_length=80)  # state; decides CGST+SGST vs IGST
     revision = models.PositiveSmallIntegerField(default=0)

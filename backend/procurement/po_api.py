@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from core.api.idempotency import idempotent
 from core.api.scoped import ScopedViewSetMixin
-from core.models import AuditEvent, Project, Site
+from core.models import AuditEvent, LegalEntity, Project, Site
 from core.services import Forbidden
 from masters.models import Item
 from vendors.models import Vendor
@@ -37,6 +37,7 @@ class LineIn(serializers.Serializer):
 
 
 class TermsIn(serializers.Serializer):
+    issuingEntityId = serializers.PrimaryKeyRelatedField(queryset=LegalEntity.objects.filter(is_active=True), source="issuing_entity", required=False, allow_null=True)
     siteId = serializers.PrimaryKeyRelatedField(queryset=Site.objects.all(), source="site", required=False, allow_null=True)
     shipTo = serializers.CharField(source="ship_to", max_length=1000)
     placeOfSupply = serializers.CharField(source="place_of_supply", max_length=80)
@@ -98,8 +99,8 @@ def _who(u):
 
 
 def po_row(p, view=None, detail=True):
-    e, v = p.entity, p.vendor
-    row = {"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "version": p.version, "revision": p.revision, "entityId": str(p.entity_id),
+    e, v = p.issuing_entity or p.entity, p.vendor
+    row = {"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "version": p.version, "revision": p.revision, "entityId": str(p.entity_id), "issuingEntity": {"id": str(e.pk), "name": e.name, "code": e.code},
            "inAmendment": p.in_amendment or p.status == "amending", "vendor": {"id": str(v.pk), "name": v.legal_name},
            "project": {"id": str(p.project_id), "code": p.project.code, "name": p.project.name},
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
@@ -146,7 +147,7 @@ PREFETCH = ("lines__item", "lines__uom", "lines__schedule", "lines__award_line",
 
 
 def base_qs():
-    return PurchaseOrder.objects.select_related("vendor", "project", "entity", "site", "award", "created_by",
+    return PurchaseOrder.objects.select_related("vendor", "project", "entity", "issuing_entity", "site", "award", "created_by",
                                                 "acknowledged_by").prefetch_related(*PREFETCH)
 
 
@@ -180,6 +181,8 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         d = dict(s.validated_data)
         if d.get("site") and d["site"].project_id != p.project_id:
             raise Forbidden("Site does not belong to project", code="WRONG_SITE")
+        if "issuing_entity" in d:
+            _check_entity(d, p.project)
         svc.update(request.user, p, d.pop("expectedVersion"), **d)
         return self._out(pk)
 
@@ -277,7 +280,7 @@ class ProjectPos(ScopedViewSetMixin, viewsets.GenericViewSet):
                                "vendors": vendors})
         sites = [{"id": str(s.pk), "name": s.name, "address": s.address} for s in p.sites.filter(is_active=True)]
         e = p.entity
-        return Response({"awards": awards, "sites": sites, "defaults": {"placeOfSupply": e.state, "billTo": e.name}})
+        return Response({"awards": awards, "sites": sites, "entities": _entities(p), "defaults": {"placeOfSupply": e.state, "billTo": e.name, "issuingEntityId": str(e.pk)}})
 
     @extend_schema(request=PoIn)
     @idempotent
@@ -288,6 +291,7 @@ class ProjectPos(ScopedViewSetMixin, viewsets.GenericViewSet):
         d = dict(s.validated_data)
         if d["award"].project_id != p.pk or (d.get("site") and d["site"].project_id != p.pk):
             raise Http404
+        _check_entity(d, p)
         po = svc.create(request.user, **d)
         return Response(po_row(base_qs().get(pk=po.pk), _Ctx(self)), status=status.HTTP_201_CREATED)
 
@@ -312,7 +316,8 @@ class ProjectPos(ScopedViewSetMixin, viewsets.GenericViewSet):
         vendors = [{"id": str(v.pk), "name": v.legal_name, "city": v.city}
                    for v in Vendor.objects.filter(org_id=p.org_id, status=Vendor.Status.ACTIVE).order_by("legal_name")]
         sites = [{"id": str(x.pk), "name": x.name} for x in p.sites.filter(is_active=True)]
-        return Response({"allowed": True, "vendors": vendors, "sites": sites, "placeOfSupply": p.entity.state})
+        return Response({"allowed": True, "vendors": vendors, "sites": sites, "placeOfSupply": p.entity.state,
+                         "entities": _entities(p), "issuingEntityId": str(p.entity_id)})
 
     @extend_schema(request=DirectPoIn)
     @idempotent
@@ -326,12 +331,28 @@ class ProjectPos(ScopedViewSetMixin, viewsets.GenericViewSet):
         d = dict(s.validated_data)
         if d.get("site") and d["site"].project_id != p.pk:
             raise Http404
+        _check_entity(d, p)
         site = d.get("site")
         d["ship_to"] = d.get("ship_to") or (f"{site.name}, {site.address}" if site else p.name)
-        d["place_of_supply"] = d.get("place_of_supply") or p.entity.state
+        d["place_of_supply"] = d.get("place_of_supply") or (d.get("issuing_entity") or p.entity).state
         from . import direct_po
         po = direct_po.create(request.user, project=p, **d)
         return Response(po_row(base_qs().get(pk=po.pk), _Ctx(self)), status=status.HTTP_201_CREATED)
+
+
+def _entities(p):
+    """Companies of the organisation a PO can be issued in (project's company first)."""
+    rows = LegalEntity.objects.filter(org_id=p.org_id, is_active=True).order_by("name")
+    out = [{"id": str(e.pk), "name": e.name, "code": e.code, "state": e.state, "gstin": e.gstin} for e in rows]
+    return sorted(out, key=lambda x: x["id"] != str(p.entity_id))
+
+
+def _check_entity(d, p):
+    e = d.get("issuing_entity")
+    if e and e.org_id != p.org_id:
+        raise Http404
+    if e and e.pk == p.entity_id:
+        d["issuing_entity"] = None  # same as the project's company
 
 
 class _Ctx:
@@ -406,5 +427,5 @@ def public_po(request, code):
             po_links.accept(p, str(request.data.get("name", ""))[:120], str(request.data.get("remark", ""))[:1000])
         p.refresh_from_db()
     row = PortalPoViewSet()._row(p)
-    row.update({"acceptedAt": p.acknowledged_at, "remark": p.vendor_remark, "buyer": getattr(p.entity, "name", "")})
+    row.update({"acceptedAt": p.acknowledged_at, "remark": p.vendor_remark, "buyer": getattr(p.issuing_entity or p.entity, "name", "")})
     return Response(row)

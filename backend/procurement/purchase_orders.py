@@ -24,7 +24,8 @@ S = PurchaseOrder.Status
 EDITABLE = (S.DRAFT, S.RETURNED, S.AMENDING)
 CENT = Decimal("0.01")
 TERMS = ("delivery_terms", "payment_terms", "retention_pct", "ld_clause", "inspection", "test_certificate", "warranty",
-         "notes", "ship_to", "place_of_supply", "site")
+         "notes", "ship_to", "place_of_supply", "site", "issuing_entity")
+FK_TERMS = ("site", "issuing_entity")
 
 
 def money(v):
@@ -195,7 +196,7 @@ def _n(v):
 
 def _snapshot(p):
     return {"revision": p.revision, "total": _n(p.total), "subtotal": _n(p.subtotal), "cgst": _n(p.cgst),
-            "sgst": _n(p.sgst), "igst": _n(p.igst), "freight": _n(p.freight), "terms": {k: (str(getattr(p, k + "_id")) if k == "site" else str(getattr(p, k)))
+            "sgst": _n(p.sgst), "igst": _n(p.igst), "freight": _n(p.freight), "terms": {k: (str(getattr(p, k + "_id")) if k in FK_TERMS else str(getattr(p, k)))
                                                                     for k in TERMS},
             "lines": [{"id": str(ln.pk), "item": ln.item.name, "uom": ln.uom.code, "qty": _n(ln.qty), "rate": _n(ln.rate),
                        "taxPct": _n(ln.tax_pct), "amount": _n(ln.amount),
@@ -207,8 +208,8 @@ def _restore(p):
     """Rejected amendment → back to the last released revision."""
     snap = p.revisions.first().snapshot
     for k, v in snap["terms"].items():
-        if k == "site":
-            p.site_id = None if v in ("None", "") else v
+        if k in FK_TERMS:
+            setattr(p, k + "_id", None if v in ("None", "") else v)
         elif k == "retention_pct":
             p.retention_pct = Decimal(v)
         elif k == "test_certificate":
@@ -282,7 +283,7 @@ def transition(user, po, action, expected_version, note="", authz=None):
         if p.status == S.AMENDING and not p.amendment_reason.strip():
             raise DomainError("Explain the amendment", field_errors={"amendmentReason": ["required"]})
         p.in_amendment = p.status == S.AMENDING or p.in_amendment
-        p.document_no = p.document_no or next_document_no(p.entity, p.DOC_TYPE)
+        p.document_no = p.document_no or next_document_no(p.issuing_entity or p.entity, p.DOC_TYPE)
         engine.submit(p, user, amount=p.total)
         p.status = S.IN_REVIEW
     elif action in ("approve", "return", "reject"):

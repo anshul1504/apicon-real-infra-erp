@@ -50,11 +50,11 @@ export default function PoForm() {
     setLines(d.lines.map((l: any) => ({ key: l.id, lineId: l.id, awardLineId: l.awardLineId, item: l.item, uom: l.uom, spec: l.spec, rate: Number(l.rate), taxPct: Number(l.taxPct),
       max: Number(l.releasedQty) + Number(l.awardOpen), min: Number(l.receivedQty), on: true, qty: Number(l.qty),
       schedule: l.schedule.map((s: any) => ({ date: dayjs(s.date), qty: Number(s.qty) })) })));
-    form.setFieldsValue({ siteId: d.site?.id, shipTo: d.shipTo, placeOfSupply: d.placeOfSupply, paymentTerms: d.paymentTerms, deliveryTerms: d.deliveryTerms,
+    form.setFieldsValue({ issuingEntityId: d.issuingEntity?.id, siteId: d.site?.id, shipTo: d.shipTo, placeOfSupply: d.placeOfSupply, paymentTerms: d.paymentTerms, deliveryTerms: d.deliveryTerms,
       retentionPct: Number(d.retentionPct), ldClause: d.ldClause, inspection: d.inspection, testCertificate: d.testCertificate, warranty: d.warranty, notes: d.notes, amendmentReason: d.amendmentReason });
   }, [po.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { if (!id && src.data && !form.getFieldValue("placeOfSupply")) form.setFieldsValue({ placeOfSupply: src.data.defaults.placeOfSupply }); }, [src.data]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!id && src.data && !form.getFieldValue("placeOfSupply")) form.setFieldsValue({ placeOfSupply: src.data.defaults.placeOfSupply, issuingEntityId: src.data.defaults.issuingEntityId }); }, [src.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const upd = (k: string, patch: Partial<Ln>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, ...patch } : l)));
   const setLot = (k: string, i: number, patch: Partial<Lot>) => setLines((ls) => ls.map((l) => (l.key === k ? { ...l, schedule: l.schedule.map((s, j) => (j === i ? { ...s, ...patch } : s)) } : l)));
@@ -79,7 +79,7 @@ export default function PoForm() {
     setBusy(true); setErr("");
     const ls = active.map((l) => ({ ...(amending ? { lineId: l.lineId } : { awardLineId: l.awardLineId }), qty: Number(l.qty).toFixed(3),
       schedule: l.schedule.map((s) => ({ date: s.date!.format("YYYY-MM-DD"), qty: Number(s.qty).toFixed(3) })) }));
-    const terms = { siteId: v.siteId ?? null, shipTo: v.shipTo, placeOfSupply: v.placeOfSupply, paymentTerms: v.paymentTerms || "", deliveryTerms: v.deliveryTerms || "",
+    const terms = { ...(v.issuingEntityId ? { issuingEntityId: v.issuingEntityId } : {}), siteId: v.siteId ?? null, shipTo: v.shipTo, placeOfSupply: v.placeOfSupply, paymentTerms: v.paymentTerms || "", deliveryTerms: v.deliveryTerms || "",
       retentionPct: Number(v.retentionPct ?? 0).toFixed(2), ldClause: v.ldClause || "", inspection: v.inspection, testCertificate: !!v.testCertificate, warranty: v.warranty || "", notes: v.notes || "" };
     try {
       if (id) {
@@ -151,6 +151,9 @@ export default function PoForm() {
               <Col xs={24} lg={14}>
                 <Card className="card" title={`${id ? "" : "3 · "}Delivery & terms`} style={{ marginBottom: 16 }}>
                   {amending && <Form.Item name="amendmentReason" label="Reason for amendment (audited, shown on the new revision)" rules={[{ required: true, message: "Explain the amendment" }]}><Input.TextArea rows={2} placeholder="e.g. Pier P4 redesign reduces TMT requirement; lot 2 moved to match the revised pour cycle" /></Form.Item>}
+                  {(src.data?.entities ?? []).length > 1 && <Form.Item name="issuingEntityId" label="PO from company" extra="Letterhead, GSTIN and PO number series of this company">
+                    <Select options={src.data.entities.map((e: any) => ({ value: e.id, label: e.gstin ? `${e.name} · ${e.gstin}` : e.name }))}
+                      onChange={(v) => { const e = src.data.entities.find((x: any) => x.id === v); if (e?.state) form.setFieldsValue({ placeOfSupply: e.state }); }} /></Form.Item>}
                   <Row gutter={12}>
                     <Col xs={24} md={12}><Form.Item name="siteId" label="Deliver to site"><Select allowClear options={(src.data?.sites ?? []).map((s: any) => ({ value: s.id, label: s.name }))}
                       onChange={(v) => { const s = src.data?.sites.find((x: any) => x.id === v); if (s?.address) form.setFieldsValue({ shipTo: s.address }); else if (s) form.setFieldsValue({ shipTo: `${s.name}, ${po.data?.project.name ?? project?.name ?? ""}` }); }} /></Form.Item></Col>

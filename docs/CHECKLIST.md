@@ -329,3 +329,17 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~MR approve karte waqt: stock kahan kitna, same machines kis site pe, last purchase kab / kisse / kitne me~~ ✅
 - ~~Indent register me auto indent ka buyer "Auto · from approved request" (approver ka naam nahi)~~ ✅
 - ~~Indent register: status ke neeche "Approved / Rejected by naam", aur "Raised by" (MR kisne banayi)~~ ✅
+- ~~Signature: My profile par upload (white background transparent); PO sign & release par PO PDF par print~~ ✅
+- ~~PO: "QC mandatory on receipt" option (off → GRN post par seedha stock); "Third-party lab test mandatory" option (PO, PDF, QC page par dikhe)~~ ✅
+- ~~PO: "Record dispatch" → "PO sent manually"~~ ✅
+- ~~Vendor PO accept kare → purchase, management, superadmin, MR requester aur store ko notice (expected delivery ke saath); MR page par Purchase status~~ ✅
+- ~~GRN page: summary (POs raised, GRN banana baaki, delivery overdue, 7 din me due) + POs awaiting material list~~ ✅
+- ~~PO se seedha Create GRN: driver naam / mobile, vehicle no. format (MP 09 AB 1234 / BH), bill / challan / test certificate / material photo / vehicle photo / kata parchi attach; heat / batch QC par~~ ✅
+- ~~Ek PO ka ek GRN (dusra sirf short balance ke liye, pre-filled)~~ ✅
+- ~~GRN approval me 2nd stage "Purchase verification"; flagged GRN par reason box~~ ✅
+- ~~Superadmin har approval stage approve kar sake (maker-checker ke saath)~~ ✅
+- ~~GRN delete: management / superadmin, sirf unposted, reason ke saath (audit)~~ ✅
+- ~~GRN page ka gate register: sirf In review / Accepted arrivals~~ ✅
+- ~~QC: ordered (PO) vs received side by side — size / spec, grade, heat, cast, plate, batch, MTC received / not received~~ ✅
+- ~~QC result one tap Accept / Reject / Hold (qty fields hate); certificate / lab ref text fields hate; remark optional~~ 🟡 (test likha ja raha hai)
+- ~~Third-party inspection: QC se materials + predefined tests → editable letter → print → agency ko sent → report upload → result QC me~~ 🟡 (test likha ja raha hai)

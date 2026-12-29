@@ -1257,11 +1257,35 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 - PO **Send to vendor** box has big **Copy link** and **Copy message** (message + link, ready to paste in WhatsApp) buttons, plus Email and WhatsApp. On a published RFQ every vendor card has Email / Copy link / **WhatsApp** (opens WhatsApp with the vendor contact's number and the quote link message).
 - **PO from company**: when the organisation has more than one company, the PO form and Direct PO show **PO from company**. The chosen company's name, GSTIN and address print on the PO and its PO number series is used; place of supply follows its state. Budget, access and accounts still belong to the project's company.
 
-### GRN straight from a PO (Goods receiving → "POs awaiting material")
-Every released PO with material still pending shows on Goods receiving (Purchase → Goods receiving) to the store, purchase, management
-and super admin: PO no., vendor (Accepted tag once the vendor accepted), raised by / released by, expected delivery (days left or
-days late) and the pending items with spec / grade. Store keeper clicks **Create GRN**: vehicle no., challan / invoice no. and date,
-then every PO line with spec / grade, ordered / received / pending, quantity received (default = pending), heat no., batch (blank =
-challan no.) and store / bin; "+ another heat / batch" splits a line. The gate arrival is recorded in the same step. After saving,
-attach the delivery challan, dispatch details / invoice, test certificate and material photos on the GRN ("Material photos &
-documents"); at least one photo (on the GRN or the gate entry) is needed before the checker posts it. Management only views.
+### GRN straight from a PO (Goods receiving → "POs awaiting material") — updated 29 Dec 2026
+- **Goods receiving page** (Procurement → Goods receiving) opens with a summary: POs raised, GRNs to create, delivery overdue, due in 7 days. Below it, **POs awaiting material**: every released PO with material still pending, for store, purchase, management and super admin — PO no., vendor (Accepted tag once the vendor accepted), raised by / released by, expected delivery (days left or days late) and pending items with spec / grade.
+- **Create GRN** (from the PO list, or "Create GRN" as the next step on a PO — there is no separate "Record arrival"; the gate arrival is saved inside the GRN): vehicle no. (auto-formatted like MP 09 AB 1234 or BH series, and checked), driver name and mobile, challan / invoice no. and date, then every PO line with spec / grade, ordered / received / pending, quantity received (default = pending) and store / bin. Heat / batch are no longer asked here — they are recorded at QC.
+- Attach while creating, one tap each: bill / invoice, challan / dispatch documents, test certificate, material photo, vehicle photo and **Kata parchi** (weighbridge weight slip). The same buttons are on gate entry. At least one photo is needed before the GRN is posted.
+- **One GRN per PO**: once a GRN covers the pending quantity (draft / in review) the PO shows that open GRN instead of a Create GRN button. Another GRN is possible only for a short-delivered balance, and its form comes pre-filled with the balance.
+- **Approval**: store keeper submits → store checker approves → **Purchase verification** (purchase buyer / approver checks against the PO) → posted. If the receipt is flagged (excess, duplicate challan etc.), approving / returning / rejecting / cancelling opens a reason box.
+- **Super admin** can approve any stage of any approval (and gets the stage notices); maker-checker still applies — nobody approves what they made themselves.
+- **Delete a GRN**: management or super admin can delete a GRN that is not yet posted (draft, returned, in review or rejected). A reason is required and the delete is audited.
+- **Gate register** on the GRN page shows only arrivals that are **In review** (counted) or **Accepted** (received); drafts and others stay on the gate entry page.
+- After posting, each batch shows a **Do QC** button and the process trail (material request → PO → arrival → GRN → QC).
+
+### PO options and sending (29 Dec 2026)
+- **Signature**: My profile → Signature → upload a photo / scan of your signature on white paper (the white background is made transparent). When you **Sign & release** a PO, your signature prints on the PO PDF.
+- **QC mandatory on receipt** (PO form, default on): when off, posting the GRN puts the material straight into usable stock; a QC record is still auto-made for billing / audit.
+- **Third-party lab test mandatory** (PO form): shown on the PO, its PDF and the QC page. QC of that material cannot be posted until a lab / test report is attached on the QC or a third-party inspection for it is closed.
+- "Record dispatch" is now **PO sent manually** — use it when you sent the signed PO yourself (email, courier, by hand).
+- **Vendor accepts the PO** → notice goes to purchase, management, super admin, the person who raised the material request and the store, with the expected delivery date. The material request page shows Purchase status: PO, vendor accepted, expected by, received / ordered.
+
+### Quality check (raw material) — 29 Dec 2026
+- Path: Procurement → Quality check, or **Do QC** on a posted GRN batch.
+- **Ordered vs received**: the PO's ordered size / spec and grade are shown side by side with what actually came. Fill received size / spec, grade, heat no., cast no., plate no., batch, and **MTC received / not received** (when received, attaching the MTC is required). Remarks are **optional**.
+- **Result in one tap**: **Accept**, **Reject** or **Hold** — the decision applies to the whole pending lot. There are no sampled / accepted / rejected / held quantity boxes any more, and no certificate no. / lab reference text fields (attach the certificate / report file instead).
+- Steel / cement still need the test certificate file attached before posting.
+
+### Third-party inspection (TPI) — 29 Dec 2026
+Path: Procurement → [Third-party inspection](/procurement/third-party-inspection), or **Submit for third-party inspection** on a QC.
+1. **New**: tick the materials (open QC records, e.g. a PO's steel lots) and pick tests — predefined sets by material (steel / TMT, structural steel / plate, pipe / RHS / SHS, cement, aggregate / sand, bearings / expansion joints, PSC cables / strands, general); untick or add your own.
+2. Fill the agency name, address, contact and the place of testing / witness. A request letter is drafted — edit the subject and text as needed.
+3. **Print letter** (opens `/print/tpi/<id>`, A4 letter with materials and tests) → send it to the agency → press **Mark sent to agency**.
+4. When the agency's report arrives, upload it on the TPI page, then **Record report**: result (pass / partial / fail), report no., report date, remarks.
+5. Recording the report closes the TPI and writes its reference (TPI no., agency, result, report no. and date) into each linked QC. A closed TPI satisfies the PO's "Third-party lab test mandatory" rule; the QC person then taps Accept / Reject / Hold.
+Who: the QC (QA inspector) role and anyone who can edit raw-material QC; others with QC view can read it.

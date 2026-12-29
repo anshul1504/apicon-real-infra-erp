@@ -88,7 +88,7 @@ class TransitionIn(serializers.Serializer):
 
 
 class DispatchIn(serializers.Serializer):
-    via = serializers.ChoiceField(choices=["email", "hand", "courier", "portal"])
+    via = serializers.ChoiceField(choices=["email", "whatsapp", "hand", "courier", "portal"])
     to = serializers.CharField(max_length=200, required=False, allow_blank=True)
     note = serializers.CharField(max_length=300, required=False, allow_blank=True)
 
@@ -214,7 +214,11 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         p = self._get(pk)
         if not self.authz.can(p.RESOURCE, "view", p).allowed or not p.revisions.exists():
             raise Forbidden("Release the PO first")
-        out = {"url": po_links.url_for(p), "vendor": p.vendor.legal_name}
+        from .quote_links import recipients
+        contacts = list(p.vendor.contacts.all())
+        phone = next((c.phone for c in contacts if c.phone), "")
+        out = {"url": po_links.url_for(p), "vendor": p.vendor.legal_name, "emails": [e for e, _ in recipients(p.vendor)], "phone": phone,
+               "documentNo": p.document_no, "total": str(p.total), "emailedAt": p.dispatches.filter(via="email").order_by("-at").values_list("at", flat=True).first()}
         if request.data.get("send"):
             if not self.authz.can(p.RESOURCE, "submit", p).allowed and not self.authz.can(p.RESOURCE, "approve", p).allowed:
                 raise Forbidden("Not allowed")

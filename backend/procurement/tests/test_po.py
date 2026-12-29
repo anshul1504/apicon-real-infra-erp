@@ -143,6 +143,10 @@ def test_released_po_vendor_link_view_and_accept(seeded, client_for):
     assert p.share_code and len(p.share_code) <= 16
     link = buyer.post(f"/api/v1/purchase-orders/{po['id']}/vendor-link", {}, format="json")
     assert link.status_code == 200 and link.data["url"].endswith(f"/po/{p.share_code}")
+    assert {"emails", "phone", "documentNo"} <= set(link.data)  # Send to vendor box: copy / email / WhatsApp
+    wa = buyer.post(f"/api/v1/purchase-orders/{po['id']}/dispatch", {"via": "whatsapp", "to": link.data["phone"], "note": "PO link shared"}, format="json")
+    assert wa.status_code in (200, 201), wa.data
+    assert p.dispatches.filter(via="whatsapp").exists()
     anon = APIClient()
     v = anon.get(f"/api/v1/public/po/{p.share_code}")
     assert v.status_code == 200 and v.data["documentNo"] == p.document_no and not v.data["acceptedAt"]

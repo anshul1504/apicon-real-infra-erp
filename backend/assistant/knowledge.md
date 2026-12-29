@@ -1248,3 +1248,6 @@ Indent register: under each status it shows who decided it ("Approved by …", "
 
 ## Maker-checker exception (29 Dec 2026)
 - Normally the person who fills a GRN, QC check or store document cannot approve it. For now the client has allowed **Hitesh Parihar** to approve his own store and QC documents (arrival, GRN, quality check, stock adjustment, transfers, material issue confirm), because he alone runs stores. Each such approval is recorded in the audit trail as a self-approval. Purchase orders, payments, HR and all other approvals still need a second person. Admins can withdraw it when more store / QA staff are given roles.
+
+## Send PO to vendor (29 Dec 2026)
+- On a released PO press **Send to vendor**: copy the short PO link, **Email** it to the vendor's contacts, or **WhatsApp** it (opens WhatsApp with the vendor contact's number and a ready message; without a number you choose the contact). The box opens by itself right after **Sign & release**. On a draft / in-review PO the button is greyed out — a PO goes to the vendor only after it is signed. Every WhatsApp / email send shows under Dispatches.

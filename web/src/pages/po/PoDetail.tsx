@@ -1,9 +1,9 @@
 import {useRecordContext} from '../../lib/context';
 import DocChain from "../../components/DocChain";
 import { useState } from "react";
-import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Tag, Tabs, Timeline, Typography } from "antd";
+import { Alert, App, Button, Card, Col, Descriptions, Form, Input, Modal, Row, Select, Space, Tag, Tabs, Timeline, Tooltip, Typography } from "antd";
 import { Table } from "../../components/DataTable";
-import { CheckCircleFilled, CheckOutlined, CopyOutlined, EditOutlined, MailOutlined, PrinterOutlined, SendOutlined } from "@ant-design/icons";
+import { CheckCircleFilled, CheckOutlined, EditOutlined, PrinterOutlined, SendOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import RecordAttachments from "../../components/RecordAttachments";
@@ -13,6 +13,7 @@ import { api, errorText } from "../../lib/api";
 import PageHeader from "../../components/PageHeader";
 import DocSteps from "../../components/DocSteps";
 import PoDocument, { inr, qn, inWords } from "./PoDocument";
+import SharePo from "./SharePo";
 import { poColor } from "./PoList";
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Signatory approval" }, { key: "released", label: "Released" }, { key: "closed", label: "Delivered" }];
@@ -28,6 +29,7 @@ export default function PoDetail() {
   const { message } = App.useApp();
   const [form] = Form.useForm();
   const [dlg, setDlg] = useState<Dlg>(null);
+  const [share, setShare] = useState(false);
   const q = useQuery({ queryKey: ["po", id], queryFn: () => api<any>(`/purchase-orders/${id}`) });
   const h = useQuery({ queryKey: ["po-h", id], queryFn: () => api<any>(`/purchase-orders/${id}/history`) });
   const d = q.data;
@@ -41,6 +43,7 @@ export default function PoDetail() {
       message.success({ submit: "Sent to the authorised signatory", approve: "PO signed and released — commitment reserved", return: "Returned to buyer", reject: "Rejected", cancel: "PO cancelled — awarded quantity released", amend: "Amendment started — edit and resubmit", discard_amendment: "Amendment discarded" }[action] ?? "Done");
       setDlg(null); form.resetFields(); refresh();
       if (action === "amend") nav(`/procurement/purchase-orders/${id}/edit`);
+      if (action === "approve") setShare(true);  // released: send it to the vendor right away
     } catch (e) { message.error(errorText(e)); }
   };
   const onOk = async (v: any) => {
@@ -53,13 +56,6 @@ export default function PoDetail() {
   if (q.isError) return <Alert type="error" showIcon message={errorText(q.error)} />;
   if (!d) return <Card loading />;
   const deliveredLines = d.lines.filter((l:any)=>Number(l.outstanding)===0).length;
-  const vendorLink = async (send: boolean) => {
-    try {
-      const out = await api<any>(`/purchase-orders/${id}/vendor-link`, { method: "POST", body: { send } });
-      if (send) { if (out.sent) message.success(`PO emailed to ${out.sentTo.join(", ")}`); else message.warning(out.reason); refresh(); }
-      else { await navigator.clipboard.writeText(out.url); message.success("Vendor link copied — share it on WhatsApp or email"); }
-    } catch (e) { message.error(errorText(e)); }
-  };
   const noteReq = dlg === "short_close" || dlg && ["return", "reject", "dispatch"].includes(dlg) ? dlg !== "dispatch" : dlg === "cancel" && d.status === "released";
 
   return (
@@ -75,9 +71,9 @@ export default function PoDetail() {
           {can("approve") && <Button type="primary" icon={<CheckOutlined />} onClick={() => setDlg("approve")}>Sign & release</Button>}
           {can("return") && <Button onClick={() => setDlg("return")}>Return</Button>}
           {can("reject") && <Button danger onClick={() => setDlg("reject")}>Reject</Button>}
-          {can("dispatch") && <Button type={d.dispatches.length ? "default" : "primary"} icon={<MailOutlined />} onClick={() => vendorLink(true)}>Email PO to vendor</Button>}
-          {can("dispatch") && <Button icon={<CopyOutlined />} onClick={() => vendorLink(false)}>Copy vendor link</Button>}
-          {can("dispatch") && <Button icon={<SendOutlined />} onClick={() => setDlg("dispatch")}>Record dispatch</Button>}
+          {can("dispatch") ? <Button type={d.dispatches.length ? "default" : "primary"} icon={<SendOutlined />} onClick={() => setShare(true)}>Send to vendor</Button>
+            : ["draft", "in_review", "returned"].includes(d.status) && <Tooltip title="Copy link, email and WhatsApp open once the PO is signed & released"><Button icon={<SendOutlined />} disabled>Send to vendor</Button></Tooltip>}
+          {can("dispatch") && <Button onClick={() => setDlg("dispatch")}>Record dispatch</Button>}
           {can("close") && <Button onClick={() => setDlg('close')}>Close delivered PO</Button>}
           {can("short_close") && <Button onClick={() => setDlg('short_close')}>Short-close</Button>}
           {can("amend") && <Button onClick={() => setDlg("amend")}>Amend</Button>}
@@ -100,7 +96,8 @@ export default function PoDetail() {
       {d.status === "amending" && <Alert type="warning" showIcon message="Amendment in progress" description={`Revision ${d.revision} stays in force for the vendor and stores until the amendment is signed.${d.amendmentReason ? ` Reason: ${d.amendmentReason}` : ""}`} />}
       {d.status === "in_review" && d.inAmendment && <Alert type="info" showIcon message={`Amendment awaiting signature — becomes revision ${d.revision + 1}`} description={d.amendmentReason} />}
       {d.status === "returned" && <Alert type="warning" showIcon message="Returned by the signatory" description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
-      {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the PO link is emailed to the vendor automatically (if the vendor has an email). Use Copy vendor link to send it on WhatsApp." />}
+      {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the PO link is emailed to the vendor automatically (if the vendor has an email). Use Send to vendor for WhatsApp or to copy the link." />}
+      <SharePo poId={id!} open={share} onClose={() => setShare(false)} onDone={refresh} />
 
       <Tabs className="po-detail-tabs" activeKey={tab} onChange={(k) => { setTab(k); if (k !== "documents" && pathname.includes("/attachments")) nav(`/procurement/purchase-orders/${id}`); }} items={[
         {key:'document',label:'PO print preview',children:<Card className="card po-document-card" title="Purchase order document" extra={<Button icon={<PrinterOutlined/>} onClick={()=>window.open(`/print/po/${id}`,'_blank')}>Print / Save as PDF</Button>}><div className="po-document-stage"><div className="po-document-sheet"><PoDocument po={d} draft={!d.releasedAt}/></div></div></Card>},
@@ -172,7 +169,7 @@ export default function PoDetail() {
           {dlg === "approve" && <Alert type="info" showIcon style={{ marginBottom: 12 }} message={`Releasing ${d.inAmendment ? `revision ${d.revision + 1}` : "this PO"} reserves ${inr(d.total, 0)} against ${d.project.code} and draws the quantity from ${d.award.documentNo}. If another PO took that quantity first, release is refused.`} />}
           {dlg === "amend" && <p>The released revision stays in force until the amendment is signed. Increases must fit the open award quantity.</p>}
           {dlg === "cancel" && d.status === "released" && <p>The awarded quantity becomes available for another PO and the commitment is reversed.</p>}
-          {dlg === "dispatch" && <><Form.Item name="via" label="Sent by"><Select options={[{ value: "email", label: "Email" }, { value: "courier", label: "Courier" }, { value: "hand", label: "By hand" }, { value: "portal", label: "Vendor portal only" }]} /></Form.Item>
+          {dlg === "dispatch" && <><Form.Item name="via" label="Sent by"><Select options={[{ value: "email", label: "Email" }, { value: "whatsapp", label: "WhatsApp" }, { value: "courier", label: "Courier" }, { value: "hand", label: "By hand" }, { value: "portal", label: "Vendor portal only" }]} /></Form.Item>
             <Form.Item name="to" label="To (email / person / docket no.)"><Input /></Form.Item></>}
           {dlg !== "discard_amendment" && <Form.Item name="note" label={noteReq ? "Reason (audited)" : "Note (optional)"} rules={noteReq ? [{ required: true, message: "Required" }] : []}><Input.TextArea rows={3} /></Form.Item>}
           {dlg === "discard_amendment" && <p>All amendment changes are dropped and the PO returns to revision {d.revision}.</p>}

@@ -16,7 +16,7 @@ def pending(client_for,key='qc',qty='30'):
 def save(c,obj,**values):
     d=c.get(f'/api/v1/raw-material-qc/{obj.pk}').data
     data={'expectedVersion':d['version'],'sampledQty':d['sampledQty'],'acceptedQty':'21','rejectedQty':'6','heldQty':'3',
-        'results':'Visual and dimensional tests pass. Sample labelled for lab.','certificateNo':'TC-01','labReference':'LAB-01'}
+        'results':'Visual and dimensional tests pass. Sample labelled for lab.','mtcStatus':'not_received'}
     data.update(values)
     return c.patch(f'/api/v1/raw-material-qc/{obj.pk}',data,format='json')
 

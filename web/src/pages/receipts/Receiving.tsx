@@ -1,6 +1,6 @@
 import RegisterOverview from '../../components/RegisterOverview';
 import { useRef, useState } from 'react';
-import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Select, Space, Tag, Timeline, Upload } from 'antd';
+import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import { Table } from '../../components/DataTable';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -78,7 +78,8 @@ function GateReceiptForm(){
 export function ReceiptDetail(){
  const {id}=useParams();const qc=useQueryClient();const {message}=App.useApp();const [note,setNote]=useState('');const [reason,setReason]=useState<string>();const [busy,setBusy]=useState(false);
  const q=useQuery({queryKey:['receipt',id],queryFn:()=>api(`/goods-receipts/${id}`)});const d=q.data;
- const run=async(action:string)=>{setBusy(true);try{await api(`/goods-receipts/${id}/transitions`,{method:'POST',body:{action,expectedVersion:d.version,note}});message.success(action==='approve'?'Posted to quarantine; QA tasks created':'Receipt updated');qc.invalidateQueries();}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
+ const [ask,setAsk]=useState<string|null>(null);
+ const run=async(action:string,n:string=note)=>{if(!n.trim()&&(['return','reject','cancel'].includes(action)||action==='approve'&&d?.flags?.length)){setAsk(action);return;}setBusy(true);try{await api(`/goods-receipts/${id}/transitions`,{method:'POST',body:{action,expectedVersion:d.version,note:n}});setAsk(null);setNote('');message.success(action==='approve'?'Posted to quarantine; QA tasks created':'Receipt updated');qc.invalidateQueries();}catch(e){message.error(errorText(e));}finally{setBusy(false);}};
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
  return <Space direction="vertical" size="middle" className="receiving-workspace"><PageHeader title={<>{d.documentNo} <Tag>{label(d.status)}</Tag></>} sub={`${d.gate.vendor} · ${d.gate.poNo} · ${d.gate.vehicle}${d.gate.driverName||d.gate.driverPhone?` · Driver ${d.gate.driverName} ${d.gate.driverPhone}`.trimEnd():''} · DC ${d.gate.challanNo}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]} actions={<Space wrap><PrintButton to={`/print/grn/${id}`} label="GRN PDF"/>{d.permittedTransitions.map((a:string)=><Button key={a} loading={busy} type={['submit','approve'].includes(a)?'primary':'default'} danger={a==='reject'} onClick={()=>run(a)}>{a==='approve'?'Approve & post':label(a)}</Button>)}</Space>}/><DocChain type="goods_receipt" id={id}/>
  <GrnProcess d={d}/>
@@ -88,6 +89,9 @@ export function ReceiptDetail(){
  {d.permissions.edit&&<Space.Compact block><Input aria-label="Exception explanation" placeholder="Explain flagged exceptions" value={reason??d.exceptionReason} onChange={e=>setReason(e.target.value)}/><Button onClick={async()=>{try{await api(`/goods-receipts/${id}`,{method:'PATCH',body:{expectedVersion:d.version,exceptionReason:reason??d.exceptionReason}});qc.invalidateQueries();}catch(e){message.error(errorText(e));}}}>Save explanation</Button></Space.Compact>}
  {d.permittedTransitions.length>0&&<Input.TextArea aria-label="Decision note" value={note} onChange={e=>setNote(e.target.value)} placeholder="Decision note · required for return, rejection, cancellation and flagged approval" style={{marginTop:16}}/>}</Card>
  <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.goodsreceipt" editable={d.permissions.edit} quickButtons={[{label:'Bill / invoice',type:'invoice'},{label:'Challan / dispatch documents',type:'challan'},{label:'Test certificate',type:'test_certificate'},{label:'Material photo',type:'material_photo',accept:'image/*'},{label:'Vehicle photo',type:'vehicle_photo',accept:'image/*'},{label:'Kata parchi / weight slip',type:'weight_slip'}]} basePath={`${BASE}/${d.id}`} backLabel="Back to GRN" title="Material photos & documents · challan, dispatch details, invoice, test certificate"/>
+ <Modal open={!!ask} title={ask==='approve'?'Reason for approving this flagged GRN':`Reason to ${ask}`} okText={ask==='approve'?'Approve & post':label(ask||'')} confirmLoading={busy} okButtonProps={{disabled:!note.trim(),danger:ask==='reject'}} onCancel={()=>setAsk(null)} onOk={()=>ask&&run(ask,note)}>
+  {ask==='approve'&&d.flags.length>0&&<Alert type="warning" showIcon style={{marginBottom:12}} message={d.flags.map(label).join(' · ')} description="e.g. vendor sent 0.53 KG extra — accepted as per site weighment."/>}
+  <Input.TextArea autoFocus rows={3} maxLength={1000} value={note} onChange={e=>setNote(e.target.value)} placeholder="Write the reason"/></Modal>
  <Card className="card" title="Approval history"><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({children:`${t.stage}: ${t.status} · ${t.decidedBy||'pending'} · ${t.note||''}`})))}/></Card></Space>;
 }
 

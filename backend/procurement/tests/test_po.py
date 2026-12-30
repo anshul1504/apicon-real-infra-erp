@@ -185,3 +185,5 @@ def test_cancelled_po_reactivates_and_vendor_remark(seeded, client_for):
     ok = APIClient().post(f"/api/v1/public/po/{code}", {"name": "R. Agarwal", "remark": "Dispatch on 5 Jan, MTC with lot"}, format="json")
     assert ok.status_code == 200 and ok.data["remark"] == "Dispatch on 5 Jan, MTC with lot"
     assert buyer.get(f"/api/v1/purchase-orders/{po['id']}").data["vendorRemark"] == "Dispatch on 5 Jan, MTC with lot"
+    assert ok.data["acceptedName"] == "R. Agarwal"
+    assert buyer.get(f"/api/v1/purchase-orders/{po['id']}").data["acknowledgedName"] == "R. Agarwal"  # who accepted is shown

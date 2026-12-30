@@ -134,7 +134,7 @@ class VendorPaymentViewSet(Base):
     model = VendorPayment
     resource = 'vendor_payment'
 
-    def qs(self): return super().qs().select_related('vendor', 'bank_account', 'voucher', 'released_by')
+    def qs(self): return super().qs().select_related('vendor', 'bank_account', 'voucher', 'released_by', 'source_po')
 
     def out(self, p, full=False):
         d = {**self.common(p), 'party': p.party, 'vendorId': str(p.vendor_id), 'vendor': p.vendor.legal_name, 'bankAccount': acct_ref(p.bank_account),
@@ -149,6 +149,16 @@ class VendorPaymentViewSet(Base):
                 lines.append({'id': str(L.pk), 'billId': str(b.pk), 'documentNo': b.document_no, 'invoiceNo': b.invoice_no, 'project': L.project.code if L.project_id else '',
                               'amount': svc.s2(L.amount), 'netPayable': svc.s2(b.net_payable), 'retentionHeld': svc.s2(b.retention_amount), 'active': L.active, 'effective': L.effective,
                               'link': f'/procurement/bills/{b.pk}' if L.material_bill_id else f'/contracts/bills/{b.pk}'})
+            from core.models import AuditEvent
+            from files.models import FileObject
+            b = p.bank_account
+            quick = AuditEvent.objects.filter(object_type=p._meta.label_lower, object_id=str(p.pk), action='vendor_payment.recorded_paid').select_related('actor').first()
+            po = p.source_po
+            d.update({'bankLabel': (b.name if b.kind == 'cash' else ' · '.join(x for x in [b.bank_name or b.name, f'A/c ••{b.bank_account_last4}' if b.bank_account_last4 else ''] if x)) if b else '',
+                      'recordedPaid': {'by': svc.who(quick.actor), 'at': quick.at, 'reference': quick.reason} if quick else None,
+                      'sourcePo': {'id': str(po.pk), 'documentNo': po.document_no} if po else None,
+                      'proofs': [{'id': str(f.pk), 'filename': f.filename, 'contentType': f.content_type, 'docType': f.doc_type} for f in FileObject.objects.filter(
+                          owner_type=p._meta.label_lower, owner_id=p.pk, status='complete', is_removed=False).order_by('-created_at')[:10]]})
             d.update({'lines': lines, 'adjustments': p.adjustments, 'onAccountReason': p.on_account_reason, 'remarks': p.remarks,
                       'attempts': [{'reference': a.reference, 'releasedOn': a.released_on, 'outcome': a.outcome, 'reason': a.reason, 'releasedBy': svc.who(a.released_by),
                                     'decidedBy': svc.who(a.decided_by), 'at': a.at, 'decidedAt': a.decided_at} for a in p.attempts.select_related('released_by', 'decided_by')],

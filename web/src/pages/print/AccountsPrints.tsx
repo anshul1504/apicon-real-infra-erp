@@ -37,8 +37,8 @@ export function PaymentVoucherPrint() {
   const { id, q } = useDoc('pv-print', '/vendor-payments/:id'), d = q.data;
   if (!d) return <PrintState query={q} ready={false} />;
   return <PrintDoc back={{ to: `/accounts/vendor-payments/${id}`, label: d.documentNo }} docTitle={`${d.documentNo} payment voucher`} title="PAYMENT VOUCHER" entityId={d.entityId} watermark={mark(d.status)}
-    meta={[['Voucher no.', d.documentNo], ['Pay date', day(d.payDate)], ['Mode', d.mode], ['UTR / cheque', d.clearingRef || '—'], ['Status', label(d.status)]]}
-    parties={[{ label: `Paid to (${label(d.party)})`, name: d.vendor }, { label: 'Paid from', name: `${d.bankAccount?.code ?? ''} ${d.bankAccount?.name ?? ''}`.trim() || '—', lines: [d.clearedOn ? `Debited ${day(d.clearedOn)}` : 'Not yet debited'] },
+    meta={[['Voucher no.', d.documentNo], ['Pay date', day(d.payDate)], ['Mode', d.mode], ['UTR / cheque', d.recordedPaid?.reference === 'screenshot' ? 'Payment screenshot on record' : (d.clearingRef || '—')], ['Status', label(d.status)]]}
+    parties={[{ label: `Paid to (${label(d.party)})`, name: d.vendor }, { label: 'Paid from', name: d.bankLabel || d.bankAccount?.name || '—', lines: [d.clearedOn ? `Debited ${day(d.clearedOn)}` : 'Not yet debited'] },
       { label: 'Ledger voucher', name: d.voucher?.documentNo ?? 'Not yet posted', lines: [d.reconciledOn ? `Bank reconciled ${day(d.reconciledOn)}` : undefined] }]}
     tables={[{ title: 'Bills settled', empty: 'On-account payment only', cols: [{ title: '#', render: (_l, i) => i + 1 }, { title: 'Bill', render: l => <>{l.documentNo}<small>{l.invoiceNo}</small></> }, { title: 'Project', render: l => l.project ?? '—' },
       { title: 'Net payable', right: true, render: l => inr(l.netPayable) }, { title: 'Retention held', right: true, render: l => inr(l.retentionHeld) }, { title: 'Paid now', right: true, render: l => inr(l.amount) }], rows: d.lines ?? [] },

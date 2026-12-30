@@ -94,7 +94,7 @@ export default function MrForm() {
     if (d && !initialized.current) { initialized.current = true; if (id) baseVersion.current = d.version; form.setFieldsValue({ needBy: id ? dayjs(d.needBy) : dayjs().add(3, "day"), purpose: d.purpose, notes: d.notes, siteId: d.site?.id,
       lines: d.lines.map((l: any) => ({ itemId: l.item.id, uomId: l.uomId, grade: l.grade || undefined, spec: l.spec || "", usage: l.usage || undefined,
         dims: { l: l.length != null ? Number(l.length) : undefined, w: l.width != null ? Number(l.width) : undefined, t: l.thickness != null ? Number(l.thickness) : undefined },
-        wbsId: l.wbs?.code === "GEN" && !id ? undefined : l.wbs?.id, qty: Number(l.qty), remarks: l.remarks })) }); }
+        wbsId: l.wbs?.code === "GEN" ? undefined : l.wbs?.id, qty: Number(l.qty), remarks: l.remarks })) }); }
   }, [existing.data, copySrc.data]);
   useEffect(() => {
     const f = draft.data?.fields;

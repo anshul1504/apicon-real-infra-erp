@@ -29,7 +29,7 @@ export function MrPrint() {
   return <PrintDoc back={{ to: `/procurement/material-requests/${id}`, label: d.documentNo }} docTitle={`${d.documentNo} material request`} title="MATERIAL REQUEST" entityId={d.entityId} watermark={mark(d.status)}
     meta={[['MR no.', d.documentNo], ['Raised on', day(d.createdAt)], ['Need by', day(d.needBy)], ['Status', label(d.status)]]}
     parties={[{ label: 'Project', name: `${d.project?.code} · ${d.project?.name}` }, { label: 'Site / store', name: d.site?.name ?? '—', lines: [d.site?.code] }, { label: 'Purpose', name: d.purpose || '—' }]}
-    tables={[{ cols: [{ title: '#', render: l => l.lineNo }, { title: 'Item', render: l => <>{l.item?.name}<small>{l.item?.code}</small></> }, { title: 'WBS', render: l => l.wbs ? `${l.wbs.code} ${l.wbs.name}` : '—' }, { title: 'Unit', render: l => l.uom },
+    tables={[{ cols: [{ title: '#', render: l => l.lineNo }, { title: 'Item', render: l => <>{l.item?.name}<small>{l.item?.code}</small></> }, { title: 'WBS', render: l => l.wbs && l.wbs.code !== 'GEN' ? `${l.wbs.code} ${l.wbs.name}` : '—' }, { title: 'Unit', render: l => l.uom },
       { title: 'Requested', right: true, render: l => qty(l.qty) }, { title: 'Approved', right: true, render: l => qty(l.approvedQty) }, { title: 'Issued', right: true, render: l => qty(l.issuedQty) }, { title: 'To procure', right: true, render: l => qty(l.toProcure) }], rows: d.lines ?? [] }]}
     notes={[d.notes, ...(d.lines ?? []).filter((l: any) => l.remarks).map((l: any) => `Line ${l.lineNo}: ${l.remarks}`)].filter(Boolean).join(' · ') || undefined}
     signs={[{ role: 'Requested by (site)', name: d.createdBy }, { role: 'Approved by', name: signer(d) }, { role: 'Store / issued by', note: 'Signature' }]} />;

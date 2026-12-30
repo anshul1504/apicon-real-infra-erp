@@ -96,7 +96,7 @@ export default function MrDetail() {
           { title: "#", dataIndex: "lineNo", width: 40 },
           { title: "Item", render: (_, l: any) => <>{l.item.code} — {l.item.name}{l.item.approval === "pending" && <Tag color="gold" style={{ marginLeft: 6, cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); nav(`/procurement/items?tab=requests&id=${l.item.id}`); }}>New item · awaiting stores — review</Tag>}{l.item.approval === "rejected" && <Tag color="red" style={{ marginLeft: 6 }}>Item rejected — change it</Tag>}</> },
           { title: "Type", dataIndex: "usage", render: (v: string) => v === "consumable" ? "Consumable" : v === "non_consumable" ? "Non-consumable" : "" },
-          { title: "WBS", render: (_, l: any) => `${l.wbs.code} ${l.wbs.name}` },
+          ...(d.lines.some((l: any) => l.wbs && l.wbs.code !== "GEN") ? [{ title: "WBS", render: (_: any, l: any) => l.wbs && l.wbs.code !== "GEN" ? `${l.wbs.code} ${l.wbs.name}` : "—" }] : []),
           { title: "Requested", render: (_, l: any) => `${Number(l.qty)} ${l.uom}` },
           { title: "Size", width: 230, render: (_, l: any) => l.spec || ([l.length, l.width, l.thickness].some((x) => x != null) ? `${[l.length, l.width, l.thickness].map((x) => x != null ? Number(x) : "–").join(" × ")} mm` : "") },
           { title: "Grade", dataIndex: "grade" },

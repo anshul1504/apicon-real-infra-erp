@@ -80,7 +80,7 @@ def demand_row(ln):
     r = ln.request
     return {"mrLineId": str(ln.pk), "mrId": str(r.pk), "documentNo": r.document_no, "lineNo": ln.line_no,
             "item": {"id": str(ln.item_id), "code": ln.item.code, "name": ln.item.name}, "uom": ln.uom.code,
-            "wbs": f"{ln.wbs.code} {ln.wbs.name}", "site": r.site.name if r.site_id else "", "siteId": str(r.site_id or ""),
+            "wbs": "" if ln.wbs.code == "GEN" else f"{ln.wbs.code} {ln.wbs.name}", "site": r.site.name if r.site_id else "", "siteId": str(r.site_id or ""),
             "needBy": r.need_by.isoformat(), "approved": _q(ln.approved_qty), "indented": _q(ln.indented_qty),
             "toProcure": _q(ln.to_procure), "open": _q(ln.open_to_indent), "spec": svc.mr_spec(ln), "usage": ln.usage}
 
@@ -126,7 +126,7 @@ class IndentOut(serializers.ModelSerializer):
                         "remarks": ln.remarks, "spec": ln.spec,
                         "allocations": [{"mrLineId": str(a.mr_line_id), "mrId": str(a.mr_line.request_id),
                                          "documentNo": a.mr_line.request.document_no, "mrLineNo": a.mr_line.line_no,
-                                         "wbs": f"{a.mr_line.wbs.code} {a.mr_line.wbs.name}",
+                                         "wbs": "" if a.mr_line.wbs.code == "GEN" else f"{a.mr_line.wbs.code} {a.mr_line.wbs.name}",
                                          "site": a.mr_line.request.site.name if a.mr_line.request.site_id else "",
                                          "needBy": a.mr_line.request.need_by.isoformat(), "qty": _q(a.qty),
                                          "requestApproved": _q(a.mr_line.approved_qty),

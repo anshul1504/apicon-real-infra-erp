@@ -77,7 +77,7 @@ export default function IndentDetail() {
             <Table rowKey="mrLineId" size="small" pagination={false} dataSource={ln.allocations} className="alloc-table" columns={[
               { title: "Request", width: 190, render: (_, a: any) => <a style={{ whiteSpace: "nowrap" }} onClick={() => nav(`/procurement/material-requests/${a.mrId}`)}>{a.documentNo}</a> },
               { title: "Line", dataIndex: "mrLineNo", width: 60 },
-              { title: "WBS", dataIndex: "wbs" },
+              ...(ln.allocations?.some((a: any) => a.wbs) ? [{ title: "WBS", dataIndex: "wbs" }] : []),
               { title: "Site", dataIndex: "site" },
               { title: "Need by", dataIndex: "needBy", render: (v) => dayjs(v).format("DD MMM") },
               { title: "Allocated", dataIndex: "qty", align: "right", render: (v) => <b>{Number(v)}</b> },

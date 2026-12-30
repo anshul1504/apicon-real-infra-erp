@@ -98,7 +98,7 @@ export default function IndentForm() {
           } }}
           columns={[
             { title: "Item", render: (_, r) => <div className="vd-name"><b>{r.item.name}</b><small>{r.item.code}{r.spec ? ` · ${r.spec}` : ""}</small></div> },
-            { title: "Request", render: (_, r) => <div className="vd-name"><a onClick={() => nav(`/procurement/material-requests/${r.mrId}`)}>{r.documentNo}</a><small>line {r.lineNo} · {r.wbs}</small></div> },
+            { title: "Request", render: (_, r) => <div className="vd-name"><a onClick={() => nav(`/procurement/material-requests/${r.mrId}`)}>{r.documentNo}</a><small>line {r.lineNo}{r.wbs ? ` · ${r.wbs}` : ""}</small></div> },
             { title: "Site", dataIndex: "site", width: 150 },
             { title: "Need by", dataIndex: "needBy", width: 110, render: (v) => <span className={dayjs(v).isBefore(dayjs(), "day") ? "late" : ""}>{dayjs(v).format("DD MMM")}</span> },
             { title: "Approved", dataIndex: "approved", width: 100, align: "right", render: (v, r) => `${Number(v)} ${r.uom}` },

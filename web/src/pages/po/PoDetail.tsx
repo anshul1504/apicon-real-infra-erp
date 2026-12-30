@@ -15,6 +15,7 @@ import DocSteps from "../../components/DocSteps";
 import PoDocument, { inr, qn, inWords } from "./PoDocument";
 import SharePo from "./SharePo";
 import PayRequest from "./PayRequest";
+import PoAdvances from "./PoAdvances";
 import { poColor } from "./PoList";
 
 const STEPS = [{ key: "draft", label: "Draft" }, { key: "in_review", label: "Signatory approval" }, { key: "released", label: "Released" }, { key: "closed", label: "Delivered" }];
@@ -102,6 +103,7 @@ export default function PoDetail() {
       {d.status === "in_review" && d.inAmendment && <Alert type="info" showIcon message={`Amendment awaiting signature — becomes revision ${d.revision + 1}`} description={d.amendmentReason} />}
       {d.status === "returned" && <Alert type="warning" showIcon message="Returned by the signatory" description={h.data?.approvals?.at(-1)?.tasks?.find((t: any) => t.status === "returned")?.note} />}
       {(d.vendorDispatches ?? []).map((x: any) => <Alert key={x.id} type="info" showIcon message={`Vendor dispatched · ${x.vehicleNo} · ${dayjs(x.createdAt).format("DD MMM, h:mm A")}`} description={<>{[x.lines.map((l: any) => `${l.item} ${l.qty} ${l.uom}`).join(", "), (x.driverName || x.driverPhone) && `Driver ${x.driverName} ${x.driverPhone}`, x.challanNo && `Challan ${x.challanNo}`, x.invoiceNo && `Invoice ${x.invoiceNo}`, x.ewayBill && `E-way ${x.ewayBill}`, x.transporter && `${x.transporter}${x.lrNo ? ` LR ${x.lrNo}` : ""}`, x.eta && `Arriving ${dayjs(x.eta).format("DD MMM")}`, `By ${x.senderName}${x.senderPhone ? ` ${x.senderPhone}` : ""}`].filter(Boolean).join(" · ")}{x.files.length > 0 && <div className="muted">{x.files.length} file(s) in PO attachments</div>}{x.remarks && <div>{x.remarks}</div>}</>} />)}
+      <PoAdvances po={d} onDone={refresh} />
       {d.paymentRequestedAt && <Alert type="success" showIcon message={`Sent to accounts for vendor payment · ${dayjs(d.paymentRequestedAt).format("DD MMM YYYY, h:mm A")}${d.paymentRequestedBy ? ` · ${d.paymentRequestedBy}` : ""}`} description={<>{d.paymentNote && <div>{d.paymentNote}</div>}{d.payment && <div><b>Received {inr(d.payment.receivedValue, 2)}{d.paymentAdvancePaid ? ` − advance ${inr(d.payment.advance, 2)}` : ""} = balance payable {inr(d.payment.balance, 2)}</b></div>}{d.paymentAdvancePaid && d.paymentAdvanceRef && <div>Advance ref {d.paymentAdvanceRef}</div>}{d.paymentBank?.accountNo && <div>Bank: {[d.paymentBank.accountName, `A/c ${d.paymentBank.accountNo}`, d.paymentBank.ifsc, d.paymentBank.bankName].filter(Boolean).join(" · ")}</div>}<div style={{ marginTop: 8 }}><Button type="primary" size="small" onClick={() => nav(`/accounts/vendor-payments/new?vendor=${d.vendor.id}&amount=${d.payment?.balance ?? ""}&po=${encodeURIComponent(d.documentNo)}&poId=${d.id}`)}>Make payment</Button></div></>} />}
       {d.status === "closed" && <PayRequest po={d} open={pay} onClose={() => setPay(false)} />}
       {d.vendorRemark && d.acknowledgedAt && <Alert type="success" showIcon message={`Vendor accepted on ${dayjs(d.acknowledgedAt).format("DD MMM, h:mm A")}`} description={`Remark: ${d.vendorRemark}`} />}

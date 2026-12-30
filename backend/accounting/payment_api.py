@@ -99,6 +99,7 @@ class VendorPaymentIn(serializers.Serializer):
     onAccountReason = serializers.CharField(max_length=500, required=False, allow_blank=True)
     remarks = serializers.CharField(max_length=2000, required=False, allow_blank=True)
     poId = serializers.UUIDField(required=False, allow_null=True)
+    advanceId = serializers.UUIDField(required=False, allow_null=True)
     lines = PayLineIn(many=True, required=False)
     adjustments = AdjIn(many=True, required=False)
 
@@ -180,6 +181,7 @@ class VendorPaymentViewSet(Base):
         e = self.entity(d.pop('entityId', None), 'create_draft')
         d.pop('expectedVersion', None)
         po_id = d.pop('poId', None)
+        adv_id = d.pop('advanceId', None)
         rows, adj = self._split(d)
         p = pay.vp_create(request.user, self.authz, e, d, rows or [], adj or [])
         if po_id:  # payment raised from a PO sent for vendor payment
@@ -187,6 +189,8 @@ class VendorPaymentViewSet(Base):
             po = PurchaseOrder.objects.filter(pk=po_id, org=request.user.org, entity_id=p.entity_id, vendor_id=p.vendor_id).first()
             if po:
                 type(p).objects.filter(pk=p.pk).update(source_po=po)
+                if adv_id:  # advance requested on the PO: link this payment to it
+                    po.advances.filter(pk=adv_id, payment__isnull=True).update(payment=p)
         return Response(self.out(self._get(p.pk), True), status=201)
 
     def partial_update(self, request, pk=None):

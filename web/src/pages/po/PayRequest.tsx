@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, App, Button, Input, InputNumber, Modal, Segmented, Upload } from "antd";
 import { EyeOutlined, UploadOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,6 +19,7 @@ export default function PayRequest({ po, open, onClose }: { po: any; open: boole
   const { message } = App.useApp(); const qc = useQueryClient();
   const q = useQuery({ queryKey: ["po-pay-pack", po.id], queryFn: () => api<any>(`/purchase-orders/${po.id}/payment-pack`), enabled: open });
   const d = q.data;
+  useEffect(() => { if (d && Number(d.advancePaid) > 0) { setAdv("yes"); setAmt(Number(d.advancePaid)); } }, [d]); // advances paid through BridgeLink
   const [adv, setAdv] = useState<string>("no"); const [amt, setAmt] = useState<number | null>(null); const [ref, setRef] = useState("");
   const [bank, setBank] = useState<any>(null); const [note, setNote] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const [edit, setEdit] = useState(false);

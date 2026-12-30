@@ -111,9 +111,31 @@ def received_value(p):
     return out.quantize(Decimal("0.01"))
 
 
+LIVE_PAY = ("cancelled", "rejected", "void", "voided")
+
+
+def advances(p):
+    """Advance requests on the PO with the state of the payment made against each."""
+    out = []
+    for a in p.advances.all():
+        if a.cancelled:
+            continue
+        pay = a.payment if a.payment_id and a.payment.status not in LIVE_PAY else None
+        out.append({"id": str(a.pk), "amount": _q(a.amount), "note": a.note, "requestedAt": a.requested_at.isoformat(), "requestedBy": _who(a.requested_by),
+                    "requestedById": str(a.requested_by_id), "status": a.status, "decidedBy": _who(a.decided_by) if a.decided_by_id else None,
+                    "decidedAt": a.decided_at.isoformat() if a.decided_at else None, "decisionNote": a.decision_note,
+                    "state": a.status if a.status != "approved" else "pending" if not pay else "paid" if pay.posted_at else "in_progress",
+                    "payment": {"id": str(pay.pk), "documentNo": pay.document_no, "status": pay.status} if pay else None})
+    return out
+
+
+def advance_paid(p):
+    return sum((Decimal(a["amount"]) for a in advances(p) if a["status"] == "approved" and a["state"] == "paid"), Decimal("0"))
+
+
 def payment_calc(p):
     recv = received_value(p)
-    adv = p.payment_advance_amount or Decimal("0")
+    adv = p.payment_advance_amount if p.payment_advance_amount is not None else advance_paid(p)
     return {"poTotal": _q(p.total), "receivedValue": _q(recv), "advance": _q(adv), "balance": _q(max(recv - adv, Decimal("0")))}
 
 
@@ -125,7 +147,7 @@ def po_row(p, view=None, detail=True):
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
            "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
            "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark,
-           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "payment": payment_calc(p) if p.status == "closed" else None, "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank,
+           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "payment": payment_calc(p) if p.status == "closed" else None, "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank, "advances": advances(p) if detail else None,
            "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
     if not detail:
@@ -165,6 +187,8 @@ def po_row(p, view=None, detail=True):
         row["permissions"] = {"attach": p.status in ("draft", "returned", "released", "amending")
                               and view.authz.can(p.RESOURCE, "edit_draft", p).allowed,
                               "pay": view.authz.check("vendor_payment", "create_draft", entity_id=p.entity_id).allowed,
+                              "decideAdvance": view.authz.can(p.RESOURCE, "approve", p).allowed,
+                              "requestAdvance": p.status not in ("rejected", "cancelled", "closed") and (view.authz.can(p.RESOURCE, "submit", p).allowed or view.authz.can(p.RESOURCE, "approve", p).allowed),
                               "sendForPayment": p.status == "closed" and (view.authz.can(p.RESOURCE, "submit", p).allowed or view.authz.can(p.RESOURCE, "approve", p).allowed)}
     return row
 
@@ -271,6 +295,87 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         close_po(request.user, self._get(pk), d['expectedVersion'], d['short'], d.get('note',''), self.authz)
         return self._out(pk)
 
+    @action(detail=True, methods=['post'], url_path='request-advance')
+    def request_advance(self, request, pk=None):
+        """Released PO → accounts: pay an advance now (deducted from the final payment)."""
+        from django.db import transaction
+        from core.services import DomainError, audit, bump
+        from .handoff import _send, _users
+        from .models import PoAdvance
+        with transaction.atomic():
+            p = PurchaseOrder.objects.select_for_update().get(pk=self._get(pk).pk)
+            if not (self.authz.can(p.RESOURCE, "submit", p).allowed or self.authz.can(p.RESOURCE, "approve", p).allowed):
+                raise Forbidden("Not allowed")
+            if p.status in ("rejected", "cancelled", "closed"):
+                raise DomainError("Advance cannot be requested on this PO", status=409)
+            try:
+                amt = Decimal(str(request.data.get("amount") or "0")).quantize(Decimal("0.01"))
+            except Exception:
+                amt = Decimal("0")
+            if amt <= 0:
+                raise DomainError("Enter the advance amount", field_errors={"amount": ["required"]})
+            taken = sum((Decimal(a["amount"]) for a in advances(p) if a["status"] != "rejected"), Decimal("0"))
+            if taken + amt > p.total:
+                raise DomainError(f"Advances would exceed the PO value ₹{p.total:,.2f} (already ₹{taken:,.2f})", field_errors={"amount": ["too high"]})
+            a = PoAdvance.objects.create(po=p, amount=amt, note=str(request.data.get("note", "") or "")[:500].strip(), requested_by=request.user)
+            bump(p, request.user)
+            audit("purchase_order.advance_requested", p, actor=request.user, data={"amount": str(amt), "note": a.note})
+        try:
+            from .handoff import APPROVER_ROLES
+        except Exception:
+            APPROVER_ROLES = ["PROCUREMENT_APPROVER"]
+        try:
+            users = set(_users(list(APPROVER_ROLES) + ["MANAGEMENT_VIEWER", "SUPER_ADMIN"], "purchase_order", p)) - {request.user}
+            who = request.user.get_full_name() or request.user.username
+            _send(users, f"poadvreq:{a.pk}", f"Approve advance · {p.document_no or 'PO draft'}",
+                  f"{p.vendor.legal_name} · advance ₹{amt:,.0f} of PO ₹{p.total:,.0f} · asked by {who}" + (f" — {a.note[:200]}" if a.note else ""),
+                  f"/procurement/purchase-orders/{p.pk}", "approval")
+        except Exception:
+            pass
+        return self._out(pk)
+
+    @action(detail=True, methods=['post'], url_path='advance-decision')
+    def advance_decision(self, request, pk=None):
+        """PO approver / management approves or rejects an advance request (maker-checker: not the requester)."""
+        from django.db import transaction
+        from django.utils import timezone
+        from core.services import DomainError, audit, bump
+        from .handoff import _send, _users
+        from .models import PoAdvance
+        dec = request.data.get("decision")
+        if dec not in ("approve", "reject"):
+            raise DomainError("decision must be approve or reject", field_errors={"decision": ["invalid"]})
+        with transaction.atomic():
+            p = PurchaseOrder.objects.select_for_update().get(pk=self._get(pk).pk)
+            if not self.authz.can(p.RESOURCE, "approve", p).allowed:
+                raise Forbidden("Only the PO approver / management can decide advances")
+            a = PoAdvance.objects.select_for_update().filter(po=p, pk=request.data.get("advanceId"), cancelled=False).first()
+            if not a:
+                raise DomainError("Advance request not found", status=404)
+            if a.status != "requested":
+                raise DomainError("Already decided", status=409)
+            if a.requested_by_id == request.user.pk:
+                raise DomainError("You asked for this advance — another approver must decide (maker-checker)", status=409)
+            note = str(request.data.get("note", "") or "")[:500].strip()
+            if dec == "reject" and not note:
+                raise DomainError("Give a reason", field_errors={"note": ["required"]})
+            a.status, a.decided_by, a.decided_at, a.decision_note = ("approved" if dec == "approve" else "rejected"), request.user, timezone.now(), note
+            a.save(update_fields=["status", "decided_by", "decided_at", "decision_note"])
+            bump(p, request.user)
+            audit(f"purchase_order.advance_{a.status}", p, actor=request.user, reason=note, data={"amount": str(a.amount)})
+        try:
+            who = request.user.get_full_name() or request.user.username
+            if a.status == "approved":
+                users = set(_users(["AP_AR_MAKER", "FINANCE_CHECKER", "ACCOUNTANT", "MANAGEMENT_VIEWER", "SUPER_ADMIN"], "purchase_order", p)) - {request.user}
+                _send(users, f"poadv:{a.pk}", f"Advance payment due · {p.document_no or 'PO'}",
+                      f"{p.vendor.legal_name} · advance ₹{a.amount:,.0f} approved by {who}" + (" · pay after PO release" if p.status in ("draft", "in_review", "returned") else ""),
+                      "/accounts/payments-due", "alert")
+            _send({a.requested_by}, f"poadvdec:{a.pk}", f"Advance {a.status} · {p.document_no or 'PO'}", f"₹{a.amount:,.0f} {a.status} by {who}" + (f" — {note}" if note else ""),
+                  f"/procurement/purchase-orders/{p.pk}", "alert")
+        except Exception:
+            pass
+        return self._out(pk)
+
     @action(detail=True, methods=['post'], url_path='send-for-payment')
     def send_for_payment(self, request, pk=None):
         """Closed PO → accounts: everything received, now pay the vendor (client 2026-12-29)."""
@@ -331,19 +436,31 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
     @action(detail=False, methods=["get"], url_path="payments-due")
     def payments_due(self, request):
         """Accounts → Payments due: closed POs sent for vendor payment, with the linked payment's status."""
-        qs = self.scope_filter(base_qs()).filter(payment_requested_at__isnull=False).select_related("vendor", "project", "payment_requested_by").prefetch_related("lines", "vendor_payments")
+        from django.db.models import Q
+        qs = self.scope_filter(base_qs()).filter(Q(payment_requested_at__isnull=False) | Q(advances__isnull=False)).distinct().select_related("vendor", "project", "payment_requested_by").prefetch_related("lines", "vendor_payments", "advances__payment", "advances__requested_by")
         if request.query_params.get("project"):
             qs = qs.filter(project_id=request.query_params["project"])
         items = []
-        for p in qs.order_by("-payment_requested_at")[:300]:
-            pays = [x for x in p.vendor_payments.all() if x.status not in ("cancelled", "rejected", "void", "voided")]
+        for p in qs.order_by("-updated_at")[:300]:
+            for a in advances(p):
+                if a["status"] != "approved" or p.status in ("draft", "in_review", "returned", "rejected", "cancelled"):
+                    continue
+                items.append({"id": f"adv:{a['id']}", "kind": "advance", "advanceId": a["id"], "poId": str(p.pk), "documentNo": p.document_no,
+                              "vendor": {"id": str(p.vendor_id), "name": p.vendor.legal_name}, "project": p.project.code, "sentAt": a["requestedAt"],
+                              "sentBy": a["requestedBy"], "note": a["note"], "advancePaid": None, "bank": {}, "amount": a["amount"],
+                              "calc": {"poTotal": _q(p.total), "receivedValue": "0", "advance": "0", "balance": a["amount"]}, "state": a["state"], "payment": a["payment"]})
+            if not p.payment_requested_at:
+                continue
+            adv_pays = {a.payment_id for a in p.advances.all() if a.payment_id}
+            pays = [x for x in p.vendor_payments.all() if x.status not in LIVE_PAY and x.pk not in adv_pays]
             last = max(pays, key=lambda x: x.created_at) if pays else None
             state = "pending" if not last else "paid" if last.posted_at else "in_progress"
-            items.append({"id": str(p.pk), "documentNo": p.document_no, "vendor": {"id": str(p.vendor_id), "name": p.vendor.legal_name}, "project": p.project.code,
+            items.append({"id": str(p.pk), "kind": "final", "poId": str(p.pk), "documentNo": p.document_no, "vendor": {"id": str(p.vendor_id), "name": p.vendor.legal_name}, "project": p.project.code,
                           "sentAt": p.payment_requested_at.isoformat(), "sentBy": _who(p.payment_requested_by) if p.payment_requested_by_id else "",
                           "note": p.payment_note, "advancePaid": p.payment_advance_paid, "bank": p.payment_bank, "calc": payment_calc(p), "state": state,
                           "payment": {"id": str(last.pk), "documentNo": last.document_no, "status": last.status} if last else None})
         can = self.authz.check("vendor_payment", "create_draft", entity_id=qs.first().entity_id).allowed if qs.exists() else False
+        items.sort(key=lambda x: x["sentAt"], reverse=True)
         return Response({"items": items, "canPay": can})
 
     @action(detail=True, methods=["get"], url_path="payment-pack")
@@ -359,7 +476,7 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
         fs = FileObject.objects.filter(owner_id__in=[k for k, _ in grns + gates] + [p.pk], status="complete", is_removed=False, is_current=True).order_by("-created_at")
         out = lambda f: {"id": str(f.pk), "filename": f.filename, "contentType": f.content_type, "docType": f.doc_type, "on": where.get(str(f.owner_id), ""), "createdAt": f.created_at.isoformat()}
         v = p.vendor
-        return Response({"calc": payment_calc(p), "bills": [out(f) for f in fs if f.doc_type == "invoice"], "bankProof": [out(f) for f in fs if f.doc_type == "bank_proof"],
+        return Response({"advancePaid": _q(advance_paid(p)), "calc": payment_calc(p), "bills": [out(f) for f in fs if f.doc_type == "invoice"], "bankProof": [out(f) for f in fs if f.doc_type == "bank_proof"],
                          "grns": [n for _, n in grns], "entityId": str(p.entity_id),
                          "vendorBank": {k: x for k, x in {"accountName": v.bank_account_name, "accountNo": v.bank_account_no, "ifsc": v.bank_ifsc, "bankName": v.bank_name}.items() if x}})
 

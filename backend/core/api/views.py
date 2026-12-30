@@ -49,8 +49,26 @@ def _award_title(doc):
 @api_view(["GET"])
 def my_approvals(request):
     items = [approval_item(task, doc) for task, doc in engine.inbox(request.user)]
-    items += item_request_approvals(request.user) + mr_waiting_lines(request.user)
+    items += item_request_approvals(request.user) + mr_waiting_lines(request.user) + po_advance_approvals(request.user)
     return Response({"items": items, "nextCursor": None})
+
+
+def po_advance_approvals(user):
+    """Advance requests on POs waiting for the PO approver / management (maker-checker)."""
+    from iam.authz import Authz
+    from procurement.models import PoAdvance
+    a, out = Authz(user), []
+    qs = (PoAdvance.objects.filter(po__org=user.org, status="requested", cancelled=False).exclude(requested_by=user)
+          .select_related("po__project", "po__vendor", "requested_by").order_by("requested_at")[:200])
+    for x in qs:
+        po = x.po
+        if not a.can(po.RESOURCE, "approve", po).allowed: continue
+        out.append({"taskId": f"poadv:{x.pk}", "stage": "Advance approval", "dueAt": None, "resource": "purchase_order", "recordId": str(po.pk),
+                    "documentNo": po.document_no or "PO draft", "link": f"/procurement/purchase-orders/{po.pk}", "title": f"Advance ₹{x.amount:,.0f} · {po.vendor.legal_name}" + (f" — {x.note[:120]}" if x.note else ""),
+                    "status": po.status, "version": po.version, "projectId": str(po.project_id), "projectIds": [str(po.project_id)],
+                    "submittedBy": x.requested_by.get_full_name() or x.requested_by.username, "submittedAt": x.requested_at,
+                    "register": "PO Advance", "amount": str(x.amount), "decideApi": None, "noteRequired": [], "stageRoles": [], "project": po.project.code})
+    return out
 
 
 def mr_waiting_lines(user):

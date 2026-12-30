@@ -1289,6 +1289,25 @@ class ThirdPartyInspection(Envelope):
     sent_at = models.DateTimeField(null=True, blank=True)
 
 
+class PoAdvance(models.Model):
+    """Advance payment requested against a released PO (before / during supply); paid by accounts, deducted at final payment."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    po = models.ForeignKey("PurchaseOrder", on_delete=models.CASCADE, related_name="advances")
+    amount = models.DecimalField(max_digits=18, decimal_places=2)
+    note = models.CharField(max_length=500, blank=True)
+    requested_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, related_name="+")
+    requested_at = models.DateTimeField(auto_now_add=True)
+    payment = models.ForeignKey("accounting.VendorPayment", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    cancelled = models.BooleanField(default=False)
+    status = models.CharField(max_length=12, default="requested")  # requested → approved | rejected
+    decided_by = models.ForeignKey("iam.User", on_delete=models.PROTECT, null=True, blank=True, related_name="+")
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decision_note = models.CharField(max_length=500, blank=True)
+
+    class Meta:
+        ordering = ["requested_at"]
+
+
 class VendorDispatch(models.Model):
     """Vendor tells us the material is on the way, from the emailed PO link (no login): vehicle, driver, challan,
     quantities and photos. Store sees it on the GRN page and the GRN form pre-fills from it (client 2026-12-29)."""

@@ -3074,3 +3074,7 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .pay-bank > div { flex: 1; display: flex; flex-direction: column; }
 .pay-bank span { font-size: 13px; color: #4D5765; }
 .pay-bank small { font-size: 11.5px; color: #367A3F; }
+.adv-list { display: flex; flex-direction: column; gap: 8px; }
+.adv-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.adv-row .amt { min-width: 110px; }
+.adv-row .vd-name { flex: 1; min-width: 200px; }

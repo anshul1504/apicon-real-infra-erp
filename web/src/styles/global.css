@@ -3070,3 +3070,7 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .nc-wrap:hover .nc-x, .nc-x:focus-visible { opacity: 1; }
 .nc-x:hover { background: #F3F4F6; color: #DC3545; }
 @media (hover: none) { .nc-x { opacity: 1; } }
+.pay-bank { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid #E9EDF5; border-radius: 8px; background: #F7F8FB; margin-top: 8px; }
+.pay-bank > div { flex: 1; display: flex; flex-direction: column; }
+.pay-bank span { font-size: 13px; color: #4D5765; }
+.pay-bank small { font-size: 11.5px; color: #367A3F; }

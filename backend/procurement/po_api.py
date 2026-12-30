@@ -312,6 +312,9 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
                 if acct and not re.match(r"^\d{6,20}$", acct):
                     raise DomainError("Account number should be 6–20 digits", field_errors={"accountNo": ["invalid"]})
                 p.payment_bank = {k: v for k, v in {"accountName": str(b.get("accountName", "") or "")[:120].strip(), "accountNo": acct, "ifsc": ifsc, "bankName": str(b.get("bankName", "") or "")[:120].strip()}.items() if v}
+            if not p.payment_bank:  # nothing typed: carry the vendor master bank so accounts sees where to pay
+                v = p.vendor
+                p.payment_bank = {k: x for k, x in {"accountName": v.bank_account_name, "accountNo": v.bank_account_no, "ifsc": v.bank_ifsc, "bankName": v.bank_name}.items() if x}
             p.save(update_fields=["payment_requested_at", "payment_requested_by", "payment_note", "payment_advance_paid", "payment_advance_amount", "payment_advance_ref", "payment_bank"]); bump(p, request.user)
             audit("purchase_order.sent_for_payment", p, actor=request.user, data={"note": p.payment_note, "advance": str(p.payment_advance_amount or ""), "bankGiven": bool(p.payment_bank)})
         try:

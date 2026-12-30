@@ -21,7 +21,9 @@ export default function PayRequest({ po, open, onClose }: { po: any; open: boole
   const d = q.data;
   const [adv, setAdv] = useState<string>("no"); const [amt, setAmt] = useState<number | null>(null); const [ref, setRef] = useState("");
   const [bank, setBank] = useState<any>(null); const [note, setNote] = useState(""); const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
-  const b = bank ?? d?.vendorBank ?? {};
+  const [edit, setEdit] = useState(false);
+  const m = d?.vendorBank ?? {}, hasMaster = Object.keys(m).length > 0;
+  const b = bank ?? m;
   const setB = (k: string, v: string) => setBank({ ...b, [k]: v });
   const up = async (f: File, type: string) => { try { await uploadTo(po, f, type); message.success(`${f.name} attached`); q.refetch(); } catch (e) { message.error(errorText(e)); } return false; };
   const view = (f: any) => openFile(api, f).catch((e) => message.error(errorText(e)));
@@ -44,16 +46,19 @@ export default function PayRequest({ po, open, onClose }: { po: any; open: boole
         <Segmented value={adv} onChange={(v) => setAdv(String(v))} options={[{ label: "No", value: "no" }, { label: "Yes", value: "yes" }]} />
         {adv === "yes" && <div className="pay-grid"><InputNumber prefix="₹" min={0} placeholder="Advance amount" value={amt} onChange={setAmt} style={{ width: "100%" }} /><Input placeholder="UTR / voucher ref" value={ref} onChange={(e) => setRef(e.target.value)} maxLength={200} /></div>}
       </section>
-      <section><h4>Vendor bank details <span className="muted">(optional)</span></h4>
+      <section><h4>Vendor bank details {!hasMaster && <span className="muted">(not in vendor master — add here)</span>}</h4>
         {d?.bankProof.length ? files(d.bankProof) : null}
         <Upload accept="image/*,application/pdf" showUploadList={false} beforeUpload={(f) => up(f, "bank_proof")}><Button size="small" icon={<UploadOutlined />}>Cancelled cheque / passbook</Button></Upload>
-        <div className="pay-grid">
+        {hasMaster && !edit ? <div className="pay-bank">
+          <div><b>{m.accountName || "—"}</b><span>A/c {m.accountNo || "—"} · {m.ifsc || "—"}{m.bankName ? ` · ${m.bankName}` : ""}</span><small>From vendor master</small></div>
+          <Button size="small" onClick={() => { setEdit(true); setBank({ ...m }); }}>Change</Button>
+        </div> : <><div className="pay-grid">
           <Input placeholder="Account holder name" value={b.accountName} onChange={(e) => setB("accountName", e.target.value)} maxLength={120} />
           <Input placeholder="Account number" inputMode="numeric" value={b.accountNo} onChange={(e) => setB("accountNo", e.target.value.replace(/\D/g, "").slice(0, 20))} />
           <Input placeholder="IFSC" value={b.ifsc} onChange={(e) => setB("ifsc", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 11))} />
           <Input placeholder="Bank name" value={b.bankName} onChange={(e) => setB("bankName", e.target.value)} maxLength={120} />
         </div>
-        {d?.vendorBank && Object.keys(d.vendorBank).length > 0 && !bank && <div className="muted" style={{ fontSize: 12 }}>Filled from vendor master</div>}
+        {hasMaster && <div className="muted" style={{ fontSize: 12 }}>Changed for this payment only — vendor master stays as is. <a onClick={() => { setEdit(false); setBank(null); }}>Use master details</a></div>}</>}
       </section>
       {d?.calc && (() => { const recv = Number(d.calc.receivedValue); const a = adv === "yes" ? Number(amt || 0) : 0; const bal = recv - a; return <section className="pay-calc">
         <div><span>PO value</span><b>{inr(d.calc.poTotal, 2)}</b></div>

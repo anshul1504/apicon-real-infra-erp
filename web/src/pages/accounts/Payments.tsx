@@ -8,6 +8,7 @@ import {BankOutlined,CheckOutlined,DownloadOutlined,EditOutlined,LinkOutlined,Mi
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {api,errorText,newKey} from '../../lib/api';
+import {openFile} from '../../lib/documents';
 import {useCtx} from '../../lib/context';
 import {PrintButton} from '../../components/PrintDoc';
 import PageHeader from '../../components/PageHeader';
@@ -102,6 +103,10 @@ export function VendorPaymentForm(){
  const r=useQuery({queryKey:['vendor-payment',id],queryFn:()=>api(`/vendor-payments/${id}`),enabled:!!id}),d=r.data;
  const party=Form.useWatch('party',form)??'supplier',vendorId=Form.useWatch('vendorId',form),lines=Form.useWatch('lines',form),adj=Form.useWatch('adjustments',form),onAcc=Form.useWatch('onAccount',form);
  const ent=d?.entityId??entity;
+ const poId=!id?sp.get('poId'):null;
+ const poq=useQuery({queryKey:['po-paybank',poId],queryFn:()=>api<any>(`/purchase-orders/${poId}`),enabled:!!poId});
+ const pk=useQuery({queryKey:['po-paypack',poId],queryFn:()=>api<any>(`/purchase-orders/${poId}/payment-pack`),enabled:!!poId});
+ const pb=(poq.data?.paymentBank&&Object.keys(poq.data.paymentBank).length?poq.data.paymentBank:pk.data?.vendorBank)??null;
  const ch=useQuery({queryKey:['vp-choices',ent,party],queryFn:()=>api(`/vendor-payments/choices?${qsOf({entity:ent,party})}`),enabled:!!ent});
  const oi=useQuery({queryKey:['vp-open',ent,party,vendorId,id],queryFn:()=>api(`/vendor-payments/open-items?${qsOf({entity:ent,party,vendor:vendorId,payment:id})}`),enabled:!!ent&&!!vendorId});
  useEffect(()=>{if(d)form.setFieldsValue({party:d.party,vendorId:d.vendorId,bankAccountId:d.bankAccountId,payDate:dayjs(d.payDate),mode:d.mode,onAccount:Number(d.onAccount)||undefined,onAccountReason:d.onAccountReason,remarks:d.remarks,
@@ -114,6 +119,9 @@ export function VendorPaymentForm(){
   const x=await api(id?`/vendor-payments/${id}`:'/vendor-payments',{method:id?'PATCH':'POST',body:id?{...body,expectedVersion:d.version}:{...body,entityId:ent},idempotencyKey:id?undefined:key});nav(`/accounts/vendor-payments/${x.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  if(id&&!d)return <Loading r={r} what="payment"/>;
  return <Shell title={id?`Edit ${d.documentNo}`:'New vendor payment'} crumb="Vendor Payment" sub="Only approved bills with an open payable are offered. Amounts above a bill's available payable are refused — put a genuine advance in On-account with the reason (it needs an extra approval).">
+  {poId&&(pb&&Object.keys(pb).length?<Alert type="info" showIcon style={{marginBottom:12}} message={<span><b>Pay to:</b> {pb.accountName||'—'} · A/c {pb.accountNo||'—'} · IFSC {pb.ifsc||'—'}{pb.bankName?` · ${pb.bankName}`:''}</span>}
+    description={<span>{poq.data?.paymentBank&&Object.keys(poq.data.paymentBank).length?'As sent with the PO payment request':'From vendor master'}{(pk.data?.bankProof??[]).length?<> · {(pk.data.bankProof as any[]).map((f:any)=><a key={f.id} style={{marginLeft:6}} onClick={()=>openFile(api,f)}>{f.filename||'Cheque / passbook'}</a>)}</>:null}</span>}/>
+   :(poq.data||pk.data)&&<Alert type="warning" showIcon style={{marginBottom:12}} message="No bank details on the vendor or the payment request — get them before paying"/>)}
   {ch.data&&!ch.data.booksReady&&<Alert type="warning" showIcon message="Books are not set up for this company"/>}{error&&<Alert type="error" showIcon message={error}/>}
   <Card className="card"><Form form={form} layout="vertical" onFinish={save} initialValues={{party:'supplier',payDate:dayjs(),mode:'RTGS',...(!id&&sp.get('vendor')?{vendorId:sp.get('vendor'),onAccount:Number(sp.get('amount'))||undefined,onAccountReason:sp.get('po')?`Balance payable against ${sp.get('po')} (PO closed, material received)`:undefined,remarks:sp.get('po')?`PO ${sp.get('po')}`:undefined}:{})}}>
    <div className="wo-form-grid"><Form.Item name="party" label="Pay to" rules={[{required:true}]}><Select disabled={!!id} onChange={()=>form.setFieldsValue({vendorId:undefined,lines:[]})} options={[{value:'supplier',label:'Supplier (material bills)'},{value:'contractor',label:'Contractor (RA bills)'}]}/></Form.Item>

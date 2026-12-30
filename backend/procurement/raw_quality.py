@@ -54,10 +54,10 @@ def validate(obj):
     if obj.sampled_qty>balance(obj.lot,condition):
         raise DomainError('Sample exceeds unresolved stock balance',code='INSUFFICIENT_STOCK',status=409)
     category=obj.lot.item.category.code if obj.lot.item.category else ''
-    if category in ('STL','CEM'):
-        if not evidence(obj).exists():
-            raise DomainError('Attach the steel / cement test certificate',code='CERTIFICATE_REQUIRED')
-        if category=='STL' and not obj.lot.heat.strip():raise DomainError('Steel heat number required',code='HEAT_REQUIRED')
+    # Client: the certificate rule follows the MTC answer (submit checks the file when MTC is received); with no MTC the
+    # QC is not blocked. Steel heat number is needed when the MTC came (it is printed on it).
+    if category=='STL' and obj.mtc_status=='received' and not obj.lot.heat.strip():
+        raise DomainError('Steel heat number required (from the MTC)',code='HEAT_REQUIRED',field_errors={'heat':['required']})
 
 
 @transaction.atomic

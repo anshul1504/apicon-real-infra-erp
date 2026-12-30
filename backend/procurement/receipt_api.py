@@ -92,6 +92,7 @@ def receipt_row(r, authz):
     if svc.can_redo(authz,r): acts += ['redo']
     if r.status in ('draft','returned','in_review','rejected') and authz.roles() & {'SUPER_ADMIN','MANAGEMENT_VIEWER'}: acts += ['delete']
     return {'id':str(r.pk), 'documentNo':r.document_no, 'status':r.status, 'version':r.version, 'entityId':str(r.entity_id),
+            'createdAt':r.created_at.isoformat(), 'createdBy':_who(r.created_by),
             'gate':gate_row(r.gate,authz), 'partialReason':r.partial_reason, 'exceptionReason':r.exception_reason,
             'flags':svc.flags(r) if r.status!='posted' else r.flags, 'tolerancePct':q(r.tolerance_pct),
             'permissions':{'edit':r.status in ('draft','returned') and authz.can(r.RESOURCE,'edit_draft',r).allowed},

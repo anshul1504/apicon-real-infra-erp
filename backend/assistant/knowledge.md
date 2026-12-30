@@ -122,6 +122,8 @@ Path: Procurement & Stores → [Material Requests](/procurement/material-request
 4. Save draft → open it → Submit. The request number (e.g. MR/APC/2026-27/00001) is given on save.
 Who can raise: Site engineers (and roles with material_request create rights) on their assigned projects.
 
+- **Editing after submit:** the approver the request is with, and purchase (buyer / procurement approver), see **Edit** on a request in review and can change everything — items, qty, size, consumable / non-consumable, need-by, site, notes. It stays in review and the requester is notified. Purchase can also edit an **approved** request until an RFQ / PO or stock reservation/issue has used it; saving rebuilds its auto indent from the new lines.
+
 ## Material Request statuses and approval
 Draft → In review → Approved; or Returned (sent back for correction, edit and resubmit) or Rejected;
 a draft or returned request can be Cancelled. Approval goes to the Project Manager of that project.

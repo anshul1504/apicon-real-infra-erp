@@ -236,6 +236,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~HR-10a Attendance punch location: In / Out location pe click → Google Maps pe exact jagah~~ ✅
 - ~~LB-04a Labour attendance GPS: QR scan + roster save pe location, site se doori, click → Google Maps~~ ✅
 - ~~PR-01a Site location set karna aasaan: "Use my current location" button ya Google Maps link paste; Sites list me map link~~ ✅
+- ~~PR-01c MR edit: MR jiske paas approval ke liye aayi (approver) aur purchase wale poori MR edit kar sakte hain — item, qty, size, consumable/non-consumable, need-by, site, notes; approved MR purchase edit kar sakta hai jab tak RFQ/PO/stock issue start nahi hua (indent apne aap naya banta hai)~~ ✅
 - ~~AC-06b Compliance & payment calendar: GST / TDS / PF / ESI / PT / 26Q / 24Q / 16A / advance tax / annual filings + vendor bill payments (MSME 45 din), Mark done with ARN / challan, Accounts ko reminder~~ ✅
 - ~~PR-15a Har record pe supporting documents: ek saath kai files, Excel / Word / PPT / AutoCAD / video / CSV bhi, 30 document types~~ ✅
 - ~~HR-08a Salary TDS automatic: new / old regime, investment declaration, HRA, previous employer, monthly TDS payroll me khud, regime comparison~~ ✅

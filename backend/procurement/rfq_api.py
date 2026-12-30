@@ -57,6 +57,7 @@ class ActionIn(serializers.Serializer):
     note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
     bidDeadline = serializers.DateTimeField(required=False)
     vendorIds = serializers.PrimaryKeyRelatedField(queryset=Vendor.objects.all(), many=True, required=False)
+    lineIds = serializers.ListField(child=serializers.UUIDField(), required=False)  # invite: items the new vendor(s) quote; empty = all
 
 
 DETAIL_KEYS = ("make", "model", "phase", "capacity", "warranty")
@@ -199,7 +200,7 @@ class RfqOut(serializers.ModelSerializer):
                             "eligible": i.vendor.award_eligible},
                  "status": i.status, "declineReason": i.decline_reason, "revisions": len(quotes.get(i.vendor_id, [])),
                  "link": {"sentAt": i.link_sent_at, "sentTo": i.link_sent_to, "openedAt": i.link_opened_at},
-                 "items": [f"{l.item.name}" for l in i.lines.all()]}  # empty = all items
+                 "items": [f"{l.item.name}" for l in i.lines.all()], "lineIds": [str(l.pk) for l in i.lines.all()]}  # empty = all items
                 for i in o.invites.all()]
 
     def get_bids(self, o):
@@ -289,7 +290,7 @@ class RfqViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericView
         if not self.authz.can(r.RESOURCE, need, r).allowed and not (d["action"] == "close" and self.authz.can(r.RESOURCE, "open", r).allowed):
             raise Forbidden("You are not allowed to do this")
         r = svc.act(request.user, r, d["action"], d["expectedVersion"], note=d.get("note", ""),
-                    bid_deadline=d.get("bidDeadline"), vendors=d.get("vendorIds"), authz=self.authz)
+                    bid_deadline=d.get("bidDeadline"), vendors=d.get("vendorIds"), authz=self.authz, line_ids=d.get("lineIds"))
         return self._out(r)
 
     @extend_schema(request=BuyerQuoteIn, responses=RfqOut)

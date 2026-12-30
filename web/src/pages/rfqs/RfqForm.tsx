@@ -65,11 +65,12 @@ export default function RfqForm() {
   const lineOf = (id: string) => allSrc.find((l) => l.indentLineId === id);
   const save = async (v: any, send = false) => {
     const plan = assigned ? assign : null;
-    const lineIds = plan ? Array.from(new Set(Object.values(plan).flat())) : picked;
+    // every item of the request stays on the RFQ (items no vendor got yet can be sent to another vendor while bidding is open)
+    const lineIds = plan ? Array.from(new Set([...Object.values(plan).flat(), ...picked, ...(fromIndent ? lines.map((l) => l.indentLineId) : [])])) : picked;
     const vids = plan ? Object.keys(plan) : vendors;
     if (!lineIds.length) return setErr("Select at least one item");
     if (!vids.length) return setErr("Select at least one vendor");
-    if (plan && (picked.length || vendors.length)) return setErr("You have items / vendors selected but not assigned — press Assign or clear them");
+    if (plan && vendors.length) return setErr("You have vendors selected but not assigned — press Assign or clear them");
     setBusy(true); setErr("");
     try {
       const r = await api<any>(`/projects/${project!.id}/rfqs`, { method: "POST", idempotencyKey: key.current, body: {

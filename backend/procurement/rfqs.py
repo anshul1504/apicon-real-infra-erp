@@ -91,11 +91,10 @@ def create(user, *, project, title, bid_deadline, lines, vendors, delivery_terms
     for v in vendors:
         inv = RfqInvite.objects.create(rfq=rfq, vendor=v)
         own = [by_indent[x] for x in vendor_lines.get(str(v.pk), []) if x in by_indent]
+        if vendor_lines and not own:
+            raise DomainError("Assign items to every vendor", field_errors={"vendorLines": ["empty"]})
         if own and len(own) < len(by_indent):
             inv.lines.set(own)
-    covered = {x for ids in vendor_lines.values() for x in ids} if vendor_lines else set(by_indent)
-    if vendor_lines and set(by_indent) - covered:
-        raise DomainError("Every selected item needs at least one vendor", field_errors={"vendorLines": ["uncovered"]})
     audit("rfq.create", rfq, actor=user)
     return rfq
 
@@ -150,7 +149,7 @@ def tell_all_responded(r):
 
 
 @transaction.atomic
-def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vendors=None, authz=None):
+def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vendors=None, authz=None, line_ids=None):
     r = Rfq.objects.select_for_update().get(pk=rfq.pk)
     check_version(r, expected_version)
     note = (note or "").strip()
@@ -185,7 +184,17 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
         if r.status not in (S.DRAFT, S.PUBLISHED) or now >= r.bid_deadline:
             raise DomainError("Vendors can be added only before the deadline", code="INVALID_TRANSITION", status=409)
         _vendors(r.org_id, vendors or [])
-        new = [inv.pk for inv, made in (RfqInvite.objects.get_or_create(rfq=r, vendor=v) for v in vendors or []) if made]
+        all_lines = list(r.lines.all())
+        own = [l for l in all_lines if str(l.pk) in {str(x) for x in (line_ids or [])}]
+        if line_ids and not own:
+            raise DomainError("Pick items of this RFQ", field_errors={"lineIds": ["invalid"]})
+        new = []
+        for v in vendors or []:
+            inv, made = RfqInvite.objects.get_or_create(rfq=r, vendor=v)
+            if made:
+                new.append(inv.pk)
+                if own and len(own) < len(all_lines):
+                    inv.lines.set(own)
         if new and r.status == S.PUBLISHED:
             from . import quote_links
             quote_links.queue(r.pk, new, reason="invite")

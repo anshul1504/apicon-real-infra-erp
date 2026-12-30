@@ -2,7 +2,7 @@ import RecordAttachments from "../../components/RecordAttachments";
 import DocChain from "../../components/DocChain";
 import {useRecordContext} from '../../lib/context';
 import { useState } from "react";
-import { Alert, App, Button, Card, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Tooltip, Typography } from "antd";
 import { Table } from "../../components/DataTable";
 import { CheckCircleFilled, ClockCircleOutlined, CloseOutlined, CopyOutlined, EditOutlined, WhatsAppOutlined, EyeOutlined, LockOutlined, MailOutlined, PlusOutlined, ShoppingCartOutlined, StopOutlined, TrophyFilled, WarningOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -160,6 +160,7 @@ export default function RfqDetail() {
           { title: "Item", render: (_, l: any) => <div className="vd-name"><b>{l.item.name}</b><small>{l.item.code}</small></div> },
           { title: "Qty", align: "right", render: (_, l: any) => <b>{Number(l.qty)} {l.uom}</b> },
           { title: "Specification", dataIndex: "spec", render: (v) => v || <span className="muted">—</span> },
+          { title: "Sent to", render: (_, l: any) => { const vs = d.invites.filter((i: any) => !i.lineIds?.length || i.lineIds.includes(l.id)); return vs.length ? <span style={{ fontSize: 12 }}>{vs.map((i: any) => i.vendor.name).join(", ")}</span> : <Tag color="orange">No vendor yet</Tag>; } },
           { title: "Indent", dataIndex: "indentNo", width: 200, render: (v) => <span style={{ whiteSpace: "nowrap" }}>{v}</span> },
         ]} />
       </Card>
@@ -236,10 +237,15 @@ export default function RfqDetail() {
         </Form>
       </Modal>
       <Modal open={modal === "invite"} title={d.status === "draft" ? "Add vendors" : "Invite more vendors"} okText="Invite" onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
-        <Form form={form} layout="vertical" onFinish={(v) => act("invite", { vendorIds: v.vendorIds })}>
+        <Form form={form} layout="vertical" initialValues={{ lineIds: d.lines.map((l: any) => l.id) }} onFinish={(v) => act("invite", { vendorIds: v.vendorIds, ...(v.lineIds?.length && v.lineIds.length < d.lines.length ? { lineIds: v.lineIds } : {}) })}>
           <Form.Item name="vendorIds" label="Active vendors" rules={[{ required: true }]}><Select mode="multiple" showSearch optionFilterProp="label" placeholder="Search vendor" loading={vend.isLoading}
             options={[...addedV, ...(vend.data?.vendors ?? []).filter((v: any) => !addedV.some((x) => x.id === v.id))].filter((v: any) => !d.invites.some((i: any) => i.vendor.id === v.id)).map((v: any) => ({ value: v.id, label: v.city ? `${v.name} · ${v.city}` : v.name }))}
             popupRender={(menu) => <>{menu}<Button type="link" icon={<PlusOutlined />} onClick={() => setAddV(true)}>Add new vendor</Button></>} /></Form.Item>
+          {d.lines.length > 1 && <Form.Item name="lineIds" label="Items for these vendor(s)" rules={[{ required: true, type: "array", min: 1, message: "Pick at least one item" }]}>
+            <Checkbox.Group style={{ display: "flex", flexDirection: "column", gap: 6 }} options={d.lines.map((l: any, n: number) => {
+              const vs = d.invites.filter((i: any) => !i.lineIds?.length || i.lineIds.includes(l.id)).length;
+              return { value: l.id, label: <span>{n + 1}. <b>{l.item.name}</b> · {Number(l.qty)} {l.uom}{l.spec ? ` · ${l.spec}` : ""} <span className="muted" style={{ fontSize: 12 }}>{vs ? `(${vs} vendor${vs > 1 ? "s" : ""})` : "(no vendor yet)"}</span></span> };
+            })} /></Form.Item>}
         </Form>
       </Modal>
       <Modal open={modal === "record"} title="Record offline quotation" okText="Record sealed quote" width={760} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>

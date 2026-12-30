@@ -179,7 +179,8 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
                         'expected':due.isoformat() if due else None,'daysLeft':(due-today).days if due else None,
                         'acknowledged':bool(p.acknowledged_at),
                         'dispatch':(lambda x:{'vehicleNo':x.vehicle_no,'driverName':x.driver_name,'driverPhone':x.driver_phone,'eta':x.eta.isoformat() if x.eta else None,'at':x.created_at.isoformat()} if x else None)(p.vendor_dispatches.first()),
-                        'needsGrn':bool(left),'openGrn':{'id':str(open_grn.pk),'documentNo':open_grn.document_no,'status':open_grn.status} if open_grn else None,
+                        'needsGrn':bool(left),'openGrn':{'id':str(open_grn.pk),'documentNo':open_grn.document_no,'status':open_grn.status,'version':open_grn.version,
+                                   'canRedo':open_grn.status=='returned' and self.authz.can(open_grn.RESOURCE,'submit',open_grn).allowed} if open_grn else None,
                         'canReceive':bool(left) and self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed,'site':p.site.name if p.site_id else '',
                         'items':[{'item':l.item.name,'spec':l.spec,'pending':q(l.outstanding),'uom':l.uom.code} for l in lines]})
         allq=PurchaseOrder.objects.filter(self.authz.scope_q(self.resource,'view'))

@@ -22,7 +22,7 @@ const VEHICLE_RE=/^([A-Z]{2} \d{1,2}( [A-Z]{1,3})? \d{1,4}|\d{2} BH \d{4} [A-Z]{
 const label=(s:string)=>s.replace(/_/g,' ');
 
 export function ReceivingList(){
- const {me,project,entity}=useCtx();const nav=useNavigate();const role=(...r:string[])=>me?.roles.some(x=>r.includes(x)||x==='SUPER_ADMIN');
+ const {me,project,entity}=useCtx();const nav=useNavigate();const {message:redoMsg}=App.useApp();const role=(...r:string[])=>me?.roles.some(x=>r.includes(x)||x==='SUPER_ADMIN');
  const query=project?`?project=${project.id}`:'';
  const g=useQuery({queryKey:['arrivals',project?.id],queryFn:()=>api('/gate-entries'+query)});
  const r=useQuery({queryKey:['receipts',project?.id],queryFn:()=>api('/goods-receipts'+query)});
@@ -34,7 +34,8 @@ export function ReceivingList(){
  <PendingPos project={project?.id}/>
  {role('PROCUREMENT_APPROVER')&&entity&&<ReceiptPolicy entity={entity.id}/>}
  <Card title="Goods receipt notes" className="card"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={r.isLoading} dataSource={r.data?.items} scroll={{x:750}} columns={[
- {title:'GRN',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo}</Link>},{title:'Vendor',render:(_,x:any)=>x.gate.vendor},{title:'PO / challan',render:(_,x:any)=>`${x.gate.poNo} · ${x.gate.challanNo}`},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{label(x.status)}</Tag>},{title:'Flags',render:(_,x:any)=>x.flags.map((f:string)=><Tag key={f} color="orange">{label(f)}</Tag>)}]}/></Card>
+ {title:'GRN',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo}</Link>},{title:'Vendor',render:(_,x:any)=>x.gate.vendor},{title:'PO / challan',render:(_,x:any)=>`${x.gate.poNo} · ${x.gate.challanNo}`},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{label(x.status)}</Tag>},{title:'Flags',render:(_,x:any)=>x.flags.map((f:string)=><Tag key={f} color="orange">{label(f)}</Tag>)},
+  {title:'',width:150,render:(_,x:any)=>x.permittedTransitions?.includes('redo')&&<Button type="primary" size="small" onClick={()=>Modal.confirm({title:`Create GRN again for ${x.gate.poNo}?`,content:`${x.documentNo} was returned — it is closed and a fresh GRN opens on the same PO.`,okText:'Create GRN again',onOk:async()=>{try{await api(`/goods-receipts/${x.id}/transitions`,{method:'POST',body:{action:'redo',expectedVersion:x.version,note:''}});nav(`${BASE}/new?po=${x.gate.poId}`);}catch(e){redoMsg.error(errorText(e));}}})}>Create GRN again</Button>}]}/></Card>
  <Card title="Gate register · MIN / delivery challans" className="card"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" dataSource={gates} loading={g.isLoading} scroll={{x:650}} columns={[
  {title:'Arrival',render:(_,x:any)=><Link to={`${BASE}/gate/${x.id}`}>{x.documentNo}</Link>},{title:'Vehicle',render:(_,x:any)=><>{x.vehicle}{(x.driverName||x.driverPhone)&&<div className="muted" style={{fontSize:11}}>{x.driverName} {x.driverPhone}</div>}</>},{title:'Vendor',dataIndex:'vendor'},{title:'Challan',dataIndex:'challanNo'},{title:'Date',dataIndex:'challanDate'},{title:'Status',render:(_,x:any)=>x.status==='received'?<Tag color="green">Accepted</Tag>:<Tag color="blue">In review</Tag>}]}/></Card></Space>;
 }
@@ -103,7 +104,7 @@ function ReceiptPolicy({entity}:{entity:string}){
 
 /** Released POs awaiting material: who raised it, when it is due, what is pending; store keeper starts the GRN from here. */
 function PendingPos({project}:{project?:string}){
- const nav=useNavigate();
+ const nav=useNavigate();const {message}=App.useApp();
  const q=useQuery({queryKey:['pending-pos',project],queryFn:()=>api('/goods-receipts/pending-pos'+(project?`?project=${project}`:''))});
  const due=(x:any)=>x.expected?<span style={{whiteSpace:'nowrap'}}>{dayjs(x.expected).format('DD MMM YYYY')} <Tag color={x.daysLeft<0?'red':x.daysLeft<=2?'orange':'default'}>{x.daysLeft<0?`${-x.daysLeft}d late`:x.daysLeft===0?'today':`${x.daysLeft}d`}</Tag></span>:'—';
  const sm=q.data?.summary;
@@ -119,7 +120,7 @@ function PendingPos({project}:{project?:string}){
    {title:'Raised by',render:(_,x:any)=><>{x.raisedBy||'—'}<div className="muted" style={{fontSize:11}}>{x.releasedAt?`Released ${dayjs(x.releasedAt).format('DD MMM')}${x.releasedBy?` · ${x.releasedBy}`:''}`:''}</div></>},
    {title:'Expected delivery',render:(_,x:any)=>due(x)},
    {title:'Pending material',render:(_,x:any)=><>{x.items.slice(0,3).map((i:any,k:number)=><div key={k} style={{fontSize:12}}>{i.item}{i.spec?` · ${i.spec}`:''} — <b>{i.pending} {i.uom}</b></div>)}{x.items.length>3&&<span className="muted">+{x.items.length-3} more</span>}</>},
-   {title:'',width:150,render:(_,x:any)=><Space direction="vertical" size={4}>{x.openGrn&&<Link to={`${BASE}/${x.openGrn.id}`}><Tag color="blue">{x.openGrn.documentNo} · {label(x.openGrn.status)}</Tag></Link>}{x.canReceive&&<Button type="primary" size="small" onClick={()=>nav(`${BASE}/new?po=${x.id}`)}>{x.openGrn?'GRN for balance':'Create GRN'}</Button>}</Space>}]}/>}</Card></>;
+   {title:'',width:150,render:(_,x:any)=><Space direction="vertical" size={4}>{x.openGrn&&<Link to={`${BASE}/${x.openGrn.id}`}><Tag color="blue">{x.openGrn.documentNo} · {label(x.openGrn.status)}</Tag></Link>}{x.openGrn?.canRedo&&<Button type="primary" size="small" onClick={()=>Modal.confirm({title:`Create GRN again for ${x.documentNo}?`,content:`${x.openGrn.documentNo} was returned — it is closed and a fresh GRN opens on this PO.`,okText:'Create GRN again',onOk:async()=>{try{await api(`/goods-receipts/${x.openGrn.id}/transitions`,{method:'POST',body:{action:'redo',expectedVersion:x.openGrn.version,note:''}});nav(`${BASE}/new?po=${x.id}`);}catch(e){message.error(errorText(e));}}})}>Create GRN again</Button>}{x.canReceive&&!x.openGrn?.canRedo&&<Button type="primary" size="small" onClick={()=>nav(`${BASE}/new?po=${x.id}`)}>{x.openGrn?'GRN for balance':'Create GRN'}</Button>}</Space>}]}/>}</Card></>;
 }
 
 /** GRN straight from a PO: arrival details + every PO line with spec / grade, pending qty, heat and batch. */

@@ -347,5 +347,8 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~GRN delete: management / superadmin, sirf unposted, reason ke saath (audit)~~ ✅
 - ~~GRN page ka gate register: sirf In review / Accepted arrivals~~ ✅
 - ~~QC: ordered (PO) vs received side by side — size / spec, grade, heat, cast, plate, batch, MTC received / not received~~ ✅
-- ~~QC result one tap Accept / Reject / Hold (qty fields hate); certificate / lab ref text fields hate; remark optional~~ 🟡 (test likha ja raha hai)
-- ~~Third-party inspection: QC se materials + predefined tests → editable letter → print → agency ko sent → report upload → result QC me~~ 🟡 (test likha ja raha hai)
+- ~~QC result one tap Accept / Reject / Hold (qty fields hate); certificate / lab ref text fields hate; remark optional; QC page redesign (steps + sticky bar)~~ ✅
+- ~~Third-party inspection: QC se materials + predefined tests → editable letter → print → agency ko sent → report upload → result QC me~~ ✅
+- ~~Vendor dispatch form PO link pe — vehicle, driver, challan, qty, photos; PO auto-accept; store/buyer ko notice; GRN prefill~~ ✅
+- ~~Closed PO pe "Send for vendor payment" — GRN bill view/upload, advance (received − advance = balance), bank details + cheque/passbook optional; bhejne ke baad sirf "Make payment"; management / super admin ko payment rights~~ ✅
+- ~~Accounts & Tally → Payments Due (PO) — pending / in process / paid, Make payment PO se link~~ ✅

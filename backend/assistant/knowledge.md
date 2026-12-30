@@ -1297,3 +1297,15 @@ Path: Procurement → [Third-party inspection](/procurement/third-party-inspecti
 4. When the agency's report arrives, upload it on the TPI page, then **Record report**: result (pass / partial / fail), report no., report date, remarks.
 5. Recording the report closes the TPI and writes its reference (TPI no., agency, result, report no. and date) into each linked QC. A closed TPI satisfies the PO's "Third-party lab test mandatory" rule; the QC person then taps Accept / Reject / Hold.
 Who: the QC (QA inspector) role and anyone who can edit raw-material QC; others with QC view can read it.
+
+### QC page (redesigned 29 Dec 2026)
+Steps on one page: ordered vs received → MTC (received / not received) → **Result: one tap Accept (material OK, goes to stock) / Reject (return to vendor) / Hold** → photos & certificates → approval. No sampled / accepted / rejected / held qty, certificate no. or lab ref fields; remarks optional. "Submit QC" saves the form first. A lab test needs a report file or a closed TPI.
+
+### Vendor dispatch (vendor PO link)
+On the PO link the vendor presses **Material dispatched**: name, mobile, vehicle no. (auto-formatted, e.g. MP 09 HH 1234), driver, transporter, LR, challan / invoice / e-way bill, dispatch date, ETA, qty per item, and photos (challan, invoice, material, vehicle, test certificate, weight slip). Dispatching also accepts the PO. Store, buyer, management and the PO creator are notified; the PO page shows the dispatch, Receiving shows "Dispatched · vehicle · ETA", and the GRN form is pre-filled from it.
+
+### Send for vendor payment (closed PO)
+On a **closed** PO (header button or the PO list Payment column): **Send for vendor payment** opens a box with the bill attached at GRN (view, or upload if missing), advance paid? (amount + ref), optional bank details and cancelled cheque / passbook (pre-filled from the vendor master; master unchanged). Amount = **received value (GRN qty pro-rata incl. GST & freight) − advance = balance payable**; an advance above the received value is refused. It can be sent once. Accounts makers, finance checker, accountant, management and super admin are notified. After sending, only **Make payment** shows (users with payment rights — accounts, management, super admin): it opens a vendor payment pre-filled with vendor, balance and the PO.
+
+### Payments Due (PO) — Accounts & Tally
+Path: Accounts & Tally → Transactions → [Payments Due (PO)](/accounts/payments-due). Lists POs sent for payment: vendor, received value, advance, balance, bank, and state **pending / in process / paid** (from the linked vendor payment). **Make payment** links the payment to the PO.

@@ -29,6 +29,7 @@ class Notification(models.Model):
     read_at = models.DateTimeField(null=True, blank=True)
     emailed_at = models.DateTimeField(null=True, blank=True)
     resolved_at = models.DateTimeField(null=True, blank=True)  # the underlying task was decided / alert cleared
+    cleared_at = models.DateTimeField(null=True, blank=True)  # user cleared it from the bell (kept, never re-created)
 
     class Meta:
         ordering = ['-created_at']

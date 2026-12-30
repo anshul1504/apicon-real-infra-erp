@@ -22,12 +22,12 @@ def listing(request):
     """GET /notifications?tab=all|unread|approval|alert&limit= — syncs first so new tasks show at once."""
     services.sync(request.user)
     tab, limit = request.query_params.get('tab', 'all'), min(int(request.query_params.get('limit', 30) or 30), 200)
-    qs = Notification.objects.filter(user=request.user)
+    qs = Notification.objects.filter(user=request.user, cleared_at__isnull=True)
     open_ = Q(resolved_at__isnull=True)
     if tab == 'unread': qs = qs.filter(read_at__isnull=True).filter(open_)
     elif tab == 'approval': qs = qs.filter(category__in=['approval', 'reminder', 'task']).filter(open_)
     elif tab == 'alert': qs = qs.filter(category__in=['alert', 'helpdesk'])
-    base = Notification.objects.filter(user=request.user, resolved_at__isnull=True)
+    base = Notification.objects.filter(user=request.user, resolved_at__isnull=True, cleared_at__isnull=True)
     return Response({'items': [_row(n) for n in qs[:limit]],
                      'unread': base.filter(read_at__isnull=True).count(),
                      'counts': {'approval': base.filter(category='approval').count(), 'reminder': base.filter(category='reminder').count(),
@@ -44,6 +44,20 @@ def mark_read(request):
         qs = qs.filter(pk__in=ids)
     n = qs.update(read_at=None if request.data.get('unread') else timezone.now())
     return Response({'updated': n})
+
+
+@api_view(['POST'])
+def clear(request):
+    """POST /notifications/clear {ids:[…]} or {all:true} — removes them from the bell (also marks read)."""
+    qs = Notification.objects.filter(user=request.user, cleared_at__isnull=True)
+    if not request.data.get('all'):
+        ids = request.data.get('ids') or []
+        if not isinstance(ids, list) or not ids: raise ValidationError({'ids': 'Give ids or all=true.'})
+        qs = qs.filter(pk__in=ids)
+    now = timezone.now()
+    n = qs.update(cleared_at=now)
+    Notification.objects.filter(user=request.user, cleared_at=now, read_at__isnull=True).update(read_at=now)
+    return Response({'cleared': n})
 
 
 class PrefSerializer(serializers.ModelSerializer):

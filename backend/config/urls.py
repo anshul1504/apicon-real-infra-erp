@@ -263,6 +263,7 @@ api = [
     path("web-search/suggest", websearch.web_suggest),
     path("notifications", notify_api.listing),
     path("notifications/read", notify_api.mark_read),
+    path("notifications/clear", notify_api.clear),
     path("notifications/preferences", notify_api.preferences),
     path("notifications/test-email", notify_api.test_email),
     path("me", core_views.me),

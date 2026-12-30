@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, App, Button, Card, Empty, Form, Segmented, Select, Space, Spin, Switch, TimePicker } from "antd";
-import { CheckOutlined, MailOutlined, SettingOutlined } from "@ant-design/icons";
+import { CheckOutlined, ClearOutlined, MailOutlined, SettingOutlined } from "@ant-design/icons";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "react-router-dom";
 import dayjs from "dayjs";
@@ -16,14 +16,15 @@ export function NotificationsPage() {
   const [tab, setTab] = useState("all");
   const q = useNotifications(tab, 200), d = q.data;
   const read = async (body: any) => { await api("/notifications/read", { method: "POST", body }); qc.invalidateQueries({ queryKey: ["notifications"] }); };
+  const clear = async (body: any) => { await api("/notifications/clear", { method: "POST", body }); qc.invalidateQueries({ queryKey: ["notifications"] }); };
   return <Space direction="vertical" size="middle" className="full-width">
     <PageHeader title="Notifications" sub="Approvals, reminders and alerts" crumbs={[{ label: "Workspace" }, { label: "Notifications" }]}
-      actions={<Space wrap><Button icon={<CheckOutlined />} disabled={!d?.unread} onClick={() => read({ all: true })}>Mark all read</Button><Link to="/me/notifications"><Button icon={<SettingOutlined />}>Settings</Button></Link></Space>} />
+      actions={<Space wrap><Button icon={<CheckOutlined />} disabled={!d?.unread} onClick={() => read({ all: true })}>Mark all read</Button><Button icon={<ClearOutlined />} disabled={!(d?.items ?? []).length} onClick={() => clear({ all: true })}>Clear all</Button><Link to="/me/notifications"><Button icon={<SettingOutlined />}>Settings</Button></Link></Space>} />
     {q.isError && <Alert type="error" showIcon message={errorText(q.error)} />}
     <Card className="card">
       <Segmented value={tab} onChange={v => setTab(String(v))} options={[{ label: "All", value: "all" }, { label: "Unread", value: "unread" }, { label: "Approvals & reminders", value: "approval" }, { label: "Alerts", value: "alert" }]} />
       <div className="nc-list page">{q.isLoading ? <Spin /> : !(d?.items ?? []).length ? <Empty description="No notifications" /> :
-        d.items.map((n: any) => <NotificationItem key={n.id} n={n} onOpen={x => { if (!x.read) read({ ids: [x.id] }); if (x.link) nav(x.link); }} />)}</div>
+        d.items.map((n: any) => <NotificationItem key={n.id} n={n} onClear={x => clear({ ids: [x.id] })} onOpen={x => { if (!x.read) read({ ids: [x.id] }); if (x.link) nav(x.link); }} />)}</div>
     </Card>
   </Space>;
 }

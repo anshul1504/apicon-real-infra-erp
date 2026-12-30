@@ -176,3 +176,28 @@ def test_bids_open_early_once_every_vendor_answered(seeded, client_for, inline_t
     assert Notification.objects.filter(source_key__startswith=f"rfqall:{rid}:").exists()
     detail = buyer.get(f"/api/v1/rfqs/{rid}").data
     assert "open" in detail["permittedActions"] or "open" in client_for("proc.approver").get(f"/api/v1/rfqs/{rid}").data["permittedActions"]
+
+
+def test_vendor_quotes_only_an_alternative_instead_of_the_requested_item(seeded, client_for, inline_tasks, django_capture_on_commit_callbacks):
+    """No rate for the requested item: the alternative stands in its place; buyer comparison shows asked vs offered."""
+    from procurement.models import QuotationLine
+    ganesh = Vendor.objects.get(legal_name="Shree Ganesh Steel Traders")
+    VendorContact.objects.create(vendor=ganesh, name="Sales desk", email="sales@ganeshsteel.in", is_primary=True)
+    buyer = client_for("buyer")
+    rid = _rfq(buyer, _approved_indent(client_for, key="ql11"), [ganesh]).data["id"]
+    mail.outbox.clear()
+    with django_capture_on_commit_callbacks(execute=True):
+        _act(buyer, rid, "publish")
+    token = _token(mail.outbox[0])
+    anon = APIClient()
+    ln = anon.get(f"/api/v1/public/quote/{token}").data["rfq"]["lines"][0]
+    bad = anon.post(f"/api/v1/public/quote/{token}", {"name": "R", "validityDays": 30, "paymentTerms": "30 days", "lines": [{"rfqLineId": ln["id"]}]}, format="json")
+    assert bad.status_code == 422
+    ok = anon.post(f"/api/v1/public/quote/{token}", {"name": "R. Agarwal", "validityDays": 30, "paymentTerms": "30 days", "lines": [
+        {"rfqLineId": ln["id"], "rate": None,
+         "alternatives": [{"description": "Fe550 TMT bar", "make": "Kamdhenu", "spec": "25 mm", "rate": "61", "taxPct": "18", "leadTimeDays": 5}]}]}, format="json")
+    assert ok.status_code == 201, ok.data
+    ql = QuotationLine.objects.get(quotation__rfq_id=rid)
+    assert ql.instead and ql.rate == 61 and ql.offered_item == "Fe550 TMT bar" and ql.offered_details == {"make": "Kamdhenu"} and ql.lead_time_days == 5
+    l = ok.data["myQuotes"][0]["lines"][0]
+    assert l["instead"] is True

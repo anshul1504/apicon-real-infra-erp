@@ -65,7 +65,7 @@ export default function PoDetail() {
   return (
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
       <PageHeader title={<Space wrap>{d.documentNo || "PO draft"}<Tag color={poColor(d.status)}>{d.status.replace("_", " ")}</Tag>
-        {d.revision > 0 && <Tag>Rev {d.revision}</Tag>}{d.acknowledgedAt && <Tag color="green" icon={<CheckCircleFilled />}>Vendor acknowledged</Tag>}
+        {d.revision > 0 && <Tag>Rev {d.revision}</Tag>}{d.acknowledgedAt && <Tag color="green" icon={<CheckCircleFilled />}>Accepted{d.acknowledgedName ? ` by ${d.acknowledgedName}` : " by vendor"}</Tag>}
         <Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>{d.vendor.name}</Typography.Text></Space>}
         sub={`${d.project.code} · ${d.project.name} · from ${d.award.documentNo} · buyer ${d.createdBy}`}
         crumbs={[{ label: "Procurement" }, { label: "Purchase Orders", to: "/procurement/purchase-orders" }, { label: d.documentNo || "Draft" }]}
@@ -106,7 +106,7 @@ export default function PoDetail() {
       <PoAdvances po={d} onDone={refresh} />
       {d.paymentRequestedAt && <Alert type="success" showIcon message={`Sent to accounts for vendor payment · ${dayjs(d.paymentRequestedAt).format("DD MMM YYYY, h:mm A")}${d.paymentRequestedBy ? ` · ${d.paymentRequestedBy}` : ""}`} description={<>{d.paymentNote && <div>{d.paymentNote}</div>}{d.payment && <div><b>Received {inr(d.payment.receivedValue, 2)}{d.paymentAdvancePaid ? ` − advance ${inr(d.payment.advance, 2)}` : ""} = balance payable {inr(d.payment.balance, 2)}</b></div>}{d.paymentAdvancePaid && d.paymentAdvanceRef && <div>Advance ref {d.paymentAdvanceRef}</div>}{d.paymentBank?.accountNo && <div>Bank: {[d.paymentBank.accountName, `A/c ${d.paymentBank.accountNo}`, d.paymentBank.ifsc, d.paymentBank.bankName].filter(Boolean).join(" · ")}</div>}<div style={{ marginTop: 8 }}><Button type="primary" size="small" onClick={() => nav(`/accounts/vendor-payments/new?vendor=${d.vendor.id}&amount=${d.payment?.balance ?? ""}&po=${encodeURIComponent(d.documentNo)}&poId=${d.id}`)}>Make payment</Button></div></>} />}
       {d.status === "closed" && <PayRequest po={d} open={pay} onClose={() => setPay(false)} />}
-      {d.vendorRemark && d.acknowledgedAt && <Alert type="success" showIcon message={`Vendor accepted on ${dayjs(d.acknowledgedAt).format("DD MMM, h:mm A")}`} description={`Remark: ${d.vendorRemark}`} />}
+      {d.vendorRemark && d.acknowledgedAt && <Alert type="success" showIcon message={`Vendor accepted${d.acknowledgedName ? ` — ${d.acknowledgedName}` : ""} on ${dayjs(d.acknowledgedAt).format("DD MMM, h:mm A")}`} description={`Remark: ${d.vendorRemark}`} />}
       {d.status === "cancelled" && can("reactivate") && <Alert type="warning" showIcon message="This PO is cancelled. Reactivate it to send it for signature again." />}
       {d.status === "released" && !d.dispatches.length && can("dispatch") && <Alert type="info" showIcon message="Released — the PO link is emailed to the vendor automatically (if the vendor has an email). Use Send to vendor for WhatsApp or to copy the link." />}
       <SharePo poId={id!} open={share} onClose={() => setShare(false)} onDone={refresh} />
@@ -163,7 +163,7 @@ export default function PoDetail() {
             <Card className="card" title="PO sent to vendor">
               {d.dispatches.length === 0 ? <span className="muted">Not sent yet</span> : (
                 <Descriptions size="small" column={1}>{d.dispatches.map((x: any, i: number) => <Descriptions.Item key={i} label={`Rev ${x.revision} · ${x.via}`}>{x.to || "—"} · {dayjs(x.at).format("DD MMM, h:mm A")} · {x.by}{x.note && <div><i>{x.note}</i></div>}</Descriptions.Item>)}</Descriptions>)}
-              {d.acknowledgedAt && <Alert style={{ marginTop: 12 }} type="success" showIcon message={`Accepted by ${d.acknowledgedBy || "vendor (PO link)"} on ${dayjs(d.acknowledgedAt).format("DD MMM YYYY, h:mm A")}`} description={d.vendorRemark ? `Vendor remark: ${d.vendorRemark}` : undefined} />}
+              {d.acknowledgedAt && <Alert style={{ marginTop: 12 }} type="success" showIcon message={`Accepted by ${d.acknowledgedName ? `${d.acknowledgedName} (${d.vendor?.name ?? "vendor"}, PO link)` : d.acknowledgedBy || "vendor (PO link)"} on ${dayjs(d.acknowledgedAt).format("DD MMM YYYY, h:mm A")}`} description={d.vendorRemark ? `Vendor remark: ${d.vendorRemark}` : undefined} />}
             </Card>
             <Card className="card" title="Audit trail">
               <Timeline items={(h.data?.audit ?? []).map((e: any) => ({ color: /approve|acknowledged/.test(e.action) ? "green" : /reject|cancel/.test(e.action) ? "red" : /return|amend/.test(e.action) ? "orange" : "blue",

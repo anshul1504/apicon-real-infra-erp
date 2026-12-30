@@ -45,7 +45,7 @@ export default function PoList() {
           onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
           columns={[
             { title: "PO", width: 210, render: (_, r: any) => <div className="vd-name"><b>{r.documentNo || "Draft"}</b><small>{r.revision ? `Rev ${r.revision} · ` : ""}{dayjs(r.releasedAt || r.createdAt).format("DD MMM YYYY")}</small></div> },
-            { title: "Status", dataIndex: "status", width: 130, render: (v, r: any) => <span style={{ whiteSpace: "nowrap" }}><Tag color={poColor(v)}>{v.replace("_", " ")}</Tag>{r.acknowledgedAt && <Tooltip title="Acknowledged by vendor"><CheckCircleFilled style={{ color: "#22A559" }} /></Tooltip>}</span> },
+            { title: "Status", dataIndex: "status", width: 130, render: (v, r: any) => <span style={{ whiteSpace: "nowrap" }}><Tag color={poColor(v)}>{v.replace("_", " ")}</Tag>{r.acknowledgedAt && <Tooltip title={`Accepted by ${r.acknowledgedName || "vendor"}`}><CheckCircleFilled style={{ color: "#22A559" }} /></Tooltip>}</span> },
             { title: "Vendor", render: (_, r: any) => <b>{r.vendor.name}</b> },
             { title: "Items", dataIndex: "items", render: (l: string[]) => l.join(", ") },
             { title: "Next delivery", dataIndex: "nextDelivery", width: 130, render: (v) => (v ? dayjs(v).format("DD MMM YYYY") : "—") },

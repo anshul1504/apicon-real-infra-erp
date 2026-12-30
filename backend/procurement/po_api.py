@@ -146,7 +146,7 @@ def po_row(p, view=None, detail=True):
            "project": {"id": str(p.project_id), "code": p.project.code, "name": p.project.name},
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
            "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
-           "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark,
+           "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark, "acknowledgedName": p.acknowledged_name,
            "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "payment": payment_calc(p) if p.status == "closed" else None, "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank, "advances": advances(p) if detail else None,
            "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
@@ -668,7 +668,7 @@ def public_po(request, code):
         p.refresh_from_db()
     row = PortalPoViewSet()._row(p)
     from .dispatch import row as dispatch_row
-    row.update({"acceptedAt": p.acknowledged_at, "remark": p.vendor_remark, "buyer": getattr(p.issuing_entity or p.entity, "name", ""),
+    row.update({"acceptedAt": p.acknowledged_at, "acceptedName": p.acknowledged_name, "remark": p.vendor_remark, "buyer": getattr(p.issuing_entity or p.entity, "name", ""),
                 "vendorDispatches": [{k: v for k, v in dispatch_row(d).items() if k != "files"} for d in p.vendor_dispatches.all()[:20]],
                 "dispatchLines": [{"lineNo": l.line_no, "item": l.item.name, "spec": l.spec, "uom": l.uom.code, "ordered": str(l.released_qty.normalize()), "pending": str(l.outstanding.normalize())} for l in p.lines.select_related("item", "uom").order_by("line_no")]})
     return Response(row)

@@ -74,7 +74,7 @@ export default function PoDocument({ po, draft }: { po: any; draft?: boolean }) 
         </ol>
       </section>
       <footer className="po-sign">
-        <div><span>Vendor acceptance</span>{po.acknowledgedAt ? <b>Acknowledged on {dayjs(po.acknowledgedAt).format("DD MMM YYYY, h:mm A")}</b> : <i>Signature & seal</i>}</div>
+        <div><span>Vendor acceptance</span>{po.acknowledgedAt ? <b>Accepted{po.acknowledgedName || po.acknowledgedBy ? ` by ${po.acknowledgedName || po.acknowledgedBy}` : ""} on {dayjs(po.acknowledgedAt).format("DD MMM YYYY, h:mm A")}</b> : <i>Signature & seal</i>}</div>
         <div><span>For {b.name}</span>
           {po.signedBy?.image && !draft && <img className="po-sig" src={po.signedBy.image} alt="Signature" />}
           {po.releasedAt && !draft ? <b>{po.signedBy?.name ? `${po.signedBy.name} · ` : ""}Digitally released {dayjs(po.releasedAt).format("DD MMM YYYY, h:mm A")}</b> : <i>Not yet released</i>}<small>Authorised signatory</small></div>

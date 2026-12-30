@@ -259,7 +259,7 @@ def _release(user, p):
     PurchaseOrderRevision.objects.create(po=p, revision=p.revision, snapshot=_snapshot(p), reason=p.amendment_reason,
                                          total=p.total, released_by=user, signature=signature_data_uri(user))
     p.status, p.released_at, p.released_by, p.in_amendment, p.amendment_reason = S.RELEASED, timezone.now(), user, False, ""
-    p.acknowledged_at = p.acknowledged_by = None  # vendor must acknowledge each revision
+    p.acknowledged_at = p.acknowledged_by = None; p.acknowledged_name = ""  # vendor must acknowledge each revision
     p.vendor_remark = ""
     emit("purchase_order.released", f"po:{p.pk}:rev:{p.revision}", {"id": str(p.pk), "revision": p.revision})
     from .rates import record_po
@@ -344,7 +344,7 @@ def transition(user, po, action, expected_version, note="", authz=None):
         p.lines.update(released_qty=0)  # cancel gave the award quantity back; it is drawn again on release
         p.status, p.in_amendment = S.DRAFT, False
         p.amendment_reason = f"Reactivated: {note}"[:500] if p.revisions.exists() else ""
-        p.acknowledged_at = p.acknowledged_by = None
+        p.acknowledged_at = p.acknowledged_by = None; p.acknowledged_name = ""
     else:
         raise DomainError(f"Unknown action {action}", code="INVALID_TRANSITION")
     p.save()

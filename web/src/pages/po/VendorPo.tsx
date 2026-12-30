@@ -29,7 +29,7 @@ export default function VendorPo() {
       <div className="po-print-bar">
         <span className="t">{d.documentNo} · Rev {d.revision} · {d.vendor?.name}</span>
         <Space wrap>
-          {d.acceptedAt ? <Tag color="green" icon={<CheckCircleFilled />}>Accepted {dayjs(d.acceptedAt).format("DD MMM, h:mm A")}</Tag>
+          {d.acceptedAt ? <Tag color="green" icon={<CheckCircleFilled />}>Accepted{d.acceptedName ? ` by ${d.acceptedName}` : ""} {dayjs(d.acceptedAt).format("DD MMM, h:mm A")}</Tag>
             : open && <Button type="primary" onClick={() => document.getElementById("po-accept")?.scrollIntoView({ behavior: "smooth" })}>Accept PO</Button>}
           {["released", "amending"].includes(d.status) && (d.dispatchLines ?? []).some((l: any) => Number(l.pending) > 0) && <Button onClick={() => document.getElementById("po-dispatch")?.scrollIntoView({ behavior: "smooth" })}>Material dispatched</Button>}
           <Button icon={<PrinterOutlined />} onClick={() => window.print()}>Download PDF</Button>

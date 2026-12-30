@@ -81,8 +81,8 @@ def accept(po, name, remark=""):
     if p.status not in ("released", "amending") or p.acknowledged_at:
         return p
     remark = " ".join((remark or "").split())[:1000]
-    p.acknowledged_at, p.vendor_remark = timezone.now(), remark
-    p.save(update_fields=["acknowledged_at", "vendor_remark"])
+    p.acknowledged_at, p.vendor_remark, p.acknowledged_name = timezone.now(), remark, (name or "").strip()[:120]
+    p.save(update_fields=["acknowledged_at", "vendor_remark", "acknowledged_name"])
     audit("purchase_order.acknowledged", p, actor=None, data={"revision": p.revision, "via": "link", "name": (name or "")[:120], "remark": remark})
     try:
         from .handoff import BUYER_ROLES, _send, _users

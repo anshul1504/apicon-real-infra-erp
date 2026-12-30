@@ -215,3 +215,27 @@ def test_statement_reimport_keeps_match_split_and_fee_journal_and_monthly_brs_mu
     assert ap.get(f'/api/v1/bank-reco?entity={ent().pk}').status_code == 200
     assert ap.post('/api/v1/bank-reco/import', {'entityId': str(ent().pk), 'accountId': code('3400'), 'file': SimpleUploadedFile('statement.csv', csv.encode(), content_type='text/csv')}, format='multipart').status_code in (403, 404)
     assert client_for('emp.sky').get('/api/v1/bank-reco').status_code == 404
+
+
+def test_accounts_records_a_paid_payment_in_one_submit_with_utr_or_screenshot(client_for):
+    """Client 2026-12-30: mode, date, UTR or screenshot, bank → submit → paid + ledger; the AP maker alone cannot skip approval."""
+    acc, fin = ready(client_for)
+    b = bill('INV/301', '50000.00')
+    ch = acc.get(f'/api/v1/vendor-payments/choices?entity={ent().pk}&party=supplier').data
+    assert ch['canRecordPaid'] and any(v['name'] == 'Shree Ganesh Steel Traders' for v in ch['vendors'])
+    assert all(not x['label'].startswith('3400') for x in ch['banks'])
+    body = {'entityId': str(ent().pk), 'party': 'supplier', 'vendorId': str(b.vendor_id), 'bankAccountId': code('3400'), 'payDate': str(TODAY), 'mode': 'NEFT',
+            'lines': [{'billId': str(b.pk), 'amount': '50000'}]}
+    r = acc.post('/api/v1/vendor-payments/record-paid', body, format='json', **key())
+    assert r.status_code == 422 and 'reference' in r.data['fieldErrors']
+    r = acc.post('/api/v1/vendor-payments/record-paid', {**body, 'reference': 'UTR-NEFT-55501'}, format='json', **key())
+    assert r.status_code == 201, r.data
+    assert r.data['status'] == 'paid' and r.data['clearingRef'] == 'UTR-NEFT-55501' and r.data['ledger']['status'] == 'posted'
+    # screenshot instead of UTR (an on-account advance): still paid, the document no. stands in as the bank reference
+    r = acc.post('/api/v1/vendor-payments/record-paid', {**body, 'lines': [], 'onAccount': '1000', 'onAccountReason': 'Advance', 'hasProof': True}, format='json', **key())
+    assert r.status_code == 201 and r.data['status'] == 'paid', r.data
+    # the AP maker (no release / outcome rights) keeps the draft → approve → release route
+    ap = client_for('accounts')
+    assert not ap.get(f'/api/v1/vendor-payments/choices?entity={ent().pk}&party=supplier').data['canRecordPaid']
+    b2 = bill('INV/302', '1000.00')
+    assert ap.post('/api/v1/vendor-payments/record-paid', {**body, 'lines': [{'billId': str(b2.pk), 'amount': '1000'}], 'reference': 'UTR-X-99'}, format='json', **key()).status_code == 403

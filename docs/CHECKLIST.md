@@ -215,7 +215,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~⭐ Machine history card / logbook / fuel slip / repair job card / service report / work order PDFs~~ ✅
 
 ## Phase E — Accounts & Tally
-- ~~AC-01 Chart of Accounts~~ ✅ · ~~AC-02 Ledgers & Groups~~ ✅ · ~~AC-03 Customer Payment~~ ✅ · ~~AC-04 Vendor Payment~~ ✅
+- ~~AC-01 Chart of Accounts~~ ✅ · ~~AC-02 Ledgers & Groups~~ ✅ · ~~AC-03 Customer Payment~~ ✅ · ~~AC-04 Vendor Payment~~ ✅ (+ ~~one-step record paid~~ ✅)
 - ~~AC-05 Bank Reconciliation~~ ✅ · ~~AC-06 GSTR-1 / 2 / 3B~~ ✅ · ~~AC-07 Profit & Loss~~ ✅ · ~~AC-08 Trial Balance~~ ✅
 - ~~AC-09 Balance Sheet~~ ✅ · ~~AC-10 Cash Flow~~ ✅ · ~~AC-11 Forecasting~~ ✅ · ~~AC-12 Expense Tracking~~ ✅ · ~~AC-13 JV Entry~~ ✅
 - ~~TL-01 Tally Excel Export~~ ✅

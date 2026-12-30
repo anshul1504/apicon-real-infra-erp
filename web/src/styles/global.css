@@ -3082,3 +3082,12 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .cmp-instead{display:flex;flex-direction:column;gap:2px;margin:4px 0;padding:6px 8px;border-left:3px solid #FFB539;background:#FFF8EA;border-radius:4px}
 .cmp-instead small span{color:#4D5765;font-weight:500;margin-right:2px}
 .cmp-instead .ant-tag{align-self:flex-start;margin:0 0 2px}
+
+.grn-review{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px}
+.grn-review .ant-descriptions-item-label{color:#4D5765;width:110px}
+.grn-docs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+.grn-doc{display:flex;gap:10px;align-items:flex-start;text-align:left;padding:8px 10px;border:1px solid #E9EDF5;border-radius:8px;background:#fff;cursor:pointer;font-family:inherit}
+.grn-doc:hover{border-color:#465AA3;background:#F3F4F6}
+.grn-doc .anticon{color:#465AA3;font-size:18px;margin-top:2px}
+.grn-doc span{display:flex;flex-direction:column;min-width:0}
+.grn-doc small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}

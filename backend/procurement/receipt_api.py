@@ -97,9 +97,16 @@ def receipt_row(r, authz):
             'flags':svc.flags(r) if r.status!='posted' else r.flags, 'tolerancePct':q(r.tolerance_pct),
             'permissions':{'edit':r.status in ('draft','returned') and authz.can(r.RESOURCE,'edit_draft',r).allowed},
             'permittedTransitions':acts, 'approvals':engine.history(r), 'process':_process(r),
-            'lines':[{'id':str(l.pk),'item':l.item.name,'uom':l.uom.code,'qty':q(l.qty),'batch':l.batch,'heat':l.heat,
+            'lines':[{'id':str(l.pk),'item':l.item.name,'code':l.item.code,'uom':l.uom.code,'qty':q(l.qty),'batch':l.batch,'heat':l.heat,
                       'bin':l.bin.code, 'spec':l.spec_snapshot,'scheduleDate':l.schedule.due_date.isoformat() if l.schedule_id else None,
-                      'lotId':str(l.lot.pk) if hasattr(l,'lot') else None} for l in r.lines.select_related('item','uom','bin','schedule')]}
+                      'poQty':q(l.schedule.line.qty) if l.schedule_id else None,'poUom':l.schedule.line.uom.code if l.schedule_id else '',
+                      'receivedBefore':q(l.schedule.line.received_qty) if l.schedule_id else None,
+                      'lotId':str(l.lot.pk) if hasattr(l,'lot') else None} for l in r.lines.select_related('item','uom','bin','schedule__line__uom')],
+            'po':{'id':str(r.gate.po_id),'documentNo':r.gate.po.document_no,'qcRequired':r.gate.po.qc_required,
+                  'site':r.gate.po.site.name if r.gate.po.site_id else ''},
+            'arrivedAt':r.gate.created_at.isoformat(),
+            'documents':[{'id':str(f.pk),'filename':f.filename,'contentType':f.content_type,'docType':f.doc_type,'on':on,
+                          'at':f.created_at.isoformat()} for on,doc in (('Gate entry',r.gate),('GRN',r)) for f in svc.evidence(doc).order_by('created_at')]}
 
 
 class GateViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):

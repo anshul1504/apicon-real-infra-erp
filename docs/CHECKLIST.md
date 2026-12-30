@@ -324,6 +324,10 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~Close bidding — deadline se pehle bidding band (reason), bids open, baaki vendors ka link band~~ ✅
 - ~~Award approval me item size/spec + qty (Approvals list aur award page); Create PO award approval se sirf us vendor ke items ke saath khulta hai~~ ✅
 - ~~Vendor ko apne items 1..n numbering (RFQ line no. nahi)~~ ✅
+- ~~PO advance — request (amount/%), approval (maker-checker, Approvals me), Payments Due me "Advance", paid advance final payment me auto minus~~ ✅
+- ~~Send for vendor payment — vendor master bank "on file" + Change (sirf is payment ke liye); Make payment me Pay to bank~~ ✅
+- ~~Notifications — Clear all / ek-ek clear~~ ✅
+- ~~PO form — Select all / items choose~~ ✅
 - ~~Create PO vendor card se — chune hue items ka us vendor ka award + PO, baaki items dusre vendor ke liye open~~ ✅
 - ~~Poora purchase interlink: har page pe document chain (MR → Indent → RFQ → Comparison → PO → Arrival → GRN → Bill → Issue) + agla step button~~ ✅
 - ~~Hand-off notification: comparison approve → buyer (PO banao), PO release → stores + requester, GRN → requester~~ ✅

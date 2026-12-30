@@ -194,6 +194,12 @@ After the deadline: Open bids → Compare & award as usual.
 Demo: RFQ/APC/2026-27/00001 cement (published, sealed, Ganesh has bid); RFQ/APC/2026-27/00002 TMT 25mm (opened,
 three bids — Western Crane L1 in the demo data).
 
+## PO advance, vendor bank on payment, notification clear, PO item choice
+- **Advance on a PO**: PO page → "Advance payment" card → **Request advance** (amount, 10/20/30/50% quick picks, reason). It goes to Approvals ("PO Advance") for the PO approver / management — the person who asked cannot approve it. Once approved and the PO is released it shows in Accounts → **Payments Due (PO)** tagged "Advance" with **Pay advance**. Paid advances are deducted automatically when the closed PO is sent for vendor payment (final payment = received value − advances).
+- **Send for vendor payment**: if the vendor master has bank details they show as "on file" with **Change** (change is for this payment only; master unchanged); if not, fields to add them + cheque/passbook upload. Accounts' Make payment shows "Pay to: name · A/c · IFSC · bank" and the cheque/passbook.
+- **Notifications**: bell → Clear all, or × on one; cleared ones do not come back. Pending approvals stay in Approvals.
+- **PO from an award**: "Select all" or tick only the items for this PO ("x of y items in this PO"); unticked items stay open on the award for a later PO.
+
 ## RFQ per-vendor items, Close bidding, Create PO from a bid
 - Make RFQ from an approved MR/indent shows only that MR's items ("Show all MRs" for more). Tick items → matching vendors (by category) show; pick vendors → **Assign**. Repeat for other item sets. A vendor can get all items or a subset, and one item can go to several vendors. "Who quotes what" shows the plan; then **Save draft** or **Send RFQ to vendors**. Each vendor's quote link shows only its own items.
 - **Close bidding** (RFQ page, once at least one quote is in): give a reason; bidding stops now, bids open for comparison, pending vendors' links stop taking quotes. Audited.

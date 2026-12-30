@@ -123,6 +123,38 @@ def test_mr_to_vendor_payment_end_to_end(seeded, client_for):
     rel = _pt(ap, po["id"], "approve")
     assert rel.data["status"] == "released", rel.data
     buyer.post(f"/api/v1/purchase-orders/{po['id']}/vendor-link", {}, format="json")
+
+    # 6b · advance: buyer asks ₹5000 → own approval refused → PO approver approves → Payments Due 'Advance' → paid
+    acc, fin = ready(client_for)
+    pay_c = client_for("accounts")
+
+    def pay_through(p):
+        go(pay_c, "vendor-payments", p, "submit")
+        st = go(fin, "vendor-payments", p, "approve")
+        if st["status"] == "in_review":
+            st = go(client_for("admin"), "vendor-payments", p, "approve")
+        assert st["status"] == "approved", st
+        act(acc, p, "release", reference=f"UTR {p['id'][:6]}")
+        assert act(acc, p, "outcome", outcome="paid")["status"] == "paid"
+
+    adv = buyer.post(f"/api/v1/purchase-orders/{po['id']}/request-advance", {"amount": "5000", "note": "Mill booking"}, format="json")
+    assert adv.status_code == 200, adv.data
+    a = adv.data["advances"][0]
+    assert a["status"] == "requested"
+    assert any(x["taskId"] == f"poadv:{a['id']}" for x in ap.get("/api/v1/me/approvals").data["items"])
+    assert buyer.post(f"/api/v1/purchase-orders/{po['id']}/advance-decision", {"advanceId": a["id"], "decision": "approve"}, format="json").status_code in (403, 409)
+    due = lambda: client_for("mgmt").get("/api/v1/purchase-orders/payments-due").data["items"]
+    assert not any(x.get("advanceId") == a["id"] for x in due())  # not payable before approval
+    ok = ap.post(f"/api/v1/purchase-orders/{po['id']}/advance-decision", {"advanceId": a["id"], "decision": "approve"}, format="json")
+    assert ok.status_code == 200 and ok.data["advances"][0]["status"] == "approved", ok.data
+    arow = next(x for x in due() if x.get("advanceId") == a["id"])
+    assert arow["kind"] == "advance" and arow["state"] == "pending" and Decimal(arow["amount"]) == 5000
+    apay = pay_c.post("/api/v1/vendor-payments", {"entityId": str(PurchaseOrder.objects.get(pk=po["id"]).entity_id), "party": "supplier", "vendorId": str(g.pk),
+                      "bankAccountId": code("3400"), "payDate": str(timezone.localdate()), "mode": "RTGS", "poId": po["id"], "advanceId": a["id"],
+                      "onAccount": "5000", "onAccountReason": "Advance against PO (approved)"}, format="json", **key())
+    assert apay.status_code == 201, apay.data
+    pay_through(apay.data)
+    assert next(x for x in due() if x.get("advanceId") == a["id"])["state"] == "paid"
     pobj = PurchaseOrder.objects.get(pk=po["id"])
     disp = APIClient().post(f"/api/v1/public/po/{pobj.share_code}/dispatch", {"senderName": "P. Jain", "vehicleNo": "MH12AB4321",
                             "challanNo": "CH-E2E", "lines": '[{"lineNo": 1, "qty": 100}]'})
@@ -161,8 +193,8 @@ def test_mr_to_vendor_payment_end_to_end(seeded, client_for):
     cl = buyer.post(f"/api/v1/purchase-orders/{po['id']}/close", {"expectedVersion": v}, format="json")
     assert cl.status_code == 200 and cl.data["status"] == "closed", cl.data
     v = buyer.get(f"/api/v1/purchase-orders/{po['id']}").data["version"]
-    sp = buyer.post(f"/api/v1/purchase-orders/{po['id']}/send-for-payment", {"expectedVersion": v, "advancePaid": True,
-                    "advanceAmount": "5000", "advanceRef": "UTR-ADV-1", "note": "All 100 bags received"}, format="json")
+    sp = buyer.post(f"/api/v1/purchase-orders/{po['id']}/send-for-payment", {"expectedVersion": v,
+                    "note": "All 100 bags received"}, format="json")  # paid advance is deducted automatically
     assert sp.status_code == 200, sp.data
     calc = sp.data["payment"]
     recv = Decimal(calc["receivedValue"])
@@ -170,8 +202,6 @@ def test_mr_to_vendor_payment_end_to_end(seeded, client_for):
     row = next(x for x in client_for("mgmt").get("/api/v1/purchase-orders/payments-due").data["items"] if x["id"] == po["id"])
     assert row["state"] == "pending" and Decimal(row["calc"]["balance"]) == recv - 5000
 
-    acc, fin = ready(client_for)
-    pay_c = client_for("accounts")
     pay = pay_c.post("/api/v1/vendor-payments", {"entityId": str(pobj.entity_id), "party": "supplier", "vendorId": str(g.pk),
                      "bankAccountId": code("3400"), "payDate": str(timezone.localdate()), "mode": "RTGS", "poId": po["id"],
                      "onAccount": str(recv - 5000), "onAccountReason": f"Balance against {pobj.document_no}"}, format="json", **key())

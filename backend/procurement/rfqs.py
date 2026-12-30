@@ -198,6 +198,22 @@ def act(user, rfq, action, expected_version, *, note="", bid_deadline=None, vend
         if new and r.status == S.PUBLISHED:
             from . import quote_links
             quote_links.queue(r.pk, new, reason="invite")
+    elif action == "set_items":  # change which items an invited vendor quotes, while bidding is open
+        if r.status not in (S.DRAFT, S.PUBLISHED) or now >= r.bid_deadline:
+            raise DomainError("Items can be changed only before the deadline", code="INVALID_TRANSITION", status=409)
+        inv = r.invites.filter(vendor__in=vendors or []).first()
+        if not inv:
+            raise DomainError("Pick an invited vendor", field_errors={"vendorIds": ["invalid"]})
+        all_lines = list(r.lines.all())
+        ids = {str(x) for x in (line_ids or [])}
+        own = [l for l in all_lines if str(l.pk) in ids]
+        if not own:
+            raise DomainError("Pick at least one item", field_errors={"lineIds": ["required"]})
+        inv.lines.set(own if len(own) < len(all_lines) else [])
+        audit("rfq.invite_items", r, actor=user, data={"vendor": str(inv.vendor_id), "items": len(own)})
+        if r.status == S.PUBLISHED:
+            from . import quote_links
+            quote_links.queue(r.pk, [inv.pk], reason="invite")
     elif action == "open":
         if r.status != S.PUBLISHED:
             raise DomainError("Only a published RFQ can be opened", code="INVALID_TRANSITION", status=409)

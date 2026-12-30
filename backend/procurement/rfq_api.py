@@ -52,7 +52,7 @@ class RfqPatch(RfqIn):
 
 
 class ActionIn(serializers.Serializer):
-    action = serializers.ChoiceField(choices=["publish", "amend", "invite", "open", "close", "cancel"])
+    action = serializers.ChoiceField(choices=["publish", "amend", "invite", "set_items", "open", "close", "cancel"])
     expectedVersion = serializers.IntegerField()
     note = serializers.CharField(required=False, allow_blank=True, max_length=1000)
     bidDeadline = serializers.DateTimeField(required=False)

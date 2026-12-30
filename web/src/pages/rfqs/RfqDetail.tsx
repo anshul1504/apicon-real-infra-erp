@@ -32,6 +32,7 @@ export default function RfqDetail() {
   const [addedV, setAddedV] = useState<QuickVen[]>([]);
   const [late, setLate] = useState<{ id: string; accept: boolean } | null>(null);
   const [poV, setPoV] = useState<{ id: string; name: string } | null>(null);
+  const [itemsV, setItemsV] = useState<{ vendor: any; ids: string[] } | null>(null);
   const [form] = Form.useForm();
   const q = useQuery({ queryKey: ["rfq", id], queryFn: () => api<any>(`/rfqs/${id}`) });
   const h = useQuery({ queryKey: ["rfq-h", id], queryFn: () => api<any>(`/rfqs/${id}/history`) });
@@ -43,7 +44,7 @@ export default function RfqDetail() {
   const act = async (action: string, extra: any = {}) => {
     try {
       await api(`/rfqs/${id}/actions`, { method: "POST", body: { action, expectedVersion: d.version, ...extra } });
-      message.success({ publish: "RFQ published — invited vendors can now bid", amend: "Amendment issued", invite: d.status === "draft" ? "Vendors added — they are mailed when you publish" : "Vendors invited", open: "Bids opened", close: "Bidding closed — bids opened for comparison", cancel: "RFQ cancelled" }[action] ?? "Done");
+      message.success({ publish: "RFQ published — invited vendors can now bid", amend: "Amendment issued", invite: d.status === "draft" ? "Vendors added — they are mailed when you publish" : "Vendors invited", set_items: d.status === "draft" ? "Items updated" : "Items updated — vendor link now shows them (link re-sent)", open: "Bids opened", close: "Bidding closed — bids opened for comparison", cancel: "RFQ cancelled" }[action] ?? "Done");
       setModal(null); form.resetFields(); refresh();
     } catch (e) { message.error(errorText(e)); }
   };
@@ -176,7 +177,7 @@ export default function RfqDetail() {
                     <Tooltip title="Remove from this RFQ"><Button size="small" type="text" style={{ marginLeft: "auto" }} icon={<CloseOutlined />} aria-label="Remove vendor" onClick={() => Modal.confirm({ title: `Remove ${i.vendor.name}?`, okText: "Remove", okButtonProps: { danger: true },
                       onOk: () => patch({ vendorIds: d.invites.filter((x: any) => x.vendor.id !== i.vendor.id).map((x: any) => x.vendor.id) }, "Vendor removed") })} /></Tooltip>}{i.status === "quoted" ? <CheckCircleFilled className="ok" /> : i.status === "declined" ? <StopOutlined className="bad" /> : <ClockCircleOutlined className="wait" />}</div>
                   <small>{i.vendor.city}</small>
-                  {i.items?.length > 0 && <small className="muted">Quotes: {i.items.join(", ")}</small>}
+                  <small className="muted">Quotes: {i.items?.length ? i.items.join(", ") : `all ${d.lines.length} item(s)`}{can("invite") && d.lines.length > 1 && <Button size="small" type="link" style={{ padding: "0 4px", height: "auto" }} onClick={() => setItemsV({ vendor: i.vendor, ids: i.lineIds?.length ? i.lineIds : d.lines.map((l: any) => l.id) })}>Change items</Button>}</small>
                   <div className="st">{i.status === "quoted" ? <><LockOutlined /> Sealed bid · rev {bid?.revision} · {dayjs(bid?.submittedAt).format("DD MMM, h:mm A")}{bid?.via === "buyer" && " · offline"}{bid?.via === "link" && " · via link"}</> : i.status === "declined" ? `Declined${i.declineReason ? ` — ${i.declineReason}` : ""}` : "Awaiting bid"}</div>
                   {i.status === "quoted" && (can("close") || can("record_quote")) && <Button size="small" type="primary" className="vpo-btn" icon={<ShoppingCartOutlined />} onClick={() => setPoV(i.vendor)}>Create PO</Button>}
                   {d.status === "published" && <div className="link-st">
@@ -271,6 +272,11 @@ export default function RfqDetail() {
       <Modal open={modal === "cancel"} title="Cancel RFQ" okText="Cancel RFQ" okButtonProps={{ danger: true }} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>
         <Form form={form} layout="vertical" onFinish={(v) => act("cancel", { note: v.note })}><p>The indent balance will be released for sourcing again.</p>
           <Form.Item name="note" label="Reason" rules={[{ required: true }]}><Input.TextArea rows={3} /></Form.Item></Form>
+      </Modal>
+      <Modal open={!!itemsV} title={`Items for ${itemsV?.vendor.name ?? ""}`} okText="Save items" onCancel={() => setItemsV(null)} okButtonProps={{ disabled: !itemsV?.ids.length }}
+        onOk={async () => { await act("set_items", { vendorIds: [itemsV!.vendor.id], lineIds: itemsV!.ids }); setItemsV(null); }} destroyOnHidden>
+        <Checkbox.Group value={itemsV?.ids} onChange={(v) => setItemsV((x) => x && { ...x, ids: v as string[] })} style={{ display: "flex", flexDirection: "column", gap: 6 }}
+          options={d.lines.map((l: any, n: number) => ({ value: l.id, label: <span>{n + 1}. <b>{l.item.name}</b> · {Number(l.qty)} {l.uom}{l.spec ? ` · ${l.spec}` : ""}</span> }))} />
       </Modal>
       <VendorPoModal rfq={d} vendor={poV} onClose={() => setPoV(null)} onDone={refresh} />
       <Modal open={modal === "close"} title="Close bidding now?" okText="Close bidding & open bids" okButtonProps={{ danger: true }} onCancel={() => setModal(null)} onOk={() => form.submit()} destroyOnHidden>

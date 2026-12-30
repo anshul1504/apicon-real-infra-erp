@@ -30,7 +30,7 @@ export default function VendorQuote() {
     const v: any = { deliveryDays: last?.lines?.[0]?.leadTimeDays ?? 7, validityDays: last?.validityDays ?? 30, deliveryTerms: last?.deliveryTerms ?? x.rfq.deliveryTerms, paymentTerms: last?.paymentTerms ?? x.rfq.paymentTerms, notes: last?.notes ?? "", name: last?.submittedName || x.contactName || "" };
     x.rfq.lines.forEach((l: Line) => {
       const p = last?.lines?.find((y: any) => y.rfqLineId === l.id);
-      v[`rate_${l.id}`] = p ? Number(p.rate) : undefined; v[`tax_${l.id}`] = p ? Number(p.taxPct) : 18; v[`fr_${l.id}`] = p ? Number(p.freight) : 0;
+      v[`rate_${l.id}`] = p && !p.instead ? Number(p.rate) : undefined; v[`tax_${l.id}`] = p ? Number(p.taxPct) : 18; v[`fr_${l.id}`] = p ? Number(p.freight) : 0;
       v[`lt_${l.id}`] = p ? p.leadTimeDays : 7; v[`rm_${l.id}`] = p?.remarks ?? "";
       v[`os_${l.id}`] = p?.offeredSpec || l.size || ""; v[`og_${l.id}`] = p?.offeredGrade || l.grade || "";
       if (p?.offeredSpec || p?.offeredGrade) setAlt((a) => ({ ...a, [l.id]: true }));
@@ -41,12 +41,14 @@ export default function VendorQuote() {
   };
   useEffect(() => { document.title = "Submit quotation · BridgeLink"; load(); }, [token]);
 
+  const altOf = (vals: any, id: string) => (vals?.[`alt_${id}`] ?? []).find((a: any) => a?.description && Number(a?.rate) > 0);
   const totals = useMemo(() => {
     if (!d) return { base: 0, tax: 0, freight: 0, landed: 0 };
     let base = 0, tax = 0, freight = 0;
     d.rfq.lines.forEach((l: Line) => {
-      const b = (Number(values[`rate_${l.id}`]) || 0) * Number(l.qty);
-      base += b; tax += b * (Number(values[`tax_${l.id}`]) || 0) / 100; freight += Number(values[`fr_${l.id}`]) || 0;
+      const main = Number(values[`rate_${l.id}`]) || 0, a = main ? null : altOf(values, l.id);  // only an alternative quoted → it counts
+      const b = (main || Number(a?.rate) || 0) * Number(l.qty);
+      base += b; tax += b * (Number(a ? a.taxPct ?? 18 : values[`tax_${l.id}`]) || 0) / 100; freight += a ? 0 : Number(values[`fr_${l.id}`]) || 0;
     });
     return { base, tax, freight, landed: base + tax + freight };
   }, [d, values]);
@@ -56,7 +58,7 @@ export default function VendorQuote() {
     try {
       const out = await api<any>(`/public/quote/${encodeURIComponent(token)}`, { method: "POST", anon: true, body: {
         name: v.name, validityDays: v.validityDays, deliveryTerms: v.deliveryTerms || "", paymentTerms: v.paymentTerms || "", notes: v.notes || "",
-        lines: d.rfq.lines.map((l: Line) => ({ rfqLineId: l.id, rate: v[`rate_${l.id}`], taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? v.deliveryDays ?? 7, remarks: v[`rm_${l.id}`] || "",
+        lines: d.rfq.lines.map((l: Line) => ({ rfqLineId: l.id, rate: v[`rate_${l.id}`] || null, taxPct: v[`tax_${l.id}`] ?? 18, freight: v[`fr_${l.id}`] ?? 0, leadTimeDays: v[`lt_${l.id}`] ?? v.deliveryDays ?? 7, remarks: v[`rm_${l.id}`] || "",
           offeredDetails: Object.fromEntries(DETAILS.map(([f, k]) => [k, String(v[`${f}_${l.id}`] ?? "").trim()]).filter(([, x]) => x)),
           alternatives: (v[`alt_${l.id}`] ?? []).filter((a: any) => a?.description && a?.rate).map((a: any) => ({ description: a.description, make: a.make || "", model: a.model || "", spec: a.spec || "", rate: a.rate, taxPct: a.taxPct ?? 18, leadTimeDays: a.leadTimeDays ?? v.deliveryDays ?? 7, remarks: a.remarks || "" })),
           ...(alt[l.id] ? diff(l, v) : {}) })) } });
@@ -116,7 +118,8 @@ export default function VendorQuote() {
               <div className="vq-line" key={l.id}>
                 <div className="vq-line-h"><span className="vq-no">{l.lineNo}</span><div><b>{l.item}</b><small>{l.code}{l.size ? ` · ${l.size}` : ""}</small>{l.grade && <Tag color="blue" className="vq-grade">Grade {l.grade}</Tag>}</div><span className="vq-qty">{Number(l.qty).toLocaleString("en-IN")} {l.uom}</span></div>
                 <div className="vq-quick">
-                  <Form.Item name={`rate_${l.id}`} label={`Rate per ${l.uom} (₹, before GST)`} rules={[{ required: true, message: "Enter rate" }]}><InputNumber min={0.01} precision={2} size="large" style={{ width: "100%" }} placeholder="0.00" inputMode="decimal" /></Form.Item>
+                  <Form.Item name={`rate_${l.id}`} label={`Rate per ${l.uom} (₹, before GST)`} dependencies={[`alt_${l.id}`]} rules={[({ getFieldsValue }) => ({ validator: (_, val) => val || altOf(getFieldsValue(true), l.id) ? Promise.resolve() : Promise.reject(new Error("Enter rate — or offer an alternative below")) })]}
+                    extra={!values[`rate_${l.id}`] && altOf(values, l.id) ? "No rate for the requested item — your alternative below is quoted instead" : undefined}><InputNumber min={0.01} precision={2} size="large" style={{ width: "100%" }} placeholder="0.00" inputMode="decimal" /></Form.Item>
                   <span className="vq-amt">{amt ? inr(amt) : "—"}</span>
                 </div>
                 <div className="vq-fields vq-offer">

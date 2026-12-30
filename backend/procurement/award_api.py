@@ -90,8 +90,8 @@ def _offer_row(o):
             "unitRateInr": _q(ql.unit_rate_inr.quantize(svc.CENT)), "taxPct": _q(ql.tax_pct), "base": _q(o["base"]),
             "tax": _q(o["tax"]), "freight": _q(o["freight"]), "landed": _q(o["landed"]), "unitLanded": _q(o["unit"].quantize(svc.CENT)),
             "leadTimeDays": ql.lead_time_days, "offeredItem": ql.offered_item, "offeredSpec": ql.offered_spec, "offeredGrade": ql.offered_grade,
-            "offeredDetails": ql.offered_details or {}, "alternatives": ql.alternatives or [],
-            "remarks": ql.remarks, "rank": o["rank"],
+            "offeredDetails": ql.offered_details or {}, "alternatives": (ql.alternatives or [])[1:] if ql.instead else (ql.alternatives or []),
+            "instead": ql.instead, "remarks": ql.remarks, "rank": o["rank"],
             "eligible": o["eligible"], "expired": o["expired"], "substitute": o["substitute"],
             "validityDays": q.validity_days, "paymentTerms": q.payment_terms, "deliveryTerms": q.delivery_terms}
 

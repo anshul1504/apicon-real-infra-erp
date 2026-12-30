@@ -245,6 +245,7 @@ class QuotationLine(models.Model):
     offered_grade = models.CharField(max_length=60, blank=True)  # vendor's grade when it differs (e.g. Fe500 for Fe500D)
     offered_details = models.JSONField(default=dict, blank=True)  # make, model, phase, capacity, warranty the vendor supplies
     alternatives = models.JSONField(default=list, blank=True)  # "if not this, take this": [{description, make, model, spec, rate, taxPct, leadTimeDays, remarks}]
+    instead = models.BooleanField(default=False)  # no rate for the requested item: alternatives[0] is quoted in its place (rate/offer copied here)
     remarks = models.CharField(max_length=300, blank=True)
     # PR-04 UOM normalisation: vendor may quote per a different unit (e.g. per tonne when RFQ is in kg)
     quote_uom = models.ForeignKey(Uom, on_delete=models.PROTECT, null=True, blank=True, related_name="+")

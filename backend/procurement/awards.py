@@ -61,6 +61,8 @@ def comparison(rfq):
             o["rank"] = i
         for o in list(offers):  # vendor alternatives: awardable offers of their own, never ranked as L1
             for k, a in enumerate(o["line"].alternatives or []):
+                if k == 0 and o["line"].instead:  # already the main offer of this line
+                    continue
                 try:
                     unit_rate = Decimal(str(a.get("rate"))) * o["quote"].fx_rate
                     tax_pct = Decimal(str(a.get("taxPct", o["line"].tax_pct)))

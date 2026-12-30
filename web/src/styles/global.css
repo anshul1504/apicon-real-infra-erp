@@ -3078,3 +3078,7 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .adv-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .adv-row .amt { min-width: 110px; }
 .adv-row .vd-name { flex: 1; min-width: 200px; }
+
+.cmp-instead{display:flex;flex-direction:column;gap:2px;margin:4px 0;padding:6px 8px;border-left:3px solid #FFB539;background:#FFF8EA;border-radius:4px}
+.cmp-instead small span{color:#4D5765;font-weight:500;margin-right:2px}
+.cmp-instead .ant-tag{align-self:flex-start;margin:0 0 2px}

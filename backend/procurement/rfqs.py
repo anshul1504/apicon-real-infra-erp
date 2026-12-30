@@ -294,17 +294,25 @@ def submit_quote(user, rfq, vendor, data, *, via="portal", name=""):
         currency=(data.get("currency") or "INR").upper(), fx_rate=data.get("fx_rate") or Decimal("1"))
     if q.currency == "INR" and q.fx_rate != 1:
         raise DomainError("Exchange rate must be 1 for INR quotes", field_errors={"fxRate": ["must be 1 for INR"]})
-    for l in lines:
-        QuotationLine.objects.create(quotation=q, rfq_line=l["rfq_line"], rate=l["rate"],
-                                     tax_pct=l.get("tax_pct", Decimal("18")), freight=l.get("freight", Decimal("0")),
-                                     lead_time_days=l.get("lead_time_days", 7), offered_item=l.get("offered_item", ""),
-                                     offered_spec=l.get("offered_spec", ""), offered_grade=l.get("offered_grade", ""),
-                                     offered_details={k: str(v)[:80] for k, v in (l.get("offered_details") or {}).items()
-                                                      if k in ("make", "model", "phase", "capacity", "warranty") and str(v).strip()},
-                                     alternatives=[{k: (str(v) if not isinstance(v, (int, str)) else v) for k, v in a.items()}
-                                                   for a in (l.get("alternatives") or [])][:3],
-                                     remarks=l.get("remarks", ""), quote_uom=l.get("quote_uom"),
-                                     uom_factor=l.get("uom_factor") or Decimal("1"))
+    for n, l in enumerate(lines, start=1):
+        alts = [{k: (str(v) if not isinstance(v, (int, str)) else v) for k, v in a.items()} for a in (l.get("alternatives") or [])][:3]
+        details = {k: str(v)[:80] for k, v in (l.get("offered_details") or {}).items()
+                   if k in ("make", "model", "phase", "capacity", "warranty") and str(v).strip()}
+        rate, instead = l.get("rate"), False
+        fields = dict(tax_pct=l.get("tax_pct", Decimal("18")), freight=l.get("freight", Decimal("0")), lead_time_days=l.get("lead_time_days", 7),
+                      offered_item=l.get("offered_item", ""), offered_spec=l.get("offered_spec", ""), offered_grade=l.get("offered_grade", ""),
+                      quote_uom=l.get("quote_uom"), uom_factor=l.get("uom_factor") or Decimal("1"))
+        if not rate:  # vendor quotes only its alternative for this item: that offer stands in place of the requested item
+            if not alts:
+                raise DomainError(f"Line {n}: enter a rate, or offer an alternative", field_errors={"lines": [f"line {n} has no rate"]})
+            a, instead = alts[0], True
+            rate = Decimal(str(a["rate"]))
+            details = {k: str(a[k])[:80] for k in ("make", "model") if str(a.get(k) or "").strip()}
+            fields.update(tax_pct=Decimal(str(a.get("taxPct", 18))), freight=Decimal("0"), lead_time_days=int(a.get("leadTimeDays", 7)),
+                          offered_item=str(a.get("description", ""))[:200], offered_spec=str(a.get("spec") or "")[:500], offered_grade="",
+                          quote_uom=None, uom_factor=Decimal("1"))
+        QuotationLine.objects.create(quotation=q, rfq_line=l["rfq_line"], rate=rate, offered_details=details, alternatives=alts,
+                                     instead=instead, remarks=l.get("remarks", "") or (str(alts[0].get("remarks") or "")[:300] if instead else ""), **fields)
     invite.status = RfqInvite.Status.QUOTED
     invite.save(update_fields=["status"])
     tell_all_responded(r)

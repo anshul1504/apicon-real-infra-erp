@@ -76,7 +76,7 @@ class QuoteAltIn(serializers.Serializer):
 
 class QuoteLineIn(serializers.Serializer):
     rfqLineId = serializers.PrimaryKeyRelatedField(queryset=RfqLine.objects.all(), source="rfq_line")
-    rate = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"))
+    rate = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True)  # blank = only an alternative offered
     taxPct = serializers.DecimalField(max_digits=5, decimal_places=2, min_value=Decimal("0"), max_value=Decimal("40"),
                                       required=False, source="tax_pct")
     freight = serializers.DecimalField(max_digits=18, decimal_places=2, min_value=Decimal("0"), required=False)
@@ -143,7 +143,7 @@ def quote_row(q, rfq, *, with_rates):
                           "taxPct": _q(l.tax_pct), "freight": _q(freight),
                           "leadTimeDays": l.lead_time_days, "offeredItem": l.offered_item, "offeredSpec": l.offered_spec,
                           "offeredGrade": l.offered_grade, "remarks": l.remarks, "offeredDetails": l.offered_details or {},
-                          "alternatives": l.alternatives or [],
+                          "alternatives": l.alternatives or [], "instead": l.instead,
                           "amount": _q(base), "tax": _q(tax), "landed": _q(landed)})
         row.update({"currency": q.currency, "fxRate": _q(q.fx_rate), "lines": lines, "total": _q(total), "validityDays": q.validity_days, "deliveryTerms": q.delivery_terms,
                     "paymentTerms": q.payment_terms, "notes": q.notes})

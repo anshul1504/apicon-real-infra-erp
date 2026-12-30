@@ -86,8 +86,10 @@ def _process(r):
 
 def receipt_row(r, authz):
     acts = []
-    if r.status in ('draft','returned') and authz.can(r.RESOURCE,'submit',r).allowed: acts += ['submit','cancel'] + (['redo'] if r.status=='returned' else [])
+    if r.status in ('draft','returned') and authz.can(r.RESOURCE,'submit',r).allowed: acts += ['submit','cancel']
+    elif r.status=='draft' and r.created_by_id==authz.user.pk: acts += ['submit']
     if r.status=='in_review' and engine.eligible_task(r,authz.user,authz)[0]: acts += ['approve','return','reject']
+    if svc.can_redo(authz,r): acts += ['redo']
     if r.status in ('draft','returned','in_review','rejected') and authz.roles() & {'SUPER_ADMIN','MANAGEMENT_VIEWER'}: acts += ['delete']
     return {'id':str(r.pk), 'documentNo':r.document_no, 'status':r.status, 'version':r.version, 'entityId':str(r.entity_id),
             'gate':gate_row(r.gate,authz), 'partialReason':r.partial_reason, 'exceptionReason':r.exception_reason,
@@ -187,7 +189,7 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
                         'acknowledged':bool(p.acknowledged_at),
                         'dispatch':(lambda x:{'vehicleNo':x.vehicle_no,'driverName':x.driver_name,'driverPhone':x.driver_phone,'eta':x.eta.isoformat() if x.eta else None,'at':x.created_at.isoformat()} if x else None)(p.vendor_dispatches.first()),
                         'needsGrn':bool(left),'openGrn':{'id':str(open_grn.pk),'documentNo':open_grn.document_no,'status':open_grn.status,'version':open_grn.version,
-                                   'canRedo':open_grn.status=='returned' and self.authz.can(open_grn.RESOURCE,'submit',open_grn).allowed} if open_grn else None,
+                                   'canRedo':svc.can_redo(self.authz,open_grn)} if open_grn else None,
                         'canReceive':bool(left) and self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed,'site':p.site.name if p.site_id else '',
                         'items':[{'item':l.item.name,'spec':l.spec,'pending':q(l.outstanding),'uom':l.uom.code} for l in lines]})
         allq=PurchaseOrder.objects.filter(self.authz.scope_q(self.resource,'view'))
@@ -202,7 +204,7 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
     @action(detail=False,methods=['get'],url_path='po-form')
     def po_form(self,request):
         """Everything the store keeper needs to count a PO delivery: lines with spec / grade, pending qty, schedules and bins."""
-        p=self._pending_qs(request).filter(pk=request.query_params.get('po')).first()
+        p=self._pending_qs(request).filter(pk=request.query_params.get('po')).first() or self._pending_qs(request,'approve').filter(pk=request.query_params.get('po')).first()
         if not p:raise Http404
         bins=Bin.objects.filter(warehouse__project_id=p.project_id,warehouse__entity_id=p.entity_id,warehouse__status='active',is_active=True).select_related('warehouse')
         if p.site_id:
@@ -224,7 +226,9 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
     @action(detail=False,methods=['post'],url_path='from-po')
     def from_po(self,request):
         s=FromPoIn(data=request.data);s.is_valid(raise_exception=True);d=s.validated_data;p=d['po']
-        if not self.authz.check(self.resource,'create_draft',entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id).allowed:raise Http404
+        sc=dict(entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id)
+        if not (self.authz.check(self.resource,'create_draft',**sc).allowed or self.authz.check(self.resource,'approve',**sc).allowed
+                or self.authz.roles() & svc.REDO_ROLES):raise Http404  # purchase / checker may re-make a GRN after returning one
         return Response(receipt_row(svc.create_from_po(request.user,**d),self.authz),status=201)
     @action(detail=True,methods=['get'],url_path='arrival-sources')
     def arrival_sources(self,request,pk=None):

@@ -18,6 +18,15 @@ def require(authz, doc, action):
         raise Forbidden('Not allowed')
 
 
+REDO_ROLES = {'SUPER_ADMIN', 'MANAGEMENT_VIEWER', 'ORG_ADMIN'}
+
+
+def can_redo(authz, r):
+    """Returned GRN → 'Create GRN again': the store (submit), the checkers / purchase who returned it (approve), or admin."""
+    return r.status == 'returned' and (authz.can(r.RESOURCE, 'submit', r).allowed or authz.can(r.RESOURCE, 'approve', r).allowed
+                                       or bool(authz.roles() & REDO_ROLES))
+
+
 def changed(doc, user, action, note=''):
     doc.save()
     bump(doc, user)
@@ -144,7 +153,8 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
     r = GoodsReceipt.objects.select_for_update().get(pk=receipt.pk)
     check_version(r, expected_version)
     if action == 'submit' and r.status in ('draft','returned'):
-        require(authz, r, 'submit')
+        if not (authz.can(r.RESOURCE, 'submit', r).allowed or r.created_by_id == user.pk):  # maker of a re-made GRN may submit it
+            raise Forbidden('Not allowed')
         _partial(r)
         r.flags = flags(r)
         if 'DUPLICATE_CHALLAN' in r.flags:
@@ -221,8 +231,9 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
         changed(g, user, 'cancel', note)
         audit('goods_receipt.deleted', r, actor=user, reason=note)
     elif action == 'redo' and r.status == 'returned':
-        # Returned GRN, vendor brings the material again: close this one and the store makes a fresh GRN on the same PO.
-        require(authz, r, 'submit')
+        # Returned GRN, vendor brings the material again: close this one and a fresh GRN is made on the same PO.
+        if not can_redo(authz, r):
+            raise Forbidden('Not allowed')
         r.status = 'cancelled'
         g = GateEntry.objects.select_for_update().get(pk=r.gate_id)
         g.status = 'cancelled'

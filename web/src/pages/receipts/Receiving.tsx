@@ -1,6 +1,6 @@
 import RegisterOverview from '../../components/RegisterOverview';
 import { useRef, useState } from 'react';
-import { Alert, App, Button, Card, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Upload } from 'antd';
+import { Alert, App, Button, Card, DatePicker, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Tag, Timeline, Upload } from 'antd';
 import { UploadOutlined } from '@ant-design/icons';
 import { Table } from '../../components/DataTable';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -52,7 +52,17 @@ export function GateForm(){
 
 export function GateDetail(){const {id}=useParams();const q=useQuery({queryKey:['gate',id],queryFn:()=>api(`/gate-entries/${id}`)});const d=q.data;
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
- return <Space direction="vertical" className="receiving-workspace"><PageHeader title={d.documentNo} sub={`${d.vehicle} · ${d.vendor} · ${d.poNo}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]}/><DocChain type="gate_entry" id={id}/><Card className="card"><DocSteps steps={[{key:'draft',label:'Arrival registered'},{key:'counted',label:'Store counted'},{key:'received',label:'GRN posted'}]} status={d.status}/><div className="doc-stats"><div><span>Vehicle</span><b>{d.vehicle}</b></div>{d.driverName||d.driverPhone?<div><span>Driver</span><b>{d.driverName}{d.driverPhone&&<> · <a href={`tel:${d.driverPhone}`}>{d.driverPhone}</a></>}</b></div>:null}<div><span>Delivery challan</span><b>{d.challanNo}</b></div><div><span>Challan date</span><b>{dayjs(d.challanDate).format('DD MMM YYYY')}</b></div><div><span>Evidence files</span><b>{d.photos.length}</b></div></div><Alert type="info" message="Storekeeper counts the delivery against PO schedules after challan photos are attached."/></Card><RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.gateentry" editable={d.permissions.edit} quickButtons={[{label:'Vehicle photo',type:'vehicle_photo',accept:'image/*'},{label:'Challan / bill',type:'challan'},{label:'Material photo',type:'material_photo',accept:'image/*'},{label:'Kata parchi / weight slip',type:'weight_slip'}]} basePath={`${BASE}/gate/${d.id}`} backLabel="Back to arrival" title="Vehicle / challan photos"/></Space>;
+ const r=d.receipt;const st:any={draft:['blue','Arrival registered'],counted:['gold','GRN made · in review'],received:['green','Accepted · GRN posted'],cancelled:['default','Cancelled']};
+ return <Space direction="vertical" className="receiving-workspace"><PageHeader title={<>{d.documentNo} <Tag color={st[d.status]?.[0]}>{st[d.status]?.[1]??label(d.status)}</Tag></>} sub={`Gate entry · ${d.vehicle} · ${d.vendor}`} crumbs={[{label:'Receiving',to:BASE},{label:d.documentNo}]}
+  actions={r?<Link to={`${BASE}/${r.id}`}><Button type="primary">Open {r.documentNo}</Button></Link>:undefined}/><DocChain type="gate_entry" id={id}/>
+ <Card className="card" title="Gate entry details"><Descriptions bordered size="small" column={{xs:1,md:2}} items={[
+  {label:'Gate entry no.',children:d.documentNo},{label:'Entered',children:`${dayjs(d.createdAt).format('DD MMM YYYY, h:mm A')}${d.createdBy?` · ${d.createdBy}`:''}`},
+  {label:'Vehicle no.',children:<b>{d.vehicle}</b>},{label:'Driver',children:d.driverName||d.driverPhone?<>{d.driverName}{d.driverPhone&&<> · <a href={`tel:${d.driverPhone}`}>{d.driverPhone}</a></>}</>:'—'},
+  {label:'Delivery challan',children:d.challanNo},{label:'Challan date',children:dayjs(d.challanDate).format('DD MMM YYYY')},
+  {label:'Vendor',children:d.vendor},{label:'PO',children:<Link to={`/procurement/purchase-orders/${d.poId}`}>{d.poNo}</Link>},
+  {label:'Project / site',children:[d.project,d.site].filter(Boolean).join(' · ')||'—'},{label:'GRN',children:r?<Link to={`${BASE}/${r.id}`}>{r.documentNo} · {label(r.status)}</Link>:'Not made yet'}]}/></Card>
+ {r&&r.lines.length>0&&<Card className="card" title={`Material received · ${r.lines.length} item(s)`}><Table rowKey={(l:any,i?:number)=>`${l.item}-${i}`} size="small" pagination={false} dataSource={r.lines} columns={[{title:'Material',render:(_,l:any)=><div className="vd-name"><b>{l.item}</b>{l.spec&&<small>{l.spec}</small>}</div>},{title:'Qty',align:'right',render:(_,l:any)=><b>{l.qty} {l.uom}</b>},{title:'Batch',dataIndex:'batch',render:(v:string)=>v||'—'}]}/></Card>}
+ <RecordAttachments record={d.id} entity={d.entityId} ownerType="procurement.gateentry" editable={d.permissions.edit} quickButtons={[{label:'Vehicle photo',type:'vehicle_photo',accept:'image/*'},{label:'Challan / bill',type:'challan'},{label:'Material photo',type:'material_photo',accept:'image/*'},{label:'Kata parchi / weight slip',type:'weight_slip'}]} basePath={`${BASE}/gate/${d.id}`} backLabel="Back to arrival" title={`Vehicle / challan photos${r?.files?` · ${r.files} more on the GRN`:''}`}/></Space>;
 }
 
 export function ReceiptForm(){

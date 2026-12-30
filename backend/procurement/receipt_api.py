@@ -104,7 +104,14 @@ class GateViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
     def _get(self,pk):return self.get_object_or_404(GateEntry.objects.select_related('po__vendor'),pk)
     def list(self,request):
         return Response({'items':[gate_row(g,self.authz) for g in self.scope_filter(GateEntry.objects.select_related('po__vendor')).order_by('-created_at')[:200]],'nextCursor':None})
-    def retrieve(self,request,pk=None):return Response(gate_row(self._get(pk),self.authz))
+    def retrieve(self,request,pk=None):
+        g=self._get(pk);row=gate_row(g,self.authz);r=getattr(g,'receipt',None)
+        row.update({'createdAt':g.created_at.isoformat(),'createdBy':_who(g.created_by),'site':g.site.name if g.site_id else '',
+                    'project':g.project.code if g.project_id else '',
+                    'receipt':{'id':str(r.pk),'documentNo':r.document_no,'status':r.status,'files':svc.evidence(r).count(),
+                               'lines':[{'item':l.item.name,'qty':q(l.qty),'uom':l.uom.code,'spec':l.spec_snapshot,'batch':l.batch}
+                                        for l in r.lines.select_related('item','uom')]} if r else None})
+        return Response(row)
     @idempotent
     def create(self,request):
         s=GateIn(data=request.data);s.is_valid(raise_exception=True);d=s.validated_data;p=d['po']

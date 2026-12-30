@@ -163,9 +163,6 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
                 raise DomainError('Duplicate challan cannot be posted', code='DUPLICATE_CHALLAN', status=409)
             if r.flags and not note.strip():
                 raise DomainError('Checker must explain approval of flagged receipt', code='RECEIPT_FLAGS')
-            if not (evidence(r.gate).filter(content_type__startswith='image/').exists()
-                    or evidence(r).filter(content_type__startswith='image/').exists()):
-                raise DomainError('Attach a challan / material photo before posting', code='PHOTO_REQUIRED')
             for ln in r.lines.select_related('schedule__line'):
                 from .stock import base_factor, live_location
                 live_location(ln.bin)
@@ -223,6 +220,15 @@ def transition(user, receipt, action, expected_version, note='', authz=None):
         g.status = 'cancelled'
         changed(g, user, 'cancel', note)
         audit('goods_receipt.deleted', r, actor=user, reason=note)
+    elif action == 'redo' and r.status == 'returned':
+        # Returned GRN, vendor brings the material again: close this one and the store makes a fresh GRN on the same PO.
+        require(authz, r, 'submit')
+        r.status = 'cancelled'
+        g = GateEntry.objects.select_for_update().get(pk=r.gate_id)
+        g.status = 'cancelled'
+        changed(g, user, 'cancel', 'GRN re-created after return')
+        note = note.strip() or 'Returned GRN closed — GRN created again'
+        audit('goods_receipt.redo', r, actor=user, reason=note)
     elif action == 'cancel' and r.status in ('draft','returned'):
         require(authz, r, 'submit')
         if not note.strip():
@@ -259,7 +265,7 @@ def close_po(user, po, expected_version, short=False, note='', authz=None):
 
 def create_from_po(user, po, vehicle, challan_no, challan_date, lines, partial_reason='', exception_reason='', driver_name='', driver_phone=''):
     """Store keeper starts the GRN straight from a pending PO: the arrival (gate entry) is recorded in the same step.
-    Challan / material photos and dispatch documents are attached to the GRN afterwards (required before posting)."""
+    Challan / material photos and dispatch documents can be attached to the GRN afterwards (optional)."""
     with transaction.atomic():
         g = gate_create(user, po, vehicle, challan_no, challan_date, driver_name, driver_phone)
         return create(user, g, lines, partial_reason, exception_reason, require_photo=False)

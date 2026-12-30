@@ -18,13 +18,12 @@ def require(authz, doc, action):
         raise Forbidden('Not allowed')
 
 
-REDO_ROLES = {'SUPER_ADMIN', 'MANAGEMENT_VIEWER', 'ORG_ADMIN'}
+REDO_ROLES = {'STORE_CHECKER', 'SUPER_ADMIN', 'MANAGEMENT_VIEWER', 'ORG_ADMIN'}  # client: not purchase
 
 
 def can_redo(authz, r):
-    """Returned GRN → 'Create GRN again': the store (submit), the checkers / purchase who returned it (approve), or admin."""
-    return r.status == 'returned' and (authz.can(r.RESOURCE, 'submit', r).allowed or authz.can(r.RESOURCE, 'approve', r).allowed
-                                       or bool(authz.roles() & REDO_ROLES))
+    """Returned GRN → 'Create GRN again': the store (submit), the store checker, or admin / management — not purchase."""
+    return r.status == 'returned' and (authz.can(r.RESOURCE, 'submit', r).allowed or bool(authz.roles() & REDO_ROLES))
 
 
 def changed(doc, user, action, note=''):

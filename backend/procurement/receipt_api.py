@@ -205,7 +205,7 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
     @action(detail=False,methods=['get'],url_path='po-form')
     def po_form(self,request):
         """Everything the store keeper needs to count a PO delivery: lines with spec / grade, pending qty, schedules and bins."""
-        p=self._pending_qs(request).filter(pk=request.query_params.get('po')).first() or self._pending_qs(request,'approve').filter(pk=request.query_params.get('po')).first()
+        p=self._pending_qs(request).filter(pk=request.query_params.get('po')).first() or (self._pending_qs(request,'view').filter(pk=request.query_params.get('po')).first() if self.authz.roles() & svc.REDO_ROLES else None)
         if not p:raise Http404
         bins=Bin.objects.filter(warehouse__project_id=p.project_id,warehouse__entity_id=p.entity_id,warehouse__status='active',is_active=True).select_related('warehouse')
         if p.site_id:
@@ -228,8 +228,8 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
     def from_po(self,request):
         s=FromPoIn(data=request.data);s.is_valid(raise_exception=True);d=s.validated_data;p=d['po']
         sc=dict(entity_id=p.entity_id,project_id=p.project_id,site_id=p.site_id)
-        if not (self.authz.check(self.resource,'create_draft',**sc).allowed or self.authz.check(self.resource,'approve',**sc).allowed
-                or self.authz.roles() & svc.REDO_ROLES):raise Http404  # purchase / checker may re-make a GRN after returning one
+        if not (self.authz.check(self.resource,'create_draft',**sc).allowed
+                or self.authz.roles() & svc.REDO_ROLES):raise Http404  # store checker / admin may re-make a GRN after returning one (not purchase)
         return Response(receipt_row(svc.create_from_po(request.user,**d),self.authz),status=201)
     @action(detail=True,methods=['get'],url_path='arrival-sources')
     def arrival_sources(self,request,pk=None):

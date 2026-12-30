@@ -116,7 +116,12 @@ export default function PoForm() {
       )}
       {(id || chosen) && (
         <>
-          <Card className="card" title={`${id ? "" : "2 · "}Lines & delivery schedule`} style={{ marginBottom: 16 }}>
+          <Card className="card" title={`${id ? "" : "2 · "}Lines & delivery schedule`} style={{ marginBottom: 16 }}
+            extra={!id && lines.length > 1 && <Space>
+              <Checkbox checked={lines.every((l) => l.on)} indeterminate={lines.some((l) => l.on) && !lines.every((l) => l.on)}
+                onChange={(e) => setLines((ls) => ls.map((l) => ({ ...l, on: e.target.checked })))}>Select all</Checkbox>
+              <Tag color={lines.every((l) => l.on) ? "blue" : "gold"}>{lines.filter((l) => l.on).length} of {lines.length} items in this PO</Tag></Space>}>
+            {!id && lines.length > 1 && <div className="muted" style={{ marginBottom: 8, fontSize: 12.5 }}>Untick items you don't want in this PO — they stay open on the award for a later PO.</div>}
             {lines.map((l) => {
               const sum = l.schedule.reduce((s, x) => s + (x.qty ?? 0), 0);
               return (

@@ -27,7 +27,8 @@ function ResultPick({value,onChange,qty,disabled}:{value?:string;onChange?:(v:st
 export function QualityDetail(){
  const {id}=useParams();const nav=useNavigate();const qc=useQueryClient();const {message}=App.useApp();const [form]=Form.useForm();const [error,setError]=useState('');const [note,setNote]=useState('');const [busy,setBusy]=useState(false);const [loaded,setLoaded]=useState<number>();
  const q=useQuery({queryKey:['qc',id],queryFn:()=>api(`/raw-material-qc/${id}`)});const d=q.data;
- const init=(x:any)=>({...x,decision:x.decision==='split'?undefined:x.decision});
+ const init=(x:any)=>({...x,decision:x.decision==='split'?undefined:x.decision,
+  receivedSpec:x.specMatches===true&&!x.receivedSpec?x.ordered?.spec:x.receivedSpec});  // 'Same' → received = ordered
  useEffect(()=>{if(d&&loaded===undefined){form.setFieldsValue(init(d));setLoaded(d.version);}},[d,loaded,form]);
  const save=async()=>{const v=await form.validateFields();const saved=await api(`/raw-material-qc/${id}`,{method:'PATCH',body:{...v,expectedVersion:loaded??d.version}});setLoaded(saved.version);form.setFieldsValue(init(saved));return saved;};
  const act=async(a:string)=>{setBusy(true);setError('');try{
@@ -38,7 +39,8 @@ export function QualityDetail(){
  if(q.isError)return <Alert type="error" message={errorText(q.error)}/>;if(!d)return <Card loading/>;
  const o=d.ordered;const edit=d.permissions.edit;const qty=`${o?.receivedQty??d.sampledQty} ${o?.receivedUom??d.uom}`;
  const lab=(d.tpi??[]).find((t:any)=>t.status==='closed');
- const row=(label:string,ordered:any,field?:string,ph?:string)=><tr><th>{label}</th><td>{ordered||'—'}</td><td>{field?<Form.Item name={field} noStyle><Input size="small" maxLength={field==='receivedSpec'?300:100} placeholder={ph}/></Form.Item>:null}</td></tr>;
+ const row=(label:string,ordered:any,field?:string,ph?:string)=><tr><th>{label}</th><td>{ordered||'—'}</td><td>{field?<Form.Item name={field} noStyle><Input size="small" maxLength={field==='receivedSpec'?300:100} placeholder={ph}
+   onChange={(e)=>{if((field==='receivedSpec'||field==='receivedGrade')&&form.getFieldValue('specMatches')===true&&e.target.value.trim()!==String(ordered||'').trim())form.setFieldValue('specMatches',false);}}/></Form.Item>:null}</td></tr>;
  return <div className="qcx">
   <div className="qcx-head">
    <div><div className="qcx-crumb"><Link to={BASE}>Raw material QC</Link> / {d.documentNo||d.lotNo}</div>
@@ -52,7 +54,7 @@ export function QualityDetail(){
   {(d.tpi??[]).map((t:any)=><Alert key={t.id} type={t.status==='closed'&&t.result==='pass'?'success':'info'} showIcon message={<><Link to={`/procurement/third-party-inspection/${t.id}`}>{t.documentNo}</Link> · {t.agency||'Agency'} · {t.status==='closed'?`Report ${t.reportNo}: ${t.result.toUpperCase()}`:t.status==='sent'?'With agency':'Draft'}</>}/>)}
   <Form form={form} layout="vertical" disabled={!edit}>
    <section className="qcx-card"><h3><i>1</i>Ordered vs received</h3>
-    {o?<><div className="qcx-match"><span>Material matches the order?</span><Form.Item name="specMatches" noStyle><Segmented options={[{label:'Same',value:true as any},{label:'Different',value:false as any}]} onChange={(v:any)=>{if(v===true)form.setFieldValue('receivedSpec',o.spec);}}/></Form.Item></div>
+    {o?<><div className="qcx-match"><span>Material matches the order?</span><Form.Item name="specMatches" noStyle><Segmented options={[{label:'Same',value:true as any},{label:'Different',value:false as any}]} onChange={(v:any)=>{if(v===true)form.setFieldsValue({receivedSpec:o.spec,receivedGrade:''});}}/></Form.Item></div>
      <table className="qcx-table"><thead><tr><th/><th>Ordered (PO)</th><th>Received (checked)</th></tr></thead><tbody>
       {row('Size / spec',o.spec,'receivedSpec','e.g. RHS 52x52x2.5')}
       {row('Grade','', 'receivedGrade','e.g. Fe 500D')}

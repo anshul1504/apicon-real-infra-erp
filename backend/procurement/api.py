@@ -129,7 +129,7 @@ class MrOut(serializers.ModelSerializer):
 
     def get_permissions(self, o):
         v = self.context["view"]
-        return {"edit": o.status in services.EDITABLE and v.authz.can(o.RESOURCE, "edit_draft", o).allowed, "reserve": o.status == "approved" and v.authz.can(o.RESOURCE, "reserve", o).allowed,
+        return {"edit": (o.status in services.EDITABLE and v.authz.can(o.RESOURCE, "edit_draft", o).allowed) or services.can_review_edit(v.request.user, o, v.authz), "reserve": o.status == "approved" and v.authz.can(o.RESOURCE, "reserve", o).allowed,
                 "proposeChange": o.status == "approved" and v.authz.check("indent", "create_draft", entity_id=o.entity_id, project_id=o.project_id).allowed,
                 "decideLines": o.status == "approved" and any(l.decision == "waiting" for l in o.lines.all()) and v.authz.can(o.RESOURCE, "approve", o).allowed}
 
@@ -154,11 +154,14 @@ class MaterialRequestViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets
     @extend_schema(request=MrPatch, responses=MrOut)
     def partial_update(self, request, pk=None):
         mr = self._get(pk)
-        if not self.authz.can(self.resource, "edit_draft", mr).allowed:
-            raise Forbidden("Not allowed to edit")
         s = MrPatch(data=request.data, partial=True)
         s.is_valid(raise_exception=True)
         d = dict(s.validated_data)
+        if mr.status not in services.EDITABLE and services.can_review_edit(request.user, mr, self.authz):
+            mr = services.review_edit(request.user, mr, d.pop("expectedVersion", None), self.authz, **d)
+            return Response(MrOut(self._get(mr.pk), context=self.get_serializer_context()).data)
+        if not self.authz.can(self.resource, "edit_draft", mr).allowed:
+            raise Forbidden("Not allowed to edit")
         mr = services.update(request.user, mr, d.pop("expectedVersion", None), **d)
         return Response(MrOut(self._get(mr.pk), context=self.get_serializer_context()).data)
 

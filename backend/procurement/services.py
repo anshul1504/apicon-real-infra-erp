@@ -6,7 +6,7 @@ from masters.models import Item, UomConversion
 from projects.models import WbsNode
 from workflow import engine
 
-from .models import MaterialRequest, MaterialRequestLine
+from .models import Indent, MaterialRequest, MaterialRequestLine
 
 EDITABLE = {MaterialRequest.Status.DRAFT, MaterialRequest.Status.RETURNED}
 
@@ -94,6 +94,98 @@ def update(user, mr, expected_version, **data):
     mr.save()
     bump(mr, user)
     audit("update", mr, actor=user)
+    return mr
+
+
+PURCHASE_ROLES = {"PROCUREMENT_BUYER", "PROCUREMENT_APPROVER", "SUPER_ADMIN", "ORG_ADMIN"}
+
+
+def is_purchase(authz):
+    try:
+        return bool(set(authz.roles()) & PURCHASE_ROLES)
+    except Exception:
+        return False
+
+
+def can_review_edit(user, mr, authz):
+    """Who may change a request after it left the requester: its current approver (in review) and purchase (in review /
+    approved, until an RFQ, PO, reservation or issue has used it)."""
+    S = MaterialRequest.Status
+    if mr.status == S.IN_REVIEW:
+        if is_purchase(authz):
+            return True
+        try:
+            return bool(engine.eligible_task(mr, user, authz)[0])
+        except Exception:
+            return False
+    if mr.status == S.APPROVED:
+        return is_purchase(authz)
+    return False
+
+
+def _approved_lock(mr):
+    """Why an approved request can no longer be edited here (None = free to edit)."""
+    for ln in mr.lines.all():
+        if ln.reserved_qty > 0 or ln.issued_qty > 0 or ln.stock_issues.exists():
+            return "Stock is already reserved / issued against this request"
+        for al in ln.indent_allocations.select_related("line"):
+            if al.line.sourced_qty > 0:
+                return f"RFQ / PO already started on indent {al.line.indent.document_no} — change it there"
+    return None
+
+
+@transaction.atomic
+def review_edit(user, mr, expected_version, authz, **data):
+    """Approver / purchase edits a submitted or approved request: items, qty, size, need-by, site, notes. Approved requests
+    get their auto indent rebuilt from the edited lines."""
+    from .indents import auto_indent
+    mr = MaterialRequest.objects.select_for_update().get(pk=mr.pk)
+    check_version(mr, expected_version)
+    if not can_review_edit(user, mr, authz):
+        raise DomainError("You cannot edit this request now", code="NOT_EDITABLE", status=409)
+    S = MaterialRequest.Status
+    if data.get("site") and data["site"].project_id != mr.project_id:
+        raise DomainError("Site must belong to the request project", field_errors={"siteId": ["Choose a site in this project"]})
+    approved = mr.status == S.APPROVED
+    if approved and "lines" in data:
+        why = _approved_lock(mr)
+        if why:
+            raise DomainError(why, code="NOT_EDITABLE", status=409)
+    if "lines" in data:
+        _validate_lines(mr.project, data["lines"])
+        if approved:  # undo the auto indent made from the old lines
+            for ln in mr.lines.all():
+                for al in list(ln.indent_allocations.select_related("line__indent")):
+                    il, ind = al.line, al.line.indent
+                    al.delete()
+                    if not il.allocations.exists():
+                        il.delete()
+                    if not ind.lines.exists() and ind.status != Indent.Status.CANCELLED:
+                        ind.status = Indent.Status.CANCELLED
+                        ind.save(update_fields=["status"])
+        _write_lines(mr, data.pop("lines"))
+        if approved:
+            for ln in mr.lines.all():
+                ln.approved_qty, ln.decision, ln.decided_by = ln.qty, "approved", user
+                ln.save(update_fields=["approved_qty", "decision", "decided_by"])
+    for f in ("need_by", "purpose", "notes", "site"):
+        if f in data:
+            setattr(mr, f, data[f])
+    mr.save()
+    bump(mr, user)
+    audit("material_request.review_edit", mr, actor=user, data={"status": mr.status})
+    if approved:
+        try:
+            auto_indent(mr, user)
+        except Exception:
+            import logging
+            logging.getLogger(__name__).exception("auto indent after edit failed for %s", mr.pk)
+    if mr.created_by_id and mr.created_by_id != user.pk:
+        try:
+            _tell(mr.created_by, f"mr-edit:{mr.pk}:{mr.version}", f"{mr.document_no} edited by {user.get_full_name() or user.username}"[:200],
+                  "Items / quantities were changed after you submitted — open to see the current request.", mr)
+        except Exception:
+            pass
     return mr
 
 

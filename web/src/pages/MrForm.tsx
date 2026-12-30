@@ -181,6 +181,7 @@ export default function MrForm() {
     files: Object.values(lineFiles).reduce((t, x) => t + x.length, 0),
   };
 
+  const reviewEdit = !!id && !!existing.data && !["draft", "returned"].includes(existing.data.status);
   const save = async (v: any) => {
     if (!recordProject || saving) return;
     setError("");
@@ -217,7 +218,7 @@ export default function MrForm() {
           await api(`/files/${up.id}/complete`, { method: "POST", body: { checksum: up.checksum, expectedVersion: up.version } });
         } catch { bad++; }
       }
-      message.success(bad ? `Draft saved · ${bad} attachment(s) failed, add them on the request` : "Draft saved");
+      message.success(bad ? `Saved · ${bad} attachment(s) failed, add them on the request` : reviewEdit ? "Changes saved" : "Draft saved");
       qc.invalidateQueries({ queryKey: ["mr"] });
       nav(`/procurement/material-requests/${r.id}`);
     } catch (e) { setError(errorText(e)); if (!id) metrics.failed(e); } finally { setSaving(false); }
@@ -235,6 +236,7 @@ export default function MrForm() {
       {error && <Alert type="error" showIcon message={error} style={{ marginBottom: 16 }} />}
       {draft.data && <Alert type="info" showIcon style={{ marginBottom: 16 }} message="Prepared by Ask Span — nothing is saved yet"
         description="Check every field (material, quantity, WBS, date) before saving. You can still change anything." />}
+      {reviewEdit && <Alert type="info" showIcon style={{ marginBottom: 16 }} message={existing.data.status === "approved" ? "Approved request — saving rebuilds its indent from these lines" : "In review — your changes stay in review; requester is notified"} />}
       {draft.isError && <Alert type="warning" showIcon style={{ marginBottom: 16 }} message={errorText(draft.error)} />}
       {existing.isError && <Alert type="error" message={errorText(existing.error)} style={{ marginBottom: 16 }} />}
       <Form form={form} disabled={saving || !!id && (!existing.data || !existing.data.permissions.edit)} layout="vertical" onFinish={save} onFinishFailed={() => setTriedSave(true)} requiredMark onValuesChange={(ch) => { metrics.touched(); autoCalc(ch); }}
@@ -408,7 +410,7 @@ export default function MrForm() {
               {summary.files > 0 && <><dt>Attachments</dt><dd>{summary.files}</dd></>}
             </dl>
             <Form.Item name="notes" label="Note for approver" style={{ marginBottom: 16 }}><Input.TextArea rows={3} placeholder="Delivery instructions or anything the approver should know" /></Form.Item>
-            <Button type="primary" htmlType="submit" block size="large" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}>Save draft</Button>
+            <Button type="primary" htmlType="submit" block size="large" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}>{reviewEdit ? "Save changes" : "Save draft"}</Button>
             <Button block type="text" onClick={() => nav(-1)} style={{ marginTop: 6 }}>Cancel</Button>
           </Card>
         </aside>

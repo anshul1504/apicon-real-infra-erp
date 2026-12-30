@@ -25,7 +25,10 @@ def _voucher_of(source_key):
 
 
 def banks_of(entity):
-    return [{'id': str(a.pk), 'code': a.code, 'name': a.name, 'label': f'{a.code} · {a.name}', 'kind': a.kind, 'bankName': a.bank_name,
+    def lbl(a):  # what the accounts team recognises: bank name + last 4 digits, never the ledger code
+        if a.kind == 'cash': return a.name
+        return ' · '.join(x for x in [a.bank_name or a.name, f'A/c ••{a.bank_account_last4}' if a.bank_account_last4 else ''] if x)
+    return [{'id': str(a.pk), 'code': a.code, 'name': a.name, 'label': lbl(a), 'kind': a.kind, 'bankName': a.bank_name,
              'last4': a.bank_account_last4} for a in GlAccount.objects.filter(entity=entity, kind__in=['bank', 'cash'], status='approved').order_by('code')
             if svc.account_open_on(a, business_date())]
 
@@ -102,6 +105,11 @@ class VendorPaymentIn(serializers.Serializer):
     advanceId = serializers.UUIDField(required=False, allow_null=True)
     lines = PayLineIn(many=True, required=False)
     adjustments = AdjIn(many=True, required=False)
+
+
+class RecordPaidIn(VendorPaymentIn):
+    reference = serializers.CharField(max_length=100, required=False, allow_blank=True, default='')
+    hasProof = serializers.BooleanField(required=False, default=False)
 
 
 class ReleaseIn(serializers.Serializer):
@@ -193,6 +201,20 @@ class VendorPaymentViewSet(Base):
                     po.advances.filter(pk=adv_id, payment__isnull=True).update(payment=p)
         return Response(self.out(self._get(p.pk), True), status=201)
 
+    @action(detail=False, methods=['post'], url_path='record-paid')
+    def record_paid(self, request):
+        """Accounts records a payment already made from the bank: mode, date, UTR or screenshot → paid + ledger in one step (client 2026-12-30)."""
+        ser = RecordPaidIn(data=request.data); ser.is_valid(raise_exception=True); d = dict(ser.validated_data)
+        e = self.entity(d.pop('entityId', None), 'create_draft')
+        d.pop('expectedVersion', None)
+        po_id, adv_id = d.pop('poId', None), d.pop('advanceId', None)
+        ref, proof = d.pop('reference', ''), d.pop('hasProof', False)
+        rows, adj = self._split(d)
+        from procurement.models import PurchaseOrder
+        po = PurchaseOrder.objects.filter(pk=po_id, org=request.user.org, entity_id=e.pk).first() if po_id else None
+        p = pay.vp_record_paid(request.user, self.authz, e, d, rows or [], adj or [], ref, proof, po=po, advance_id=adv_id)
+        return Response(self.out(self._get(p.pk), True), status=201)
+
     def partial_update(self, request, pk=None):
         ser = VendorPaymentIn(data=request.data, partial=True); ser.is_valid(raise_exception=True); d = dict(ser.validated_data)
         d.pop('entityId', None)
@@ -235,12 +257,15 @@ class VendorPaymentViewSet(Base):
         else:
             from contracts.models import ContractorBill
             ids = ContractorBill.objects.filter(entity=e, status__in=['posted', 'paid']).values_list('vendor_id', flat=True)
-        vendors = Vendor.objects.filter(org_id=e.org_id).filter(Q(pk__in=set(ids)) | Q(status='approved')).order_by('legal_name')[:500]
+        keep = {x for x in [request.query_params.get('vendor')] if x}  # the vendor a PO payment request names, whatever its status
+        try: vendors = list(Vendor.objects.filter(org_id=e.org_id).filter(Q(pk__in=set(ids) | keep) | Q(status__in=['approved', 'active'])).order_by('legal_name')[:1000])
+        except Exception: vendors = list(Vendor.objects.filter(org_id=e.org_id).filter(Q(pk__in=set(ids)) | Q(status__in=['approved', 'active'])).order_by('legal_name')[:1000])
         adj = [{'id': str(a.pk), 'code': a.code, 'name': a.name} for a in GlAccount.objects.filter(entity=e, status='approved', posting_allowed=True)
                .exclude(kind__in=['bank', 'cash', 'control']).order_by('code')]
         return Response({'entity': {'id': str(e.pk), 'code': e.code, 'name': e.name}, 'entities': self.entities(), 'banks': banks_of(e), 'modes': pay.MODES,
                          'vendors': [{'id': str(v.pk), 'name': v.legal_name, 'hasOpenBills': v.pk in set(ids)} for v in vendors], 'adjustmentAccounts': adj,
-                         'canCreate': self.authz.check('vendor_payment', 'create_draft', entity_id=e.pk).allowed, 'booksReady': svc.books_ready(e)})
+                         'canCreate': self.authz.check('vendor_payment', 'create_draft', entity_id=e.pk).allowed, 'booksReady': svc.books_ready(e),
+                         'canRecordPaid': all(self.authz.check('vendor_payment', a, entity_id=e.pk).allowed for a in ('create_draft', 'release', 'outcome'))})
 
     @action(detail=False, methods=['get'], url_path='open-items')
     def open_items(self, request):

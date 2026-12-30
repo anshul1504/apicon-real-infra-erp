@@ -60,7 +60,7 @@ def test_qc_split_evidence_scope_stale_and_self_approval(seeded,client_for):
     assert client_for('eng.met').get(f'/api/v1/raw-material-qc/{obj.pk}').status_code==404
     assert save(ins,obj,expectedVersion=999).data['code']=='STALE_VERSION'
     save(ins,obj,heldQty='4');assert qt(ins,obj,'submit').data['code']=='INVALID_SPLIT'
-    save(ins,obj);assert qt(ins,obj,'submit').data['code']=='CERTIFICATE_REQUIRED'
+    save(ins,obj,mtcStatus='received');assert qt(ins,obj,'submit').data['code']=='MTC_FILE'  # certificate needed only when MTC came
     certificate(client_for,obj);qt(ins,obj,'submit')
     a=RoleAssignment.objects.get(user__username='qa.lead',role_id='QA_LEAD');a.pk=None;a.user=User.objects.get(username='qa.sky');a.save();a.projects.set([Project.objects.get(code='SKY')])
     assert qt(ins,obj,'approve').data['code']=='SELF_APPROVAL'

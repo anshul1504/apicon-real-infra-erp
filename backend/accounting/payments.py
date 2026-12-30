@@ -298,6 +298,27 @@ def vp_void(user, authz, p, version, reason):
     return stamp(p, user, 'void', reason)
 
 
+@transaction.atomic
+def vp_record_paid(user, authz, entity, d, rows, adjustments, reference='', proof=False, po=None, advance_id=None):
+    """Client 2026-12-30: the accounts team records a payment already made from the bank — one submit takes it to paid and posts the ledger.
+    Needs create + release + outcome rights (accountant / finance checker); the UTR (or the screenshot uploaded with it) is the evidence."""
+    ref = (reference or '').strip()
+    if len(ref_key(ref)) < 4 and not proof: raise bad('Enter the UTR / cheque no. or attach the payment screenshot', 'reference')
+    if d.get('payDate') and d['payDate'] > business_date(): raise bad('Payment date cannot be in the future', 'payDate')
+    p = vp_create(user, authz, entity, d, rows, adjustments)
+    need(authz, p, 'release'); need(authz, p, 'outcome')
+    if p.amount <= 0: raise bad('Enter the amount paid', 'onAccount')
+    if po and po.vendor_id == p.vendor_id:
+        VendorPayment.objects.filter(pk=p.pk).update(source_po=po)
+        if advance_id: po.advances.filter(pk=advance_id, payment__isnull=True).update(payment=p)
+    VendorPayment.objects.filter(pk=p.pk).update(status='approved', approved_at=timezone.now())
+    audit('vendor_payment.recorded_paid', p, actor=user, reason=ref or 'screenshot')
+    p.refresh_from_db()
+    p = vp_release(user, authz, p, p.version, ref if len(ref_key(ref)) >= 4 else p.document_no, p.pay_date)
+    p.refresh_from_db()
+    return vp_outcome(user, authz, p, p.version, 'paid', p.pay_date)
+
+
 def vp_transitions(p, authz, user):
     out = base_transitions(p, authz, user)
     if p.status in ('approved', 'failed') and authz.can(p.RESOURCE, 'release', p).allowed: out += ['release', 'void']

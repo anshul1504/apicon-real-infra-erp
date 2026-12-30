@@ -197,3 +197,74 @@ def test_po_without_qc_goes_straight_to_stock(seeded,client_for):
     from django.db.models import Sum
     assert lot.events.filter(condition='accepted').aggregate(q=Sum('qty'))['q']==qa.accepted_qty
     assert (lot.events.filter(condition='quarantine').aggregate(q=Sum('qty'))['q'] or 0)==0
+
+
+def _from_po(c,p,dc,qty='5'):
+    import uuid
+    f=c.get(f"/api/v1/goods-receipts/po-form?po={p['id']}");assert f.status_code==200,f.data
+    ln=f.data['lines'][0]
+    return c.post('/api/v1/goods-receipts/from-po',{'poId':p['id'],'vehicle':'MP09AB1234','challanNo':dc,'challanDate':timezone.localdate().isoformat(),
+        'partialReason':'Balance follows','lines':[{'scheduleId':ln['scheduleId'],'itemId':ln['itemId'],'binId':f.data['bins'][0]['id'],'qty':qty,'batch':dc,'heat':'H-1'}]},
+        format='json',HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+
+
+def test_grn_posts_without_any_photo(seeded,client_for):
+    # Client 2026-12-30: challan / material photos are optional at creation and at Approve & post.
+    p=released(client_for,'nophoto');s=client_for('store.sky')
+    r=_from_po(s,p,'DC-NOPHOTO');assert r.status_code==201,r.data
+    assert rt(s,r.data,'submit').status_code==200
+    a=rt(client_for('checker.sky'),r.data,'approve');assert a.status_code==200,a.data
+    assert a.data['status']=='posted'
+
+
+def test_returned_grn_create_again_on_same_po(seeded,client_for):
+    # Returned GRN, vendor brings material again: 'redo' closes it (and its gate) and a fresh GRN is made on the same PO.
+    from procurement.models import GoodsReceipt
+    p=released(client_for,'redo');s=client_for('store.sky');checker=client_for('checker.sky')
+    r=_from_po(s,p,'DC-REDO').data
+    assert rt(s,r,'submit').status_code==200
+    assert rt(checker,r,'return','Wrong quantity counted').data['status']=='returned'
+    cur=s.get(f"/api/v1/goods-receipts/{r['id']}").data
+    assert 'redo' in cur['permittedTransitions']
+    row=next(x for x in s.get('/api/v1/goods-receipts/pending-pos').data['items'] if x['id']==p['id'])
+    assert row['openGrn']['canRedo'] and row['openGrn']['version']==cur['version']
+    done=rt(s,r,'redo');assert done.status_code==200,done.data
+    assert done.data['status']=='cancelled' and done.data['gate']['status']=='cancelled'
+    again=_from_po(s,p,'DC-REDO');assert again.status_code==201,again.data  # same challan: old GRN is cancelled, no duplicate
+    assert 'DUPLICATE_CHALLAN' not in again.data['flags']
+    assert GoodsReceipt.objects.filter(gate__po_id=p['id'],status='cancelled').count()==1
+
+
+def test_create_grn_again_for_store_checker_not_purchase(seeded,client_for):
+    # Client 2026-12-30: purchase must not get 'Create GRN again'; store keeper / store checker / admin do.
+    p=released(client_for,'redo-pur');s=client_for('store.sky');checker=client_for('checker.sky');pur=client_for('proc.approver')
+    r=_from_po(s,p,'DC-PUR').data
+    rt(s,r,'submit');rt(checker,r,'return','Recount')
+    pv=pur.get(f"/api/v1/goods-receipts/{r['id']}")
+    assert pv.status_code in (200,404)
+    if pv.status_code==200:
+        assert 'redo' not in pv.data['permittedTransitions']
+    assert rt(pur,r,'redo').status_code in (403,404)
+    assert pur.get(f"/api/v1/goods-receipts/po-form?po={p['id']}").status_code==404
+    assert _from_po_post_only(pur,p,'DC-PUR-X',s).status_code==404
+    assert 'redo' in checker.get(f"/api/v1/goods-receipts/{r['id']}").data['permittedTransitions']
+    assert rt(checker,r,'redo').status_code==200
+    again=_from_po(checker,p,'DC-PUR-2');assert again.status_code==201,again.data
+    assert 'submit' in again.data['permittedTransitions']
+    assert rt(checker,again.data,'submit').data['status']=='in_review'
+
+
+def _from_po_post_only(c,p,dc,store):
+    import uuid
+    f=store.get(f"/api/v1/goods-receipts/po-form?po={p['id']}").data;ln=f['lines'][0]  # valid body built from the store's form
+    return c.post('/api/v1/goods-receipts/from-po',{'poId':p['id'],'vehicle':'MP09AB1234','challanNo':dc,'challanDate':timezone.localdate().isoformat(),
+        'lines':[{'scheduleId':ln['scheduleId'],'itemId':ln['itemId'],'binId':f['bins'][0]['id'],'qty':'1','batch':dc}]},
+        format='json',HTTP_IDEMPOTENCY_KEY=str(uuid.uuid4()))
+
+
+def test_gate_entry_detail_shows_receipt_lines(seeded,client_for):
+    p=released(client_for,'gate-detail');s=client_for('store.sky')
+    r=_from_po(s,p,'DC-GATE',qty='4').data
+    g=s.get(f"/api/v1/gate-entries/{r['gate']['id']}").data
+    assert g['createdAt'] and g['createdBy'] and g['receipt']['id']==r['id']
+    assert g['receipt']['lines'][0]['qty']=='4' and g['vehicle']=='MP09AB1234'

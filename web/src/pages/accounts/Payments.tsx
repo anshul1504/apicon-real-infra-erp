@@ -127,6 +127,7 @@ function QuickPayment({canPay}:{canPay:boolean}){
   if(!canPay){try{await api(`/vendor-payments/${x.id}/transitions`,{method:'POST',body:{action:'submit',expectedVersion:x.version,note:''}});}catch(e){setError(`Saved as draft, not sent: ${errorText(e)}`);return;}}
   if(proof){try{const fd=new FormData();fd.append('file',proof);fd.append('operationId',newKey());fd.append('entityId',x.entityId);fd.append('ownerType','accounting.vendorpayment');fd.append('ownerId',x.id);fd.append('docType','payment_proof');
    const f=await api<any>('/files/uploads',{method:'POST',body:fd});await api(`/files/${f.id}/complete`,{method:'POST',body:{checksum:f.checksum,expectedVersion:f.version}});}catch(e){setError(`Payment recorded, screenshot did not upload: ${errorText(e)}`);return;}}
+  if(canPay)api(`/vendor-payments/${x.id}/notify-vendor`,{method:'POST'}).catch(()=>{});
   nav(`/accounts/vendor-payments/${x.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
  return <Shell title={canPay?'Make payment':'Payment request'} crumb="Vendor Payment" sub="">
   <div className="qp-wrap"><Card className="card qp-card">

@@ -26,6 +26,8 @@ export default function VendorDetail() {
   const q = useQuery({ queryKey: ["vendor", id], queryFn: () => api<any>(`/vendors/${id}`) });
   const h = useQuery({ queryKey: ["vendor-h", id], queryFn: () => api<any>(`/vendors/${id}/history`) });
   const d = q.data;
+  const pays = useQuery({ queryKey: ["vendor-pays", id], queryFn: () => api<any>(`/vendors/${id}/payments`), retry: false });
+  const openProof = async (f: any) => { const w = window.open("", "_blank"); try { const b = await api<Blob>(`/vendors/${id}/payment-proof/${f.id}`, { responseType: "blob" }); const u = URL.createObjectURL(new Blob([b], { type: f.contentType || b.type })); if (w) w.location.href = u; setTimeout(() => URL.revokeObjectURL(u), 60000); } catch (e) { w?.close(); message.error(errorText(e)); } };
   const prices = useQuery({ queryKey: ["vendor-prices", "vendor", id], queryFn: () => api<any>(`/vendor-prices?vendor=${id}&status=current`), retry: false });
   useRecordContext(d?.id,undefined,undefined,d?.entity?.id);
 
@@ -112,6 +114,16 @@ export default function VendorDetail() {
           columns={[{ title: "Item", dataIndex: "item", render: (v: string, x: any) => <span>{v} <span className="muted">{x.itemCode}</span></span> },
             { title: "Rate", dataIndex: "rate", align: "right", render: (v: any, x: any) => <span>{x.best && <Tag color="gold">Cheapest</Tag>}<b>₹ {Number(v).toLocaleString("en-IN")}</b>/{x.uom}</span> },
             { title: "Valid to", dataIndex: "validTo", render: (v: any) => v ? dayjs(v).format("DD MMM YYYY") : "open" }]} />
+      </Card>}
+
+      {!!pays.data?.items?.length && <Card className="card" title={`Payments · ${pays.data.items.length}`}>
+        <Table size="small" rowKey="id" pagination={{ defaultPageSize: 10, hideOnSinglePage: true }} dataSource={pays.data.items}
+          columns={[{ title: "Date", render: (_: any, x: any) => dayjs(x.paidOn || x.payDate).format("DD MMM YYYY") },
+            { title: "Amount", dataIndex: "amount", align: "right", render: (v: any) => <b>₹ {Number(v).toLocaleString("en-IN", { minimumFractionDigits: 2 })}</b> },
+            { title: "Mode", dataIndex: "mode" }, { title: "UTR", dataIndex: "utr", render: (v: string) => v || "—" },
+            { title: "Screenshot", render: (_: any, x: any) => x.proofs.length ? <Space size={4} wrap>{x.proofs.map((f: any) => <a key={f.id} onClick={() => openProof(f)}>{f.filename}</a>)}</Space> : "—" },
+            { title: "PO", render: (_: any, x: any) => x.po ? <a onClick={() => nav(`/procurement/purchase-orders/${x.po.id}`)}>{x.po.documentNo}</a> : "—" },
+            { title: "Status", dataIndex: "status", render: (v: string) => <Tag color={v === "paid" ? "green" : "blue"}>{v === "paid" ? "Paid" : "In process"}</Tag> }]} />
       </Card>}
 
       <RecordAttachments record={id!} entity={d.entity.id} editable={d.permissions.edit} ownerType="vendors.vendor"

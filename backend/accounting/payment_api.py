@@ -231,6 +231,14 @@ class VendorPaymentViewSet(Base):
         p = pay.vp_record_paid(request.user, self.authz, e, d, rows or [], adj or [], ref, proof, po=po, advance_id=adv_id)
         return Response(self.out(self._get(p.pk), True), status=201)
 
+    @action(detail=True, methods=['post'], url_path='notify-vendor')
+    def notify_vendor(self, request, pk=None):
+        """Sends the payment-done mail now (the form calls it after the screenshot upload); sent once per payment."""
+        from .paid_notice import send
+        p = self._get(pk)
+        if not self.authz.can('vendor_payment', 'view', p).allowed: raise Http404
+        return Response(send(str(p.pk)))
+
     def partial_update(self, request, pk=None):
         ser = VendorPaymentIn(data=request.data, partial=True); ser.is_valid(raise_exception=True); d = dict(ser.validated_data)
         d.pop('entityId', None); d.pop('amountPaid', None); d.pop('advanceOnly', None)

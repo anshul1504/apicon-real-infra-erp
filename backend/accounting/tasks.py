@@ -20,3 +20,9 @@ def apply_tally_import(imp_id, user_id, books_from=None):
     from datetime import date
     from .tally_import import run
     return str(run(imp_id, user_id, date.fromisoformat(books_from) if books_from else None).status)
+
+
+@shared_task(name='accounting.payment_paid_notice')
+def payment_paid_notice(payment_id):
+    from .paid_notice import send
+    return send(payment_id)

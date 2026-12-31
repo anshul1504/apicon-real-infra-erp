@@ -275,6 +275,8 @@ def vp_outcome(user, authz, p, version, outcome, on=None, reason=''):
                                     entries=entries, total=p.allocated + p.on_account, actor=user)
     ev = post_event(ev, user)
     if ev.status == 'posted': p.voucher = ev.voucher
+    from .paid_notice import queue as paid_notice
+    paid_notice(p.pk)  # vendor mail (UTR + screenshot) and the purchaser told
     return stamp(p, user, 'paid', p.clearing_ref, {'voucher': ev.voucher.document_no if ev.voucher_id else None, 'ledger': ev.status, 'error': ev.error_code})
 
 

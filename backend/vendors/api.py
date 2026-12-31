@@ -9,7 +9,7 @@ from rest_framework.response import Response
 from core.api.idempotency import idempotent
 from core.api.scoped import ScopedViewSetMixin
 from core.models import AuditEvent, LegalEntity
-from core.services import Forbidden
+from core.services import Forbidden, audit
 from masters.models import ItemCategory
 from workflow import engine
 
@@ -279,6 +279,39 @@ class VendorViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.GenericV
         v = services.transition(request.user, v, act, s.validated_data["expectedVersion"],
                                 s.validated_data.get("note", ""), authz=self.authz)
         return self._out(v)
+
+    @action(detail=True, methods=["get"])
+    def payments(self, request, pk=None):
+        """Payments made to this vendor with UTR and payment screenshot — for anyone who may view the vendor (purchase too). Client 2026-12-31."""
+        from accounting.models import VendorPayment
+        from accounting.paid_notice import proofs
+        v = self._get(pk)
+        out = []
+        for p in VendorPayment.objects.filter(vendor=v, status__in=["paid", "released", "approved", "in_review"]).select_related("source_po").order_by("-pay_date", "-created_at")[:100]:
+            out.append({"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "payDate": p.pay_date, "paidOn": p.cleared_on, "amount": f"{p.amount:.2f}", "mode": p.mode,
+                        "utr": p.clearing_ref if p.clearing_ref != p.document_no else "", "po": {"id": str(p.source_po_id), "documentNo": p.source_po.document_no} if p.source_po_id else None,
+                        "proofs": [{"id": str(f.pk), "filename": f.filename, "contentType": f.content_type} for f in proofs(p)]})
+        return Response({"items": out})
+
+    @action(detail=True, methods=["get"], url_path=r"payment-proof/(?P<file_id>[0-9a-f-]{36})")
+    def payment_proof(self, request, pk=None, file_id=None):
+        """Opens a payment screenshot of this vendor's payment (vendor viewers may lack the accounts role)."""
+        from django.core.files.storage import default_storage
+        from django.http import FileResponse, Http404
+        from accounting.models import VendorPayment
+        from files.models import FileObject
+        v = self._get(pk)
+        f = FileObject.objects.filter(pk=file_id, org=request.user.org, owner_type="accounting.vendorpayment", status="complete", is_removed=False).first()
+        if not f or not VendorPayment.objects.filter(pk=f.owner_id, vendor=v).exists():
+            raise Http404
+        try:
+            handle = default_storage.open(f.storage_key, "rb")
+        except FileNotFoundError:
+            raise Http404
+        audit("file.download", f, actor=request.user)
+        r = FileResponse(handle, as_attachment=True, content_type=f.content_type, filename=f.filename)
+        r["Cache-Control"] = "private, no-store"; r["X-Content-Type-Options"] = "nosniff"
+        return r
 
     @action(detail=True, methods=["get"])
     def history(self, request, pk=None):

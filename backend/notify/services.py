@@ -133,7 +133,7 @@ def _mail(user, subject, intro, rows, footer='', *, eyebrow='Notification', head
                  eyebrow=eyebrow, heading=heading, stats=stats, cta=cta, settings_link=True)
 
 
-def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox'), settings_link=False, from_name=''):
+def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notification', heading='', stats=None, cta=('Open BridgeLink', '/inbox'), settings_link=False, from_name='', attachments=None):
     """Low-level branded mail to any address (staff or external party such as a vendor). Links may be paths or absolute URLs."""
     from email.mime.image import MIMEImage
     from django.template.loader import render_to_string
@@ -149,9 +149,9 @@ def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notificatio
         out.append({'title': r[0], 'body': r[1], 'url': url(r[2]) if r[2] else '', 'color': color, 'soft': soft, 'badge': badge})
     ctx = {'subject': subject, 'eyebrow': eyebrow, 'heading': heading or subject.replace('[BridgeLink] ', ''), 'name': name,
            'intro': intro, 'rows': out, 'more': max(0, len(rows) - 15), 'stats': stats or [], 'stats_width': int(100 / max(1, len(stats or [1]))),
-           'cta_label': cta[0], 'cta_url': url(cta[1]), 'settings_url': _url('/me/notifications') if settings_link else '',
+           'cta_label': cta[0] if cta else '', 'cta_url': url(cta[1]) if cta else '', 'settings_url': _url('/me/notifications') if settings_link else '',
            'footer': footer, 'preheader': intro[:140]}
-    text = f'Namaste {name},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}' + (f'\n  {url(r[2])}' if r[2] else '') for r in rows) + f'\n\n{cta[0]}: {url(cta[1])}\n\n— BridgeLink · Apicon Real Infra'
+    text = f'Namaste {name},\n\n{intro}\n\n' + '\n'.join(f'- {r[0]}: {r[1]}' + (f'\n  {url(r[2])}' if r[2] else '') for r in rows) + (f'\n\n{cta[0]}: {url(cta[1])}' if cta else '') + '\n\n— BridgeLink · Apicon Real Infra'
     sender = settings.DEFAULT_FROM_EMAIL
     if from_name:  # e.g. "HR · Apicon Real Infra" <same mailbox>
         from email.utils import formataddr, parseaddr
@@ -164,6 +164,8 @@ def send_branded(to, name, subject, intro, rows, footer, *, eyebrow='Notificatio
     img.add_header('Content-ID', '<apicon-logo>')
     img.add_header('Content-Disposition', 'inline', filename='apicon-logo.png')
     msg.attach(img)
+    for fn, data, mime in (attachments or []):  # e.g. the bank payment screenshot sent to the vendor
+        msg.attach(fn, data, mime)
     msg.send()
 
 

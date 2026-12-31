@@ -2,7 +2,7 @@ import RecordAttachments from '../../components/RecordAttachments';
 import {useEffect,useMemo,useState} from 'react';
 import type {ReactNode} from 'react';
 import dayjs from 'dayjs';
-import { Alert, App, Button, Card, Checkbox, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Select, Space, Tabs, Tag, Timeline, Tooltip, Typography, Upload } from 'antd';
+import { Alert, App, Button, Card, Checkbox, DatePicker, Descriptions, Empty, Form, Input, InputNumber, Modal, Segmented, Select, Space, Tabs, Tag, Timeline, Tooltip, Typography, Upload } from 'antd';
 import { Table } from '../../components/DataTable';
 import {BankOutlined,CheckOutlined,DownloadOutlined,EditOutlined,LinkOutlined,MinusCircleOutlined,PlusOutlined,RollbackOutlined,SendOutlined,UploadOutlined,WarningOutlined} from '@ant-design/icons';
 import {Link,useNavigate,useParams,useSearchParams} from 'react-router-dom';
@@ -99,6 +99,63 @@ export function VendorPayments(){
 }
 
 export function VendorPaymentForm(){
+ const {id}=useParams(),entity=useEntity(),[sp]=useSearchParams();
+ const ch=useQuery({queryKey:['vp-choices',entity,'supplier',sp.get('vendor')],queryFn:()=>api<any>(`/vendor-payments/choices?${qsOf({entity,party:'supplier',vendor:sp.get('vendor')??undefined})}`),enabled:!id&&!!entity});
+ if(id)return <FullVendorPaymentForm/>;
+ if(!ch.data)return <Loading r={ch} what="payment form"/>;
+ return <QuickPayment canPay={!!ch.data.canRecordPaid}/>;
+}
+
+/** Client 2026-12-31: make payment = pay to, vendor (fixed from the PO), paid-from bank, date, mode, amount, UTR or screenshot. Nothing else. */
+function QuickPayment({canPay}:{canPay:boolean}){
+ const [sp]=useSearchParams(),entity=useEntity(),nav=useNavigate(),[form]=Form.useForm(),[key]=useState(newKey),[busy,setBusy]=useState(false),[error,setError]=useState(''),[proof,setProof]=useState<File|null>(null);
+ const party=Form.useWatch('party',form)??'supplier',vendorId=Form.useWatch('vendorId',form),bankId=Form.useWatch('bankAccountId',form),amount=Form.useWatch('amountPaid',form);
+ const fixedVendor=sp.get('vendor'),poId=sp.get('poId'),advance=!!(sp.get('advance')||sp.get('advanceId'));
+ const ch=useQuery({queryKey:['vp-choices',entity,party,fixedVendor],queryFn:()=>api<any>(`/vendor-payments/choices?${qsOf({entity,party,vendor:fixedVendor??undefined})}`),enabled:!!entity});
+ const poq=useQuery({queryKey:['po-paybank',poId],queryFn:()=>api<any>(`/purchase-orders/${poId}`),enabled:!!poId});
+ const pk=useQuery({queryKey:['po-paypack',poId],queryFn:()=>api<any>(`/purchase-orders/${poId}/payment-pack`),enabled:!!poId});
+ const pb=(poq.data?.paymentBank&&Object.keys(poq.data.paymentBank).length?poq.data.paymentBank:pk.data?.vendorBank)??null;
+ const oi=useQuery({queryKey:['vp-open',entity,party,vendorId],queryFn:()=>api<any>(`/vendor-payments/open-items?${qsOf({entity,party,vendor:vendorId})}`),enabled:!!entity&&!!vendorId});
+ const banks=(ch.data?.banks??[]).filter((b:any)=>b.kind==='bank'),vendor=(ch.data?.vendors??[]).find((v:any)=>v.id===vendorId);
+ const vendorName=vendor?.name??poq.data?.vendor?.name??poq.data?.vendorName??(fixedVendor?'…':'');
+ useEffect(()=>{if(banks.length===1&&!form.getFieldValue('bankAccountId'))form.setFieldValue('bankAccountId',banks[0].id);},[banks,form]);
+ const open=Number(oi.data?.available??0),extra=Math.max(Number(amount??0)-(advance?0:open),0);
+ const submit=async(v:any)=>{setBusy(true);setError('');try{
+  const x=await api<any>(canPay?'/vendor-payments/record-paid':'/vendor-payments',{method:'POST',idempotencyKey:key,body:{entityId:entity,party:v.party,vendorId:v.vendorId,bankAccountId:v.bankAccountId,payDate:v.payDate.format('YYYY-MM-DD'),mode:v.mode,
+   amountPaid:String(v.amountPaid),advanceOnly:advance,reference:v.reference??'',hasProof:!!proof,remarks:sp.get('po')?`PO ${sp.get('po')}`:'',
+   onAccountReason:sp.get('po')?(advance?`Advance against ${sp.get('po')}`:`Payment against ${sp.get('po')}`):'',...(poId?{poId,...(sp.get('advanceId')?{advanceId:sp.get('advanceId')}:{})}:{})}});
+  if(!canPay){try{await api(`/vendor-payments/${x.id}/transitions`,{method:'POST',body:{action:'submit',expectedVersion:x.version,note:''}});}catch(e){setError(`Saved as draft, not sent: ${errorText(e)}`);return;}}
+  if(proof){try{const fd=new FormData();fd.append('file',proof);fd.append('operationId',newKey());fd.append('entityId',x.entityId);fd.append('ownerType','accounting.vendorpayment');fd.append('ownerId',x.id);fd.append('docType','payment_proof');
+   const f=await api<any>('/files/uploads',{method:'POST',body:fd});await api(`/files/${f.id}/complete`,{method:'POST',body:{checksum:f.checksum,expectedVersion:f.version}});}catch(e){setError(`Payment recorded, screenshot did not upload: ${errorText(e)}`);return;}}
+  nav(`/accounts/vendor-payments/${x.id}`);}catch(e){setError(errorText(e));}finally{setBusy(false);}};
+ return <Shell title={canPay?'Make payment':'Payment request'} crumb="Vendor Payment" sub="">
+  <div className="qp-wrap"><Card className="card qp-card">
+   {ch.data&&!ch.data.booksReady&&<Alert type="warning" showIcon style={{marginBottom:12}} message="Books are not set up for this company"/>}{error&&<Alert type="error" showIcon style={{marginBottom:12}} message={error}/>}
+   <Form form={form} layout="vertical" requiredMark={false} onFinish={submit} initialValues={{party:'supplier',payDate:dayjs(),mode:'RTGS',vendorId:fixedVendor??undefined,amountPaid:Number(sp.get('amount'))||undefined}}>
+    <Form.Item name="party" label="Payment to"><Segmented block disabled={!!fixedVendor} onChange={()=>{if(!fixedVendor)form.setFieldValue('vendorId',undefined);}} options={[{value:'supplier',label:'Supplier'},{value:'contractor',label:'RA bill (contractor)'}]}/></Form.Item>
+    <Form.Item name="vendorId" label="Vendor" rules={[{required:true,message:'Choose the vendor'}]}>
+     {fixedVendor?<div className="qp-vendor"><div><b>{vendorName}</b>{sp.get('po')&&<Tag color="blue" style={{marginLeft:8}}>{sp.get('po')}</Tag>}{advance&&<Tag color="gold">Advance</Tag>}</div>
+       {pb&&Object.keys(pb).length?<small>Pay to: {pb.accountName||'—'} · A/c {pb.accountNo||'—'} · IFSC {pb.ifsc||'—'}{pb.bankName?` · ${pb.bankName}`:''}</small>:null}</div>
+      :<Select showSearch optionFilterProp="label" placeholder="Vendor name" loading={ch.isLoading} options={(ch.data?.vendors??[]).map((x:any)=>({value:x.id,label:x.name}))}/>}
+    </Form.Item>
+    <Form.Item name="bankAccountId" label="Paid from (our bank account)" rules={[{required:true,message:'Choose the bank account'}]}>
+     {banks.length?<div className="qp-banks">{banks.map((b:any)=><div key={b.id} role="button" tabIndex={0} className={`qp-bank${bankId===b.id?' on':''}`} onClick={()=>form.setFieldValue('bankAccountId',b.id)} onKeyDown={e=>{if(e.key==='Enter')form.setFieldValue('bankAccountId',b.id);}}>
+       <BankOutlined/><div><b>{b.bankName||b.name}</b><small>{b.last4?`A/c ••${b.last4}`:b.name}{b.ifsc?` · ${b.ifsc}`:''}</small></div>{bankId===b.id&&<CheckOutlined className="qp-tick"/>}</div>)}</div>
+      :<Alert type="warning" showIcon message="No company bank account registered" action={<Link to="/accounts/coa">Add bank account</Link>}/>}
+    </Form.Item>
+    <div className="qp-row"><Form.Item name="payDate" label="Payment date" rules={[{required:true}]}><DatePicker format="DD MMM YYYY" className="full-width" allowClear={false} disabledDate={c=>c.isAfter(dayjs(),'day')}/></Form.Item>
+     <Form.Item name="mode" label="Payment mode" rules={[{required:true}]}><Select options={(ch.data?.modes??['NEFT','RTGS','IMPS','CHEQUE']).map((m:string)=>({value:m,label:m==='CHEQUE'?'Cheque':m}))}/></Form.Item></div>
+    <Form.Item name="amountPaid" label="Amount paid" rules={[{required:true,message:'Enter the amount paid'}]}
+     extra={vendorId&&oi.data?(advance?'Advance against the PO':extra>0?`Open bills ₹${money(open)} · ₹${money(extra)} goes as advance`:`Settles open bills (₹${money(open)} due)`):undefined}>
+     <InputNumber className="full-width qp-amount" min={0.01} prefix="₹" size="large" formatter={v=>v?Number(v).toLocaleString('en-IN'):''} parser={v=>Number((v??'').replace(/[^0-9.]/g,'')) as any}/></Form.Item>
+    {canPay&&<div className="qp-row"><Form.Item name="reference" label="UTR / cheque no." rules={[{validator:(_,v)=>proof||(v??'').replace(/[^A-Za-z0-9]/g,'').length>=4?Promise.resolve():Promise.reject(new Error('Enter UTR or attach the screenshot'))}]}><Input maxLength={100} placeholder="UTR / reference no."/></Form.Item>
+     <Form.Item label="or payment screenshot"><Upload maxCount={1} accept=".pdf,.jpg,.jpeg,.png,.webp" beforeUpload={f=>{setProof(f);form.validateFields(['reference']).catch(()=>{});return false;}} onRemove={()=>{setProof(null);}} fileList={proof?[{uid:'p',name:proof.name,status:'done'} as any]:[]}><Button icon={<UploadOutlined/>} block>Attach screenshot</Button></Upload></Form.Item></div>}
+    <Button type="primary" size="large" block htmlType="submit" loading={busy} icon={canPay?<CheckOutlined/>:<SendOutlined/>} disabled={!banks.length}>{canPay?'Submit — payment done':'Send for approval'}</Button>
+   </Form></Card></div>
+ </Shell>;
+}
+
+function FullVendorPaymentForm(){
  const [sp]=useSearchParams();const {id}=useParams(),entity=useEntity(),nav=useNavigate(),[form]=Form.useForm(),[key]=useState(newKey),[busy,setBusy]=useState(false),[error,setError]=useState('');
  const r=useQuery({queryKey:['vendor-payment',id],queryFn:()=>api(`/vendor-payments/${id}`),enabled:!!id}),d=r.data;
  const party=Form.useWatch('party',form)??'supplier',vendorId=Form.useWatch('vendorId',form),lines=Form.useWatch('lines',form),adj=Form.useWatch('adjustments',form),onAcc=Form.useWatch('onAccount',form);

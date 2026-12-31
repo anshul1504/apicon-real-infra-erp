@@ -239,3 +239,19 @@ def test_accounts_records_a_paid_payment_in_one_submit_with_utr_or_screenshot(cl
     assert not ap.get(f'/api/v1/vendor-payments/choices?entity={ent().pk}&party=supplier').data['canRecordPaid']
     b2 = bill('INV/302', '1000.00')
     assert ap.post('/api/v1/vendor-payments/record-paid', {**body, 'lines': [{'billId': str(b2.pk), 'amount': '1000'}], 'reference': 'UTR-X-99'}, format='json', **key()).status_code == 403
+
+
+def test_make_payment_with_one_amount_settles_open_bills_first_and_the_rest_is_advance(client_for):
+    acc, fin = ready(client_for)
+    b = bill('INV/401', '30000.00')
+    body = {'entityId': str(ent().pk), 'party': 'supplier', 'vendorId': str(b.vendor_id), 'bankAccountId': code('3400'), 'payDate': str(TODAY), 'mode': 'IMPS',
+            'amountPaid': '35000', 'reference': 'UTR-IMPS-40101'}
+    r = acc.post('/api/v1/vendor-payments/record-paid', body, format='json', **key())
+    assert r.status_code == 201, r.data
+    assert r.data['status'] == 'paid' and r.data['allocated'] == '30000.00' and r.data['onAccount'] == '5000.00' and r.data['amount'] == '35000.00'
+    # PO advance: the whole amount stays on account
+    r = acc.post('/api/v1/vendor-payments/record-paid', {**body, 'amountPaid': '2000', 'advanceOnly': True, 'reference': 'UTR-IMPS-40102'}, format='json', **key())
+    assert r.status_code == 201 and r.data['allocated'] == '0.00' and r.data['onAccount'] == '2000.00', r.data
+    # the AP maker sends the same simple request for approval (draft)
+    r = client_for('accounts').post('/api/v1/vendor-payments', {k: v for k, v in body.items() if k != 'reference'} | {'amountPaid': '1000'}, format='json', **key())
+    assert r.status_code == 201 and r.data['status'] == 'draft' and r.data['onAccount'] == '1000.00', r.data

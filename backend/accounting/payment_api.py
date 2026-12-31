@@ -28,7 +28,7 @@ def banks_of(entity):
     def lbl(a):  # what the accounts team recognises: bank name + last 4 digits, never the ledger code
         if a.kind == 'cash': return a.name
         return ' · '.join(x for x in [a.bank_name or a.name, f'A/c ••{a.bank_account_last4}' if a.bank_account_last4 else ''] if x)
-    return [{'id': str(a.pk), 'code': a.code, 'name': a.name, 'label': lbl(a), 'kind': a.kind, 'bankName': a.bank_name,
+    return [{'id': str(a.pk), 'code': a.code, 'name': a.name, 'label': lbl(a), 'kind': a.kind, 'ifsc': a.ifsc, 'bankName': a.bank_name,
              'last4': a.bank_account_last4} for a in GlAccount.objects.filter(entity=entity, kind__in=['bank', 'cash'], status='approved').order_by('code')
             if svc.account_open_on(a, business_date())]
 
@@ -105,6 +105,8 @@ class VendorPaymentIn(serializers.Serializer):
     advanceId = serializers.UUIDField(required=False, allow_null=True)
     lines = PayLineIn(many=True, required=False)
     adjustments = AdjIn(many=True, required=False)
+    amountPaid = serializers.DecimalField(**M, required=False, allow_null=True, min_value=Z)  # one figure: open bills first (oldest), the rest on account
+    advanceOnly = serializers.BooleanField(required=False, default=False)  # PO advance: the whole amount stays on account
 
 
 class RecordPaidIn(VendorPaymentIn):
@@ -200,7 +202,9 @@ class VendorPaymentViewSet(Base):
         d.pop('expectedVersion', None)
         po_id = d.pop('poId', None)
         adv_id = d.pop('advanceId', None)
+        amt, adv_only = d.pop('amountPaid', None), d.pop('advanceOnly', False)
         rows, adj = self._split(d)
+        if amt is not None and not rows: rows, d = pay.split_amount(e, d, amt, adv_only or bool(adv_id))
         p = pay.vp_create(request.user, self.authz, e, d, rows or [], adj or [])
         if po_id:  # payment raised from a PO sent for vendor payment
             from procurement.models import PurchaseOrder
@@ -219,7 +223,9 @@ class VendorPaymentViewSet(Base):
         d.pop('expectedVersion', None)
         po_id, adv_id = d.pop('poId', None), d.pop('advanceId', None)
         ref, proof = d.pop('reference', ''), d.pop('hasProof', False)
+        amt, adv_only = d.pop('amountPaid', None), d.pop('advanceOnly', False)
         rows, adj = self._split(d)
+        if amt is not None and not rows: rows, d = pay.split_amount(e, d, amt, adv_only or bool(adv_id))
         from procurement.models import PurchaseOrder
         po = PurchaseOrder.objects.filter(pk=po_id, org=request.user.org, entity_id=e.pk).first() if po_id else None
         p = pay.vp_record_paid(request.user, self.authz, e, d, rows or [], adj or [], ref, proof, po=po, advance_id=adv_id)
@@ -227,7 +233,7 @@ class VendorPaymentViewSet(Base):
 
     def partial_update(self, request, pk=None):
         ser = VendorPaymentIn(data=request.data, partial=True); ser.is_valid(raise_exception=True); d = dict(ser.validated_data)
-        d.pop('entityId', None)
+        d.pop('entityId', None); d.pop('amountPaid', None); d.pop('advanceOnly', None)
         rows, adj = self._split(d)
         p = pay.vp_update(request.user, self.authz, self._get(pk), d.pop('expectedVersion', None), d, rows, adj)
         return Response(self.out(self._get(p.pk), True))

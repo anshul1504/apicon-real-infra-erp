@@ -298,6 +298,21 @@ def vp_void(user, authz, p, version, reason):
     return stamp(p, user, 'void', reason)
 
 
+def split_amount(entity, d, amount, advance_only=False):
+    """One 'amount paid' → the vendor's open bills oldest first; whatever is left is on account (advance) with a reason."""
+    amount = r2(amount)
+    if amount <= 0: raise bad('Enter the amount paid', 'amountPaid')
+    rows, left = [], amount
+    if not advance_only:
+        for it in open_items(entity, d.get('party') or 'supplier', _vendor(entity, d.get('vendorId'))):
+            a = min(left, Decimal(it['available']))
+            if a > 0: rows.append({'billId': it['billId'], 'amount': a}); left -= a
+            if left <= 0: break
+    d = {**d, 'onAccount': left}
+    if left > 0 and not (d.get('onAccountReason') or '').strip(): d['onAccountReason'] = 'Advance' if advance_only else 'Paid beyond open bills (advance)'
+    return rows, d
+
+
 @transaction.atomic
 def vp_record_paid(user, authz, entity, d, rows, adjustments, reference='', proof=False, po=None, advance_id=None):
     """Client 2026-12-30: the accounts team records a payment already made from the bank — one submit takes it to paid and posts the ledger.

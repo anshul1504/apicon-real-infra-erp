@@ -3091,3 +3091,18 @@ button.fly-head:hover .fly-open-link{text-decoration:underline}
 .grn-doc .anticon{color:#465AA3;font-size:18px;margin-top:2px}
 .grn-doc span{display:flex;flex-direction:column;min-width:0}
 .grn-doc small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px}
+
+/* AC-04 make payment (quick) */
+.qp-wrap{max-width:720px}
+.qp-card .ant-card-body{padding:22px 24px}
+.qp-vendor{background:#F3F4F6;border:1px solid #E9EDF5;border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.qp-vendor b{font-size:15px;color:#0E121D}.qp-vendor small{color:#4D5765}
+.qp-banks{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px}
+.qp-bank{position:relative;display:flex;gap:10px;align-items:center;border:1px solid #E9EDF5;border-radius:10px;padding:10px 12px;cursor:pointer;transition:border-color .15s,background .15s}
+.qp-bank:hover{border-color:#465AA3}.qp-bank.on{border-color:#465AA3;background:#F1F3FA;box-shadow:0 0 0 1px #465AA3 inset}
+.qp-bank>.anticon:first-child{font-size:20px;color:#465AA3}.qp-bank div{display:flex;flex-direction:column;line-height:1.3}.qp-bank small{color:#4D5765}
+.qp-tick{position:absolute;top:8px;right:10px;color:#465AA3}
+.qp-row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:640px){.qp-row{grid-template-columns:1fr}.qp-card .ant-card-body{padding:16px}}
+.qp-amount input{font-size:20px!important;font-weight:600}
+.qp-foot{text-align:center;margin-top:12px;font-size:12px}

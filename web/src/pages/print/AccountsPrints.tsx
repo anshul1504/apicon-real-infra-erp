@@ -36,16 +36,18 @@ export function JournalVoucherPrint() {
 export function PaymentVoucherPrint() {
   const { id, q } = useDoc('pv-print', '/vendor-payments/:id'), d = q.data;
   if (!d) return <PrintState query={q} ready={false} />;
+  const utr = d.recordedPaid?.reference === 'screenshot' || d.clearingRef === d.documentNo ? '' : d.clearingRef;
+  const rows = [...(d.lines ?? []).map((l: any) => ({ what: <>Bill {l.documentNo}<small>Invoice {l.invoiceNo}{l.project ? ` · ${l.project}` : ''}</small></>, amount: l.amount })),
+    ...(Number(d.onAccount) ? [{ what: <>{d.sourcePo ? `Advance / payment against PO ${d.sourcePo.documentNo}` : 'Advance (on account)'}{d.onAccountReason && <small>{d.onAccountReason}</small>}</>, amount: d.onAccount }] : []),
+    ...(d.adjustments ?? []).map((a: any) => ({ what: <>Less: {a.note || a.accountName}<small>{a.accountName}</small></>, amount: `-${a.amount}` }))];
   return <PrintDoc back={{ to: `/accounts/vendor-payments/${id}`, label: d.documentNo }} docTitle={`${d.documentNo} payment voucher`} title="PAYMENT VOUCHER" entityId={d.entityId} watermark={mark(d.status)}
-    meta={[['Voucher no.', d.documentNo], ['Pay date', day(d.payDate)], ['Mode', d.mode], ['UTR / cheque', d.recordedPaid?.reference === 'screenshot' ? 'Payment screenshot on record' : (d.clearingRef || '—')], ['Status', label(d.status)]]}
-    parties={[{ label: `Paid to (${label(d.party)})`, name: d.vendor }, { label: 'Paid from', name: d.bankLabel || d.bankAccount?.name || '—', lines: [d.clearedOn ? `Debited ${day(d.clearedOn)}` : 'Not yet debited'] },
-      { label: 'Ledger voucher', name: d.voucher?.documentNo ?? 'Not yet posted', lines: [d.reconciledOn ? `Bank reconciled ${day(d.reconciledOn)}` : undefined] }]}
-    tables={[{ title: 'Bills settled', empty: 'On-account payment only', cols: [{ title: '#', render: (_l, i) => i + 1 }, { title: 'Bill', render: l => <>{l.documentNo}<small>{l.invoiceNo}</small></> }, { title: 'Project', render: l => l.project ?? '—' },
-      { title: 'Net payable', right: true, render: l => inr(l.netPayable) }, { title: 'Retention held', right: true, render: l => inr(l.retentionHeld) }, { title: 'Paid now', right: true, render: l => inr(l.amount) }], rows: d.lines ?? [] },
-      ...((d.adjustments ?? []).length ? [{ title: 'Adjustments (debit notes / recoveries)', cols: [{ title: 'Account', render: (a: any) => `${a.accountCode} ${a.accountName}` }, { title: 'Reason', render: (a: any) => a.note || '—' }, { title: 'Amount', right: true, render: (a: any) => inr(a.amount) }], rows: d.adjustments }] : [])]}
-    totals={[['Bills settled', inr(d.allocated)], ['Adjustments', inr(d.adjustmentsTotal)], ['On account', inr(d.onAccount)], ['Net paid from bank', inr(d.amount), true]]} words={Number(d.amount)}
-    notes={[d.onAccountReason && `On-account reason: ${d.onAccountReason}`, d.remarks].filter(Boolean).join(' · ') || undefined}
-    signs={[{ role: 'Prepared by', name: d.createdBy }, { role: 'Approved by', name: byAction(d, ['approve']) ?? 'Pending' }, { role: 'Released by (treasury)', name: byAction(d, ['release']) ?? '—' }, { role: 'Receiver', note: 'Signature' }]} />;
+    meta={[['Voucher no.', d.documentNo], ['Payment date', day(d.clearedOn || d.payDate)], ['Mode', d.mode], ['UTR / cheque', utr || ((d.proofs ?? []).length ? 'See payment screenshot' : '—')], ...(d.sourcePo ? [['PO no.', d.sourcePo.documentNo] as [string, string]] : []), ['Status', label(d.status)]]}
+    parties={[{ label: `Paid to (${d.party === 'contractor' ? 'Contractor' : 'Supplier'})`, name: d.vendor }, { label: 'Paid from', name: d.bankLabel || d.bankAccount?.name || '—' }]}
+    tables={[{ title: 'Payment', cols: [{ title: '#', render: (_l, i) => i + 1 }, { title: 'Particulars', render: (r: any) => r.what }, { title: 'Amount', right: true, render: (r: any) => String(r.amount).startsWith('-') ? `− ${inr(String(r.amount).slice(1))}` : inr(r.amount) }], rows }]}
+    totals={[['Amount paid', inr(d.amount), true]]} words={Number(d.amount)}
+    notes={[(d.proofs ?? []).length ? `Payment screenshot on record (${d.proofs.map((f: any) => f.filename).join(', ')})` : '', d.remarks].filter(Boolean).join(' · ') || undefined}
+    signs={d.recordedPaid ? [{ role: 'Paid & recorded by', name: d.recordedPaid.by }, { role: 'Authorised signatory', note: 'Signature & seal' }, { role: 'Receiver', note: 'Signature' }]
+      : [{ role: 'Prepared by', name: d.createdBy }, { role: 'Approved by', name: byAction(d, ['approve']) ?? 'Pending' }, { role: 'Released by (treasury)', name: byAction(d, ['release']) ?? '—' }, { role: 'Receiver', note: 'Signature' }]} />;
 }
 
 // ---- AC-05 Bank reconciliation statement -------------------------------------------------------------------------------

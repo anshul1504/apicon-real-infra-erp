@@ -63,6 +63,7 @@ export default function PoDocument({ po, draft }: { po: any; draft?: boolean }) 
       <section className="po-terms"><h4>Terms & conditions</h4>
         <ol>
           <li><b>Payment:</b> {po.paymentTerms || "As agreed"}</li>
+          {po.finalPayment && <li><b>Payment status:</b> {po.finalPayment.paid ? "Paid" : po.finalPayment.inProgress ? "In process" : "Part paid"} ₹{Number(po.finalPayment.paidAmount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}{!po.finalPayment.paid && Number(po.finalPayment.remaining) > 0 ? ` · balance ₹${Number(po.finalPayment.remaining).toLocaleString("en-IN", { minimumFractionDigits: 2 })}` : ""}</li>}
           <li><b>Delivery:</b> {po.deliveryTerms || "Delivered to site"}</li>
           {Number(po.retentionPct) > 0 && <li><b>Retention:</b> {Number(po.retentionPct)}% of each bill retained until final acceptance.</li>}
           {po.ldClause && <li><b>Liquidated damages:</b> {po.ldClause}</li>}

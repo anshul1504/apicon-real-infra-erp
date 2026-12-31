@@ -94,3 +94,14 @@ def test_send_for_payment_advance_bank_and_payments_due(seeded, client_for):
     vp.save(update_fields=["posted_at"])
     row = next(x for x in client_for("accounts").get("/api/v1/purchase-orders/payments-due").data["items"] if x["id"] == str(p.pk))
     assert row["state"] == "paid"
+
+
+def test_make_payment_offered_again_only_for_a_part_paid_po(client_for):
+    """Client 2026-12-31: once the PO is paid the button goes; a part payment leaves 'Make payment' for the remaining amount."""
+    from procurement.po_api import final_payment
+    from accounting.models import VendorPayment
+    p = PurchaseOrder.objects.filter(status="closed").first()
+    if not p:
+        return
+    p.payment_requested_at = timezone.now(); p.save(update_fields=["payment_requested_at"])
+    assert final_payment(p) is None

@@ -139,6 +139,21 @@ def payment_calc(p):
     return {"poTotal": _q(p.total), "receivedValue": _q(recv), "advance": _q(adv), "balance": _q(max(recv - adv, Decimal("0")))}
 
 
+def final_payment(p):
+    """Payments made for the PO's final bill (advances excluded). 'Make payment' stays only while something is still unpaid (partial payment)."""
+    if p.status != "closed" or not p.payment_requested_at:
+        return None
+    adv = {a.payment_id for a in p.advances.all() if a.payment_id}
+    pays = sorted([x for x in p.vendor_payments.all() if x.status not in LIVE_PAY and x.pk not in adv], key=lambda x: x.created_at)
+    if not pays:
+        return None
+    last = pays[-1]
+    done = sum((x.amount for x in pays), Decimal("0"))
+    remaining = max(Decimal(payment_calc(p)["balance"]) - done, Decimal("0"))
+    return {"id": str(last.pk), "documentNo": last.document_no, "status": last.status, "count": len(pays), "paidAmount": _q(done), "remaining": _q(remaining),
+            "paid": remaining <= 0 and all(x.status == "paid" or x.posted_at for x in pays), "inProgress": any(x.status != "paid" and not x.posted_at for x in pays)}
+
+
 def po_row(p, view=None, detail=True):
     e, v = p.issuing_entity or p.entity, p.vendor
     row = {"id": str(p.pk), "documentNo": p.document_no, "status": p.status, "version": p.version, "revision": p.revision, "entityId": str(p.entity_id), "issuingEntity": {"id": str(e.pk), "name": e.name, "code": e.code},
@@ -147,7 +162,7 @@ def po_row(p, view=None, detail=True):
            "award": {"id": str(p.award_id), "documentNo": p.award.document_no, "rfqId": str(p.award.rfq_id)},
            "total": _q(p.total), "createdAt": p.created_at.isoformat(), "createdBy": _who(p.created_by),
            "releasedAt": p.released_at.isoformat() if p.released_at else None, "acknowledgedAt": p.acknowledged_at.isoformat() if p.acknowledged_at else None, "vendorRemark": p.vendor_remark, "acknowledgedName": p.acknowledged_name,
-           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "payment": payment_calc(p) if p.status == "closed" else None, "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank, "advances": advances(p) if detail else None,
+           "paymentRequestedAt": p.payment_requested_at.isoformat() if p.payment_requested_at else None, "paymentRequestedBy": _who(p.payment_requested_by) if p.payment_requested_by_id else None, "paymentNote": p.payment_note, "payment": payment_calc(p) if p.status == "closed" else None, "finalPayment": final_payment(p), "paymentAdvancePaid": p.payment_advance_paid, "paymentAdvanceAmount": _q(p.payment_advance_amount) if p.payment_advance_amount is not None else None, "paymentAdvanceRef": p.payment_advance_ref, "paymentBank": p.payment_bank, "advances": advances(p) if detail else None,
            "items": [f"{ln.item.name} × {ln.qty.normalize():f} {ln.uom.code}" for ln in p.lines.all()],
            "nextDelivery": min((s.due_date.isoformat() for ln in p.lines.all() for s in ln.schedule.all()), default=None)}
     if not detail:
@@ -451,13 +466,12 @@ class PurchaseOrderViewSet(ScopedViewSetMixin, mixins.ListModelMixin, viewsets.G
                               "calc": {"poTotal": _q(p.total), "receivedValue": "0", "advance": "0", "balance": a["amount"]}, "state": a["state"], "payment": a["payment"]})
             if not p.payment_requested_at:
                 continue
-            adv_pays = {a.payment_id for a in p.advances.all() if a.payment_id}
-            pays = [x for x in p.vendor_payments.all() if x.status not in LIVE_PAY and x.pk not in adv_pays]
-            last = max(pays, key=lambda x: x.created_at) if pays else None
-            state = "pending" if not last else "paid" if last.posted_at else "in_progress"
+            fp = final_payment(p)
+            last = p.vendor_payments.get(pk=fp["id"]) if fp else None
+            state = "pending" if not fp else "paid" if fp["paid"] else "in_progress" if fp["inProgress"] or Decimal(fp["remaining"]) <= 0 else "partial"
             items.append({"id": str(p.pk), "kind": "final", "poId": str(p.pk), "documentNo": p.document_no, "vendor": {"id": str(p.vendor_id), "name": p.vendor.legal_name}, "project": p.project.code,
                           "sentAt": p.payment_requested_at.isoformat(), "sentBy": _who(p.payment_requested_by) if p.payment_requested_by_id else "",
-                          "note": p.payment_note, "advancePaid": p.payment_advance_paid, "bank": p.payment_bank, "calc": payment_calc(p), "state": state,
+                          "note": p.payment_note, "advancePaid": p.payment_advance_paid, "bank": p.payment_bank, "calc": payment_calc(p), "state": state, "remaining": fp["remaining"] if fp else payment_calc(p)["balance"],
                           "payment": {"id": str(last.pk), "documentNo": last.document_no, "status": last.status} if last else None})
         can = self.authz.check("vendor_payment", "create_draft", entity_id=qs.first().entity_id).allowed if qs.exists() else False
         items.sort(key=lambda x: x["sentAt"], reverse=True)

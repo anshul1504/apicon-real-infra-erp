@@ -52,7 +52,8 @@ export default function PoList() {
             { title: "Order value", dataIndex: "total", width: 150, align: "right", render: (v) => <b>{inr(v, 0)}</b> },
             { title: "Payment", width: 190, render: (_, r: any) => r.status !== "closed" ? null : r.paymentRequestedAt
                 ? <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}><Tooltip title={r.payment ? `Received ${inr(r.payment.receivedValue, 2)} − advance ${inr(r.payment.advance, 2)}` : ""}><Tag color="green">Sent · pay {inr(r.payment?.balance, 0)}</Tag></Tooltip>
-                  {q.data?.canPay && <Button size="small" type="primary" onClick={(e) => { e.stopPropagation(); nav(`/accounts/vendor-payments/new?vendor=${r.vendor.id}&amount=${r.payment?.balance ?? ""}&po=${encodeURIComponent(r.documentNo)}&poId=${r.id}`); }}>Make payment</Button>}</span>
+                  {r.finalPayment && <Tag color={r.finalPayment.paid ? "green" : "gold"} style={{ cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); nav(`/accounts/vendor-payments/${r.finalPayment.id}`); }}>{r.finalPayment.paid ? "Paid" : r.finalPayment.inProgress ? "In process" : "Part paid"} · {inr(r.finalPayment.paidAmount, 0)}</Tag>}
+                  {q.data?.canPay && (!r.finalPayment || (!r.finalPayment.inProgress && Number(r.finalPayment.remaining) > 0)) && <Button size="small" type="primary" onClick={(e) => { e.stopPropagation(); nav(`/accounts/vendor-payments/new?vendor=${r.vendor.id}&amount=${r.finalPayment?.remaining ?? r.payment?.balance ?? ""}&po=${encodeURIComponent(r.documentNo)}&poId=${r.id}`); }}>Make payment</Button>}</span>
                 : <Button size="small" type="primary" onClick={(e) => { e.stopPropagation(); setPayPo(r); }}>Send for vendor payment</Button> },
           ]} />
         {payPo && <PayRequest po={payPo} open onClose={() => setPayPo(null)} />}

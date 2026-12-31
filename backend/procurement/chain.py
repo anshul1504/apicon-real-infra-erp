@@ -117,6 +117,9 @@ def next_steps(authz, docs):
         if _can_create(authz, "goods_receipt", g):
             out.append({"label": f"Count & make GRN · {g.document_no}", "link": f"/procurement/grn/new?gate={g.pk}"})
     for r in docs["goods_receipt"].filter(status="posted"):
+        po = r.gate.po if r.gate_id else None
+        if po and (po.payment_requested_at or po.vendor_payments.exclude(status__in=["cancelled", "rejected", "void", "voided"]).exists()):
+            continue  # paid from the PO (sent for vendor payment) — no separate vendor bill step
         if not docs["material_bill"].filter(lines__receipt_line__receipt=r).exists() and _can_create(authz, "material_bill", r):
             out.append({"label": f"Book vendor bill · {r.document_no}", "link": f"/procurement/billing/new?grn={r.pk}"})
     for qa in docs["raw_material_qc"].filter(status__in=["draft", "returned"]):

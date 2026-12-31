@@ -24,6 +24,11 @@ def _voucher_of(source_key):
             'voucher': {'id': str(ev.voucher_id), 'documentNo': ev.voucher.document_no} if ev.voucher_id else None}
 
 
+def _blabel(b):
+    if not b: return ''
+    return b.name if b.kind == 'cash' else ' · '.join(x for x in [b.bank_name or b.name, f'A/c ••{b.bank_account_last4}' if b.bank_account_last4 else ''] if x)
+
+
 def banks_of(entity):
     def lbl(a):  # what the accounts team recognises: bank name + last 4 digits, never the ledger code
         if a.kind == 'cash': return a.name
@@ -143,7 +148,9 @@ class VendorPaymentViewSet(Base):
              'bankAccountId': str(p.bank_account_id), 'payDate': p.pay_date, 'mode': p.mode, 'amount': svc.s2(p.amount), 'allocated': svc.s2(p.allocated),
              'adjustmentsTotal': svc.s2(p.adjustments_total), 'onAccount': svc.s2(p.on_account), 'clearingRef': p.clearing_ref, 'clearedOn': p.cleared_on,
              'failureReason': p.failure_reason, 'reconciledOn': p.reconciled_on,
-             'voucher': {'id': str(p.voucher_id), 'documentNo': p.voucher.document_no} if p.voucher_id else None}
+             'voucher': {'id': str(p.voucher_id), 'documentNo': p.voucher.document_no} if p.voucher_id else None,
+             'bankLabel': _blabel(p.bank_account), 'po': {'id': str(p.source_po_id), 'documentNo': p.source_po.document_no} if p.source_po_id else None,
+             'utr': p.clearing_ref if p.clearing_ref != p.document_no else ''}
         if full:
             lines = []
             for L in p.lines.select_related('material_bill', 'contractor_bill', 'project'):
@@ -156,7 +163,7 @@ class VendorPaymentViewSet(Base):
             b = p.bank_account
             quick = AuditEvent.objects.filter(object_type=p._meta.label_lower, object_id=str(p.pk), action='vendor_payment.recorded_paid').select_related('actor').first()
             po = p.source_po
-            d.update({'bankLabel': (b.name if b.kind == 'cash' else ' · '.join(x for x in [b.bank_name or b.name, f'A/c ••{b.bank_account_last4}' if b.bank_account_last4 else ''] if x)) if b else '',
+            d.update({
                       'recordedPaid': {'by': svc.who(quick.actor), 'at': quick.at, 'reference': quick.reason} if quick else None,
                       'sourcePo': {'id': str(po.pk), 'documentNo': po.document_no} if po else None,
                       'proofs': [{'id': str(f.pk), 'filename': f.filename, 'contentType': f.content_type, 'docType': f.doc_type} for f in FileObject.objects.filter(

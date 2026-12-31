@@ -105,3 +105,56 @@ def test_make_payment_offered_again_only_for_a_part_paid_po(client_for):
         return
     p.payment_requested_at = timezone.now(); p.save(update_fields=["payment_requested_at"])
     assert final_payment(p) is None
+
+
+def test_full_payment_flow_part_paid_then_paid_vendor_mail_and_purchaser_told(seeded, client_for):
+    """Client 2026-12-31 end to end: closed PO → send for payment → part payment (Make payment stays for the balance) →
+    balance paid (button gone, PO shows Paid) → vendor mail with UTR + screenshot, buyer notified, vendor page lists it."""
+    from django.core import mail
+    from django.core.files.uploadedfile import SimpleUploadedFile
+    from accounting.models import GlAccount
+    from accounting.paid_notice import send as paid_notice
+    from accounting.tests.test_ledger import books
+    from notify.models import Notification
+    from core.services import business_date
+    p, buyer = _released(client_for, "vp9")
+    recv = _closed(p).quantize(Decimal("0.01"))
+    assert _send(buyer, p, note="All received").status_code == 200
+    books(client_for)
+    bank = GlAccount.objects.filter(entity_id=p.entity_id, kind="bank").first()
+    p.vendor.contacts.update_or_create(name="Accounts", defaults={"email": "accounts@steel-traders.co.in"}) if hasattr(p.vendor.contacts, "update_or_create") else None
+    mg = client_for("mgmt")
+    assert mg.get(f"/api/v1/vendor-payments/choices?entity={p.entity_id}&party=supplier&vendor={p.vendor_id}").data["canRecordPaid"]
+    body = {"entityId": str(p.entity_id), "party": "supplier", "vendorId": str(p.vendor_id), "bankAccountId": str(bank.pk), "payDate": str(business_date()), "mode": "NEFT",
+            "poId": str(p.pk), "onAccountReason": f"Payment against {p.document_no}"}
+    half = (recv / 2).quantize(Decimal("0.01"))
+    r = mg.post("/api/v1/vendor-payments/record-paid", {**body, "amountPaid": str(half), "reference": "UTR-PART-0001"}, format="json", HTTP_IDEMPOTENCY_KEY="k-part-1")
+    assert r.status_code == 201 and r.data["status"] == "paid", r.data
+    fp = buyer.get(f"/api/v1/purchase-orders/{p.pk}").data["finalPayment"]
+    assert not fp["paid"] and not fp["inProgress"] and Decimal(fp["remaining"]) == recv - half  # Make payment offered for the balance
+    row = next(x for x in mg.get("/api/v1/purchase-orders/payments-due").data["items"] if x["id"] == str(p.pk))
+    assert row["state"] == "partial" and Decimal(row["remaining"]) == recv - half
+    r2 = mg.post("/api/v1/vendor-payments/record-paid", {**body, "amountPaid": str(recv - half), "reference": "UTR-BAL-0002"}, format="json", HTTP_IDEMPOTENCY_KEY="k-bal-2")
+    assert r2.status_code == 201, r2.data
+    # screenshot on the second payment, then the paid notice
+    up = mg.post("/api/v1/files/uploads", {"file": SimpleUploadedFile("utr.png", __import__("base64").b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="), content_type="image/png"), "operationId": "1b4e28ba-2fa1-11d2-883f-0016d3cca427",
+                                           "entityId": str(p.entity_id), "ownerType": "accounting.vendorpayment", "ownerId": r2.data["id"], "docType": "payment_proof"})
+    assert up.status_code == 201, up.data
+    if up.status_code == 201:
+        mg.post(f"/api/v1/files/{up.data['id']}/complete", {"checksum": up.data["checksum"], "expectedVersion": up.data["version"]}, format="json")
+    fp = buyer.get(f"/api/v1/purchase-orders/{p.pk}").data["finalPayment"]
+    assert fp["paid"] and Decimal(fp["remaining"]) == 0 and Decimal(fp["paidAmount"]) == recv  # button gone, PO shows Paid
+    assert next(x for x in mg.get("/api/v1/purchase-orders/payments-due").data["items"] if x["id"] == str(p.pk))["state"] == "paid"
+    mail.outbox.clear()
+    res = paid_notice(r2.data["id"])
+    assert paid_notice(r2.data["id"])["sent"] is False  # once only
+    assert res["sent"], res
+    if res["sent"]:
+        m = mail.outbox[0]
+        assert "UTR-BAL-0002" in m.body and (up.status_code != 201 or any((a[0] if isinstance(a, tuple) else a.get_filename()) == "utr.png" for a in m.attachments))
+    assert Notification.objects.filter(user=p.created_by, source_key__startswith=f"vpaid:{r2.data['id']}").exists()  # purchaser told
+    vp = buyer.get(f"/api/v1/vendors/{p.vendor_id}/payments").data["items"]
+    assert {x["utr"] for x in vp} >= {"UTR-PART-0001", "UTR-BAL-0002"}
+    if up.status_code == 201:
+        f = next(x for x in vp if x["utr"] == "UTR-BAL-0002")["proofs"][0]
+        assert buyer.get(f"/api/v1/vendors/{p.vendor_id}/payment-proof/{f['id']}").status_code == 200  # purchaser opens the screenshot

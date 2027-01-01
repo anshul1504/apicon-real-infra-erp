@@ -18,7 +18,7 @@ def _purchaser(p):
     if not po:
         return
     from notify.services import _add
-    users = {u for u in (po.created_by, po.payment_requested_by) if u}
+    users = {u for u in (po.created_by, po.payment_requested_by) if u} | {a.requested_by for a in po.advances.filter(payment=p).select_related("requested_by") if a.requested_by_id}
     ref = p.clearing_ref if p.clearing_ref != p.document_no else 'screenshot attached'
     for u in users:
         _add(u, f'vpaid:{p.pk}:{u.pk}', 'alert', f'Payment done · {po.document_no}',

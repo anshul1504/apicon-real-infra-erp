@@ -222,6 +222,7 @@ class VendorPaymentViewSet(Base):
                     po.advances.filter(pk=adv_id, payment__isnull=True).update(payment=p)
         return Response(self.out(self._get(p.pk), True), status=201)
 
+    @idempotent
     @action(detail=False, methods=['post'], url_path='record-paid')
     def record_paid(self, request):
         """Accounts records a payment already made from the bank: mode, date, UTR or screenshot → paid + ledger in one step (client 2026-12-30)."""

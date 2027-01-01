@@ -118,10 +118,18 @@ def next_steps(authz, docs):
             out.append({"label": f"Count & make GRN · {g.document_no}", "link": f"/procurement/grn/new?gate={g.pk}"})
     for r in docs["goods_receipt"].filter(status="posted"):
         po = r.gate.po if r.gate_id else None
-        if po and (po.payment_requested_at or po.vendor_payments.exclude(status__in=["cancelled", "rejected", "void", "voided"]).exists()):
-            continue  # paid from the PO (sent for vendor payment) — no separate vendor bill step
+        if po:
+            continue  # client flow: PO delivered → close → send for vendor payment (no separate vendor bill step)
         if not docs["material_bill"].filter(lines__receipt_line__receipt=r).exists() and _can_create(authz, "material_bill", r):
             out.append({"label": f"Book vendor bill · {r.document_no}", "link": f"/procurement/billing/new?grn={r.pk}"})
+    for p in docs["purchase_order"].filter(status="released"):
+        from .models import GoodsReceipt
+        if p.lines.exists() and sum((l.outstanding for l in p.lines.all()), Decimal("0")) <= 0 \
+                and not GoodsReceipt.objects.filter(gate__po=p, status__in=["draft", "in_review", "returned"]).exists() and _can(authz, "purchase_order", "close", p):
+            out.append({"label": f"Close PO · {p.document_no}", "link": f"/procurement/purchase-orders/{p.pk}"})
+    for p in docs["purchase_order"].filter(status="closed", payment_requested_at__isnull=True):
+        if _can(authz, "purchase_order", "submit", p) or _can(authz, "purchase_order", "approve", p):
+            out.append({"label": f"Send for vendor payment · {p.document_no}", "link": f"/procurement/purchase-orders/{p.pk}"})
     for qa in docs["raw_material_qc"].filter(status__in=["draft", "returned"]):
         if _can(authz, "raw_material_qc", "edit_draft", qa) or _can(authz, "raw_material_qc", "submit", qa):
             out.append({"label": f"Do quality check · {qa.document_no or 'lot'}", "link": f"/procurement/quality-check/{qa.pk}"})

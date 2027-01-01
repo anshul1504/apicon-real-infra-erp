@@ -1,5 +1,6 @@
 """Hand-off notices along the purchase chain so the next person knows it is their turn (best effort, never blocks):
 comparison approved → buyer raises PO; PO released → stores expect material, requester knows; GRN posted → requester knows."""
+from decimal import Decimal
 from django.db.models import Min
 
 from .models import MaterialRequest, PurchaseOrderSchedule
@@ -68,5 +69,8 @@ def grn_posted(r, actor):
         req = _requesters(dict(lines__indent_allocations__line__rfq_lines__award_lines__po_lines__po=po))
         _send(req - {actor}, f"grnreq:{r.pk}", f"Material received · {r.document_no}",
               f"{po.vendor.legal_name} · {items} · quality check, then issue from store", f"/procurement/grn/{r.pk}", "alert")
+        if po.created_by_id and sum((l.outstanding for l in po.lines.all()), Decimal("0")) <= 0:
+            _send({po.created_by}, f"grnfull:{po.pk}", f"Delivered in full · {po.document_no}", "Close the PO and send it for vendor payment",
+                  f"/procurement/purchase-orders/{po.pk}", "alert")
     except Exception:
         pass

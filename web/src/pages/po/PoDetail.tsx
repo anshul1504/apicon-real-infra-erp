@@ -79,7 +79,6 @@ export default function PoDetail() {
           {can("dispatch") && <Button onClick={() => setDlg("dispatch")}>PO sent manually</Button>}
           {d.status === "closed" && !d.paymentRequestedAt && d.permissions?.sendForPayment && <Button type="primary" onClick={() => setPay(true)}>Send for vendor payment</Button>}
           {d.finalPayment && <Button icon={<CheckOutlined />} style={d.finalPayment.paid ? { color: "#367A3F", borderColor: "#367A3F" } : undefined} onClick={() => nav(`/accounts/vendor-payments/${d.finalPayment.id}`)}>{d.finalPayment.paid ? "Paid" : d.finalPayment.inProgress ? "Payment in process" : "Part paid"} · ₹{Number(d.finalPayment.paidAmount).toLocaleString("en-IN")}</Button>}
-          {d.status === "closed" && d.paymentRequestedAt && d.permissions?.pay && (!d.finalPayment || (!d.finalPayment.inProgress && Number(d.finalPayment.remaining) > 0)) && <Button type="primary" onClick={() => nav(`/accounts/vendor-payments/new?vendor=${d.vendor.id}&amount=${d.finalPayment?.remaining ?? d.payment?.balance ?? ""}&po=${encodeURIComponent(d.documentNo)}&poId=${d.id}`)}>Make payment</Button>}
           {can("close") && <Button onClick={() => setDlg('close')}>Close delivered PO</Button>}
           {can("short_close") && <Button onClick={() => setDlg('short_close')}>Short-close</Button>}
           {can("amend") && <Button onClick={() => setDlg("amend")}>Amend</Button>}

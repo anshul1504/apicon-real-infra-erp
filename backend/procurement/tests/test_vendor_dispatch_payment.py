@@ -158,3 +158,26 @@ def test_full_payment_flow_part_paid_then_paid_vendor_mail_and_purchaser_told(se
     if up.status_code == 201:
         f = next(x for x in vp if x["utr"] == "UTR-BAL-0002")["proofs"][0]
         assert buyer.get(f"/api/v1/vendors/{p.vendor_id}/payment-proof/{f['id']}").status_code == 200  # purchaser opens the screenshot
+
+
+def test_ap_maker_po_payment_within_balance_needs_only_the_finance_checker(seeded, client_for):
+    """Client 2027-01-01: a payment request against a PO, within its balance, goes to the finance checker only (no org-admin on-account stage)."""
+    from accounting.models import GlAccount
+    from accounting.tests.test_ledger import books
+    from core.services import business_date
+    p, buyer = _released(client_for, "vp8")
+    recv = _closed(p).quantize(Decimal("0.01"))
+    assert _send(buyer, p).status_code == 200
+    books(client_for)
+    bank = GlAccount.objects.filter(entity_id=p.entity_id, kind="bank").first()
+    ap = client_for("accounts")
+    r = ap.post("/api/v1/vendor-payments", {"entityId": str(p.entity_id), "party": "supplier", "vendorId": str(p.vendor_id), "bankAccountId": str(bank.pk), "payDate": str(business_date()),
+                                           "mode": "NEFT", "poId": str(p.pk), "amountPaid": str(recv), "onAccountReason": f"Payment against {p.document_no}"}, format="json", HTTP_IDEMPOTENCY_KEY="k-ap-8")
+    assert r.status_code == 201, r.data
+    s = ap.post(f"/api/v1/vendor-payments/{r.data['id']}/transitions", {"action": "submit", "expectedVersion": r.data["version"], "note": ""}, format="json")
+    assert s.status_code == 200, s.data
+    d = ap.get(f"/api/v1/vendor-payments/{r.data['id']}").data
+    assert d["status"] == "in_review" and "ORG_ADMIN" not in (d["stage"] or {}).get("roles", [])
+    fin = client_for("finance.checker")
+    a = fin.post(f"/api/v1/vendor-payments/{r.data['id']}/transitions", {"action": "approve", "expectedVersion": d["version"], "note": ""}, format="json")
+    assert a.status_code == 200 and a.data["status"] == "approved", a.data

@@ -200,7 +200,11 @@ def vp_transition(user, authz, p, version, action, note=''):
         if p.created_by_id != user.pk: raise Forbidden('Only the maker can submit')
         _recheck(p)
         p.lines.update(active=True)
-        engine.submit(p, user, amount=p.on_account)  # the on-account stage applies only when cash goes beyond open payables
+        extra = p.on_account
+        if p.source_po_id and p.on_account:  # client 2027-01-01: paying a PO within its balance / approved advance needs only the finance checker
+            from procurement.po_api import payment_calc
+            if p.on_account <= Decimal(payment_calc(p.source_po)["balance"]) or p.source_po.advances.filter(payment=p).exists(): extra = Z
+        engine.submit(p, user, amount=extra)  # the on-account stage applies only when cash goes beyond open payables
         p.status = 'in_review'
         return stamp(p, user, 'submit', note)
     out = flow(user, authz, p, action, note, on_approve=lambda o: _recheck(o),

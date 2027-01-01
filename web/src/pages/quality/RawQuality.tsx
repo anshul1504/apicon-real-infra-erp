@@ -1,3 +1,4 @@
+import {PrintButton} from '../../components/PrintDoc';
 import RegisterOverview from '../../components/RegisterOverview';
 import { useEffect, useState } from 'react';
 import { Alert, App, Button, Card, Form, Input, Segmented, Space, Tag, Timeline } from 'antd';
@@ -12,13 +13,13 @@ import RecordAttachments from '../../components/RecordAttachments';
 const BASE='/procurement/quality-check';
 export function QualityList(){
  const {project}=useCtx();const q=useQuery({queryKey:['qc-list',project?.id],queryFn:()=>api('/raw-material-qc'+(project?`?project=${project.id}`:''))});
- return <><PageHeader title="Raw material quality" sub="Inspect frozen specifications; usable stock follows an independent QA lead disposition."/>{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterOverview loading={q.isLoading} metrics={[
- {label:'Inspection tasks',value:q.data?.items.length??0,hint:'Receipt and returned-stock batches',tone:'blue'},
- {label:'Ready for inspection',value:q.data?.items.filter((x:any)=>['draft','returned'].includes(x.status)).length??0,hint:'Assigned to the inspector',tone:'slate'},
- {label:'Awaiting QA lead',value:q.data?.items.filter((x:any)=>x.status==='in_review').length??0,hint:'Disposition approval pending',tone:'amber'},
- {label:'Approved dispositions',value:q.data?.items.filter((x:any)=>x.status==='posted').length??0,hint:'Accepted stock released to stores',tone:'green'},
- ]}/><Card className="card" title="Inspection register"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={q.data?.items} scroll={{x:800}} columns={[
- {title:'Inspection / lot',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo||x.lotNo}</Link>},{title:'Material',dataIndex:'item'},{title:'Batch / heat',render:(_,x:any)=>`${x.batch} / ${x.heat||'—'}`},{title:'Sampled',dataIndex:'sampledQty'},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':'blue'}>{x.status.replace(/_/g,' ')}</Tag>},{title:'Available to issue',render:(_,x:any)=><b>{x.balances.accepted} {x.uom}</b>}]} /></Card></>;
+ return <><PageHeader title="Raw material quality" sub="Check material received against the PO"/>{q.isError&&<Alert type="error" message={errorText(q.error)}/>}<RegisterOverview loading={q.isLoading} metrics={[
+ 
+ {label:'To inspect',value:q.data?.items.filter((x:any)=>['draft','returned'].includes(x.status)).length??0,hint:'QC inspector',tone:'slate'},
+ {label:'Awaiting approval',value:q.data?.items.filter((x:any)=>x.status==='in_review').length??0,hint:'QA lead',tone:'amber'},
+ {label:'Done',value:q.data?.items.filter((x:any)=>x.status==='posted').length??0,hint:'Stock updated',tone:'green'},
+ ]}/><Card className="card" title="Quality checks"><Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={q.data?.items} scroll={{x:800}} columns={[
+ {title:'QC no.',render:(_,x:any)=><Link to={`${BASE}/${x.id}`}>{x.documentNo||x.lotNo}</Link>},{title:'Material',dataIndex:'item'},{title:'Batch / heat',render:(_,x:any)=>`${x.batch} / ${x.heat||'—'}`},{title:'Vendor · PO / GRN',render:(_,x:any)=>x.ordered?<div className="vd-name"><b>{x.ordered.vendor}</b><small>{x.ordered.poNo} · {x.ordered.grnNo}</small></div>:'—'},{title:'Qty',render:(_,x:any)=>`${x.sampledQty} ${x.uom}`},{title:'Status',render:(_,x:any)=><Tag color={x.status==='posted'?'green':x.status==='in_review'?'gold':x.status==='rejected'?'red':'blue'}>{x.status==='posted'?'Done':x.status==='in_review'?'Awaiting approval':x.status==='returned'?'Sent back':x.status==='draft'?'To inspect':x.status.replace(/_/g,' ')}</Tag>},{title:'Available to issue',render:(_,x:any)=><b>{x.balances.accepted} {x.uom}</b>}]} /></Card></>;
 }
 const RESULT=[{value:'accept',label:'Accept',hint:'Material OK · goes to stock',cls:'ok'},{value:'reject',label:'Reject',hint:'Return to vendor',cls:'bad'},{value:'hold',label:'Hold',hint:'Keep aside · review later',cls:'wait'}];
 function ResultPick({value,onChange,qty,disabled}:{value?:string;onChange?:(v:string)=>void;qty:string;disabled?:boolean}){
@@ -46,9 +47,9 @@ export function QualityDetail(){
    <div><div className="qcx-crumb"><Link to={BASE}>Raw material QC</Link> / {d.documentNo||d.lotNo}</div>
     <h2>{d.item} <Tag color={d.status==='posted'?'green':d.status==='in_review'?'gold':'blue'}>{d.status==='in_review'?'Awaiting approval':d.status==='posted'?'Done':d.status==='returned'?'Returned':'To inspect'}</Tag></h2>
     <div className="qcx-chips">{o&&<><span>{o.poNo}</span><span>{o.vendor}</span><span>GRN {o.grnNo}</span></>}<span>{qty}</span>{d.batch&&<span>Batch {d.batch}</span>}</div></div>
-   <Space wrap>{edit&&<Button onClick={()=>nav(`/procurement/third-party-inspection/new?qc=${d.id}`)}>Third-party inspection</Button>}{d.sourceReceiptId&&<Button onClick={()=>nav(`/procurement/grn/${d.sourceReceiptId}`)}>Open GRN</Button>}</Space>
+   <Space wrap>{edit&&<Button onClick={()=>nav(`/procurement/third-party-inspection/new?qc=${d.id}`)}>Third-party inspection</Button>}{d.sourceReceiptId&&<Button onClick={()=>nav(`/procurement/grn/${d.sourceReceiptId}`)}>Open GRN</Button>}<PrintButton to={`/print/raw-qc/${d.id}`} label="QC report PDF"/></Space>
   </div>
-  <DocSteps steps={[{key:'draft',label:'Inspect'},{key:'in_review',label:'QA approval'},{key:'posted',label:'Stock updated'}]} status={d.status}/>
+  <DocSteps steps={[{key:'draft',label:'Inspect'},{key:'in_review',label:'Approval'},{key:'posted',label:'Stock updated'}]} status={d.status}/>
   {error&&<Alert type="error" showIcon message={error} closable onClose={()=>setError('')}/>}
   {d.labTestRequired&&!lab&&<Alert type="warning" showIcon message="PO needs a third-party lab test" description="Upload the lab report below, or send this material for third-party inspection."/>}
   {(d.tpi??[]).map((t:any)=><Alert key={t.id} type={t.status==='closed'&&t.result==='pass'?'success':'info'} showIcon message={<><Link to={`/procurement/third-party-inspection/${t.id}`}>{t.documentNo}</Link> · {t.agency||'Agency'} · {t.status==='closed'?`Report ${t.reportNo}: ${t.result.toUpperCase()}`:t.status==='sent'?'With agency':'Draft'}</>}/>)}
@@ -60,7 +61,7 @@ export function QualityDetail(){
       {row('Grade','', 'receivedGrade','e.g. Fe 500D')}
       {row('Quantity',`${o.orderedQty} ${o.uom}`)}
       <tr><th/><td/><td className="muted">Received {qty} (GRN)</td></tr>
-      {row('Heat no.','','heat')}{row('Cast no.','','castNo')}{row('Plate no.','','plateNo')}{row('Batch / lot','','batch')}
+      {d.category==='STL'&&<>{row('Heat no.','','heat')}{row('Cast no.','','castNo')}{row('Plate no.','','plateNo')}</>}{row('Batch / lot','','batch')}
      </tbody></table></>
     :<div className="receiving-fields"><Form.Item name="heat" label="Heat no."><Input maxLength={100}/></Form.Item><Form.Item name="batch" label="Batch / lot"><Input maxLength={100}/></Form.Item></div>}
    </section>
@@ -79,9 +80,9 @@ export function QualityDetail(){
   {d.approvals?.some((a:any)=>a.tasks?.length)&&<section className="qcx-card"><h3>Approval history</h3><Timeline items={d.approvals.flatMap((a:any)=>a.tasks.map((t:any)=>({color:t.status==='approved'?'green':t.status==='pending'?'gray':'red',children:`${t.stage}: ${t.status}${t.decidedBy?` · ${t.decidedBy}`:''}${t.note?` · ${t.note}`:''}`})))}/></section>}
   <div className="qcx-bar">
    <div className="qcx-bal">{Object.entries(d.balances).filter(([,v])=>Number(v)>0).map(([k,v])=><span key={k}>{k==='accepted'?'In stock':k} <b>{String(v)} {d.uom}</b></span>)}</div>
-   {d.permittedTransitions.some((a:string)=>a!=='submit')&&<Input size="middle" placeholder="Note (needed for return / reject)" value={note} onChange={e=>setNote(e.target.value)} style={{maxWidth:280}}/>}
+   {d.permittedTransitions.some((a:string)=>a!=='submit')&&<Input size="middle" placeholder="Note (needed to send back / reject entry)" value={note} onChange={e=>setNote(e.target.value)} style={{maxWidth:280}}/>}
    <Space wrap>{edit&&<Button loading={busy} onClick={()=>act('save')}>Save</Button>}
-    {d.permittedTransitions.map((a:string)=><Button key={a} loading={busy} danger={a==='reject'} type={['submit','approve'].includes(a)?'primary':'default'} onClick={()=>act(a)}>{({submit:'Submit QC',approve:'Approve',return:'Send back',reject:'Reject',review_hold:'Review held stock'} as any)[a]||a}</Button>)}</Space>
+    {d.permittedTransitions.map((a:string)=><Button key={a} loading={busy} danger={a==='reject'} type={['submit','approve'].includes(a)?'primary':'default'} onClick={()=>act(a)}>{({submit:'Submit QC',approve:'Approve result',return:'Send back',reject:'Reject QC entry',review_hold:'Review held stock'} as any)[a]||a}</Button>)}</Space>
   </div>
  </div>;
 }

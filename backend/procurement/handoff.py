@@ -74,3 +74,35 @@ def grn_posted(r, actor):
                   f"/procurement/purchase-orders/{po.pk}", "alert")
     except Exception:
         pass
+
+
+def qc_pending(payload, **_):
+    """GRN posted with QC required → the QC team is told (bell + mail via notification settings)."""
+    try:
+        from .models import QualityInspection
+        qa = QualityInspection.objects.select_related("lot__item", "lot__receipt_line__receipt__gate__po__vendor").filter(pk=payload.get("id")).first()
+        if not qa or qa.status not in ("draft", "returned"):
+            return
+        rl = qa.lot.receipt_line
+        r = rl.receipt if rl else None
+        who = f"{r.gate.po.vendor.legal_name} · GRN {r.document_no}" if r else "Material received"
+        _send(set(_users(["QA_INSPECTOR", "QA_LEAD"], "raw_material_qc", qa)), f"qcnew:{qa.pk}", f"QC to do · {qa.lot.item.name}", who,
+              f"/procurement/quality-check/{qa.pk}", "task")
+    except Exception:
+        pass
+
+
+def qc_done(qa, actor):
+    """QC approved → requesters, the buyer and the store know the result (rejected material: return to vendor)."""
+    try:
+        rl = qa.lot.receipt_line
+        if not rl:
+            return
+        po = rl.receipt.gate.po
+        res = "Accepted" if qa.accepted_qty == qa.sampled_qty else "Rejected" if qa.rejected_qty == qa.sampled_qty else "On hold" if qa.held_qty == qa.sampled_qty else "Part accepted"
+        users = _requesters(dict(lines__indent_allocations__line__rfq_lines__award_lines__po_lines__po=po)) | ({po.created_by} if po.created_by_id else set())
+        users |= set(_users(STORE_ROLES, "purchase_order", po))
+        body = f"{po.vendor.legal_name} · {po.document_no}" + (" · return the rejected material to the vendor" if qa.rejected_qty else " · ready to issue from store" if qa.accepted_qty else "")
+        _send(users - {actor}, f"qcdone:{qa.pk}", f"QC {res} · {qa.lot.item.name}", body, f"/procurement/quality-check/{qa.pk}", "alert")
+    except Exception:
+        pass

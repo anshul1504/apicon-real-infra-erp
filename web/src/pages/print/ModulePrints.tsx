@@ -89,8 +89,26 @@ export function GrnPrint() {
     meta={[['GRN no.', d.documentNo], ['GRN date', day(d.createdAt)], ['Gate entry', g.documentNo], ['PO', g.poNo], ['Status', label(d.status)]]}
     parties={[{ label: 'Supplier', name: g.vendor, lines: [`Challan ${g.challanNo || '—'} dated ${day(g.challanDate)}`] }, { label: 'Vehicle', name: g.vehicle || '—', lines: [g.driverName || g.driverPhone ? `Driver ${[g.driverName, g.driverPhone].filter(Boolean).join(' · ')}` : ''] }, { label: 'Receipt', name: d.partialReason ? 'Partial receipt' : 'Full receipt', lines: [d.partialReason, d.exceptionReason && `Exception: ${d.exceptionReason}`, (d.flags ?? []).length ? `Flags: ${(d.flags ?? []).map((f: any) => label(typeof f === 'string' ? f : f.code)).join(', ')}` : ''] }]}
     tables={[{ cols: [{ title: '#', render: (_, i) => i + 1 }, { title: 'Item', render: l => <>{l.item}{l.spec && <small>{l.spec}</small>}</> }, { title: 'Batch / heat', render: l => [l.batch, l.heat].filter(Boolean).join(' / ') || '—' }, { title: 'Bin', render: l => l.bin || '—' }, { title: 'Schedule', render: l => day(l.scheduleDate) }, { title: 'Qty received', right: true, render: l => `${qty(l.qty)} ${l.uom}` }], rows: d.lines ?? [] }]}
-    terms={['Received subject to quality inspection; material stays in quarantine until accepted by QA.', 'Quantities are as physically counted / weighed at the receiving store.']}
+    terms={['Material is usable after the quality check.', 'Quantities are as physically counted / weighed at the receiving store.']}
     signs={[{ role: 'Received by', name: d.createdBy || d.approvals?.[0]?.submittedBy }, { role: 'Checked by (store checker)', name: signer(d) }, { role: "Supplier's representative", note: 'Signature' }]} />;
+}
+
+// ---- PR-08 Raw material quality check report --------------------------------------------------------------------------
+export function RawQcPrint() {
+  const { id, q } = useDoc('rawqc-print', '/raw-material-qc/:id'), d = q.data;
+  if (!d) return <PrintState query={q} ready={false} />;
+  const o = d.ordered ?? {};
+  const res = d.decision === 'accept' ? 'Accepted' : d.decision === 'reject' ? 'Rejected' : d.decision === 'hold' ? 'On hold' : d.decision === 'split' ? 'Part accepted' : '—';
+  const mtc = d.mtcStatus === 'received' ? 'Received' : d.mtcStatus === 'not_received' ? 'Not received' : d.mtcStatus ? label(d.mtcStatus) : '—';
+  return <PrintDoc back={{ to: `/procurement/quality-check/${id}`, label: d.documentNo || d.lotNo }} docTitle={`${d.documentNo || d.lotNo} quality check report`} title="MATERIAL QUALITY CHECK REPORT" entityId={d.entityId} projectId={d.projectId} watermark={mark(d.status)}
+    meta={[['QC no.', d.documentNo || d.lotNo], ['PO', o.poNo || '—'], ['GRN', o.grnNo || '—'], ['Result', res], ['Status', d.status === 'posted' ? 'Done' : label(d.status)]]}
+    parties={[{ label: 'Supplier', name: o.vendor || '—' }, { label: 'Material', name: d.item, lines: [[d.batch && `Batch ${d.batch}`, d.heat && `Heat ${d.heat}`, d.castNo && `Cast ${d.castNo}`, d.plateNo && `Plate ${d.plateNo}`].filter(Boolean).join(' · ')] }]}
+    tables={[{ title: 'Ordered vs received', cols: [{ title: 'Check', render: (r: any) => r[0] }, { title: 'Ordered (PO)', render: (r: any) => r[1] || '—' }, { title: 'Received', render: (r: any) => r[2] || '—' }],
+      rows: [['Size / specification', o.spec, d.receivedSpec || (d.specMatches ? o.spec : '')], ['Grade', o.grade, d.receivedGrade], ['Quantity', o.orderedQty ? `${qty(o.orderedQty)} ${o.uom}` : '', o.receivedQty ? `${qty(o.receivedQty)} ${o.receivedUom}` : `${qty(d.sampledQty)} ${d.uom}`],
+        ['Matches the order', '', d.specMatches === true ? 'Same' : d.specMatches === false ? 'Different' : '—'], ['Mill test certificate', o.testCertificate ? 'Required' : '', mtc + (d.certificateNo ? ` · ${d.certificateNo}` : '')]] },
+      { title: 'Result', cols: [{ title: 'Accepted', right: true, render: () => `${qty(d.acceptedQty)} ${d.uom}` }, { title: 'Rejected', right: true, render: () => `${qty(d.rejectedQty)} ${d.uom}` }, { title: 'On hold', right: true, render: () => `${qty(d.heldQty)} ${d.uom}` }], rows: [{}] }]}
+    notes={d.results || undefined}
+    signs={[{ role: 'Inspected by', name: d.approvals?.[0]?.submittedBy || d.createdBy || '—' }, { role: 'Approved by (QA)', name: signer(d) }]} />;
 }
 
 // ---- PR-12 Material issue slip -----------------------------------------------------------------------------------------

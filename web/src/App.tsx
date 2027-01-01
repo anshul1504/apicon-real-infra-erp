@@ -357,6 +357,7 @@ const IndentPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => 
 const RfqPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.RfqPrint })));
 const ComparativePrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.ComparativePrint })));
 const GrnPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.GrnPrint })));
+const RawQcPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.RawQcPrint })));
 const TpiPrint = lazy(() => import('./pages/print/ModulePrints').then((m) => ({ default: m.TpiPrint })));
 const TpiList = lazy(() => import('./pages/quality/ThirdParty').then((m) => ({ default: m.TpiList })));
 const TpiForm = lazy(() => import('./pages/quality/ThirdParty').then((m) => ({ default: m.TpiForm })));
@@ -515,6 +516,7 @@ export default function App() {
       <Route path="/print/rfq/:id" element={<Private><RfqPrint/></Private>}/>
       <Route path="/print/comparative/:id" element={<Private><ComparativePrint/></Private>}/>
       <Route path="/print/grn/:id" element={<Private><GrnPrint/></Private>}/>
+      <Route path="/print/raw-qc/:id" element={<Private><RawQcPrint/></Private>}/>
       <Route path="/print/tpi/:id" element={<Private><TpiPrint/></Private>}/>
       <Route path="/print/issue-slip/:id" element={<Private><IssueSlipPrint/></Private>}/>
       <Route path="/print/supplier-bill/:id" element={<Private><VendorBillPrint/></Private>}/>

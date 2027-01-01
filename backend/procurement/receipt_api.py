@@ -81,7 +81,8 @@ def _process(r):
     qcs=QualityInspection.objects.filter(lot__receipt_line__receipt=r).select_related('lot__item').order_by('created_at')
     return {'requests':[{'id':str(m.pk),'documentNo':m.document_no or 'MR','by':(m.created_by.get_full_name() or m.created_by.username) if m.created_by_id else ''} for m in mrs.select_related('created_by')],
             'po':{'id':str(p.pk),'documentNo':p.document_no},'gate':{'id':str(r.gate_id),'documentNo':r.gate.document_no},
-            'qc':[{'id':str(x.pk),'documentNo':x.document_no,'status':x.status,'item':x.lot.item.name,'batch':x.lot.batch,'qty':q(x.sampled_qty)} for x in qcs]}
+            'qc':[{'id':str(x.pk),'documentNo':x.document_no,'status':x.status,'item':x.lot.item.name,'batch':x.lot.batch,'qty':q(x.sampled_qty),
+                   'decision':('accept' if x.accepted_qty==x.sampled_qty else 'reject' if x.rejected_qty==x.sampled_qty else 'hold' if x.held_qty==x.sampled_qty else 'split') if x.status=='posted' else None} for x in qcs]}
 
 
 def receipt_row(r, authz):
@@ -147,7 +148,7 @@ class ReceiptViewSet(ScopedViewSetMixin, viewsets.GenericViewSet):
     def create(self,request):
         s=ReceiptIn(data=request.data);s.is_valid(raise_exception=True);d=s.validated_data;g=d['gate']
         if not self.authz.check(self.resource,'create_draft',entity_id=g.entity_id,project_id=g.project_id,site_id=g.site_id).allowed:raise Http404
-        return Response(receipt_row(svc.create(request.user,**d),self.authz),status=201)
+        return Response(receipt_row(svc.create(request.user,require_photo=False,**d),self.authz),status=201)
     def partial_update(self,request,pk=None):
         from django.db import transaction
         with transaction.atomic():

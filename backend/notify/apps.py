@@ -10,3 +10,5 @@ class NotifyConfig(AppConfig):
         from core.tasks import register
         from . import services
         register('workflow.task_opened')(services.on_task_opened)
+        from procurement.handoff import qc_pending
+        register('raw_material_qc.pending')(qc_pending)

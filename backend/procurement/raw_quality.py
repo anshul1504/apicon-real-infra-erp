@@ -104,6 +104,8 @@ def transition(user,inspection,action,expected_version,note='',authz=None):
             from .billing_entitlements import record_qa
             record_qa(user,obj)
             lot.status='inspected';changed(lot,user,'disposition',note)
+            from .handoff import qc_done
+            transaction.on_commit(lambda o=obj, u=user: qc_done(o, u))
         elif outcome in ('returned','rejected'):obj.status=outcome
     else:raise DomainError('Invalid inspection transition',code='INVALID_TRANSITION',status=409)
     changed(obj,user,action,note)

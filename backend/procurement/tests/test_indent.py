@@ -111,3 +111,13 @@ def test_different_sizes_of_one_item_stay_separate_and_reach_rfq(seeded, client_
     r = _indent(buyer, [{"mrLineId": l1, "qty": "10"}, {"mrLineId": l2, "qty": "20"}], key="spec-indent")
     assert r.status_code == 201, r.data
     assert sorted(ln["spec"] for ln in r.data["lines"]) == ["Grade E250 (IS 2062) · Size (A × B × Thick mm) 50 × 50 × 6", "Size (A × B × Thick mm) 65 × 65 × 8"]
+
+
+def test_indent_list_shows_how_far_quotation_has_gone(seeded, client_for):
+    m = _approved_mr(client_for, "40.000", "src")
+    buyer = client_for("buyer")
+    iid = _indent(buyer, [{"mrLineId": m["lines"][0]["id"], "qty": "40"}]).data["id"]
+    _it(buyer, iid, "submit")
+    _it(client_for("proc.approver"), iid, "approve")
+    row = next(r for r in buyer.get("/api/v1/indents").data["items"] if r["id"] == iid)
+    assert row["sourcing"] == {"lines": 1, "toSource": 1, "sourced": 0}  # approved, RFQ still to make

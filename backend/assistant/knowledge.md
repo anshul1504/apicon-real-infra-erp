@@ -1323,3 +1323,9 @@ On a **closed** PO (header button or the PO list Payment column): **Send for ven
 
 ### Payments Due (PO) — Accounts & Tally
 Path: Accounts & Tally → Transactions → [Payments Due (PO)](/accounts/payments-due). Lists POs sent for payment: vendor, received value, advance, balance, bank, and state **pending / in process / paid** (from the linked vendor payment). **Make payment** links the payment to the PO.
+
+## Material request & indent pages (1 Jan 2027)
+- New material request: the form has **Submit for approval** (saves and sends to the approver in one click) and **Save draft** (keep it for later). Drafts can be sent from the request page.
+- Status words: Draft, Awaiting approval, Sent back, Approved, Rejected, Cancelled, Fulfilled. "Send back" returns the request to the requester with a reason.
+- Request page shows only quantity columns that have a value (Approved, Reserved, Issued from stock, To buy, Not yet with purchase). History uses plain words (Created, Sent for approval, Approved, Lines decided, Purchase asked a change).
+- Approved requests go to purchase automatically as an approved indent. Indents list has a **Quotation** column: RFQ pending, "x of y lines quoted", or Sent for quotation; the **To quote** filter / "RFQ pending" tile shows indents still waiting for an RFQ. Indent page shows "Next: send N lines for quotation" with **Make RFQ**.

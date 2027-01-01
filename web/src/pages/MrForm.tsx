@@ -30,6 +30,7 @@ export default function MrForm() {
   const initialized = useRef(false);
   const baseVersion = useRef<number>();
   const key = useRef(newKey()); // one Idempotency-Key per form session (API-03)
+  const sendNow = useRef(false); // "Submit for approval": save, then submit in one click
   const items = useQuery({ queryKey: ["items"], queryFn: () => api<any[]>("/items") });
   const uoms = useQuery({ queryKey: ["uoms"], queryFn: () => api<any[]>("/uoms") });
   const existing = useQuery({ queryKey: ["mr", id], enabled: !!id, queryFn: () => api(`/material-requests/${id}`) });
@@ -218,7 +219,12 @@ export default function MrForm() {
           await api(`/files/${up.id}/complete`, { method: "POST", body: { checksum: up.checksum, expectedVersion: up.version } });
         } catch { bad++; }
       }
-      message.success(bad ? `Saved · ${bad} attachment(s) failed, add them on the request` : reviewEdit ? "Changes saved" : "Draft saved");
+      let sent = false;
+      if (sendNow.current && !reviewEdit && (r.permittedTransitions ?? []).includes("submit")) {
+        try { await api(`/material-requests/${r.id}/transitions`, { method: "POST", body: { action: "submit", expectedVersion: r.version, note: "" } }); sent = true; }
+        catch (e) { message.error(`Saved as draft — not sent: ${errorText(e)}`); }
+      }
+      message.success(bad ? `Saved · ${bad} attachment(s) failed, add them on the request` : reviewEdit ? "Changes saved" : sent ? "Sent for approval" : "Draft saved");
       qc.invalidateQueries({ queryKey: ["mr"] });
       nav(`/procurement/material-requests/${r.id}`);
     } catch (e) { setError(errorText(e)); if (!id) metrics.failed(e); } finally { setSaving(false); }
@@ -410,7 +416,14 @@ export default function MrForm() {
               {summary.files > 0 && <><dt>Attachments</dt><dd>{summary.files}</dd></>}
             </dl>
             <Form.Item name="notes" label="Note for approver" style={{ marginBottom: 16 }}><Input.TextArea rows={3} placeholder="Delivery instructions or anything the approver should know" /></Form.Item>
-            <Button type="primary" htmlType="submit" block size="large" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}>{reviewEdit ? "Save changes" : "Save draft"}</Button>
+            {reviewEdit
+              ? <Button type="primary" htmlType="submit" block size="large" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}>Save changes</Button>
+              : <>
+                <Button type="primary" block size="large" loading={saving} disabled={!recordProject || items.isLoading || wbs.isLoading}
+                  onClick={() => { sendNow.current = true; form.submit(); }}>Submit for approval</Button>
+                <Button block style={{ marginTop: 8 }} disabled={saving || !recordProject || items.isLoading || wbs.isLoading}
+                  onClick={() => { sendNow.current = false; form.submit(); }}>Save draft</Button>
+              </>}
             <Button block type="text" onClick={() => nav(-1)} style={{ marginTop: 6 }}>Cancel</Button>
           </Card>
         </aside>

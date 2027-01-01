@@ -1,13 +1,13 @@
 import type { ReactNode } from 'react';
 import { Button, Input, Space } from 'antd';
 import { ArrowRightOutlined, FileTextOutlined, CheckCircleOutlined, ClockCircleOutlined, WalletOutlined, SearchOutlined, ReloadOutlined,DownloadOutlined} from '@ant-design/icons';
-export type OverviewMetric={label:string;value:ReactNode;hint:string;tone?:'blue'|'green'|'amber'|'slate';onClick?:()=>void;icon?:ReactNode};
+export type OverviewMetric={label:string;value:ReactNode;hint?:string;tone?:'blue'|'green'|'amber'|'slate';onClick?:()=>void;icon?:ReactNode};
 const ICONS=[<FileTextOutlined/>,<WalletOutlined/>,<ClockCircleOutlined/>,<CheckCircleOutlined/>];
 export default function RegisterOverview({metrics,loading=false}:{metrics:OverviewMetric[];loading?:boolean}){
  return <div className="register-overview" aria-label="Register summary">{metrics.map((m,i)=>{
  // Any value wider than a short count (₹ amounts, dates) moves under the label so the label never wraps.
  const wide=(typeof m.value==='string'||typeof m.value==='number')&&String(m.value).length>5;
- const content=<><div className="overview-top"><span className={`overview-icon ${m.tone??'blue'}`}>{m.icon??ICONS[i%ICONS.length]}</span><span className="overview-label">{m.label}</span>{m.onClick&&<ArrowRightOutlined rotate={-45} className="overview-arrow"/>}</div><div className="overview-value">{loading?'—':m.value}</div><div className="overview-hint">{m.hint}</div></>;
+ const content=<><div className="overview-top"><span className={`overview-icon ${m.tone??'blue'}`}>{m.icon??ICONS[i%ICONS.length]}</span><span className="overview-label">{m.label}</span>{m.onClick&&<ArrowRightOutlined rotate={-45} className="overview-arrow"/>}</div><div className="overview-value">{loading?'—':m.value}</div>{m.hint&&<div className="overview-hint">{m.hint}</div>}</>;
  return m.onClick?<button type="button" key={m.label} className={`overview-card ${wide?'wide-value ':''}${m.tone??'blue'}`} onClick={m.onClick}>{content}</button>:<section key={m.label} className={`overview-card ${wide?'wide-value ':''}${m.tone??'blue'}`}>{content}</section>;
  })}</div>;
 }

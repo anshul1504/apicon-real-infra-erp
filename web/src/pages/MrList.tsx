@@ -11,7 +11,8 @@ import { useCtx } from "../lib/context";
 import { statusColor } from "../lib/theme";
 import PageHeader from "../components/PageHeader";
 
-const ACT: Record<string, string> = { submit: "Submit", approve: "Approve", return: "Return", reject: "Reject", cancel: "Cancel request" };
+const ST: Record<string, string> = { all: "All", draft: "Draft", in_review: "Awaiting approval", returned: "Sent back", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled", closed: "Fulfilled" };
+const ACT: Record<string, string> = { submit: "Submit", approve: "Approve", return: "Send back", reject: "Reject", cancel: "Cancel request" };
 const NEEDS_NOTE = (a: string, r: any) => a === "return" || a === "reject" || (a === "cancel" && r.status !== "draft");
 const STATUSES = ["all", "draft", "in_review", "returned", "approved", "rejected", "cancelled"];
 
@@ -59,26 +60,26 @@ export default function MrList() {
     else go(key.slice(2), [r]); } });
   return (
     <>
-    <PageHeader title="Material Requests" sub="Site demand raised against WBS — approve, reserve from stock or route to indent"
+    <PageHeader title="Material Requests" sub="Site material needs — approved requests go to purchase automatically"
       crumbs={[{ label: "Procurement" }, { label: "Material Requests" }]}
       actions={<Button type="primary" icon={<PlusOutlined />} onClick={() => nav("new")}>New request</Button>} />
     {q.isError&&<Alert type="error" showIcon message={errorText(q.error)} action={<Button onClick={()=>q.refetch()}>Retry</Button>}/>}
-      <RegisterOverview loading={q.isLoading} metrics={[{label:'Material requests',value:rows.length,hint:'WBS-linked demand',tone:'blue'},{label:'Approved demand',value:rows.filter((r:any)=>r.status==='approved').length,hint:'Available to fulfil or procure',tone:'green',onClick:()=>setSp({status:'approved'})},{label:'Awaiting review',value:rows.filter((r:any)=>r.status==='in_review').length,hint:'Project manager approval',tone:'amber',onClick:()=>setSp({status:'in_review'})},{label:'Needs attention',value:rows.filter((r:any)=>['draft','returned'].includes(r.status)).length,hint:'Drafts and returned requests',tone:'slate'}]}/>
+      <RegisterOverview loading={q.isLoading} metrics={[{label:'Requests',value:rows.length,tone:'blue',onClick:()=>setSp({status:'all'})},{label:'Awaiting approval',value:rows.filter((r:any)=>r.status==='in_review').length,tone:'amber',onClick:()=>setSp({status:'in_review'})},{label:'Approved',value:rows.filter((r:any)=>r.status==='approved').length,tone:'green',onClick:()=>setSp({status:'approved'})},{label:'Draft / sent back',value:rows.filter((r:any)=>['draft','returned'].includes(r.status)).length,tone:'slate',onClick:()=>setSp({status:'returned'})}]}/>
       <Card className="card register-card">
       <RegisterToolbar exportRows={visible} title="Material request register" count={visible.length} text={text} onSearch={setText} onRefresh={()=>q.refetch()} loading={q.isFetching}>
         {bulk.length > 0 && <Space wrap>{bulk.map(({ a, list }) => <Button key={a} size="small" danger={a === "reject" || a === "cancel"} type={a === "approve" ? "primary" : "default"} loading={busy} onClick={() => go(a, list)}>{ACT[a]} ({list.length})</Button>)}<Button size="small" type="text" onClick={() => setSel([])}>Clear</Button></Space>}
-        <Segmented options={STATUSES.map(s=>({label:`${titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
+        <Segmented options={STATUSES.map(s=>({label:`${ST[s] ?? titleStatus(s)} (${s==='all'?rows.length:rows.filter((r:any)=>r.status===s).length})`,value:s}))} value={status} onChange={v=>setSp({status:String(v)})}/>
       </RegisterToolbar>
       <Table pagination={{defaultPageSize:20,showSizeChanger:true,pageSizeOptions:[20,50,100],hideOnSinglePage:true}} rowKey="id" loading={q.isLoading} dataSource={visible} scroll={{ x: 760 }}
         rowSelection={{ selectedRowKeys: sel, onChange: setSel }}
         onRow={(r: any) => ({ onClick: () => nav(r.id), className: "clickable-row" })}
         columns={[
           { title: "No.", dataIndex: "documentNo", render: (v) => v || <i>Draft</i> },
-          { title: "Status", dataIndex: "status", render: (v) => <Tag color={statusColor[v]}>{v.replace("_", " ")}</Tag> },
-          { title: "Need by", dataIndex: "needBy", render: (v) => dayjs(v).format("DD MMM YYYY") },
+          { title: "Status", dataIndex: "status", render: (v) => <Tag color={statusColor[v]}>{ST[v] ?? v}</Tag> },
+          { title: "Need by", dataIndex: "needBy", render: (v, r: any) => <span className={["draft", "in_review", "returned"].includes(r.status) && dayjs(v).isBefore(dayjs(), "day") ? "late" : ""}>{dayjs(v).format("DD MMM YYYY")}</span> },
           { title: "Items", dataIndex: "lines", render: (l: any[]) => l.map((x) => `${x.item.name} × ${Number(x.qty)} ${x.uom}`).join(", ") },
           { title: "Site", dataIndex: ["site", "code"] },
-          { title: "Created by", dataIndex: "createdBy" },
+          { title: "Raised by", dataIndex: "createdBy" },
           { title: "", key: "act", width: 44, fixed: "right" as const, render: (_: any, r: any) => <span onClick={(e) => e.stopPropagation()}><Dropdown trigger={["click"]} menu={menu(r)}><Button type="text" size="small" icon={<MoreOutlined />} aria-label="Actions" /></Dropdown></span> },
         ]} />
       <Modal open={!!ask} title={ask ? `${ACT[ask.action]} — ${ask.rows.length} request${ask.rows.length > 1 ? "s" : ""}` : ""} okText={ask ? ACT[ask.action] : ""} okButtonProps={{ danger: ask?.action !== "return", loading: busy, disabled: !note.trim() }}

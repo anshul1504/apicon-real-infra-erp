@@ -160,10 +160,17 @@ class IndentListOut(serializers.ModelSerializer):
     createdBy = serializers.SerializerMethodField()
     decision = serializers.SerializerMethodField()
     raisedBy = serializers.SerializerMethodField()
+    sourcing = serializers.SerializerMethodField()
 
     class Meta:
         model = Indent
-        fields = ["id", "documentNo", "status", "requiredBy", "site", "items", "requests", "createdBy", "decision", "raisedBy"]
+        fields = ["id", "documentNo", "status", "requiredBy", "site", "items", "requests", "createdBy", "decision", "raisedBy", "sourcing"]
+
+    def get_sourcing(self, o):
+        """How far purchase has gone: lines still to send for quotation vs lines already sourced."""
+        lines = list(o.lines.all())
+        return {"lines": len(lines), "toSource": sum(1 for ln in lines if ln.to_source > 0),
+                "sourced": sum(1 for ln in lines if ln.sourced_qty > 0)}
 
     def get_raisedBy(self, o):
         return raised_by(o)

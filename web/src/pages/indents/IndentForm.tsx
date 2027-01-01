@@ -84,13 +84,13 @@ export default function IndentForm() {
   return (
     <>
       <PageHeader title={id ? `Edit ${existing.data?.documentNo || "indent"}` : "New indent"}
-        sub={project && !id ? `${project.code} · ${project.name} — pick approved demand to source` : undefined}
+        sub={project && !id ? `${project.code} · ${project.name}` : undefined}
         crumbs={[{ label: "Procurement" }, { label: "Indents", to: "/procurement/indents" }, { label: id ? "Edit" : "New" }]} />
       {err && <Alert type="error" showIcon message={err} style={{ marginBottom: 16 }} />}
-      <Card className="card" title="Approved demand open to indent" style={{ marginBottom: 16 }}
+      <Card className="card" title="Approved requests not yet with purchase" style={{ marginBottom: 16 }}
         extra={<span className="muted">{picked.length} selected</span>}>
         <Table<Row> rowKey="mrLineId" size="middle" loading={demand.isLoading} dataSource={rows} pagination={false} scroll={{ x: 980 }}
-          locale={{ emptyText: <Empty description="No approved demand is waiting — material requests appear here after the project manager approves them" /> }}
+          locale={{ emptyText: <Empty description="Nothing waiting — approved requests go to purchase automatically" /> }}
           rowSelection={{ selectedRowKeys: picked, onChange: (k) => {
             const ks = k as string[];
             setQty((q) => { const n = { ...q }; ks.forEach((x) => { if (n[x] === undefined) n[x] = Number(rows.find((r) => r.mrLineId === x)?.open ?? 0); }); return n; });
@@ -112,12 +112,12 @@ export default function IndentForm() {
 
       <Row gutter={16}>
         <Col xs={24} lg={14}>
-          <Card className="card" title="Indent lines (grouped by item)" style={{ marginBottom: 16 }}>
+          <Card className="card" title="Indent lines" style={{ marginBottom: 16 }}>
             {preview.length === 0 ? <Empty description="Select demand lines above" /> : (
               <Table rowKey={(r) => r.item.id + r.uom} size="small" pagination={false} dataSource={preview} columns={[
                 { title: "#", width: 40, render: (_, __, i) => i + 1 },
                 { title: "Item", render: (_, r) => <>{r.item.name}{r.spec && <div className="text-muted" style={{ fontSize: 12 }}>{r.spec}</div>}</> },
-                { title: "Consolidated qty", align: "right", render: (_, r) => <b>{Number(r.qty.toFixed(3))} {r.uom}</b> },
+                { title: "Total qty", align: "right", render: (_, r) => <b>{Number(r.qty.toFixed(3))} {r.uom}</b> },
                 { title: "From", render: (_, r) => r.from.map((d) => <Tag key={d}>{d}</Tag>) },
               ]} />)}
           </Card>

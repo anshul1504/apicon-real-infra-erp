@@ -2,7 +2,7 @@ import {useRecordContext} from '../lib/context';
 import DocChain from "../components/DocChain";
 import RecordAttachments from "../components/RecordAttachments";
 import { useState } from "react";
-import { Alert, App, Button, Card, Checkbox, Descriptions, Input, InputNumber, Modal, Segmented, Space, Tag, Timeline, Typography } from "antd";
+import { Alert, App, Button, Card, Checkbox, Descriptions, Input, InputNumber, Modal, Segmented, Space, Tag, Timeline } from "antd";
 import { Table } from "../components/DataTable";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
@@ -13,7 +13,12 @@ import PageHeader from "../components/PageHeader";
 import DocSteps, { MR_STEPS } from "../components/DocSteps";
 import { PrintButton } from '../components/PrintDoc';
 
-const LABEL: Record<string, string> = { submit: "Submit", approve: "Approve", return: "Return", reject: "Reject", cancel: "Cancel" };
+const LABEL: Record<string, string> = { submit: "Submit for approval", approve: "Approve", return: "Send back", reject: "Reject", cancel: "Cancel" };
+/** Plain words for the history list. */
+const EVENT: Record<string, string> = { create: "Created", update: "Edited", submit: "Sent for approval", cancel: "Cancelled",
+  "workflow.approve": "Approved", "workflow.return": "Sent back", "workflow.reject": "Rejected", "material_request.review_edit": "Edited in review",
+  lines_decided: "Lines decided", change_proposed: "Purchase asked a change" };
+const STATUS: Record<string, string> = { draft: "Draft", in_review: "Awaiting approval", returned: "Sent back", approved: "Approved", rejected: "Rejected", cancelled: "Cancelled", closed: "Fulfilled" };
 
 export default function MrDetail() {
   const { id } = useParams();
@@ -68,30 +73,29 @@ export default function MrDetail() {
   if (!d) return <Card loading />;
   return (
     <Space direction="vertical" style={{ width: "100%" }} size="middle">
-      <PageHeader title={<Space>{d.documentNo || "Draft request"}<Tag color={statusColor[d.status]}>{d.status.replace("_", " ")}</Tag><Typography.Text type="secondary" style={{ fontSize: 13, fontWeight: 400 }}>v{d.version}</Typography.Text></Space>}
+      <PageHeader title={<Space>{d.documentNo || "Draft request"}<Tag color={statusColor[d.status]}>{STATUS[d.status] ?? d.status}</Tag></Space>}
         crumbs={[{ label: "Procurement" }, { label: "Material Requests", to: "/procurement/material-requests" }, { label: d.documentNo || "Draft" }]}
         actions={<Space wrap><PrintButton to={`/print/material-request/${id}`} label="PDF"/>
           {d.permissions.reserve && <Button type="primary" onClick={() => nav(`/procurement/issues/new?mr=${id}`)}>Reserve / issue stock</Button>}
           {d.permissions.edit && <Button onClick={() => nav("edit")}>Edit</Button>}
-          {!d.permissions.edit && d.permittedTransitions.includes("approve") && <Button onClick={openApprove}>Edit qty / spec</Button>}
           {d.permittedTransitions.map((t: string) => (
             <Button key={t} type={t === "approve" || t === "submit" ? "primary" : "default"} danger={t === "reject"}
               onClick={() => (t === "approve" ? openApprove() : ["return", "reject", "cancel"].includes(t) && d.status !== "draft" ? setNoteFor(t) : run(t))}>{LABEL[t]}</Button>))}
         </Space>} />
       <DocChain type="material_request" id={id} />
       <MrPurchaseStatus id={id!} />
-      <Card className="card doc-top"><DocSteps steps={MR_STEPS} status={d.status} /><div className="doc-stats"><div><span>Material lines</span><b>{d.lines.length}</b></div><div><span>Required by</span><b>{dayjs(d.needBy).format('DD MMM YYYY')}</b></div><div><span>Lines to procure</span><b>{d.lines.filter((l:any)=>Number(l.toProcure)>0).length}</b></div><div><span>Lines with issues</span><b>{d.lines.filter((l:any)=>Number(l.issuedQty)>0).length}</b></div></div></Card>
+      <Card className="card doc-top"><DocSteps steps={MR_STEPS} status={d.status} /><div className="doc-stats"><div><span>Material lines</span><b>{d.lines.length}</b></div><div><span>Required by</span><b>{dayjs(d.needBy).format('DD MMM YYYY')}</b></div><div><span>Lines to buy</span><b>{d.lines.filter((l:any)=>Number(l.toProcure)>0).length}</b></div><div><span>Issued from stock</span><b>{d.lines.filter((l:any)=>Number(l.issuedQty)>0).length}</b></div></div></Card>
       <Card className="card" title="Request details">
         <Descriptions size="small" column={{ xs: 1, md: 3 }}>
           <Descriptions.Item label="Project">{d.project.code} · {d.project.name}</Descriptions.Item>
           <Descriptions.Item label="Site">{d.site?.code}</Descriptions.Item>
           <Descriptions.Item label="Need by">{dayjs(d.needBy).format("DD MMM YYYY")}</Descriptions.Item>
-          <Descriptions.Item label="Purpose">{d.purpose}</Descriptions.Item>
-          <Descriptions.Item label="Created by">{d.createdBy}</Descriptions.Item>
-          <Descriptions.Item label="Notes">{d.notes}</Descriptions.Item>
+          {d.purpose && <Descriptions.Item label="Purpose">{d.purpose}</Descriptions.Item>}
+          <Descriptions.Item label="Raised by">{d.createdBy}</Descriptions.Item>
+          {d.notes && <Descriptions.Item label="Note for approver">{d.notes}</Descriptions.Item>}
         </Descriptions>
       </Card>
-      <Card className="card" title="Lines">
+      <Card className="card" title="Materials">
         <Table rowKey="id" noSelect pagination={false} dataSource={d.lines} scroll={{ x: 700 }} columns={[
           { title: "#", dataIndex: "lineNo", width: 40 },
           { title: "Item", render: (_, l: any) => <>{l.item.code} — {l.item.name}{l.item.approval === "pending" && <Tag color="gold" style={{ marginLeft: 6, cursor: "pointer" }} onClick={(e) => { e.stopPropagation(); nav(`/procurement/items?tab=requests&id=${l.item.id}`); }}>New item · awaiting stores — review</Tag>}{l.item.approval === "rejected" && <Tag color="red" style={{ marginLeft: 6 }}>Item rejected — change it</Tag>}</> },
@@ -115,19 +119,15 @@ export default function MrDetail() {
                 <Button size="small" type="primary" disabled={l.item.approval !== "approved"} title={l.item.approval !== "approved" ? "Approve the new item first" : ""} onClick={() => setLineAct({ l, action: "approve", qty: Number(l.proposal?.qty ?? l.qty), note: "" })}>Approve</Button>
                 <Button size="small" danger onClick={() => setLineAct({ l, action: "reject", note: "" })}>Reject</Button></Space>}
             </Space>; } },
-          { title: "Approved", dataIndex: "approvedQty", render: Number },
-          { title: "Reserved", dataIndex: "reservedQty", render: Number },
-          { title: "Issued", dataIndex: "issuedQty", render: Number },
-          { title: "To procure", dataIndex: "toProcure", render: (v) => <b>{Number(v)}</b> },
-          { title: "Indented", dataIndex: "indentedQty", render: Number },
-          { title: "Open to indent", dataIndex: "openToIndent", render: (v) => <b>{Number(v)}</b> },
+          ...(["approved", "closed"].includes(d.status) ? [{ title: "Approved", dataIndex: "approvedQty", render: Number }] : []),
+          ...qtyCols(d.lines, [["reservedQty", "Reserved"], ["issuedQty", "Issued from stock"], ["toProcure", "To buy", true], ["openToIndent", "Not yet with purchase"]]),
         ]} />
       </Card>
       <RecordAttachments record={id!} entity={d.entityId} editable={d.permissions.edit} />
       <Card className="card" title="Approval & audit history">
         <Timeline items={(h.data?.audit ?? []).map((e: any) => ({
           color: e.action.includes("approve") ? "green" : e.action.includes("return") || e.action.includes("reject") ? "red" : "blue",
-          children: <><b>{e.action.replace("workflow.", "")}</b> by {e.actor} {e.role && <Tag>{e.role}</Tag>} · {dayjs(e.at).format("DD MMM YYYY HH:mm")} {e.reason && <div><i>“{e.reason}”</i></div>}</>,
+          children: <><b>{EVENT[e.action] ?? e.action.replace("workflow.", "").replace(/[._]/g, " ")}</b> by {e.actor} {e.role && <Tag>{e.role}</Tag>} · {dayjs(e.at).format("DD MMM YYYY HH:mm")} {e.reason && <div><i>“{e.reason}”</i></div>}</>,
         }))} />
       </Card>
       <Modal open={!!appr} width={960} title="Review lines — edit quantity / specification, then approve" okText={`Approve ${d.lines.filter((l: any) => appr?.[l.id]?.on).length} line(s)`}
@@ -177,6 +177,12 @@ export default function MrDetail() {
       </Modal>
     </Space>
   );
+}
+
+/** Quantity columns shown only when some line has a value in them. */
+function qtyCols(lines: any[], cols: [string, string, boolean?][]) {
+  return cols.filter(([k]) => lines.some((l) => Number(l[k]) > 0))
+    .map(([k, t, bold]) => ({ title: t, dataIndex: k, align: "right" as const, render: (v: any) => bold ? <b>{Number(v)}</b> : Number(v) }));
 }
 
 /** Beside each line for the approver: stock by store / site, same machines in the plant register, last purchases. */

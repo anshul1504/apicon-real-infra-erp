@@ -57,9 +57,15 @@ def _freeze_evidence(inst, doc):
                                                            doc_type=f.doc_type, filename=f.filename) for f in files])
 
 
-def self_approval_exempt(user, resource):
-    """Client-approved per-person exception to maker-checker (User.self_approval_resources)."""
-    return resource in (getattr(user, "self_approval_resources", None) or [])
+# Client 2027-01-02: Super admin may approve a GRN even if they made it or cleared the earlier stage.
+SUPER_ADMIN_SOD_FREE = {"goods_receipt"}
+
+
+def self_approval_exempt(user, resource, authz=None):
+    """Client-approved exception to maker-checker: per person (User.self_approval_resources) or Super admin on listed resources."""
+    if resource in (getattr(user, "self_approval_resources", None) or []):
+        return True
+    return resource in SUPER_ADMIN_SOD_FREE and (authz or Authz(user)).has_any_role("SUPER_ADMIN")
 
 
 def task_roles(task):
@@ -80,7 +86,7 @@ def eligible_task(doc, user, authz=None, inst=None):
         if not d.allowed:
             reason = d.reason
             continue
-        exempt = self_approval_exempt(user, inst.resource)
+        exempt = self_approval_exempt(user, inst.resource, authz)
         if task.separation_of_duties and not exempt and user.pk in (inst.submitted_by_id, getattr(doc, "created_by_id", None)):
             reason = "SELF_APPROVAL"
             continue

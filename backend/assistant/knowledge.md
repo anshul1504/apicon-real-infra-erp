@@ -1329,3 +1329,6 @@ Path: Accounts & Tally → Transactions → [Payments Due (PO)](/accounts/paymen
 - Status words: Draft, Awaiting approval, Sent back, Approved, Rejected, Cancelled, Fulfilled. "Send back" returns the request to the requester with a reason.
 - Request page shows only quantity columns that have a value (Approved, Reserved, Issued from stock, To buy, Not yet with purchase). History uses plain words (Created, Sent for approval, Approved, Lines decided, Purchase asked a change).
 - Approved requests go to purchase automatically as an approved indent. Indents list has a **Quotation** column: RFQ pending, "x of y lines quoted", or Sent for quotation; the **To quote** filter / "RFQ pending" tile shows indents still waiting for an RFQ. Indent page shows "Next: send N lines for quotation" with **Make RFQ**.
+
+## HR can add projects (2 Jan 2027)
+HR admin can add a new project and edit it: HR → People → **Projects (add / edit)** (opens Projects → Project master). HR can fill the project details, sites, stores, team and calendar and activate it. Closing a project stays with the PMO planner / organisation admin.

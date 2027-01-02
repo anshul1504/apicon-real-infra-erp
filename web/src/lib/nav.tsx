@@ -164,6 +164,7 @@ export const NAV: NavSection[] = [
     { key: "/hr", module: "hr", label: "HR, Tenant & Parking", icon: <TeamOutlined />, phase: "Live", color: "#C2255C",
       desc: "Employees, attendance, leave, payroll, tenants and parking", children: [
       {key:"/hr/employees",label:"Employees",ready:true,group:"People",srs:"HR-01"},
+      {key:"/hr/projects",label:"Projects (add / edit)",ready:true,group:"People"},
       {key:"/hr/me",label:"My profile",ready:true,group:"People"},
       {key:"/hr/changes",label:"Changes & increments",ready:true,group:"People",srs:"HR-01"},
       {key:"/hr/exits",label:"Exits & offboarding",ready:true,group:"People",srs:"HR-01"},
@@ -286,7 +287,9 @@ const SELF_ROLES = new Set(["EMPLOYEE_SELF"]);
 const SELF_HR = new Set(["/hr/me", "/hr/dashboard", "/hr/attendance/punch", "/hr/regularizations", "/hr/leaves", "/hr/overtime", "/hr/payslips",
   "/hr/loans", "/hr/claims", "/hr/travel", "/hr/my-cover", "/hr/documents", "/hr/changes", "/hr/exits", "/hr/parking", "/hr/time-setup", "/hr/work-reports"]);
 export const selfServiceOnly = (roles?: string[]) => !!roles && roles.length > 0 && roles.every((r) => SELF_ROLES.has(r));
-export const leafAllowed = (key: string, roles?: string[]) => !selfServiceOnly(roles) || !key.startsWith("/hr/") || SELF_HR.has(key);
+const PROJECT_ADDERS = ["HR_ADMIN", "ORG_ADMIN", "SUPER_ADMIN"]; // HR adds projects (client 2027-01-02)
+export const leafAllowed = (key: string, roles?: string[]) => key === "/hr/projects" ? !!roles?.some((r) => PROJECT_ADDERS.includes(r))
+  : !selfServiceOnly(roles) || !key.startsWith("/hr/") || SELF_HR.has(key);
 export const navFor = (modules?: string[], roles?: string[]) => isPortalOnly(modules)
   ? NAV.filter((s) => s.title === "Vendor portal")
   : NAV.filter((s) => s.title !== "Vendor portal").map((s) => ({ ...s, items: s.items.filter((i) => !i.module || !modules || modules.includes(i.module))

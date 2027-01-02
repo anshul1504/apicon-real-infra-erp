@@ -921,6 +921,7 @@ export default function App() {
                 <Route path="/projects/wbs" element={<WbsPage/>}/>
                 <Route path="/projects/wbs/changes/:id" element={<WbsChangeDetail/>}/>
                 <Route path="/projects/master" element={<ProjectMasterList/>}/>
+                <Route path="/hr/projects" element={<Navigate to="/projects/master" replace/>}/>
                 <Route path="/projects/master/new" element={<ProjectMasterForm/>}/>
                 <Route path="/projects/master/corrections/:id" element={<CorrectionDetail/>}/>
                 <Route path="/projects/master/:id/edit" element={<ProjectMasterForm/>}/>

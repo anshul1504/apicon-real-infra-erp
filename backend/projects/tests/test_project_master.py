@@ -269,3 +269,10 @@ def test_contract_mode_and_value_hidden_from_team_members(seeded, client_for):
     assert d['contractValue'] is None and d['contractMode'] is None and d['commercialHidden'] is True
     rows = client_for('pm.met').get(B).data['items']
     assert all(r['contractValue'] is None for r in rows)
+
+
+def test_hr_admin_can_add_and_edit_a_project_but_not_close_it(seeded, client_for):
+    hr = client_for('hr.admin')
+    r = new(hr, code='HR-NEW')  # client 2027-01-02: HR adds projects
+    assert r.status_code == 201 and r.data['status'] == 'draft'
+    assert hr.post(f"{B}/{r.data['id']}/close", {'expectedVersion': r.data['version'], 'note': 'x'}, format='json').status_code == 403

@@ -268,3 +268,21 @@ def test_gate_entry_detail_shows_receipt_lines(seeded,client_for):
     g=s.get(f"/api/v1/gate-entries/{r['gate']['id']}").data
     assert g['createdAt'] and g['createdBy'] and g['receipt']['id']==r['id']
     assert g['receipt']['lines'][0]['qty']=='4' and g['vehicle']=='MP09AB1234'
+
+
+def test_super_admin_approves_own_grn_through_both_stages(seeded,client_for):
+    # Client 2027-01-02: super admin gets the GRN approve option even after making it / clearing stage 1.
+    from iam.models import RoleAssignment, User
+    p=released(client_for,'supergrn')
+    r=receipt(client_for,p,dc='DC-SUPER');assert r.status_code==201,r.data
+    s=client_for('store.sky');u=User.objects.get(username='store.sky')
+    ra=RoleAssignment.objects.filter(user__username='store.sky').first()
+    assert rt(s,r.data,'submit').status_code==200
+    assert 'approve' not in s.get(f"/api/v1/goods-receipts/{r.data['id']}").data['permittedTransitions']
+    RoleAssignment.objects.create(user=u,role_id='SUPER_ADMIN',org_id=ra.org_id,entity_id=ra.entity_id,all_projects=True)
+    s=client_for('store.sky')
+    assert 'approve' in s.get(f"/api/v1/goods-receipts/{r.data['id']}").data['permittedTransitions']
+    for _ in range(3):  # every stage (receipt checker, then purchase verification where configured)
+        a=rt(s,r.data,'approve');assert a.status_code==200,a.data
+        if a.data['status']=='posted': break
+    assert a.data['status']=='posted'

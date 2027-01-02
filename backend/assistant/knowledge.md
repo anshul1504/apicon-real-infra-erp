@@ -1332,3 +1332,6 @@ Path: Accounts & Tally → Transactions → [Payments Due (PO)](/accounts/paymen
 
 ## HR can add projects (2 Jan 2027)
 HR admin can add a new project and edit it: HR → People → **Projects (add / edit)** (opens Projects → Project master). HR can fill the project details, sites, stores, team and calendar and activate it. Closing a project stays with the PMO planner / organisation admin.
+
+## Super admin approves GRN (2 Jan 2027)
+- Super admin can approve a GRN at both stages (receipt checker and purchase verification) even if they made the GRN or already approved the first stage. Other users keep maker-checker. Every such approval is recorded in the audit log as a self-approval.

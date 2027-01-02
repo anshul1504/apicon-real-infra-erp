@@ -71,6 +71,7 @@ Ye file batati hai ki kya ban gaya aur kya baaki hai. Jo poora hota hai use ~~ka
 - ~~PR-02 Indent — buyer queue, requests jodna, har request ka balance alag, double-indent rok, cancel/reject par wapas, approve par lock~~ ✅
 - ~~PR-02r MR / indent pages review: MR form par ek click "Submit for approval"; seedhe shabd (Awaiting approval / Sent back); MR detail par khaali qty columns aur version chhupaaye, duplicate edit button hataaya, history saaf; indent list par Quotation status (RFQ pending / part quoted / sent) + "To quote" filter; indent detail par next step + Make RFQ~~ ✅
 - ~~PL-01h HR admin project add / edit kar sake (HR menu → Projects (add / edit)); close sirf PMO / org admin~~ ✅
+- ~~PR-08s Super admin GRN approve kar sake (khud banaya ho ya pehla stage khud clear kiya ho tab bhi; audit mein self-approval)~~ ✅
 - ~~PR-03 Request for Quotation — indent balance se RFQ, specs, active vendors ko invite, sealed bids, deadline amendment (sirf badhana), offline quote, late bid queue, bids opening + landed-cost comparison L1/L2/L3~~ ✅
 - ~~PR-03g RFQ me request ki saari items rehti hain (jinko vendor nahi mila wo "No vendor yet"); Lines me "Sent to"; bid open rehte naye vendor ko chuni hui items bhejo; invited vendor ke items "Change items" se badlo (link pe wahi items dikhte hain)~~ ✅
 - ~~PR-03h Vendor alternative de toh asli item ka rate zaroori nahi — alternative usi item ki jagah quote hota hai; purchase ko comparison mein "Offered instead": maanga kya tha vs vendor kya de raha hai, dono saath dikhte hain~~ ✅
